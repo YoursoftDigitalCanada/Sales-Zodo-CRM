@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams, Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-  AlertCircle, Building2, CalendarClock, CheckCircle2, Download, Eye, FileSignature, FileText, Loader2, Mail, Plus, RefreshCw, Save, Search, Send, UserRound, XCircle, ChevronDown, ChevronUp, Filter, Check, User, X, MoreHorizontal, Trash2
+  AlertCircle, Building2, CalendarClock, Download, Eye, FileSignature, FileText, Loader2, Mail, Plus, Save, Send, UserRound, XCircle, ChevronDown, ChevronUp, Filter, Check, User, X, MoreHorizontal, Trash2
 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
@@ -17,7 +14,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, Icon } from "./finance-tpl/kit";
 import {
   ContractEntity,
   ContractContactEntity,
@@ -61,14 +58,14 @@ function canRemindCompanySigner(contract: ContractEntity) {
 
 function statusBadge(contract: ContractEntity) {
   const normalized = contract.status.toUpperCase();
-  if (normalized === "ACTIVE" || normalized === "COMPLETED") return <Badge className="bg-success hover:bg-success">{normalized === "ACTIVE" ? "Fully signed" : "Completed"}</Badge>;
-  if (normalized === "SENT" && awaitingCompany(contract)) return <Badge className="bg-warning hover:bg-warning">{contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending"}</Badge>;
-  if (normalized === "SENT" && (contract.customerViewedAt || contract.signingStatus === "VIEWED")) return <Badge className="bg-info hover:bg-info">Viewed</Badge>;
-  if (normalized === "SENT" && (contract.customerOpenedAt || contract.signingStatus === "OPENED")) return <Badge className="bg-info hover:bg-info">Opened</Badge>;
-  if (normalized === "SENT") return <Badge className="bg-info hover:bg-info">Sent</Badge>;
-  if (normalized === "CANCELLED") return <Badge variant="destructive">Declined</Badge>;
-  if (normalized === "EXPIRED") return <Badge className="bg-warning hover:bg-warning">Expired</Badge>;
-  return <Badge variant="outline">Draft</Badge>;
+  if (normalized === "ACTIVE" || normalized === "COMPLETED") return <FinChip tone="green">{normalized === "ACTIVE" ? "Fully signed" : "Completed"}</FinChip>;
+  if (normalized === "SENT" && awaitingCompany(contract)) return <FinChip tone="amber">{contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending"}</FinChip>;
+  if (normalized === "SENT" && (contract.customerViewedAt || contract.signingStatus === "VIEWED")) return <FinChip tone="blue">Viewed</FinChip>;
+  if (normalized === "SENT" && (contract.customerOpenedAt || contract.signingStatus === "OPENED")) return <FinChip tone="blue">Opened</FinChip>;
+  if (normalized === "SENT") return <FinChip tone="blue">Sent</FinChip>;
+  if (normalized === "CANCELLED") return <FinChip tone="red">Declined</FinChip>;
+  if (normalized === "EXPIRED") return <FinChip tone="amber">Expired</FinChip>;
+  return <FinChip tone="accent">Draft</FinChip>;
 }
 
 function contactName(contact?: ContractContactEntity | ContractEntity["contact"] | null) {
@@ -86,96 +83,8 @@ const getContractYear = (value?: string): number | null => {
   return Number.isNaN(parsed.getTime()) ? null : parsed.getFullYear();
 };
 
-const StatCard = ({
-  title,
-  value,
-  icon: Icon,
-  color,
-  prefix = "",
-  suffix = "",
-  delay = 0,
-  sparklineData,
-}: {
-  title: string;
-  value: string | number;
-  icon: any;
-  color: string;
-  prefix?: string;
-  suffix?: string;
-  delay?: number;
-  sparklineData?: number[];
-}) => {
-  const sparklinePath = useMemo(() => {
-    const data = sparklineData || [];
-    if (data.length < 2) return "";
-    const max = Math.max(...data);
-    const min = Math.min(...data);
-    const range = max - min || 1;
-    const width = 120;
-    const height = 30;
-    const step = width / (data.length - 1);
-    return data
-      .map((v, i) => {
-        const x = i * step;
-        const y = height - ((v - min) / range) * (height - 4) - 2;
-        return `${i === 0 ? "M" : "L"} ${x} ${y}`;
-      })
-      .join(" ");
-  }, [sparklineData]);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-border hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">
-            {prefix}
-            {typeof value === "number" ? value.toLocaleString() : value}
-            {suffix}
-          </p>
-        </div>
-        <div
-          className="w-12 h-12 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${color}15` }}
-        >
-          <Icon size={22} style={{ color }} />
-        </div>
-      </div>
-
-      {sparklinePath && (
-        <div className="mt-3 -mx-1">
-          <svg width="120" height="30" viewBox="0 0 120 30" className="w-full">
-            <defs>
-              <linearGradient id={`sparkGrad-${title.replace(/\s+/g, "")}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity="0.15" />
-                <stop offset="100%" stopColor={color} stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              d={sparklinePath + ` L 120 30 L 0 30 Z`}
-              fill={`url(#sparkGrad-${title.replace(/\s+/g, "")})`}
-            />
-            <path
-              d={sparklinePath}
-              fill="none"
-              stroke={color}
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="opacity-60"
-            />
-          </svg>
-        </div>
-      )}
-    </motion.div>
-  );
+const STATUS_FILTER_LABELS: Record<string, string> = {
+  DRAFT: "Draft", SENT: "Sent", ACTIVE: "Signed", COMPLETED: "Completed", CANCELLED: "Declined", EXPIRED: "Expired",
 };
 
 type CompanyChoice = { id: string; clientName: string };
@@ -838,6 +747,19 @@ export default function ContractsPage() {
     navigate(`/contracts/new${prefill.size ? `?${prefill.toString()}` : ""}`, { replace: true });
   }, [canCreate, navigate, searchParams]);
 
+  /* Shell top bar "New Contract" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast.error("Access denied", { description: "You do not have permission to create contracts." });
+        return;
+      }
+      navigate("/contracts/new");
+    };
+    window.addEventListener("zodo:contracts-create", onCreate);
+    return () => window.removeEventListener("zodo:contracts-create", onCreate);
+  }, [canCreate, navigate]);
+
   // Filters
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -950,7 +872,9 @@ export default function ContractsPage() {
   const signedCount = baseFilteredContracts.filter((c) => c.status === "ACTIVE").length;
   const draftCount = baseFilteredContracts.filter((c) => c.status === "DRAFT").length;
   const otherCount = baseFilteredContracts.filter((c) => ["CANCELLED", "EXPIRED", "COMPLETED"].includes(c.status)).length;
-  const pipelineValue = baseFilteredContracts.reduce((sum, c) => sum + (c.showValue === false ? 0 : Number(c.value || 0)), 0);
+  const pipelineValue = baseFilteredContracts
+    .filter((c) => c.status === "DRAFT" || c.status === "SENT")
+    .reduce((sum, c) => sum + (c.showValue === false ? 0 : Number(c.value || 0)), 0);
 
   // 2. Tab Filter & Sorting (for the table)
   const filteredContracts = useMemo(() => {
@@ -977,6 +901,15 @@ export default function ContractsPage() {
 
     return result;
   }, [baseFilteredContracts, activeTab, sortBy, sortOrder]);
+
+  const changeSort = (field: "date" | "value" | "name") => {
+    if (sortBy === field) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortOrder(field === "name" ? "asc" : "desc");
+    }
+  };
 
   const hasActiveFilters = Boolean(search) || statusFilter !== "ALL" || nameFilter !== "ALL" || yearFilter !== "ALL";
 
@@ -1095,96 +1028,50 @@ export default function ContractsPage() {
   };
 
   return (
-    <div className="min-h-full">
-      <main className="flex-1 pb-24 md:pb-0">
-        {/* ── Header ── */}
-        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-          <div>
-            <div className="crm-toolbar-row">
-              <CrmPageHeaderMeta page="/contracts" />
+    <>
+    <FinPage>
+        <FinHead page="/contracts">
+          <Button variant="outline" onClick={load} disabled={loading}>
+            <Icon name="refresh" size={17} className={loading ? "fin-spin" : ""} />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+          {canCreate && (
+            <Button onClick={() => navigate("/contracts/new")}>
+              <Icon name="plus" size={17} />
+              <span className="hidden sm:inline">Create Contract</span>
+              <span className="sm:hidden">Create</span>
+            </Button>
+          )}
+        </FinHead>
 
-              <div className="crm-toolbar-actions gap-2 sm:gap-3">
-                <Button variant="outline" onClick={load} disabled={loading} className="crm-toolbar-button gap-2 bg-card h-9">
-                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-                  <span className="hidden sm:inline">Refresh</span>
-                </Button>
-                {canCreate && (
-                  <Button
-                    className="crm-toolbar-button gap-2 h-9"
-                    size="sm"
-                    onClick={() => navigate("/contracts/new")}
-                    style={{
-                      background: "hsl(var(--brand-active))",
-                      color: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--primary) / 0.16)",
-                      boxShadow: "0 8px 20px hsl(var(--primary) / 0.16)",
-                    }}
-                  >
-                    <Plus size={16} />
-                    <span className="hidden sm:inline">Create Contract</span>
-                    <span className="sm:hidden">Create</span>
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <div className="page-shell">
           {loadError && (
-            <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">
-              <span>Contracts could not be loaded. {contracts.length ? "Showing the last loaded records." : "Records and totals are unavailable."}</span>
+            <div role="alert" className="fin-alert danger">
+              <Icon name="info" size={18} />
+              <span className="grow">Contracts could not be loaded. {contracts.length ? "Showing the last loaded records." : "Records and totals are unavailable."}</span>
               <Button variant="outline" size="sm" onClick={() => void load()}>Retry</Button>
             </div>
           )}
           {detailError && (
-            <div role="alert" className="mb-4 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">
-              This contract is unavailable or you do not have access.
+            <div role="alert" className="fin-alert danger">
+              <Icon name="info" size={18} />
+              <span>This contract is unavailable or you do not have access.</span>
             </div>
           )}
-          {/* ── Stats Cards ── */}
-          {(!loadError || contracts.length > 0) && <div className="mb-4 lg:mb-8 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4 lg:gap-6">
-            <StatCard
-              title="Total Contracts"
-              value={baseFilteredContracts.length}
-              icon={FileSignature}
-              color="hsl(var(--brand-active))"
-              sparklineData={[3, 5, 4, 7, 6, 8, baseFilteredContracts.length || 10]}
+          {(!loadError || contracts.length > 0) && (
+            <FinKpis
+              tiles={[
+                { id: "total", label: "Total Contracts", value: baseFilteredContracts.length, icon: "file", note: "on the current filters" },
+                { id: "pipeline", label: "Pipeline Value", value: money(pipelineValue), icon: "dollar", tone: "var(--amber)", note: "draft and sent contracts" },
+                { id: "sent", label: "Sent", value: sentCount, icon: "send", tone: "var(--blue)", note: "waiting for signatures" },
+                { id: "signed", label: "Signed", value: signedCount, icon: "checkCircle", tone: "var(--green)", note: "fully signed" },
+              ]}
             />
-            <StatCard
-              title="Pipeline Value"
-              value={money(pipelineValue)}
-              icon={FileText}
-              color="hsl(var(--warning))"
-              delay={0.1}
-              sparklineData={[1000, 2500, 1800, 3200, 2800, 4100, pipelineValue || 1000]}
-            />
-            <StatCard
-              title="Sent"
-              value={sentCount}
-              icon={Send}
-              color="hsl(var(--info))"
-              delay={0.2}
-              sparklineData={[2, 3, 1, 4, 3, 2, sentCount || 1]}
-            />
-            <StatCard
-              title="Signed"
-              value={signedCount}
-              icon={CheckCircle2}
-              color="hsl(var(--success))"
-              delay={0.3}
-              sparklineData={[1, 2, 3, 2, 4, 3, signedCount || 1]}
-            />
-          </div>}
+          )}
 
           {/* ── Main Content Card ── */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="bg-card rounded-card border border-border overflow-hidden"
-          >
+          <FinCard className="ct-table-card">
             {/* Tabs & Filters */}
-            <div className="p-3 sm:p-4 border-b border-border">
+            <div className="fin-filters">
               <Tabs value={activeTab} onValueChange={setActiveTab}>
                 <div className="flex items-center justify-between mb-3 sm:mb-4 gap-2">
                   <div className="overflow-x-auto -mx-1 px-1 flex-1 min-w-0">
@@ -1211,18 +1098,11 @@ export default function ContractsPage() {
                 </div>
 
                 {/* Search & Filter Dropdowns */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                  <div className="relative flex-1 sm:max-w-md">
-                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      placeholder="Search contracts, titles, clients..."
-                      className="pl-9 h-10 rounded-md border-border w-full"
-                    />
-                  </div>
+                <div className="toolbar">
+                  <FinSearch value={search} onChange={setSearch} placeholder="Search contracts, titles, clients..." />
+                  <span className="grow" />
 
-                  <div className="flex items-center gap-2 overflow-x-auto">
+                  <div className="fin-filter-row">
                     {/* Status Filter */}
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
                       <SelectTrigger className="w-[120px] sm:w-[140px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
@@ -1285,15 +1165,15 @@ export default function ContractsPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48 rounded-md">
-                        <DropdownMenuItem onClick={() => { setSortBy("date"); setSortOrder(prev => prev === "asc" ? "desc" : "asc"); }} className="rounded-md">
+                        <DropdownMenuItem onClick={() => changeSort("date")} className="rounded-md">
                           <CalendarClock size={14} className="mr-2" /> Date
                           {sortBy === "date" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { setSortBy("value"); setSortOrder(prev => prev === "asc" ? "desc" : "asc"); }} className="rounded-md">
+                        <DropdownMenuItem onClick={() => changeSort("value")} className="rounded-md">
                           <FileText size={14} className="mr-2" /> Value
                           {sortBy === "value" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => { setSortBy("name"); setSortOrder(prev => prev === "asc" ? "desc" : "asc"); }} className="rounded-md">
+                        <DropdownMenuItem onClick={() => changeSort("name")} className="rounded-md">
                           <User size={14} className="mr-2" /> Client Name
                           {sortBy === "name" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
@@ -1304,30 +1184,30 @@ export default function ContractsPage() {
 
                 {/* Active Filter Chips */}
                 {hasActiveFilters && (
-                  <div className="flex items-center gap-2 mt-3 flex-wrap">
-                    <span className="text-xs text-muted-foreground font-medium">Active filters:</span>
+                  <div className="fin-status">
+                    <span className="muted">Active filters:</span>
                     {search && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
-                        <Search size={10} /> "{search}"
-                        <button onClick={() => setSearch("")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
+                      <span className="filter-chip fin-chip-filter">
+                        <Icon name="search" size={12} /> "{search}"
+                        <button onClick={() => setSearch("")} aria-label="Remove filter"><Icon name="close" size={13} stroke={2.4} /></button>
                       </span>
                     )}
                     {statusFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
-                        Status: {statusFilter.charAt(0) + statusFilter.slice(1).toLowerCase()}
-                        <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
+                      <span className="filter-chip fin-chip-filter">
+                        Status: {STATUS_FILTER_LABELS[statusFilter] || statusFilter}
+                        <button onClick={() => setStatusFilter("ALL")} aria-label="Remove filter"><Icon name="close" size={13} stroke={2.4} /></button>
                       </span>
                     )}
                     {nameFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
+                      <span className="filter-chip fin-chip-filter">
                         Client: {nameFilter}
-                        <button onClick={() => setNameFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
+                        <button onClick={() => setNameFilter("ALL")} aria-label="Remove filter"><Icon name="close" size={13} stroke={2.4} /></button>
                       </span>
                     )}
                     {yearFilter !== "ALL" && (
-                      <span className="inline-flex items-center gap-1 px-2 py-1 bg-subtle text-muted-foreground rounded-md text-xs">
+                      <span className="filter-chip fin-chip-filter">
                         Year: {yearFilter}
-                        <button onClick={() => setYearFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
+                        <button onClick={() => setYearFilter("ALL")} aria-label="Remove filter"><Icon name="close" size={13} stroke={2.4} /></button>
                       </span>
                     )}
                     <Button variant="ghost" size="sm" className="text-xs text-muted-foreground hover:text-destructive h-7 px-2" onClick={clearAllFilters}>
@@ -1340,14 +1220,10 @@ export default function ContractsPage() {
 
             {/* ── Table Content ── */}
             {loading ? (
-              <div className="p-6">
-                <div className="space-y-3">
-                  {[1, 2, 3, 4].map((i) => <div key={i} className="h-14 bg-subtle rounded-md animate-pulse" />)}
-                </div>
-              </div>
+              <FinLoading />
             ) : loadError && contracts.length === 0 ? null : (
-              <div className="responsive-table">
-                <Table>
+              <div className="table-wrap">
+                <Table className="table">
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead>Contract</TableHead>
@@ -1361,21 +1237,13 @@ export default function ContractsPage() {
                   <TableBody>
                     {filteredContracts.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={6} className="text-center py-12">
-                          <div className="flex flex-col items-center">
-                            <FileSignature size={48} className="text-muted-foreground mb-3" />
-                            <p className="text-muted-foreground font-medium">
-                              {hasActiveFilters ? "No matching contracts" : "No contracts yet"}
-                            </p>
-                            <p className="text-muted-foreground text-sm mt-1">
-                              {hasActiveFilters ? "Try adjusting your filters." : "Create your first contract to get started."}
-                            </p>
-                            {hasActiveFilters && (
-                              <Button variant="outline" className="rounded-md mt-4" onClick={clearAllFilters}>
-                                Clear Filters
-                              </Button>
-                            )}
-                          </div>
+                        <TableCell colSpan={6} className="fin-empty-cell">
+                          <FinEmpty
+                            icon="file"
+                            title={hasActiveFilters ? "No matching contracts" : "No contracts yet"}
+                            body={hasActiveFilters ? "Try adjusting your filters." : "Create your first contract to get started."}
+                            action={hasActiveFilters ? <Button variant="outline" size="sm" onClick={clearAllFilters}>Clear Filters</Button> : null}
+                          />
                         </TableCell>
                       </TableRow>
                     ) : (
@@ -1500,13 +1368,12 @@ export default function ContractsPage() {
 
             {/* Results Count Footer */}
             {!loading && filteredContracts.length > 0 && (
-              <div className="px-4 py-3 border-t border-border text-xs text-muted-foreground">
-                Showing {filteredContracts.length} of {baseFilteredContracts.length} contract{baseFilteredContracts.length !== 1 ? "s" : ""}
+              <div className="pager">
+                <span>Showing {filteredContracts.length} of {baseFilteredContracts.length} contract{baseFilteredContracts.length !== 1 ? "s" : ""}</span>
               </div>
             )}
-          </motion.div>
-        </div>
-      </main>
+          </FinCard>
+    </FinPage>
 
       {/* Overlays */}
       <ContractDetailDialog 
@@ -1537,7 +1404,7 @@ export default function ContractsPage() {
         <DialogContent>
           <DialogHeader><DialogTitle>Decline {contractToDecline?.contractNumber}?</DialogTitle><DialogDescription>This ends the signing request for both parties. Signatures already recorded remain in the contract history.</DialogDescription></DialogHeader>
           <div className="space-y-2"><Label htmlFor="crm-decline-reason">Reason (optional)</Label><Textarea id="crm-decline-reason" maxLength={1000} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Why is this contract being declined?" /></div>
-          <DialogFooter><Button variant="outline" disabled={declining} onClick={() => setContractToDecline(null)}>Keep contract</Button><Button variant="destructive" disabled={declining} onClick={confirmDecline}>{declining && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" disabled={declining} onClick={() => { setContractToDecline(null); setDeclineReason(""); }}>Keep contract</Button><Button variant="destructive" disabled={declining} onClick={confirmDecline}>{declining && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       {canUpdate && <SendContractDialog
@@ -1560,6 +1427,6 @@ export default function ContractsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

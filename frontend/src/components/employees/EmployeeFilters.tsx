@@ -1,32 +1,7 @@
- import React from 'react';
-import { Search, Filter, LayoutGrid, List, X, SlidersHorizontal } from 'lucide-react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
-import { useIsMobile } from '@/hooks/useIsMobile';
+import React, { useRef, useState } from 'react';
+import { Checkbox, Popover, SearchInput, Segmented, Select as TplSelect } from '@/components/planora/tpl/ui';
+import { cx } from '@/components/planora/tpl/format';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { Department, EmployeeStatus, EmploymentType } from './types';
 
 interface FilterState {
@@ -58,7 +33,8 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
   sortBy,
   onSortChange,
 }) => {
-  const { isMobile } = useIsMobile();
+  const filtersAnchor = useRef<HTMLButtonElement>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const statusOptions: { value: EmployeeStatus; label: string }[] = [
     { value: 'active', label: 'Active' },
     { value: 'inactive', label: 'Inactive' },
@@ -107,242 +83,122 @@ export const EmployeeFilters: React.FC<EmployeeFiltersProps> = ({
     });
   };
 
-  const filterPanel = (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h4 className="font-medium text-foreground">Filters</h4>
-        {activeFiltersCount > 0 && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={clearFilters}
-            className="h-8 text-muted-foreground hover:text-border"
-          >
-            Clear all
-          </Button>
-        )}
-      </div>
-
-      <Separator />
-
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">Department</Label>
-        <div className="space-y-2 max-h-32 overflow-y-auto">
-          {departments.map((dept) => (
-            <div key={dept.id} className="flex items-center space-x-2">
-              <Checkbox
-                id={`dept-${dept.id}`}
-                checked={filters.departments.includes(dept.id)}
-                onCheckedChange={() => handleDepartmentToggle(dept.id)}
-              />
-              <label
-                htmlFor={`dept-${dept.id}`}
-                className="cursor-pointer text-sm text-border"
-              >
-                {dept.name}
-              </label>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <Separator />
-
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">Status</Label>
-        <div className="space-y-2">
-          {statusOptions.map((option) => (
-            <div key={option.value} className="flex items-center space-x-2">
-              <Checkbox
-                id={`status-${option.value}`}
-                checked={filters.statuses.includes(option.value)}
-                onCheckedChange={() => handleStatusToggle(option.value)}
-              />
-              <label
-                htmlFor={`status-${option.value}`}
-                className="cursor-pointer text-sm text-border"
-              >
-                {option.label}
-              </label>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <Separator />
-
-      <div className="space-y-3">
-        <Label className="text-sm font-medium">Employment Type</Label>
-        <div className="space-y-2">
-          {employmentTypeOptions.map((option) => (
-            <div key={option.value} className="flex items-center space-x-2">
-              <Checkbox
-                id={`type-${option.value}`}
-                checked={filters.employmentTypes.includes(option.value)}
-                onCheckedChange={() => handleEmploymentTypeToggle(option.value)}
-              />
-              <label
-                htmlFor={`type-${option.value}`}
-                className="cursor-pointer text-sm text-border"
-              >
-                {option.label}
-              </label>
-            </div>
-          ))}
-        </div>
+  const checkGroup = (
+    title: string,
+    options: { value: string; label: string }[],
+    selected: string[],
+    toggle: (value: string) => void,
+  ) => (
+    <div className="field">
+      <span className="field-label">{title}</span>
+      <div className="wtp-checks">
+        {options.map((option) => (
+          <label key={option.value} className="wtp-check">
+            <Checkbox
+              checked={selected.includes(option.value)}
+              onChange={() => toggle(option.value)}
+              label={option.label}
+            />
+            <span
+              onClick={(event) => {
+                // Cancel the <label>'s own activation of the checkbox button so
+                // one click on the text toggles the filter exactly once.
+                event.preventDefault();
+                toggle(option.value);
+              }}
+            >
+              {option.label}
+            </span>
+          </label>
+        ))}
       </div>
     </div>
   );
 
+  const chips = [
+    ...filters.departments.map((deptId) => {
+      const dept = departments.find((d) => d.id === deptId);
+      return dept ? { key: `d-${deptId}`, label: dept.name, clear: () => handleDepartmentToggle(deptId) } : null;
+    }),
+    ...filters.statuses.map((status) => {
+      const option = statusOptions.find((o) => o.value === status);
+      return option ? { key: `s-${status}`, label: option.label, clear: () => handleStatusToggle(status) } : null;
+    }),
+    ...filters.employmentTypes.map((type) => {
+      const option = employmentTypeOptions.find((o) => o.value === type);
+      return option ? { key: `t-${type}`, label: option.label, clear: () => handleEmploymentTypeToggle(type) } : null;
+    }),
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+
+  // Template toolbar (Deals page): search, sort select, filter popover and
+  // the grid/table segmented switch, then removable filter chips.
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-4 sm:flex-row">
-        {/* Search Input */}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search employees by name, email, or ID..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="pl-10 bg-card"
-          />
-        </div>
-
-        {/* Sort Select */}
-        <Select value={sortBy} onValueChange={onSortChange}>
-          <SelectTrigger className="w-full bg-card sm:w-[180px]">
-            <SelectValue placeholder="Sort by" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="name-asc">Name (A-Z)</SelectItem>
-            <SelectItem value="name-desc">Name (Z-A)</SelectItem>
-            <SelectItem value="joinDate-desc">Newest First</SelectItem>
-            <SelectItem value="joinDate-asc">Oldest First</SelectItem>
-            <SelectItem value="department">Department</SelectItem>
-          </SelectContent>
-        </Select>
-
-        {isMobile ? (
-          <Sheet>
-            <SheetTrigger asChild>
-              <Button variant="outline" className="w-full gap-2 sm:w-auto">
-                <SlidersHorizontal className="w-4 h-4" />
-                Filters
-                {activeFiltersCount > 0 && (
-                  <Badge className="ml-1 bg-primary hover:bg-primary">
-                    {activeFiltersCount}
-                  </Badge>
-                )}
-              </Button>
-            </SheetTrigger>
-            <SheetContent
-              side="bottom"
-              className="max-h-[85vh] rounded-t-3xl border-border px-5 pb-8 pt-10"
-            >
-              <SheetHeader className="mb-4 text-left">
-                <SheetTitle>Employee Filters</SheetTitle>
-                <SheetDescription>
-                  Filter employees by department, status, and employment type.
-                </SheetDescription>
-              </SheetHeader>
-              <div className="overflow-y-auto pr-1">
-                {filterPanel}
-              </div>
-            </SheetContent>
-          </Sheet>
-        ) : (
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <SlidersHorizontal className="w-4 h-4" />
-                Filters
-                {activeFiltersCount > 0 && (
-                  <Badge className="ml-1 bg-primary hover:bg-primary">
-                    {activeFiltersCount}
-                  </Badge>
-                )}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80" align="end">
-              {filterPanel}
-            </PopoverContent>
-          </Popover>
-        )}
-
-        {/* View Mode Toggle */}
-        <div className="flex rounded-card border border-border bg-card p-1">
-          <Button
-            variant={viewMode === 'grid' ? 'default' : 'ghost'}
-            size="icon"
-            className={`h-8 w-8 ${viewMode === 'grid' ? 'bg-primary hover:bg-brand-active' : ''}`}
-            onClick={() => onViewModeChange('grid')}
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'table' ? 'default' : 'ghost'}
-            size="icon"
-            className={`h-8 w-8 ${viewMode === 'table' ? 'bg-primary hover:bg-brand-active' : ''}`}
-            onClick={() => onViewModeChange('table')}
-          >
-            <List className="w-4 h-4" />
-          </Button>
-        </div>
+    <>
+      <div className="toolbar rv" style={{ '--i': 2 } as React.CSSProperties}>
+        <SearchInput value={searchQuery} onChange={onSearchChange} placeholder="Search employees by name, email, or ID..." />
+        <TplSelect
+          value={sortBy}
+          onChange={onSortChange}
+          icon="sort"
+          label="Sort employees"
+          options={[
+            { value: 'name-asc', label: 'Name (A-Z)' },
+            { value: 'name-desc', label: 'Name (Z-A)' },
+            { value: 'joinDate-desc', label: 'Newest First' },
+            { value: 'joinDate-asc', label: 'Oldest First' },
+            { value: 'department', label: 'Department' },
+          ]}
+        />
+        <button
+          ref={filtersAnchor}
+          type="button"
+          className={cx('select', filtersOpen && 'on')}
+          onClick={() => setFiltersOpen((open) => !open)}
+          aria-haspopup="dialog"
+          aria-expanded={filtersOpen}
+        >
+          <Icon name="sliders" size={16} />
+          <span>{activeFiltersCount ? `Filters · ${activeFiltersCount}` : 'Filters'}</span>
+          <Icon name="chevDown" size={15} stroke={2.2} className="select-chev" />
+        </button>
+        <Popover open={filtersOpen} onClose={() => setFiltersOpen(false)} anchor={filtersAnchor} align="start" width={320}>
+          <div className="form wtp-filter-pop" aria-label="Employee Filters">
+            {checkGroup('Department', departments.map((d) => ({ value: d.id, label: d.name })), filters.departments, handleDepartmentToggle)}
+            {checkGroup('Status', statusOptions, filters.statuses, (v) => handleStatusToggle(v as EmployeeStatus))}
+            {checkGroup('Employment Type', employmentTypeOptions, filters.employmentTypes, (v) => handleEmploymentTypeToggle(v as EmploymentType))}
+            <div className="wtp-row" style={{ justifyContent: 'space-between' }}>
+              <button type="button" className="btn ghost sm" onClick={clearFilters} disabled={!activeFiltersCount}>
+                Clear all
+              </button>
+              <button type="button" className="btn accent sm" onClick={() => setFiltersOpen(false)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </Popover>
+        <span className="grow" />
+        <Segmented
+          iconOnly
+          items={[
+            { value: 'grid', label: 'Grid view', icon: 'grid' },
+            { value: 'table', label: 'Table view', icon: 'list' },
+          ]}
+          value={viewMode}
+          onChange={(mode: 'grid' | 'table') => onViewModeChange(mode)}
+          label="Employee view"
+        />
       </div>
 
-      {/* Active Filters Display */}
-      {activeFiltersCount > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {filters.departments.map((deptId) => {
-            const dept = departments.find(d => d.id === deptId);
-            return dept ? (
-              <Badge
-                key={deptId}
-                variant="secondary"
-                className="gap-1 bg-info text-info hover:bg-info"
-              >
-                {dept.name}
-                <X
-                  className="w-3 h-3 cursor-pointer"
-                  onClick={() => handleDepartmentToggle(deptId)}
-                />
-              </Badge>
-            ) : null;
-          })}
-          {filters.statuses.map((status) => {
-            const option = statusOptions.find(o => o.value === status);
-            return option ? (
-              <Badge
-                key={status}
-                variant="secondary"
-                className="gap-1 bg-primary text-primary hover:bg-primary"
-              >
-                {option.label}
-                <X
-                  className="w-3 h-3 cursor-pointer"
-                  onClick={() => handleStatusToggle(status)}
-                />
-              </Badge>
-            ) : null;
-          })}
-          {filters.employmentTypes.map((type) => {
-            const option = employmentTypeOptions.find(o => o.value === type);
-            return option ? (
-              <Badge
-                key={type}
-                variant="secondary"
-                className="gap-1 bg-warning text-warning hover:bg-warning"
-              >
-                {option.label}
-                <X
-                  className="w-3 h-3 cursor-pointer"
-                  onClick={() => handleEmploymentTypeToggle(type)}
-                />
-              </Badge>
-            ) : null;
-          })}
+      {chips.length ? (
+        <div className="wtp-row rv" style={{ '--i': 3 } as React.CSSProperties}>
+          {chips.map((chip) => (
+            <button key={chip.key} type="button" className="filter-chip" onClick={chip.clear} aria-label={`Remove filter ${chip.label}`}>
+              {chip.label}
+              <Icon name="close" size={13} stroke={2.4} />
+            </button>
+          ))}
         </div>
-      )}
-    </div>
+      ) : null}
+    </>
   );
 };

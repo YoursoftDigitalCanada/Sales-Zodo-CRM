@@ -11,18 +11,18 @@ import {
   removeGroupMember,
 } from "@/features/groups";
 import { getClients } from "@/features/clients";
-import { Loader2 } from "lucide-react";
-import "./client-groups-reference.css";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { AvatarStack, Card, CardHead, Chip, Empty, Menu, PageHead, SearchInput, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
+import { Donut } from "@/components/planora/tpl/Charts";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, TONE_COLOR, TplError, TplLoading, TplNotice, TplPage } from "./Leads/tpl-kit";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Select,
@@ -31,14 +31,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuLabel,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -73,111 +65,44 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
-  ListCardSkeleton,
   PullToRefreshIndicator,
   SwipeActionCard,
   usePullToRefresh,
 } from "@/features/clients/components/responsive-helpers";
 import {
-  AlertCircle,
   Users,
   UserPlus,
-  UserMinus,
-  UserCheck,
   User,
   Search,
   Plus,
   Filter,
   Download,
-  Upload,
-  MoreHorizontal,
-  MoreVertical,
-  LayoutGrid,
   List,
-  ChevronRight,
-  ChevronDown,
-  Eye,
   Pencil,
-  Trash2,
-  Copy,
   Check,
-  X,
   Star,
-  StarOff,
   Mail,
   Phone,
-  MapPin,
   Globe,
   Building2,
   Briefcase,
-  Calendar,
-  CalendarDays,
-  Clock,
-  DollarSign,
-  TrendingUp,
-  TrendingDown,
-  ArrowUpRight,
-  ArrowDownRight,
-  RefreshCw,
-  Settings,
   Tag,
-  Tags,
   Folder,
-  FolderPlus,
-  FolderOpen,
   Layers,
   Target,
   Zap,
-  Sparkles,
   Crown,
   Shield,
   Heart,
   Award,
   Gem,
-  CircleDollarSign,
-  PieChart,
-  BarChart3,
-  Activity,
-  Send,
-  MessageSquare,
-  Bell,
-  Link as LinkIcon,
-  ExternalLink,
-  Palette,
-  Hash,
-  AtSign,
   type LucideIcon,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 // ============================================
 // TYPES
@@ -275,278 +200,6 @@ const groupTypes = [
   { id: "custom", name: "Custom", description: "Custom grouping criteria" },
 ];
 
-// Sample clients data
-const sampleClients: Client[] = [
-  {
-    id: "client_1",
-    name: "Sarah Johnson",
-    email: "sarah@techcorp.com",
-    phone: "+1 (416) 555-0123",
-    company: "TechCorp Solutions",
-    avatar: "https://randomuser.me/api/portraits/women/1.jpg",
-    status: "active",
-    totalRevenue: 125000,
-    projectsCount: 8,
-    lastActivity: new Date("2024-01-20"),
-    joinedDate: new Date("2023-03-15"),
-    tags: ["enterprise", "priority"],
-  },
-  {
-    id: "client_2",
-    name: "Michael Chen",
-    email: "m.chen@innovatelab.io",
-    phone: "+1 (604) 555-0456",
-    company: "InnovateLab",
-    avatar: "https://randomuser.me/api/portraits/men/2.jpg",
-    status: "active",
-    totalRevenue: 98500,
-    projectsCount: 5,
-    lastActivity: new Date("2024-01-19"),
-    joinedDate: new Date("2023-05-20"),
-    tags: ["startup", "tech"],
-  },
-  {
-    id: "client_3",
-    name: "Emma Williams",
-    email: "emma@retailplus.ca",
-    phone: "+1 (905) 555-0789",
-    company: "RetailPlus Canada",
-    avatar: "https://randomuser.me/api/portraits/women/3.jpg",
-    status: "active",
-    totalRevenue: 67000,
-    projectsCount: 4,
-    lastActivity: new Date("2024-01-18"),
-    joinedDate: new Date("2023-07-10"),
-    tags: ["retail"],
-  },
-  {
-    id: "client_4",
-    name: "David Brown",
-    email: "david@globalfinance.com",
-    phone: "+1 (514) 555-0321",
-    company: "Global Finance Inc.",
-    avatar: "https://randomuser.me/api/portraits/men/4.jpg",
-    status: "active",
-    totalRevenue: 245000,
-    projectsCount: 12,
-    lastActivity: new Date("2024-01-20"),
-    joinedDate: new Date("2022-11-05"),
-    tags: ["enterprise", "finance"],
-  },
-  {
-    id: "client_5",
-    name: "Lisa Anderson",
-    email: "lisa@startupventure.io",
-    phone: "+1 (403) 555-0654",
-    company: "Startup Venture",
-    avatar: "https://randomuser.me/api/portraits/women/5.jpg",
-    status: "pending",
-    totalRevenue: 15000,
-    projectsCount: 2,
-    lastActivity: new Date("2024-01-15"),
-    joinedDate: new Date("2024-01-01"),
-    tags: ["startup"],
-  },
-  {
-    id: "client_6",
-    name: "James Taylor",
-    email: "j.taylor@meditech.ca",
-    phone: "+1 (613) 555-0987",
-    company: "MediTech Solutions",
-    avatar: "https://randomuser.me/api/portraits/men/6.jpg",
-    status: "active",
-    totalRevenue: 156000,
-    projectsCount: 9,
-    lastActivity: new Date("2024-01-17"),
-    joinedDate: new Date("2023-02-28"),
-    tags: ["healthcare", "enterprise"],
-  },
-  {
-    id: "client_7",
-    name: "Amanda Martinez",
-    email: "amanda@edulearn.org",
-    phone: "+1 (204) 555-0147",
-    company: "EduLearn Institute",
-    avatar: "https://randomuser.me/api/portraits/women/7.jpg",
-    status: "active",
-    totalRevenue: 45000,
-    projectsCount: 3,
-    lastActivity: new Date("2024-01-19"),
-    joinedDate: new Date("2023-09-15"),
-    tags: ["education", "non-profit"],
-  },
-  {
-    id: "client_8",
-    name: "Robert Garcia",
-    email: "rgarcia@constructco.ca",
-    phone: "+1 (780) 555-0258",
-    company: "ConstructCo Ltd.",
-    avatar: "https://randomuser.me/api/portraits/men/8.jpg",
-    status: "inactive",
-    totalRevenue: 32000,
-    projectsCount: 2,
-    lastActivity: new Date("2023-12-10"),
-    joinedDate: new Date("2023-06-20"),
-    tags: ["construction"],
-  },
-  {
-    id: "client_9",
-    name: "Jennifer Lee",
-    email: "jennifer@designstudio.com",
-    phone: "+1 (647) 555-0369",
-    company: "Creative Design Studio",
-    avatar: "https://randomuser.me/api/portraits/women/9.jpg",
-    status: "active",
-    totalRevenue: 78000,
-    projectsCount: 6,
-    lastActivity: new Date("2024-01-18"),
-    joinedDate: new Date("2023-04-12"),
-    tags: ["creative", "design"],
-  },
-  {
-    id: "client_10",
-    name: "William Thompson",
-    email: "w.thompson@lawfirm.ca",
-    phone: "+1 (416) 555-0741",
-    company: "Thompson & Associates",
-    avatar: "https://randomuser.me/api/portraits/men/10.jpg",
-    status: "active",
-    totalRevenue: 189000,
-    projectsCount: 7,
-    lastActivity: new Date("2024-01-16"),
-    joinedDate: new Date("2022-08-30"),
-    tags: ["legal", "enterprise"],
-  },
-];
-
-// Sample groups data
-const initialGroups: ClientGroup[] = [
-  {
-    id: "group_1",
-    name: "Enterprise Clients",
-    description: "High-value enterprise customers with annual contracts over $100k",
-    color: "hsl(var(--primary))",
-    icon: "crown",
-    type: "tier",
-    members: sampleClients.filter((c) => c.tags?.includes("enterprise")),
-    memberCount: 4,
-    totalRevenue: 715000,
-    avgRevenue: 178750,
-    isDefault: false,
-    isAutomatic: true,
-    rules: [
-      { id: "r1", field: "totalRevenue", operator: "greaterThan", value: "100000" },
-    ],
-    createdBy: "John Smith",
-    createdAt: new Date("2023-06-01"),
-  },
-  {
-    id: "group_2",
-    name: "Startup Partners",
-    description: "Early-stage startups and emerging businesses",
-    color: "hsl(var(--success))",
-    icon: "zap",
-    type: "segment",
-    members: sampleClients.filter((c) => c.tags?.includes("startup")),
-    memberCount: 2,
-    totalRevenue: 113500,
-    avgRevenue: 56750,
-    isDefault: false,
-    isAutomatic: false,
-    createdBy: "Emily Davis",
-    createdAt: new Date("2023-08-15"),
-  },
-  {
-    id: "group_3",
-    name: "Healthcare Sector",
-    description: "Clients in healthcare and medical technology industries",
-    color: "hsl(var(--info))",
-    icon: "heart",
-    type: "industry",
-    members: sampleClients.filter((c) => c.tags?.includes("healthcare")),
-    memberCount: 1,
-    totalRevenue: 156000,
-    avgRevenue: 156000,
-    isDefault: false,
-    isAutomatic: true,
-    rules: [
-      { id: "r2", field: "industry", operator: "equals", value: "healthcare" },
-    ],
-    createdBy: "Sarah Johnson",
-    createdAt: new Date("2023-09-20"),
-  },
-  {
-    id: "group_4",
-    name: "VIP Clients",
-    description: "Top-tier clients requiring premium support and services",
-    color: "hsl(var(--warning))",
-    icon: "gem",
-    type: "tier",
-    members: sampleClients.filter((c) => c.totalRevenue > 150000),
-    memberCount: 3,
-    totalRevenue: 590000,
-    avgRevenue: 196667,
-    isDefault: false,
-    isAutomatic: true,
-    rules: [
-      { id: "r3", field: "totalRevenue", operator: "greaterThan", value: "150000" },
-    ],
-    createdBy: "John Smith",
-    createdAt: new Date("2023-05-10"),
-  },
-  {
-    id: "group_5",
-    name: "Creative & Design",
-    description: "Clients in creative industries including design and media",
-    color: "#EC4899",
-    icon: "star",
-    type: "industry",
-    members: sampleClients.filter((c) => c.tags?.includes("creative") || c.tags?.includes("design")),
-    memberCount: 1,
-    totalRevenue: 78000,
-    avgRevenue: 78000,
-    isDefault: false,
-    isAutomatic: false,
-    createdBy: "Mike Wilson",
-    createdAt: new Date("2023-10-05"),
-  },
-  {
-    id: "group_6",
-    name: "New Clients (2024)",
-    description: "Clients who joined in 2024",
-    color: "hsl(var(--primary))",
-    icon: "users",
-    type: "segment",
-    members: sampleClients.filter((c) => c.joinedDate >= new Date("2024-01-01")),
-    memberCount: 1,
-    totalRevenue: 15000,
-    avgRevenue: 15000,
-    isDefault: false,
-    isAutomatic: true,
-    rules: [
-      { id: "r4", field: "joinedDate", operator: "after", value: "2024-01-01" },
-    ],
-    createdBy: "System",
-    createdAt: new Date("2024-01-01"),
-  },
-  {
-    id: "group_7",
-    name: "All Clients",
-    description: "Default group containing all clients",
-    color: "hsl(var(--muted-foreground))",
-    icon: "folder",
-    type: "custom",
-    members: sampleClients,
-    memberCount: 10,
-    totalRevenue: sampleClients.reduce((acc, c) => acc + c.totalRevenue, 0),
-    avgRevenue: sampleClients.reduce((acc, c) => acc + c.totalRevenue, 0) / 10,
-    isDefault: true,
-    isAutomatic: true,
-    createdBy: "System",
-    createdAt: new Date("2022-01-01"),
-  },
-];
-
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================
@@ -596,236 +249,177 @@ const getRelativeTime = (date: Date): string => {
 };
 
 // ============================================
-// STAT CARD COMPONENT
+// TEMPLATE HELPERS (Planora Contacts.jsx row / company card)
 // ============================================
 
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: number | string;
-  subtitle?: string;
-  icon: LucideIcon;
-  color: string;
-  trend?: { value: number; label: string };
-  delay?: number;
-}) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="client-groups-stat-card relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">
-            {typeof value === "number" ? formatNumber(value) : value}
-          </p>
-          {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
-          {trend && (
-            <div className="flex items-center gap-1 mt-2">
-              {trend.value >= 0 ? (
-                <ArrowUpRight size={14} className="text-success" />
-              ) : (
-                <ArrowDownRight size={14} className="text-destructive" />
-              )}
-              <span
-                className={cn(
-                  "text-xs font-semibold",
-                  trend.value >= 0 ? "text-success" : "text-destructive"
-                )}
-              >
-                {Math.abs(trend.value)}%
-              </span>
-              <span className="text-xs text-muted-foreground">{trend.label}</span>
-            </div>
-          )}
-        </div>
-        <div
-          className="w-12 h-12 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${color}15` }}
-        >
-          <Icon size={22} style={{ color }} />
-        </div>
-      </div>
-    </motion.div>
-  );
+/** Group icon id → template icon name. */
+const GROUP_TPL_ICON: Record<string, string> = {
+  users: "users",
+  crown: "crown",
+  gem: "sparkle",
+  star: "star",
+  shield: "shield",
+  heart: "heart",
+  award: "trophy",
+  target: "target",
+  zap: "zap",
+  building: "building",
+  briefcase: "briefcase",
+  globe: "globe",
+  folder: "archive",
+  layers: "layers",
+  tag: "tag",
 };
 
-// ============================================
-// GROUP CARD COMPONENT
-// ============================================
+const GROUP_TYPE_TONE: Record<string, string> = {
+  segment: "accent",
+  tier: "amber",
+  industry: "blue",
+  region: "teal",
+  custom: "muted",
+};
 
-const GroupCard = ({
-  group,
-  onClick,
-  onEdit,
-  onDelete,
-  onManageMembers,
-  delay = 0,
-}: {
+const GROUP_TYPE_ICON: Record<string, string> = {
+  segment: "pie",
+  tier: "crown",
+  industry: "building",
+  region: "globe",
+  custom: "tag",
+};
+
+const csvCell = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+
+const downloadCsv = (filename: string, rows: unknown[][]) => {
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+};
+
+const slugOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "group";
+
+/** Download the real members of a group as CSV. */
+const exportGroupMembers = (group: ClientGroup) =>
+  downloadCsv(`${slugOf(group.name)}-members.csv`, [
+    ["Name", "Company", "Email", "Phone", "Status", "Revenue"],
+    ...group.members.map((m) => [m.name, m.company, m.email, m.phone, m.status, m.totalRevenue]),
+  ]);
+
+/** Open the mail client addressed to every member with an email. */
+const emailGroup = (group: ClientGroup) => {
+  const emails = group.members.map((m) => m.email).filter(Boolean);
+  if (emails.length) window.location.href = `mailto:?bcc=${emails.map(encodeURIComponent).join(",")}`;
+};
+
+type GroupActionProps = {
   group: ClientGroup;
   onClick: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onManageMembers: () => void;
-  delay?: number;
-}) => {
-  const IconComponent = groupIcons[group.icon] || Users;
+};
+
+const groupMenu = (p: GroupActionProps) => {
+  const hasEmails = p.group.members.some((m) => m.email);
+  return [
+    { label: "View Details", icon: "eye", run: p.onClick },
+    { label: "Manage Members", icon: "users", run: p.onManageMembers },
+    { label: "Edit Group", icon: "edit", run: p.onEdit },
+    "divider",
+    ...(hasEmails ? [{ label: "Email Group", icon: "mail", run: () => emailGroup(p.group) }] : []),
+    { label: "Export Members", icon: "download", run: () => exportGroupMembers(p.group) },
+    ...(!p.group.isDefault ? ["divider", { label: "Delete", icon: "trash", tone: "danger", run: p.onDelete }] : []),
+  ];
+};
+
+const GroupIcon = ({ group, size = 40 }: { group: ClientGroup; size?: number }) => (
+  <span
+    className="lp-ic"
+    style={{ "--kc": group.color, width: size, height: size, borderRadius: Math.round(size / 3.4) } as React.CSSProperties}
+    aria-hidden="true"
+  >
+    <TplIcon name={GROUP_TPL_ICON[group.icon] || "users"} size={Math.round(size * 0.48)} />
+  </span>
+);
+
+const MemberStack = ({ group, max }: { group: ClientGroup; max: number }) =>
+  group.members.length ? (
+    <AvatarStack
+      people={group.members.map((m) => ({ id: m.id, name: m.name || m.email || "Client", hue: hueOf(m.name || m.id) }))}
+      max={max}
+      size={26}
+    />
+  ) : (
+    <span className="muted">No members yet</span>
+  );
+
+// ============================================
+// GROUP CARD COMPONENT (template `.co-card`)
+// ============================================
+
+const GroupCard = ({ index = 0, ...p }: GroupActionProps & { index?: number }) => {
+  const { group } = p;
   const typeInfo = getTypeInfo(group.type);
-
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="client-groups-card relative bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg transition-all group cursor-pointer"
-      onClick={onClick}
+    <Card
+      as="article"
+      className="co-card"
+      style={{ "--i": index, "--lc": group.color }}
+      role="button"
+      tabIndex={0}
+      onClick={p.onClick}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        p.onClick();
+      }}
     >
-      {/* Color Header */}
-      <div
-        className="client-groups-card-banner"
-        style={{ background: `linear-gradient(125deg, ${group.color}ae, ${group.color})` }}
-      />
-
-      {/* Actions */}
-      <div
-        className="absolute top-5 right-4 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 rounded-md bg-card backdrop-blur-sm hover:bg-card"
-            >
-              <MoreHorizontal size={16} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 rounded-md">
-            <DropdownMenuItem onClick={onClick} className="rounded-md">
-              <Eye size={14} className="mr-2" /> View Details
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onManageMembers} className="rounded-md">
-              <Users size={14} className="mr-2" /> Manage Members
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onEdit} className="rounded-md">
-              <Pencil size={14} className="mr-2" /> Edit Group
-            </DropdownMenuItem>
-            <DropdownMenuItem className="rounded-md">
-              <Copy size={14} className="mr-2" /> Duplicate
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="rounded-md">
-              <Mail size={14} className="mr-2" /> Email Group
-            </DropdownMenuItem>
-            <DropdownMenuItem className="rounded-md">
-              <Download size={14} className="mr-2" /> Export Members
-            </DropdownMenuItem>
-            {!group.isDefault && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={onDelete}
-                  className="rounded-md text-destructive focus:text-destructive"
-                >
-                  <Trash2 size={14} className="mr-2" /> Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <span className="co-band" />
+      <div className="co-top">
+        <GroupIcon group={group} size={46} />
+        <div className="co-name">
+          <h4>{group.name}</h4>
+          <small>{group.description || typeInfo.description}</small>
+        </div>
+        <span onClick={(e) => e.stopPropagation()}>
+          <Menu icon="dotsV" size={18} label={`Actions for ${group.name}`} items={groupMenu(p)} />
+        </span>
       </div>
-
-      <div className="p-5">
-        {/* Header */}
-        <div className="flex items-start gap-4 mb-4">
-          <div
-            className="w-14 h-14 rounded-md flex items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: `${group.color}15` }}
-          >
-            <IconComponent size={28} style={{ color: group.color }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
-                {group.name}
-              </h3>
-              {group.isDefault && (
-                <span className="px-2 py-0.5 bg-subtle text-muted-foreground text-xs font-medium rounded">
-                  Default
-                </span>
-              )}
-              {group.isAutomatic && (
-                <span title="Auto-updated"><Zap size={14} className="text-warning" /></span>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground line-clamp-2">{group.description}</p>
-          </div>
-        </div>
-
-        {/* Type Badge */}
-        <div className="mb-4">
-          <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium capitalize"
-            style={{ backgroundColor: `${group.color}10`, color: group.color }}
-          >
-            <Tag size={12} />
-            {typeInfo.name}
-          </span>
-        </div>
-
-        {/* Stats */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
-          <div className="text-center p-3 bg-background rounded-md">
-            <p className="text-lg font-bold text-foreground">{group.memberCount}</p>
-            <p className="text-xs text-muted-foreground">Members</p>
-          </div>
-          <div className="text-center p-3 bg-background rounded-md">
-            <p className="text-lg font-bold text-primary">{formatCurrency(group.totalRevenue)}</p>
-            <p className="text-xs text-muted-foreground">Total Revenue</p>
-          </div>
-          <div className="text-center p-3 bg-background rounded-md">
-            <p className="text-lg font-bold text-warning">{formatCurrency(group.avgRevenue)}</p>
-            <p className="text-xs text-muted-foreground">Avg Revenue</p>
-          </div>
-        </div>
-
-        {/* Members Preview */}
-        <div className="flex items-center justify-between pt-4 border-t border-border">
-          <div className="flex -space-x-2">
-            {group.members.slice(0, 5).map((member) => (
-              <Avatar key={member.id} className="h-8 w-8 border-2 border-card">
-                <AvatarImage src={member.avatar} />
-                <AvatarFallback className="text-xs bg-border">
-                  {getInitials(member.name)}
-                </AvatarFallback>
-              </Avatar>
-            ))}
-            {group.memberCount > 5 && (
-              <div className="h-8 w-8 rounded-full bg-subtle border-2 border-card flex items-center justify-center text-xs font-medium text-muted-foreground">
-                +{group.memberCount - 5}
-              </div>
-            )}
-          </div>
-          <span className="text-xs text-muted-foreground">
-            Updated {getRelativeTime(group.updatedAt || group.createdAt)}
-          </span>
-        </div>
+      <div className="lp-chips" style={{ margin: "14px 0 0" }}>
+        <Chip tone={GROUP_TYPE_TONE[group.type] || "muted"} dot>
+          {typeInfo.name}
+        </Chip>
+        {group.isDefault ? <Chip tone="muted">Default</Chip> : null}
+        {group.isAutomatic ? <Chip tone="amber">Auto-updated</Chip> : null}
       </div>
-    </motion.div>
+      <dl className="co-stats">
+        <div>
+          <dt>Members</dt>
+          <dd>{formatNumber(group.memberCount)}</dd>
+        </div>
+        <div>
+          <dt>Total Revenue</dt>
+          <dd>{formatCurrency(group.totalRevenue)}</dd>
+        </div>
+        <div>
+          <dt>Avg Revenue</dt>
+          <dd>{formatCurrency(group.avgRevenue)}</dd>
+        </div>
+        <div>
+          <dt>Created by</dt>
+          <dd>{group.createdBy}</dd>
+        </div>
+      </dl>
+      <div className="co-foot">
+        <MemberStack group={group} max={5} />
+        <span className="muted">Updated {getRelativeTime(group.updatedAt || group.createdAt)}</span>
+      </div>
+    </Card>
   );
 };
 
@@ -837,206 +431,69 @@ const MobileGroupCard = ({
   group: ClientGroup;
   onView: () => void;
   onDelete: () => void;
-}) => {
-  const IconComponent = groupIcons[group.icon] || Users;
-  const typeInfo = getTypeInfo(group.type);
-
-  return (
-    <SwipeActionCard onView={onView} onDelete={onDelete}>
-      <div
-        className="client-groups-mobile-card rounded-2xl border border-border bg-card p-4"
-        onClick={onView}
-      >
-        <div className="flex items-start gap-3">
-          <div
-            className="flex h-12 w-12 items-center justify-center rounded-2xl"
-            style={{ backgroundColor: `${group.color}15` }}
-          >
-            <IconComponent size={22} style={{ color: group.color }} />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-foreground">{group.name}</p>
-                <p className="truncate text-sm text-muted-foreground">{group.description || typeInfo.name}</p>
-              </div>
-              <span
-                className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                style={{ backgroundColor: `${group.color}10`, color: group.color }}
-              >
-                {typeInfo.name}
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-background px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Members</p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{group.memberCount}</p>
-              </div>
-              <div className="rounded-xl bg-background px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Revenue</p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{formatCurrency(group.totalRevenue)}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </SwipeActionCard>
-  );
-};
+}) => (
+  <SwipeActionCard onView={onView} onDelete={onDelete}>
+    <GroupCard group={group} onClick={onView} onEdit={onView} onDelete={onDelete} onManageMembers={onView} />
+  </SwipeActionCard>
+);
 
 // ============================================
-// GROUP TABLE ROW COMPONENT
+// GROUP TABLE ROW COMPONENT (template `.ct-table` row)
 // ============================================
 
-const GroupTableRow = ({
-  group,
-  onClick,
-  onEdit,
-  onDelete,
-  onManageMembers,
-}: {
-  group: ClientGroup;
-  onClick: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onManageMembers: () => void;
-}) => {
-  const IconComponent = groupIcons[group.icon] || Users;
+const GroupTableRow = ({ index = 0, ...p }: GroupActionProps & { index?: number }) => {
+  const { group } = p;
   const typeInfo = getTypeInfo(group.type);
   const { isTablet } = useIsMobile();
-
   return (
-    <TableRow className="group hover:bg-background cursor-pointer" onClick={onClick}>
-      <TableCell>
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-md flex items-center justify-center"
-            style={{ backgroundColor: `${group.color}15` }}
-          >
-            <IconComponent size={20} style={{ color: group.color }} />
-          </div>
+    <tr className="click" style={{ "--i": index } as React.CSSProperties} onClick={p.onClick}>
+      <td className="td-person">
+        <div className="person">
+          <GroupIcon group={group} size={38} />
           <div>
-            <div className="flex items-center gap-2">
-              <p className="font-medium text-foreground group-hover:text-primary transition-colors">
-                {group.name}
-              </p>
-              {group.isDefault && (
-                <span className="px-1.5 py-0.5 bg-subtle text-muted-foreground text-[10px] font-medium rounded">
+            <strong>
+              {group.name}
+              {group.isDefault ? (
+                <Chip tone="muted" className="sm" style={{ marginLeft: 8 }}>
                   Default
+                </Chip>
+              ) : null}
+              {group.isAutomatic ? (
+                <span data-tip="Auto-updated" style={{ marginLeft: 6, color: "var(--amber)", display: "inline-flex", verticalAlign: "middle" }}>
+                  <TplIcon name="zap" size={13} />
                 </span>
-              )}
-              {group.isAutomatic && (
-                <Zap size={12} className="text-warning" />
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground truncate max-w-[250px]">
-              {group.description}
-            </p>
+              ) : null}
+            </strong>
+            <small>{group.description || "—"}</small>
           </div>
         </div>
-      </TableCell>
-      <TableCell>
-        <span
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium capitalize"
-          style={{ backgroundColor: `${group.color}10`, color: group.color }}
-        >
+      </td>
+      <td>
+        <Chip tone={GROUP_TYPE_TONE[group.type] || "muted"} dot>
           {typeInfo.name}
+        </Chip>
+      </td>
+      <td>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <MemberStack group={group} max={3} />
+          {group.memberCount > 0 ? <b>{group.memberCount}</b> : null}
         </span>
-      </TableCell>
-      <TableCell>
-        <div className="flex items-center gap-2">
-          <div className="flex -space-x-1">
-            {group.members.slice(0, 3).map((member) => (
-              <Avatar key={member.id} className="h-6 w-6 border border-card">
-                <AvatarImage src={member.avatar} />
-                <AvatarFallback className="text-[10px] bg-border">
-                  {getInitials(member.name)}
-                </AvatarFallback>
-              </Avatar>
-            ))}
-          </div>
-          <span className="text-sm font-medium text-foreground">{group.memberCount}</span>
-        </div>
-      </TableCell>
-      <TableCell>
-        <span className="font-semibold text-foreground">
-          {formatCurrency(group.totalRevenue)}
+      </td>
+      <td className="num">{formatCurrency(group.totalRevenue)}</td>
+      {!isTablet && <td className="num muted">{formatCurrency(group.avgRevenue)}</td>}
+      {!isTablet && <td className="muted nowrap">{formatDate(group.createdAt)}</td>}
+      <td className="td-menu" onClick={(e) => e.stopPropagation()}>
+        <span className="lp-acts">
+          <button type="button" className="icon-btn sm" onClick={p.onManageMembers} aria-label={`Manage members of ${group.name}`} data-tip="Manage Members">
+            <TplIcon name="users" size={16} />
+          </button>
+          <button type="button" className="icon-btn sm" onClick={p.onEdit} aria-label={`Edit ${group.name}`} data-tip="Edit">
+            <TplIcon name="edit" size={16} />
+          </button>
+          <Menu label={`Actions for ${group.name}`} items={groupMenu(p)} />
         </span>
-      </TableCell>
-      {!isTablet && (
-        <TableCell>
-          <span className="text-sm text-muted-foreground">
-            {formatCurrency(group.avgRevenue)}
-          </span>
-        </TableCell>
-      )}
-      {!isTablet && (
-        <TableCell>
-          <span className="text-sm text-muted-foreground">
-            {formatDate(group.createdAt)}
-          </span>
-        </TableCell>
-      )}
-      <TableCell>
-        <div
-          className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onClick}>
-                  <Eye size={16} className="text-muted-foreground" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>View Details</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onManageMembers}>
-                  <Users size={16} className="text-muted-foreground" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Manage Members</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
-                  <Pencil size={16} className="text-muted-foreground" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Edit</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                <MoreVertical size={16} className="text-muted-foreground" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 rounded-md">
-              <DropdownMenuItem className="rounded-md">
-                <Mail size={14} className="mr-2" /> Email Group
-              </DropdownMenuItem>
-              <DropdownMenuItem className="rounded-md">
-                <Download size={14} className="mr-2" /> Export Members
-              </DropdownMenuItem>
-              <DropdownMenuItem className="rounded-md">
-                <Copy size={14} className="mr-2" /> Duplicate
-              </DropdownMenuItem>
-              {!group.isDefault && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive">
-                    <Trash2 size={14} className="mr-2" /> Delete
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </TableCell>
-    </TableRow>
+      </td>
+    </tr>
   );
 };
 
@@ -1735,6 +1192,7 @@ const GroupDetailsDialog = ({
 const ClientGroupsPage = () => {
   const { toast } = useToast();
   const { isMobile, isTablet } = useIsMobile();
+  const navigate = useNavigate();
 
   // State
   const [groups, setGroups] = useState<ClientGroup[]>([]);
@@ -2039,417 +1497,257 @@ const ClientGroupsPage = () => {
   const hasActiveFilters =
     Boolean(searchQuery) || selectedType !== "all" || sortBy !== "name";
 
+  const clearFilters = () => {
+    setSearchQuery("");
+    setSelectedType("all");
+    setSortBy("name");
+  };
+
+  const handleExportGroups = () =>
+    downloadCsv("client-groups.csv", [
+      ["Name", "Type", "Description", "Members", "Total Revenue", "Avg Revenue", "Default", "Automatic", "Created By", "Created"],
+      ...filteredGroups.map((g) => [
+        g.name,
+        getTypeInfo(g.type).name,
+        g.description,
+        g.memberCount,
+        g.totalRevenue,
+        Math.round(g.avgRevenue),
+        g.isDefault ? "Yes" : "No",
+        g.isAutomatic ? "Yes" : "No",
+        g.createdBy,
+        g.createdAt.toISOString().slice(0, 10),
+      ]),
+    ]);
+
+  const typeCounts = groupTypes.map((type) => ({ id: type.id, name: type.name, v: groups.filter((g) => g.type === type.id).length }));
+  const typeColors = groupTypes.map((type) => TONE_COLOR[GROUP_TYPE_TONE[type.id] || "muted"]);
+  const sortOptions = [
+    { value: "name", label: "Name" },
+    { value: "members", label: "Members" },
+    { value: "revenue", label: "Revenue" },
+    { value: "created", label: "Date Created" },
+  ];
+  const typeOptions = [{ value: "all", label: "All Types" }, ...groupTypes.map((type) => ({ value: type.id, label: type.name }))];
+  const totalMembers = groups.reduce((acc, g) => acc + g.memberCount, 0);
+  const topGroupRevenue = groups.reduce((max, g) => Math.max(max, g.totalRevenue), 0);
+
   return (
-    <div className="client-groups-reference-page min-h-full" {...handlers}>
-      <PullToRefreshIndicator
-        pullDistance={isMobile ? pullDistance : 0}
-        isRefreshing={isRefreshing}
+    <TplPage
+      root="lp-page client-groups-page"
+      testId="client-groups-page"
+      onTouchStart={handlers.onTouchStart}
+      onTouchMove={handlers.onTouchMove}
+      onTouchEnd={handlers.onTouchEnd}
+    >
+      <PullToRefreshIndicator pullDistance={isMobile ? pullDistance : 0} isRefreshing={isRefreshing} />
+
+      <PageHead eyebrow="Clients" title="Client Groups" sub="Organize and segment your clients for targeted management">
+        {isMobile ? (
+          <>
+            <button type="button" className="icon-btn" onClick={fetchData} aria-label="Refresh groups" data-tip="Refresh">
+              <TplIcon name="refresh" size={17} className={loading ? "spin" : undefined} />
+            </button>
+            <button type="button" className="icon-btn" onClick={() => setIsFilterDrawerOpen(true)} aria-label="Open filters" data-tip="Filters">
+              <TplIcon name="filter" size={17} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn outline" onClick={() => navigate("/data-import")}>
+              <TplIcon name="upload" size={16} /> Import
+            </button>
+            <button type="button" className="btn outline" onClick={handleExportGroups} disabled={filteredGroups.length === 0}>
+              <TplIcon name="download" size={16} /> Export
+            </button>
+            <button type="button" className="btn accent" onClick={handleCreateGroup}>
+              <TplIcon name="plus" size={17} stroke={2.4} /> Create Group
+            </button>
+          </>
+        )}
+      </PageHead>
+
+      {isOffline ? <TplNotice>You&apos;re offline. Showing the most recently loaded client groups.</TplNotice> : null}
+
+      <KpiRow
+        cards={[
+          { id: "groups", label: "Total Groups", icon: "layers", value: stats.totalGroups, note: `${groups.filter((g) => g.isAutomatic).length} auto-updated`, color: "var(--accent)" },
+          { id: "clients", label: "Total Clients", icon: "users", value: stats.totalClients, note: `${formatNumber(totalMembers)} memberships`, color: "var(--blue)" },
+          { id: "avg", label: "Avg Group Size", icon: "target", value: stats.avgGroupSize, note: "clients per group", color: "var(--green)" },
+          { id: "revenue", label: "Total Revenue", icon: "dollar", value: stats.totalRevenue, fmt: (n) => formatCurrency(n), note: "across all groups", color: "var(--teal)" },
+          {
+            id: "top",
+            label: "Top Group",
+            icon: "crown",
+            value: 0,
+            display: stats.topGroup,
+            note: groups.length ? `by revenue · ${formatCurrency(topGroupRevenue)}` : "by revenue",
+            color: "var(--amber)",
+            ring: stats.totalRevenue > 0 ? topGroupRevenue / stats.totalRevenue : undefined,
+          },
+        ]}
       />
 
-      <main className="w-full min-w-0 overflow-x-hidden overflow-y-auto pb-24 md:pb-0">
-        {/* Header */}
-        <div className="crm-module-header sticky top-0 z-10 bg-card backdrop-blur-md border-b border-border">
-          <div className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 lg:px-8">
-            <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-              <div>
-                <div className="hidden sm:flex items-center gap-2 text-sm text-muted-foreground mb-1">
-                  <Link to="/dashboard" className="hover:text-primary">
-                    Dashboard
-                  </Link>
-                  <ChevronRight size={14} />
-                  <Link to="/clients" className="hover:text-primary">
-                    Clients
-                  </Link>
-                  <ChevronRight size={14} />
-                  <span className="text-foreground">Groups</span>
-                </div>
-                <h1 className="crm-toolbar-title">Client Groups</h1>
-                <p className="text-muted-foreground mt-1">
-                  Organize and segment your clients for targeted management
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 sm:gap-3 xl:justify-end">
-                {!isMobile && (
-                  <Button variant="outline" className="rounded-md gap-2">
-                    <Upload size={16} />
-                    Import
-                  </Button>
-                )}
-                {!isMobile && (
-                  <Button variant="outline" className="rounded-md gap-2">
-                    <Download size={16} />
-                    Export
-                  </Button>
-                )}
-                {!isMobile && (
-                  <Button
-                    onClick={handleCreateGroup}
-                    className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2"
-                  >
-                    <Plus size={16} />
-                    Create Group
-                  </Button>
-                )}
-                {isMobile && (
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="rounded-md"
-                    onClick={fetchData}
-                    aria-label="Refresh groups"
-                  >
-                    <RefreshCw size={16} />
-                  </Button>
-                )}
-                {isMobile && (
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="rounded-md"
-                    onClick={() => setIsFilterDrawerOpen(true)}
-                    aria-label="Open filters"
-                  >
-                    <Filter size={16} />
-                  </Button>
-                )}
-              </div>
-            </div>
-
-            {/* Stats */}
-            <div
-              className={cn(
-                "gap-3 sm:gap-4",
-                isMobile
-                  ? "flex overflow-x-auto pb-1"
-                  : "grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
-              )}
-            >
-              {[
-                {
-                  title: "Total Groups",
-                  value: stats.totalGroups,
-                  icon: Layers,
-                  color: "hsl(var(--primary))",
-                  delay: 0,
-                },
-                {
-                  title: "Total Clients",
-                  value: stats.totalClients,
-                  icon: Users,
-                  color: "hsl(var(--info))",
-                  delay: 0.05,
-                },
-                {
-                  title: "Avg Group Size",
-                  value: stats.avgGroupSize,
-                  subtitle: "clients per group",
-                  icon: Target,
-                  color: "hsl(var(--success))",
-                  delay: 0.1,
-                },
-                {
-                  title: "Total Revenue",
-                  value: formatCurrency(stats.totalRevenue),
-                  icon: CircleDollarSign,
-                  color: "hsl(var(--primary))",
-                  trend: { value: 12.5, label: "vs last month" },
-                  delay: 0.15,
-                },
-                {
-                  title: "Top Group",
-                  value: stats.topGroup,
-                  subtitle: "by revenue",
-                  icon: Crown,
-                  color: "hsl(var(--warning))",
-                  delay: 0.2,
-                },
-              ].map((card) => (
-                <div
-                  key={card.title}
-                  className={cn(isMobile && "min-w-[220px] flex-none")}
-                >
-                  <StatCard {...card} />
-                </div>
+      <div className="lp-split">
+        <aside className="lp-rail">
+          <Card d={180}>
+            <CardHead title="Group types" sub="Filter by how groups are built" />
+            <div className="lp-quick">
+              <button type="button" className={cn(selectedType === "all" && "on")} onClick={() => setSelectedType("all")}>
+                <TplIcon name="layers" size={16} />
+                <span>All Types</span>
+                <b>{groups.length}</b>
+              </button>
+              {typeCounts.map((type) => (
+                <button key={type.id} type="button" className={cn(selectedType === type.id && "on")} onClick={() => setSelectedType(type.id)}>
+                  <TplIcon name={GROUP_TYPE_ICON[type.id] || "tag"} size={16} />
+                  <span>{type.name}</span>
+                  <b>{type.v}</b>
+                </button>
               ))}
             </div>
-          </div>
-
-          {/* Filters Bar */}
-          <div className="border-t border-border">
-            <div className="mx-auto w-full max-w-[1600px] px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
-            {isMobile ? (
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search
-                      size={16}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                    />
-                    <Input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search groups..."
-                      className="h-10 rounded-md border-border pl-9 focus:border-primary focus:ring-primary/20"
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="rounded-md"
-                    onClick={() => setViewMode((prev) => (prev === "grid" ? "list" : "grid"))}
-                    aria-label="Toggle layout"
-                  >
-                    {viewMode === "grid" ? <List size={16} /> : <LayoutGrid size={16} />}
-                  </Button>
+          </Card>
+          <Card className="src-card" d={240}>
+            <CardHead title="Groups by type" sub="Across every client group" />
+            {groups.length ? (
+              <>
+                <div style={{ display: "grid", placeItems: "center", margin: "6px 0 14px" }}>
+                  <Donut data={typeCounts} colors={typeColors} size={150} stroke={20}>
+                    <span className="donut-txt">
+                      <small>Total</small>
+                      <strong>{groups.length}</strong>
+                      <em>groups</em>
+                    </span>
+                  </Donut>
                 </div>
-                <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                  <Badge className="rounded-full bg-primary/10 px-3 py-1 text-primary">
-                    {filteredGroups.length} groups
-                  </Badge>
-                  {selectedType !== "all" && (
-                    <Badge variant="outline" className="rounded-full px-3 py-1">
-                      {getTypeInfo(selectedType).name}
-                    </Badge>
-                  )}
-                  {sortBy !== "name" && (
-                    <Badge variant="outline" className="rounded-full px-3 py-1 capitalize">
-                      Sort: {sortBy}
-                    </Badge>
-                  )}
-                  {hasActiveFilters && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setSelectedType("all");
-                        setSortBy("name");
-                      }}
-                      className="h-8 rounded-full px-3 text-muted-foreground"
-                    >
-                      <X size={14} className="mr-1" />
-                      Clear
-                    </Button>
-                  )}
-                </div>
-              </div>
+                <ul className="src-legend">
+                  {typeCounts.map((item, index) => (
+                    <li key={item.id} style={{ "--i": index } as React.CSSProperties}>
+                      <i className="sw" style={{ background: typeColors[index] }} />
+                      <span>{item.name}</span>
+                      <b>{item.v}</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
             ) : (
-              <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
-                  {/* Search */}
-                  <div className={cn("relative w-full", isTablet ? "max-w-sm" : "xl:w-80 xl:max-w-sm")}>
-                    <Search
-                      size={16}
-                      className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                    />
-                    <Input
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search groups..."
-                      className="pl-9 h-10 rounded-md border-border focus:border-primary focus:ring-primary/20"
-                    />
-                  </div>
-
-                  {/* Type Filter */}
-                  <Select value={selectedType} onValueChange={setSelectedType}>
-                    <SelectTrigger className="h-10 w-full rounded-md sm:w-44">
-                      <Filter size={14} className="mr-2 text-muted-foreground" />
-                      <SelectValue placeholder="Filter by type" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-md">
-                      <SelectItem value="all" className="rounded-md">
-                        All Types
-                      </SelectItem>
-                      {groupTypes.map((type) => (
-                        <SelectItem key={type.id} value={type.id} className="rounded-md">
-                          {type.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  {/* Sort */}
-                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-                    <SelectTrigger className="h-10 w-full rounded-md sm:w-40">
-                      <SelectValue placeholder="Sort by" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-md">
-                      <SelectItem value="name" className="rounded-md">
-                        Name
-                      </SelectItem>
-                      <SelectItem value="members" className="rounded-md">
-                        Members
-                      </SelectItem>
-                      <SelectItem value="revenue" className="rounded-md">
-                        Revenue
-                      </SelectItem>
-                      <SelectItem value="created" className="rounded-md">
-                        Date Created
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-
-                  {/* Clear Filters */}
-                  {hasActiveFilters && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setSelectedType("all");
-                        setSortBy("name");
-                      }}
-                      className="rounded-md text-muted-foreground"
-                    >
-                      <X size={14} className="mr-1" />
-                      Clear
-                    </Button>
-                  )}
-                </div>
-
-                {/* View Toggle */}
-                <div className="flex shrink-0 items-center gap-1 self-start rounded-md bg-subtle p-1 xl:self-auto">
-                  <Button
-                    variant={viewMode === "grid" ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("grid")}
-                    className={cn(
-                      "rounded-md h-8 w-8 p-0",
-                      viewMode === "grid" && "bg-card"
-                    )}
-                  >
-                    <LayoutGrid size={16} />
-                  </Button>
-                  <Button
-                    variant={viewMode === "list" ? "default" : "ghost"}
-                    size="sm"
-                    onClick={() => setViewMode("list")}
-                    className={cn(
-                      "rounded-md h-8 w-8 p-0",
-                      viewMode === "list" && "bg-card"
-                    )}
-                  >
-                    <List size={16} />
-                  </Button>
-                </div>
-              </div>
+              <p className="lp-muted">Types appear as groups are created.</p>
             )}
-            </div>
-          </div>
-        </div>
+          </Card>
+        </aside>
 
-        {/* Content */}
-        <div className="mx-auto w-full max-w-[1600px] page-shell">
-          {isOffline && (
-            <div className="mb-4 rounded-md border border-warning bg-warning px-4 py-3 text-sm text-warning">
-              You&apos;re offline. Showing the most recently loaded client groups.
+        <Card className="ct-table-card" d={200}>
+          <div className="toolbar">
+            <SearchInput value={searchQuery} onChange={(value: string) => setSearchQuery(value)} placeholder="Search groups..." />
+            <span className="grow" />
+            {!isMobile ? (
+              <>
+                <TSelect value={selectedType} onChange={(value: string) => setSelectedType(value)} label="Type" icon="filter" options={typeOptions} />
+                <TSelect value={sortBy} onChange={(value: string) => setSortBy(value as typeof sortBy)} label="Sort by" icon="sort" options={sortOptions} />
+              </>
+            ) : null}
+            <Segmented
+              size="sm"
+              iconOnly
+              label="View"
+              value={viewMode}
+              onChange={(value: "grid" | "list") => setViewMode(value)}
+              items={[
+                { value: "list", label: "List", icon: "list" },
+                { value: "grid", label: "Cards", icon: "grid" },
+              ]}
+            />
+            {!isMobile ? (
+              <button type="button" className="icon-btn" onClick={fetchData} disabled={loading} aria-label="Refresh groups" data-tip="Refresh">
+                <TplIcon name="refresh" size={17} className={loading ? "spin" : undefined} />
+              </button>
+            ) : null}
+          </div>
+
+          {hasActiveFilters && (
+            <div className="lp-chips">
+              {searchQuery && (
+                <button type="button" className="filter-chip" onClick={() => setSearchQuery("")}>
+                  Search: "{searchQuery}" <TplIcon name="close" size={12} />
+                </button>
+              )}
+              {selectedType !== "all" && (
+                <button type="button" className="filter-chip" onClick={() => setSelectedType("all")}>
+                  Type: {getTypeInfo(selectedType).name} <TplIcon name="close" size={12} />
+                </button>
+              )}
+              {sortBy !== "name" && (
+                <button type="button" className="filter-chip" onClick={() => setSortBy("name")}>
+                  Sort: {sortOptions.find((o) => o.value === sortBy)?.label} <TplIcon name="close" size={12} />
+                </button>
+              )}
+              <button type="button" className="link-btn" onClick={clearFilters}>
+                Clear
+              </button>
             </div>
           )}
 
           {loading ? (
-            <ListCardSkeleton rows={isMobile ? 4 : 6} />
+            <TplLoading rows={isMobile ? 4 : 6} />
           ) : loadError ? (
-            <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-card px-6 py-16 text-center">
-              <div className="mb-4 rounded-md bg-destructive/10 p-4 text-destructive">
-                <AlertCircle size={28} />
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">Couldn&apos;t load client groups</h3>
-              <p className="mt-2 max-w-md text-sm text-muted-foreground">{loadError}</p>
-              <Button onClick={fetchData} className="mt-5 bg-primary text-primary-foreground hover:bg-brand-active">
-                <RefreshCw size={16} className="mr-2" />
-                Retry
-              </Button>
-            </div>
+            <TplError title="Couldn't load client groups" body={loadError} onRetry={fetchData} />
           ) : filteredGroups.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex flex-col items-center justify-center py-20"
-            >
-              <div className="w-20 h-20 bg-subtle rounded-full flex items-center justify-center mb-4">
-                <Folder size={32} className="text-muted-foreground" />
-              </div>
-              <h3 className="text-lg font-semibold text-foreground mb-2">
-                {hasActiveFilters ? "No matching groups" : "No groups found"}
-              </h3>
-              <p className="text-muted-foreground mb-6 text-center max-w-md">
-                {hasActiveFilters
-                  ? "Try adjusting your search or filters to find a group."
-                  : "Create your first client group to start organizing your clients."}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                {hasActiveFilters && (
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setSearchQuery("");
-                      setSelectedType("all");
-                      setSortBy("name");
-                    }}
-                    className="rounded-md"
-                  >
-                    Clear Filters
-                  </Button>
-                )}
-                <Button
-                  onClick={handleCreateGroup}
-                  className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2"
-                >
-                  <Plus size={16} />
-                  Create Group
-                </Button>
-              </div>
-            </motion.div>
+            <Empty
+              icon="layers"
+              title={hasActiveFilters ? "No matching groups" : "No groups found"}
+              body={hasActiveFilters ? "Try adjusting your search or filters to find a group." : "Create your first client group to start organizing your clients."}
+              action={
+                <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+                  {hasActiveFilters ? (
+                    <button type="button" className="btn sm outline" onClick={clearFilters}>
+                      <TplIcon name="close" size={15} /> Clear Filters
+                    </button>
+                  ) : null}
+                  <button type="button" className="btn sm accent" onClick={handleCreateGroup}>
+                    <TplIcon name="plus" size={15} /> Create Group
+                  </button>
+                </span>
+              }
+            />
           ) : isMobile ? (
-            <div className="space-y-4">
+            <div className="lp-stack" style={{ gap: 12 }}>
               {filteredGroups.map((group) => (
-                <MobileGroupCard
-                  key={group.id}
-                  group={group}
-                  onView={() => handleViewGroup(group)}
-                  onDelete={() => handleDeleteGroup(group)}
-                />
+                <MobileGroupCard key={group.id} group={group} onView={() => handleViewGroup(group)} onDelete={() => handleDeleteGroup(group)} />
               ))}
             </div>
           ) : viewMode === "grid" ? (
-            <div className={cn("grid gap-6", isTablet ? "grid-cols-2" : "grid-cols-1 md:grid-cols-2 lg:grid-cols-3")}>
-              <AnimatePresence mode="popLayout">
-                {filteredGroups.map((group, index) => (
-                  <GroupCard
-                    key={group.id}
-                    group={group}
-                    onClick={() => handleViewGroup(group)}
-                    onEdit={() => handleEditGroup(group)}
-                    onDelete={() => handleDeleteGroup(group)}
-                    onManageMembers={() => handleManageMembers(group)}
-                    delay={index * 0.05}
-                  />
-                ))}
-              </AnimatePresence>
+            <div className="co-grid lp-grid">
+              {filteredGroups.map((group, index) => (
+                <GroupCard
+                  key={group.id}
+                  index={index}
+                  group={group}
+                  onClick={() => handleViewGroup(group)}
+                  onEdit={() => handleEditGroup(group)}
+                  onDelete={() => handleDeleteGroup(group)}
+                  onManageMembers={() => handleManageMembers(group)}
+                />
+              ))}
             </div>
           ) : (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="bg-card rounded-card border border-border overflow-hidden"
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-background">
-                    <TableHead className="font-semibold">Group</TableHead>
-                    <TableHead className="font-semibold">Type</TableHead>
-                    <TableHead className="font-semibold">Members</TableHead>
-                    <TableHead className="font-semibold">Total Revenue</TableHead>
-                    {!isTablet && <TableHead className="font-semibold">Avg Revenue</TableHead>}
-                    {!isTablet && <TableHead className="font-semibold">Created</TableHead>}
-                    <TableHead className="w-[100px]"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredGroups.map((group) => (
+            <div className="table-wrap">
+              <table className="table ct-table">
+                <thead>
+                  <tr>
+                    <th>Group</th>
+                    <th>Type</th>
+                    <th>Members</th>
+                    <th className="num">Total Revenue</th>
+                    {!isTablet && <th className="num">Avg Revenue</th>}
+                    {!isTablet && <th>Created</th>}
+                    <th className="td-menu" aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredGroups.map((group, index) => (
                     <GroupTableRow
                       key={group.id}
+                      index={index}
                       group={group}
                       onClick={() => handleViewGroup(group)}
                       onEdit={() => handleEditGroup(group)}
@@ -2457,19 +1755,20 @@ const ClientGroupsPage = () => {
                       onManageMembers={() => handleManageMembers(group)}
                     />
                   ))}
-                </TableBody>
-              </Table>
-            </motion.div>
-          )}
-
-          {/* Results Count */}
-          {filteredGroups.length > 0 && (
-            <div className="mt-6 text-center text-sm text-muted-foreground">
-              Showing {filteredGroups.length} of {groups.length} groups
+                </tbody>
+              </table>
             </div>
           )}
-        </div>
-      </main>
+
+          {filteredGroups.length > 0 && (
+            <div className="pager">
+              <span>
+                Showing <b>{filteredGroups.length}</b> of <b>{groups.length}</b> groups
+              </span>
+            </div>
+          )}
+        </Card>
+      </div>
 
       {isMobile && (
         <Button
@@ -2595,7 +1894,7 @@ const ClientGroupsPage = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </TplPage>
   );
 };
 

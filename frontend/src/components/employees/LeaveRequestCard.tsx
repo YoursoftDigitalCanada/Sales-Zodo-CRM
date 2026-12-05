@@ -1,35 +1,14 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { format, differenceInDays } from 'date-fns';
-import { 
-  Calendar, 
-  Clock, 
-  MoreVertical, 
-  Check, 
-  X, 
-  FileText,
-  MessageSquare
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import { useIsMobile } from '@/hooks/useIsMobile';
+import { format } from 'date-fns';
+import { Avatar, Chip, Menu } from '@/components/planora/tpl/ui';
+import { hueFrom } from '@/components/planora/utils';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { LeaveRequest } from './types';
-import { getLeaveTypeConfig, getLeaveStatusConfig, getInitials } from './utils';
+import { getLeaveTypeConfig, getLeaveStatusConfig } from './utils';
+import { LEAVE_STATUS_TONE, LEAVE_TYPE_TONE } from './tpl-tones';
+
+// Leave request tile built from Planora template parts (avatar, chips,
+// "⋯" menu, soft tile like the template's task cards).
 
 interface LeaveRequestCardProps {
   request: LeaveRequest;
@@ -48,230 +27,85 @@ export const LeaveRequestCard: React.FC<LeaveRequestCardProps> = ({
   showActions = true,
   index = 0,
 }) => {
-  const { isMobile } = useIsMobile();
-  const [isActionsOpen, setIsActionsOpen] = React.useState(false);
   const leaveTypeConfig = getLeaveTypeConfig(request.leaveType);
   const statusConfig = getLeaveStatusConfig(request.status);
-  const nameParts = request.employeeName.split(' ');
-
   const isPending = request.status === 'pending';
-  const actionItems = (
-    <>
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-md"
-        onClick={() => {
-          onViewDetails?.(request);
-          setIsActionsOpen(false);
-        }}
-      >
-        <FileText className="mr-2 h-4 w-4" />
-        View Details
-      </Button>
-      {isPending && showActions && (
-        <>
-          <Button
-            variant="ghost"
-            className="w-full justify-start rounded-md text-success hover:bg-success hover:text-success"
-            onClick={() => {
-              onApprove?.(request);
-              setIsActionsOpen(false);
-            }}
-          >
-            <Check className="mr-2 h-4 w-4" />
-            Approve
-          </Button>
-          <Button
-            variant="ghost"
-            className="w-full justify-start rounded-md text-destructive hover:bg-destructive hover:text-destructive"
-            onClick={() => {
-              onReject?.(request);
-              setIsActionsOpen(false);
-            }}
-          >
-            <X className="mr-2 h-4 w-4" />
-            Reject
-          </Button>
-        </>
-      )}
-    </>
-  );
+  const items: any[] = [{ label: 'View Details', icon: 'file', run: () => onViewDetails?.(request) }];
+  if (isPending && showActions) {
+    items.push('divider', { label: 'Approve', icon: 'check', run: () => onApprove?.(request) }, { label: 'Reject', icon: 'close', tone: 'danger', run: () => onReject?.(request) });
+  }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.05 }}
-      className="bg-card rounded-card border border-border shadow-sm overflow-hidden hover:shadow-md transition-shadow"
-    >
-      <div className="p-5">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <Avatar className="h-12 w-12">
-              <AvatarImage src={request.employeeAvatar} />
-              <AvatarFallback className="bg-primary/10 text-primary">
-                {getInitials(nameParts[0], nameParts[1] || '')}
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <h4 className="font-semibold text-foreground">{request.employeeName}</h4>
-              <p className="text-sm text-muted-foreground">{request.employeePosition}</p>
-              <p className="text-xs text-muted-foreground">{request.departmentName}</p>
-            </div>
-          </div>
-          
-          <div className="flex items-center gap-2">
-            <Badge className={`${statusConfig.color} border-0`}>
-              {statusConfig.label}
-            </Badge>
-            {isMobile ? (
-              <>
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsActionsOpen(true)}>
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-                <Sheet open={isActionsOpen} onOpenChange={setIsActionsOpen}>
-                  <SheetContent side="bottom" className="rounded-t-3xl border-border px-5 pb-8 pt-10">
-                    <SheetHeader className="mb-4 text-left">
-                      <SheetTitle>{request.employeeName}</SheetTitle>
-                      <SheetDescription>Leave request actions</SheetDescription>
-                    </SheetHeader>
-                    <div className="space-y-2">
-                      {actionItems}
-                    </div>
-                  </SheetContent>
-                </Sheet>
-              </>
-            ) : (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8">
-                    <MoreVertical className="w-4 h-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => onViewDetails?.(request)}>
-                    <FileText className="mr-2 h-4 w-4" />
-                    View Details
-                  </DropdownMenuItem>
-                  {isPending && showActions && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem 
-                        onClick={() => onApprove?.(request)}
-                        className="text-success"
-                      >
-                        <Check className="mr-2 h-4 w-4" />
-                        Approve
-                      </DropdownMenuItem>
-                      <DropdownMenuItem 
-                        onClick={() => onReject?.(request)}
-                        className="text-destructive"
-                      >
-                        <X className="mr-2 h-4 w-4" />
-                        Reject
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
+    <article className="wtp-sub rv" style={{ '--i': Math.min(index, 8) }}>
+      <div className="wtp-sub-top">
+        <Avatar name={request.employeeName} hue={hueFrom(request.employeeName)} size={44} />
+        <div>
+          <strong>{request.employeeName}</strong>
+          <small>{[request.employeePosition, request.departmentName].filter(Boolean).join(' · ')}</small>
         </div>
+        <Chip tone={LEAVE_STATUS_TONE[request.status] ?? 'muted'} dot>
+          {statusConfig?.label ?? request.status}
+        </Chip>
+        <Menu items={items} icon="dotsV" label={`${request.employeeName} leave actions`} />
+      </div>
 
-        {/* Leave Type */}
-        <div className="mb-4">
-          <Badge className={`${leaveTypeConfig.color} border-0 text-sm`}>
-            {leaveTypeConfig.icon} {leaveTypeConfig.label}
-          </Badge>
+      <div className="wtp-row">
+        <Chip tone={LEAVE_TYPE_TONE[request.leaveType] ?? 'muted'}>
+          {leaveTypeConfig?.icon} {leaveTypeConfig?.label ?? request.leaveType}
+        </Chip>
+      </div>
+
+      <div className="wtp-range">
+        <div>
+          <small>From</small>
+          <b>{format(request.startDate, 'MMM d')}</b>
+          <small>{format(request.startDate, 'yyyy')}</small>
         </div>
-
-        {/* Date Range */}
-        <div className="bg-subtle rounded-md p-4 mb-4">
-          <div className="flex items-center justify-between">
-            <div className="text-center">
-              <p className="text-xs text-muted-foreground mb-1">From</p>
-              <p className="font-semibold text-foreground">
-                {format(request.startDate, 'MMM d')}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {format(request.startDate, 'yyyy')}
-              </p>
-            </div>
-            <div className="flex-1 px-4">
-              <div className="border-t-2 border-dashed border-border relative">
-                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-subtle px-2">
-                  <span className="text-sm font-medium text-primary">
-                    {request.totalDays} day{request.totalDays !== 1 ? 's' : ''}
-                  </span>
-                </div>
-              </div>
-            </div>
-            <div className="text-center">
-              <p className="text-xs text-muted-foreground mb-1">To</p>
-              <p className="font-semibold text-foreground">
-                {format(request.endDate, 'MMM d')}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {format(request.endDate, 'yyyy')}
-              </p>
-            </div>
-          </div>
+        <em>
+          {request.totalDays} day{request.totalDays !== 1 ? 's' : ''}
+        </em>
+        <div>
+          <small>To</small>
+          <b>{format(request.endDate, 'MMM d')}</b>
+          <small>{format(request.endDate, 'yyyy')}</small>
         </div>
+      </div>
 
-        {/* Reason */}
-        <div className="mb-4">
-          <p className="text-sm text-muted-foreground line-clamp-2">
-            <span className="font-medium text-border">Reason: </span>
-            {request.reason}
-          </p>
+      <p className="wtp-muted" style={{ margin: 0 }}>
+        <b className="wtp-strong">Reason: </b>
+        {request.reason}
+      </p>
+
+      {request.status === 'rejected' && request.rejectionReason && (
+        <div className="wtp-alert">
+          <span>
+            <b>Rejection reason: </b>
+            {request.rejectionReason}
+          </span>
         </div>
+      )}
 
-        {/* Rejection Reason */}
-        {request.status === 'rejected' && request.rejectionReason && (
-          <div className="mb-4 p-3 bg-destructive rounded-md border border-destructive">
-            <p className="text-sm text-destructive">
-              <span className="font-medium">Rejection reason: </span>
-              {request.rejectionReason}
-            </p>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-border">
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Clock className="w-3.5 h-3.5" />
-            <span>Applied {format(request.appliedAt, 'MMM d, yyyy')}</span>
-          </div>
-          
-          {request.approvedBy && (
-            <div className="text-xs text-muted-foreground">
-              {request.status === 'approved' ? 'Approved' : 'Reviewed'} by {request.approvedBy}
-            </div>
-          )}
-        </div>
-
-        {/* Quick Actions for Pending */}
-        {isPending && showActions && (
-          <div className="flex gap-2 mt-4">
-            <Button
-              variant="outline"
-              className="flex-1 border-destructive text-destructive hover:bg-destructive"
-              onClick={() => onReject?.(request)}
-            >
-              <X className="w-4 h-4 mr-1" />
-              Reject
-            </Button>
-            <Button
-              className="flex-1 bg-success hover:bg-success text-foreground"
-              onClick={() => onApprove?.(request)}
-            >
-              <Check className="w-4 h-4 mr-1" />
-              Approve
-            </Button>
-          </div>
+      <div className="wtp-sub-foot">
+        <span className="wtp-row" style={{ gap: 5 }}>
+          <Icon name="clock" size={14} /> Applied {format(request.appliedAt, 'MMM d, yyyy')}
+        </span>
+        {request.approvedBy && (
+          <span>
+            {request.status === 'approved' ? 'Approved' : 'Reviewed'} by {request.approvedBy}
+          </span>
         )}
       </div>
-    </motion.div>
+
+      {isPending && showActions && (
+        <div className="wtp-sub-actions">
+          <button type="button" className="btn sm outline" onClick={() => onReject?.(request)}>
+            <Icon name="close" size={15} /> Reject
+          </button>
+          <button type="button" className="btn sm accent" onClick={() => onApprove?.(request)}>
+            <Icon name="check" size={15} /> Approve
+          </button>
+        </div>
+      )}
+    </article>
   );
 };

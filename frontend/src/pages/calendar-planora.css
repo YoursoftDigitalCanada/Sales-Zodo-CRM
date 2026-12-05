@@ -1,0 +1,161 @@
+/* Calendar page extras that the template's calendar has no part for.
+   Everything here sits inside `.pl-tpl` and uses the template tokens. */
+
+.pl-tpl .cl > .an-row {
+  margin-top: 22px;
+}
+
+/* day view: the week grid with a single column */
+.pl-tpl .cl-week.is-day {
+  min-width: 0;
+}
+.pl-tpl .cl-week.is-day .cl-whead,
+.pl-tpl .cl-week.is-day .cl-wbody {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+/* all-day events under a weekday in the week/day header */
+.pl-tpl .cl-wd .cl-chip {
+  max-width: 100%;
+  cursor: pointer;
+}
+.pl-tpl .cl-allday {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 0 4px;
+}
+
+.pl-tpl .cl-ev {
+  cursor: pointer;
+}
+
+.pl-tpl .cl-agenda-more {
+  margin-top: 10px;
+}
+
+/* filter popover */
+.pl-tpl .cl-filter {
+  display: grid;
+  gap: 14px;
+  padding: 8px;
+}
+.pl-tpl .cl-filter .search-input {
+  width: 100%;
+}
+.pl-tpl .cl-filter-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+.pl-tpl .cl-filter-btn {
+  position: relative;
+}
+
+/* event form */
+.pl-tpl .cl-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+.pl-tpl .cl-switch strong {
+  display: block;
+  font-size: 13.5px;
+}
+.pl-tpl .cl-switch small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pl-tpl .cl-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-tpl .cl-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: transform 0.25s var(--spring);
+}
+.pl-tpl .cl-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--accent);
+}
+.pl-tpl .cl-swatch:active {
+  transform: scale(0.92);
+}
+.pl-tpl .input.cl-addr {
+  padding-left: 40px;
+}
+.pl-tpl .cl-people-search {
+  margin-bottom: 10px;
+}
+.pl-tpl .cl-people-empty {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* event drawer */
+.pl-tpl .cl-drawer-ic {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: color-mix(in srgb, var(--tc) 14%, transparent);
+  color: var(--tc);
+}
+.pl-tpl .cl-color {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 5px;
+  vertical-align: -2px;
+}
+.pl-tpl .cl-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+.pl-tpl .cl-suggest {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--accent-soft);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pl-tpl .cl-suggest-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-tpl .mini-feed .icon-btn {
+  margin-left: auto;
+  flex: none;
+}
+.pl-tpl .mini-feed li > div {
+  min-width: 0;
+}
+.pl-tpl .cl-allday-col {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}

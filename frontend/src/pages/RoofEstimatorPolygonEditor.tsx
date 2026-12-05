@@ -1,30 +1,32 @@
-import React from "react";
-import { ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import EstimateModule from "@/components/EstimateModule";
-// import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { Button } from "@/components/ui/button";
+import { Icon, TplPage } from "@/pages/field/TplPage";
 
+// The drawing/measuring tool itself (EstimateModule) is unchanged; only the
+// surrounding chrome uses the template page head and card. The tool sits
+// outside the zoomed `.pl-tpl` scope so map and polygon pointer maths keep
+// working at 1:1.
 export default function RoofEstimatorPolygonEditor(): JSX.Element {
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <main className="flex-1 overflow-y-auto">
-        <div className="crm-module-header sticky top-0 z-30 flex min-h-[72px] items-center border-b border-border bg-card px-4 py-3 backdrop-blur lg:px-6">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => navigate("/roof-estimator")}
-            className="h-9 px-3 text-xs font-medium"
-          >
-            <ArrowLeft className="mr-2 h-3.5 w-3.5" />
-            Back to AI Roof Estimator
-          </Button>
-        </div>
-        <EstimateModule />
-      </main>
+    <>
+    <TplPage
+      page="/roof-estimator"
+      eyebrow="Estimating"
+      title="Roof Polygon Editor"
+      sub="Trace the roof facets on the map to measure area and pitch."
+      actions={
+        <button type="button" className="btn outline" onClick={() => navigate("/roof-estimator")}>
+          <Icon name="arrowLeft" size={17} />
+          Back to AI Roof Estimator
+        </button>
+      }
+    />
+    <div className="fw-tool">
+      <EstimateModule />
     </div>
+    </>
   );
 }

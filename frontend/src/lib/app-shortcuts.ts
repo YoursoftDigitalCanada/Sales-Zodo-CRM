@@ -53,7 +53,13 @@ function getElementLabel(element: HTMLElement): string {
 function findInteractiveElements(root: ParentNode = document): HTMLElement[] {
   return Array.from(
     root.querySelectorAll<HTMLElement>("button, a, [role='button'], [role='menuitem'], label")
-  ).filter((element) => isVisible(element) && !isDisabled(element));
+  ).filter(
+    (element) =>
+      isVisible(element)
+      && !isDisabled(element)
+      // The shell's own top bar and rail trigger these shortcuts; never click them back.
+      && !element.closest("[data-shortcut-ignore]"),
+  );
 }
 
 function findClickableByPatterns(patterns: string[], root: ParentNode = document): HTMLElement | null {

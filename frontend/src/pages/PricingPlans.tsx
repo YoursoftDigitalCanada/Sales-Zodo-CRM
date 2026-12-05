@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import type { CSSProperties } from "react";
+import { Card } from "@/components/planora/tpl/ui";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, Icon } from "./finance-tpl/kit";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { createPricingPlan, getPricingPlans, updatePricingPlan } from "@/features/billing/services/billing-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
-import { AlertCircle, CheckCircle2, Loader2, Pencil, Plus, Tags } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 const money = (value: unknown) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
 
@@ -29,7 +29,17 @@ export default function PricingPlansPage() {
       if ((form.id && !canUpdate) || (!form.id && !canCreate)) {
         throw new Error(`You do not have permission to ${form.id ? "update" : "create"} pricing plans.`);
       }
-      const payload = { ...form, includedFeatures: String(form.includedFeatures || "").split("\n").map((item) => item.trim()).filter(Boolean), seatLimit: form.seatLimit ? Number(form.seatLimit) : null };
+      // Send only the fields the billing service accepts; blank prices mean 0 (the backend rejects empty strings).
+      const amount = (value: unknown) => (String(value ?? "").trim() === "" ? "0" : String(value).trim());
+      const payload = {
+        planName: String(form.planName || "").trim(),
+        monthlyPrice: amount(form.monthlyPrice),
+        annualPrice: amount(form.annualPrice),
+        setupFee: amount(form.setupFee),
+        seatLimit: form.seatLimit ? Number(form.seatLimit) : null,
+        includedFeatures: String(form.includedFeatures || "").split("\n").map((item) => item.trim()).filter(Boolean),
+        isActive: Boolean(form.isActive),
+      };
       return form.id ? updatePricingPlan(form.id, payload) : createPricingPlan(payload);
     },
     onSuccess: () => {
@@ -49,6 +59,20 @@ export default function PricingPlansPage() {
     setForm(plan ? { ...plan, includedFeatures: (plan.includedFeatures || []).join("\n") } : emptyPlan);
     setOpen(true);
   };
+
+  /* Shell top bar "New Plan" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast({ title: "Access denied", description: "You do not have permission to create pricing plans.", variant: "destructive" });
+        return;
+      }
+      setForm(emptyPlan);
+      setOpen(true);
+    };
+    window.addEventListener("zodo:pricing-plans-create", onCreate);
+    return () => window.removeEventListener("zodo:pricing-plans-create", onCreate);
+  }, [canCreate, toast]);
 
   const handleSave = () => {
     const allowed = form.id ? canUpdate : canCreate;
@@ -77,34 +101,91 @@ export default function PricingPlansPage() {
     if (!open) setForm(emptyPlan);
   }, [open]);
 
+  const plans = plansQuery.data || [];
+  const activePlans = plans.filter((plan: any) => plan.isActive).length;
+  const lowestMonthly = plans.length ? Math.min(...plans.map((plan: any) => Number(plan.monthlyPrice || 0))) : 0;
+  const highestMonthly = plans.length ? Math.max(...plans.map((plan: any) => Number(plan.monthlyPrice || 0))) : 0;
+
   return (
-    <div className="min-h-screen bg-background">
-      <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <CrmPageHeaderMeta page="/pricing-plans" />
-          {canCreate ? <Button onClick={() => edit()} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Plan</Button> : null}
-        </div>
-      </div>
-      <main className="grid grid-cols-2 gap-4 px-4 py-6 sm:px-6 md:grid-cols-3 lg:px-8">
-        {plansQuery.isLoading ? (
-          <div className="col-span-full rounded-lg border border-border bg-card p-12 text-center text-sm text-muted-foreground md:col-span-3"><Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading pricing plans...</div>
-        ) : plansQuery.isError ? (
-          <div className="col-span-full rounded-lg border border-red-200 bg-card p-8 text-center md:col-span-3"><AlertCircle className="mx-auto mb-3 text-red-500" size={28} /><p className="font-medium text-foreground">Pricing plans could not be loaded</p><p className="mt-1 text-sm text-muted-foreground">{(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}</p><Button variant="outline" className="mt-4" onClick={() => plansQuery.refetch()}>Try Again</Button></div>
-        ) : (plansQuery.data || []).length === 0 ? (
-          <div className="col-span-full rounded-lg border border-dashed border-border bg-card p-12 text-center md:col-span-3"><Tags className="mx-auto mb-3 text-muted-foreground" size={30} /><p className="font-medium text-foreground">No pricing plans yet</p><p className="mt-1 text-sm text-muted-foreground">Create a reusable subscription package for your sales team.</p>{canCreate ? <Button className="mt-4" onClick={() => edit()}><Plus className="mr-2" size={16} />New Plan</Button> : null}</div>
-        ) : (plansQuery.data || []).map((plan) => (
-          <div key={plan.id} className="rounded-lg border border-border bg-card p-5">
-            <div className="flex items-start justify-between"><div><h2 className="text-lg font-semibold text-foreground">{plan.planName}</h2><Badge variant="outline" className={plan.isActive ? "mt-2 border-emerald-200 bg-emerald-50 text-emerald-700" : "mt-2"}>{plan.isActive ? "Active" : "Inactive"}</Badge></div>{canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}><Pencil size={16} /></Button> : null}</div>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Monthly</p><p className="font-semibold">{money(plan.monthlyPrice)}</p></div>
-              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Annual</p><p className="font-semibold">{money(plan.annualPrice)}</p></div>
-              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Setup Fee</p><p className="font-semibold">{money(plan.setupFee)}</p></div>
-              <div className="rounded-lg bg-background p-3"><p className="text-xs text-muted-foreground">Seats</p><p className="font-semibold">{plan.seatLimit || "Unlimited"}</p></div>
-            </div>
-            <div className="mt-4 space-y-2">{(plan.includedFeatures || []).map((feature: string) => <p key={feature} className="flex items-center gap-2 text-sm text-muted-foreground"><CheckCircle2 size={14} className="text-brand-active" />{feature}</p>)}</div>
+    <>
+    <FinPage>
+      <FinHead page="/pricing-plans">
+        {canCreate ? (
+          <Button onClick={() => edit()}>
+            <Icon name="plus" size={17} /> New Plan
+          </Button>
+        ) : null}
+      </FinHead>
+
+      {plansQuery.isLoading ? (
+        <FinCard>
+          <FinLoading label="Loading pricing plans..." />
+        </FinCard>
+      ) : plansQuery.isError ? (
+        <FinCard>
+          <FinEmpty
+            icon="info"
+            title="Pricing plans could not be loaded"
+            body={(plansQuery.error as any)?.response?.data?.message || (plansQuery.error as Error)?.message || "Please try again."}
+            action={<Button variant="outline" size="sm" onClick={() => plansQuery.refetch()}>Try Again</Button>}
+          />
+        </FinCard>
+      ) : plans.length === 0 ? (
+        <FinCard>
+          <FinEmpty
+            icon="tag"
+            title="No pricing plans yet"
+            body="Create a reusable subscription package for your sales team."
+            action={canCreate ? <Button size="sm" onClick={() => edit()}><Icon name="plus" size={15} />New Plan</Button> : null}
+          />
+        </FinCard>
+      ) : (
+        <>
+          <FinKpis
+            tiles={[
+              { id: "plans", label: "Pricing plans", value: plans.length, icon: "tag", note: "packages your team can sell" },
+              { id: "active", label: "Available", value: activePlans, icon: "checkCircle", tone: "var(--green)", note: "open for new subscriptions" },
+              { id: "from", label: "Starting at", value: money(lowestMonthly), icon: "dollar", tone: "var(--amber)", note: "lowest monthly price" },
+              { id: "top", label: "Top tier", value: money(highestMonthly), icon: "crown", tone: "var(--pink)", note: "highest monthly price" },
+            ]}
+          />
+          <div className="fin-grid-3 fin-plans">
+            {plans.map((plan: any, i: number) => (
+              <Card key={plan.id} className={plan.isActive ? "st-card st-plan" : "st-card st-plan fin-plan-off"} d={460 + i * 60}>
+                <span className="st-plan-glow" aria-hidden="true" />
+                <div className="st-plan-head rv" style={{ "--i": 0 } as CSSProperties}>
+                  <FinChip tone={plan.isActive ? "green" : "neutral"}>{plan.isActive ? "Active" : "Inactive"}</FinChip>
+                  {canUpdate ? (
+                    <Button variant="ghost" size="icon" aria-label={`Edit ${plan.planName}`} onClick={() => edit(plan)}>
+                      <Icon name="pencil" size={16} />
+                    </Button>
+                  ) : null}
+                </div>
+                <h3 className="rv" style={{ "--i": 1 } as CSSProperties}>{plan.planName}</h3>
+                <p className="st-plan-price rv" style={{ "--i": 2 } as CSSProperties}>
+                  <strong>{money(plan.monthlyPrice)}</strong>
+                  <span>/ month</span>
+                </p>
+                <dl className="fin-dl rv" style={{ "--i": 3 } as CSSProperties}>
+                  <div><small>Annual</small><strong>{money(plan.annualPrice)}</strong></div>
+                  <div><small>Setup Fee</small><strong>{money(plan.setupFee)}</strong></div>
+                  <div><small>Seats</small><strong>{plan.seatLimit || "Unlimited"}</strong></div>
+                </dl>
+                {(plan.includedFeatures || []).length ? (
+                  <ul className="st-plan-feat rv" style={{ "--i": 4 } as CSSProperties}>
+                    {(plan.includedFeatures || []).map((feature: string) => (
+                      <li key={feature}>
+                        <Icon name="check" size={14} stroke={2.6} /> {feature}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </Card>
+            ))}
           </div>
-        ))}
-      </main>
+        </>
+      )}
+    </FinPage>
       <Dialog open={open} onOpenChange={(nextOpen) => { if (!saveMutation.isPending) setOpen(nextOpen); }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{form.id ? "Edit Plan" : "Create Plan"}</DialogTitle><DialogDescription>Configure recurring prices, setup fees, seat limits, and included Sales CRM features.</DialogDescription></DialogHeader>
@@ -120,6 +201,6 @@ export default function PricingPlansPage() {
           <DialogFooter><Button variant="outline" onClick={() => setOpen(false)} disabled={saveMutation.isPending}>Cancel</Button><Button onClick={handleSave} disabled={saveMutation.isPending || !String(form.planName || "").trim()} className="bg-brand-active hover:bg-success">{saveMutation.isPending ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}Save Plan</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

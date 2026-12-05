@@ -1,8 +1,7 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -13,14 +12,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -34,13 +25,10 @@ import {
     TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { Avatar as TplAvatar, Card, Segmented } from "@/components/planora/tpl/ui";
+import { Icon, TplEmpty, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import { downloadFile } from "@/features/files/services/files-service";
 import {
-    Search,
-    Plus,
-    Download,
-    Upload,
     Eye,
     Pencil,
     Trash2,
@@ -51,15 +39,11 @@ import {
     CheckCircle2,
     AlertCircle,
     ClipboardList,
-    Target,
     FileText,
     UserCheck,
     MapPin,
-    Phone,
     Mail,
     type LucideIcon,
-    ArrowUpRight,
-    ArrowDownRight,
     Flame,
     X,
     Loader2,
@@ -71,6 +55,7 @@ import { getCompanyProfile } from "@/features/settings/services/settings-service
 import InspectionReportPreviewDialog from "@/components/inspections/InspectionReportPreviewDialog";
 import { ensureInspectionReportFile } from "@/features/leads/utils/ensure-inspection-report-file";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useInspectionCreateAction } from "./useInspectionCreateAction";
 import { cn } from "@/lib/utils";
 
 // ============================================
@@ -120,6 +105,15 @@ const statusConfig: Record<InspectionStatus, { label: string; color: string; bgC
     completed: { label: "Completed", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
     follow_up: { label: "Follow Up", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: AlertCircle },
     cancelled: { label: "Cancelled", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: X },
+};
+
+const statusTone: Record<InspectionStatus, string> = {
+    scheduled: "accent",
+    in_progress: "amber",
+    pending_report: "amber",
+    completed: "green",
+    follow_up: "red",
+    cancelled: "",
 };
 
 function getInitials(name: string): string {
@@ -223,55 +217,6 @@ function mapApiInspection(raw: InspectionEntity): Inspection {
 // STAT CARD
 // ============================================
 
-const StatCard = ({
-    title,
-    value,
-    icon: Icon,
-    color,
-    change,
-    delay = 0,
-}: {
-    title: string;
-    value: number;
-    icon: LucideIcon;
-    color: string;
-    change?: number;
-    delay?: number;
-}) => (
-    <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay }}
-        whileHover={{ y: -4 }}
-        className="relative min-w-[220px] sm:min-w-0 bg-card rounded-lg p-5 border border-sunken hover:border-info hover:shadow-lg transition-all overflow-hidden group"
-    >
-        <div className="relative flex items-start justify-between">
-            <div>
-                <p className="text-sm text-muted-foreground mb-1">{title}</p>
-                <p className="text-2xl font-bold text-foreground">{value}</p>
-                {change !== undefined && (
-                    <div className="flex items-center gap-1 mt-2">
-                        {change >= 0 ? (
-                            <ArrowUpRight size={14} className="text-success" />
-                        ) : (
-                            <ArrowDownRight size={14} className="text-destructive" />
-                        )}
-                        <span className={`text-xs font-semibold ${change >= 0 ? "text-success" : "text-destructive"}`}>
-                            {Math.abs(change)}%
-                        </span>
-                    </div>
-                )}
-            </div>
-            <div
-                className="w-12 h-12 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: `${color}15` }}
-            >
-                <Icon size={22} style={{ color }} />
-            </div>
-        </div>
-    </motion.div>
-);
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -280,6 +225,7 @@ const InspectionList = () => {
     const navigate = useNavigate();
     const { toast } = useToast();
     const { isMobile, isTablet } = useIsMobile();
+    useInspectionCreateAction();
 
     // State
     const [inspectionRecords, setInspectionRecords] = useState<InspectionEntity[]>([]);
@@ -674,174 +620,98 @@ const InspectionList = () => {
     );
 
     return (
-        <div className="min-h-full">
-            {/* Header */}
-            <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-                <div>
-                    <div className="crm-toolbar-row">
-                        <CrmPageHeaderMeta page="/inspections" />
-                        <div className="crm-toolbar-actions gap-2">
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button">
-                                            <Upload size={16} className="text-muted-foreground" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Import</TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
-                            <TooltipProvider>
-                                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <Button variant="outline" size="icon" className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button">
-                                            <Download size={16} className="text-muted-foreground" />
-                                        </Button>
-                                    </TooltipTrigger>
-                                    <TooltipContent>Export</TooltipContent>
-                                </Tooltip>
-                            </TooltipProvider>
-                            <Button
-                                className="crm-toolbar-button crm-toolbar-button-primary gap-2"
-                                onClick={() => navigate("/inspections/new")}
-                            >
-                                <Plus size={16} />
-                                <span className="hidden sm:inline">Schedule Inspection</span>
-                                <span className="sm:hidden">Schedule</span>
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            </header>
+        <>
+        <TplPage
+            page="/inspections"
+            actions={<>
+                <button type="button" className="btn outline" data-tip="Import" aria-label="Import"><Icon name="upload" size={17} /></button>
+                <button type="button" className="btn outline" data-tip="Export" aria-label="Export"><Icon name="download" size={17} /></button>
+                <button type="button" className="btn accent" onClick={() => navigate("/inspections/new")}>
+                    <Icon name="plus" size={17} />
+                    <span className="hidden sm:inline">Schedule Inspection</span>
+                    <span className="sm:hidden">Schedule</span>
+                </button>
+            </>}
+        >
+            <TplKpis cols={5} tiles={[
+                { id: "total", label: "Total Inspections", value: stats.total, icon: "note", tone: "var(--blue)", note: "on record" },
+                { id: "today", label: "Today", value: stats.todayScheduled, icon: "calendar", tone: "var(--amber)", note: "scheduled for today" },
+                { id: "pending", label: "Pending Report", value: stats.pendingReport, icon: "file", tone: "var(--amber)", note: "waiting for a report" },
+                { id: "done", label: "Completed", value: stats.completed, icon: "checkCircle", tone: "var(--green)", note: "inspections finished" },
+                { id: "follow", label: "Follow Up", value: stats.followUp, icon: "flag", tone: "var(--red)", note: "need another visit" },
+            ]} />
 
-            <div className="page-shell">
-                {/* Stats Cards */}
-                <div
-                    className={cn(
-                        "mb-6 gap-3 sm:gap-4 lg:gap-6",
-                        isMobile
-                            ? "flex overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]"
-                            : "grid grid-cols-2 xl:grid-cols-5"
-                    )}
-                >
-                    <StatCard title="Total Inspections" value={stats.total} icon={ClipboardList} color="hsl(var(--info))" />
-                    <StatCard title="Today" value={stats.todayScheduled} icon={CalendarDays} color="hsl(var(--warning))" delay={0.1} />
-                    <StatCard title="Pending Report" value={stats.pendingReport} icon={FileText} color="hsl(var(--warning))" delay={0.2} />
-                    <StatCard title="Completed" value={stats.completed} icon={CheckCircle2} color="hsl(var(--success))" delay={0.3} />
-                    <StatCard title="Follow Up" value={stats.followUp} icon={AlertCircle} color="hsl(var(--destructive))" delay={0.4} />
+            <Card className="ct-table-card fw-legacy" d={460}>
+                <div className="ct-status">
+                    <Segmented
+                        items={tabs.map((tab) => ({ value: tab.id, label: tab.label, count: tab.count }))}
+                        value={activeTab}
+                        onChange={setActiveTab}
+                        label="Inspection views"
+                    />
                 </div>
 
-                {/* Main Content Card */}
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-card rounded-xl border border-sunken overflow-hidden shadow-sm"
-                >
-                    {/* Tabs */}
-                    <div className="px-4 pt-4 border-b border-sunken">
-                        <div className="flex items-center gap-1 overflow-x-auto pb-0">
-                            {tabs.map((tab) => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id)}
-                                    className={`px-4 py-2.5 text-sm font-medium rounded-t-lg transition-colors whitespace-nowrap border-b-2 ${activeTab === tab.id
-                                            ? "text-info border-info bg-info/50"
-                                            : "text-muted-foreground border-transparent hover:text-body-text hover:bg-subtle"
-                                        }`}
-                                >
-                                    {tab.label}
-                                    {tab.count !== null && (
-                                        <span
-                                            className={`ml-1.5 px-1.5 py-0.5 rounded-full text-xs ${activeTab === tab.id ? "bg-info text-info-foreground" : "bg-sunken text-body-text"
-                                                }`}
-                                        >
-                                            {tab.count}
-                                        </span>
-                                    )}
-                                </button>
-                            ))}
-                        </div>
+                <div className="toolbar">
+                    <label className="search-input">
+                        <Icon name="search" size={17} />
+                        <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder="Search inspections..." aria-label="Search inspections" />
+                    </label>
+                    <span className="grow" />
+                    <div className={cn("gap-2", isMobile ? "grid w-full grid-cols-1" : "flex flex-wrap items-center")}>
+                        <Select value={filterInspector} onValueChange={setFilterInspector}>
+                            <SelectTrigger className={cn("h-10 text-sm", isMobile ? "w-full" : "w-[160px]")}>
+                                <SelectValue placeholder="Inspector" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Inspectors</SelectItem>
+                                {inspectors.map((name) => (
+                                    <SelectItem key={name} value={name}>{name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select value={filterStatus} onValueChange={setFilterStatus}>
+                            <SelectTrigger className={cn("h-10 text-sm", isMobile ? "w-full" : "w-[150px]")}>
+                                <SelectValue placeholder="Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Statuses</SelectItem>
+                                {Object.entries(statusConfig).map(([key, val]) => (
+                                    <SelectItem key={key} value={key}>
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: val.color }} />
+                                            {val.label}
+                                        </div>
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select value={filterDamageType} onValueChange={setFilterDamageType}>
+                            <SelectTrigger className={cn("h-10 text-sm", isMobile ? "w-full" : "w-[170px]")}>
+                                <SelectValue placeholder="Damage Type" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Types</SelectItem>
+                                <SelectItem value="storm">
+                                    <div className="flex items-center gap-2"><Flame size={14} className="text-destructive" /> Storm Damage</div>
+                                </SelectItem>
+                                <SelectItem value="hail">High Damage</SelectItem>
+                                <SelectItem value="insurance">Insurance Claims</SelectItem>
+                            </SelectContent>
+                        </Select>
                     </div>
+                </div>
 
-                    {/* Search & Filters */}
-                    <div className="p-4 border-b border-subtle">
-                        <div className={cn("gap-3", isMobile ? "space-y-3" : "flex flex-col xl:flex-row xl:items-center")}>
-                            <div className={cn("relative", isMobile ? "w-full" : "flex-1 xl:max-w-md")}>
-                                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                <Input
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="Search inspections..."
-                                    className="pl-9 h-10 rounded-lg border-border"
-                                />
-                            </div>
-                            <div className={cn("gap-2", isMobile ? "grid grid-cols-1" : "flex flex-wrap items-center")}>
-                                <Select value={filterInspector} onValueChange={setFilterInspector}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[160px]")}>
-                                        <SelectValue placeholder="Inspector" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-lg">
-                                        <SelectItem value="all" className="rounded-lg">All Inspectors</SelectItem>
-                                        {inspectors.map((name) => (
-                                            <SelectItem key={name} value={name} className="rounded-lg">{name}</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[150px]")}>
-                                        <SelectValue placeholder="Status" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-lg">
-                                        <SelectItem value="all" className="rounded-lg">All Statuses</SelectItem>
-                                        {Object.entries(statusConfig).map(([key, val]) => (
-                                            <SelectItem key={key} value={key} className="rounded-lg">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: val.color }} />
-                                                    {val.label}
-                                                </div>
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <Select value={filterDamageType} onValueChange={setFilterDamageType}>
-                                    <SelectTrigger className={cn("h-10 rounded-lg border-border text-sm", isMobile ? "w-full" : "w-[170px]")}>
-                                        <SelectValue placeholder="Damage Type" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-lg">
-                                        <SelectItem value="all" className="rounded-lg">All Types</SelectItem>
-                                        <SelectItem value="storm" className="rounded-lg">
-                                            <div className="flex items-center gap-2"><Flame size={14} className="text-destructive" /> Storm Damage</div>
-                                        </SelectItem>
-                                        <SelectItem value="hail" className="rounded-lg">High Damage</SelectItem>
-                                        <SelectItem value="insurance" className="rounded-lg">Insurance Claims</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                        </div>
+                {selectedRows.size > 0 && (
+                    <div className="bulkbar">
+                        <span>{selectedRows.size} selected</span>
+                        <span className="grow" />
+                        <button type="button" className="btn sm outline" onClick={() => setSelectedRows(new Set())}>Clear</button>
+                        <button type="button" className="btn sm outline">
+                            <Icon name="trash" size={14} />
+                            Delete
+                        </button>
                     </div>
-
-                    {/* Bulk Actions */}
-                    <AnimatePresence>
-                        {selectedRows.size > 0 && (
-                            <motion.div
-                                initial={{ height: 0, opacity: 0 }}
-                                animate={{ height: "auto", opacity: 1 }}
-                                exit={{ height: 0, opacity: 0 }}
-                                className="px-4 py-3 bg-info border-b border-info flex flex-wrap items-center gap-2 sm:gap-3"
-                            >
-                                <span className="text-sm font-medium text-info">
-                                    {selectedRows.size} selected
-                                </span>
-                                <Button size="sm" variant="outline" className="rounded-lg text-xs h-7" onClick={() => setSelectedRows(new Set())}>
-                                    Clear
-                                </Button>
-                                <Button size="sm" variant="outline" className="rounded-lg text-xs h-7">
-                                    <Trash2 size={12} className="mr-1" />
-                                    Delete
-                                </Button>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+                )}
 
                     {/* Mobile / Tablet Cards */}
                     {(isMobile || isTablet) && (
@@ -972,120 +842,89 @@ const InspectionList = () => {
                     )}
 
                     {/* Desktop Table */}
-                    <div className={cn("overflow-x-auto", (isMobile || isTablet) && "hidden lg:block")}>
-                        <Table>
-                            <TableHeader>
-                                <TableRow className="hover:bg-transparent bg-subtle/50">
-                                    <TableHead className="w-12">
+                    <div className={cn("table-wrap", (isMobile || isTablet) && "hidden lg:block")}>
+                        {loading ? (
+                            <TplLoading label="Loading inspections..." />
+                        ) : filteredInspections.length === 0 ? (
+                            <TplEmpty icon="note" title="No inspections found" body="Try adjusting your filters" />
+                        ) : (
+                        <table className="table ct-table">
+                            <thead>
+                                <tr>
+                                    <th style={{ width: 44 }}>
                                         <Checkbox
                                             checked={selectedRows.size === filteredInspections.length && filteredInspections.length > 0}
                                             onCheckedChange={toggleSelectAll}
-                                            className="data-[state=checked]:bg-info data-[state=checked]:border-info"
+                                            aria-label="Select all inspections"
                                         />
-                                    </TableHead>
-                                    <TableHead className="font-semibold text-body-text">Customer</TableHead>
-                                    <TableHead className="font-semibold text-body-text">Address</TableHead>
-                                    <TableHead className="font-semibold text-body-text">Inspector</TableHead>
-                                    <TableHead className="font-semibold text-body-text">Date / Time</TableHead>
-                                    <TableHead className="font-semibold text-body-text">Status</TableHead>
-                                    <TableHead className="w-28 font-semibold text-body-text">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {loading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="text-center py-16">
-                                            <div className="flex flex-col items-center">
-                                                <div className="w-8 h-8 border-2 border-info border-t-transparent rounded-full animate-spin mb-3" />
-                                                <p className="text-muted-foreground">Loading inspections...</p>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ) : filteredInspections.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="text-center py-16">
-                                            <div className="flex flex-col items-center">
-                                                <ClipboardList size={48} className="text-border mb-3" />
-                                                <p className="text-muted-foreground font-medium">No inspections found</p>
-                                                <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    filteredInspections.map((inspection) => {
-                                        const status = statusConfig[inspection.status];
-                                        const StatusIcon = status.icon;
-                                        return (
-                                            <TableRow
-                                                key={inspection.id}
-                                                className="group hover:bg-info/30 transition-colors cursor-pointer border-l-2 border-l-transparent hover:border-l-info"
-                                                onClick={() => navigate(`/inspections/${inspection.id}`)}
-                                            >
-                                                <TableCell onClick={(e) => e.stopPropagation()}>
-                                                    <Checkbox
-                                                        checked={selectedRows.has(inspection.id)}
-                                                        onCheckedChange={() => toggleSelectRow(inspection.id)}
-                                                        className="data-[state=checked]:bg-info data-[state=checked]:border-info"
-                                                    />
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-3">
-                                                        <Avatar className="h-9 w-9">
-                                                            <AvatarFallback className="bg-info text-info font-medium text-xs">
-                                                                {getInitials(inspection.customerName)}
-                                                            </AvatarFallback>
-                                                        </Avatar>
-                                                        <div>
-                                                            <p className="font-medium text-foreground group-hover:text-info transition-colors">
-                                                                {inspection.customerName}
-                                                            </p>
-                                                            <p className="text-xs text-muted-foreground">{inspection.customerPhone}</p>
-                                                        </div>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-start gap-1.5 max-w-[240px]">
-                                                        <MapPin size={14} className="text-muted-foreground mt-0.5 flex-shrink-0" />
-                                                        <span className="text-sm text-body-text truncate">{inspection.address}</span>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <div className="flex items-center gap-2">
-                                                        <Avatar className="h-6 w-6">
-                                                            <AvatarFallback className="bg-sunken text-body-text text-xs">
-                                                                {getInitials(inspection.inspectorName)}
-                                                            </AvatarFallback>
-                                                        </Avatar>
-                                                        <span className="text-sm text-body-text">{inspection.inspectorName}</span>
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>
+                                    </th>
+                                    <th>Customer</th>
+                                    <th>Address</th>
+                                    <th>Inspector</th>
+                                    <th>Date / Time</th>
+                                    <th>Status</th>
+                                    <th style={{ width: 112 }}>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {filteredInspections.map((inspection, i) => {
+                                    const status = statusConfig[inspection.status];
+                                    return (
+                                        <tr
+                                            key={inspection.id}
+                                            className={cn("click", selectedRows.has(inspection.id) && "sel")}
+                                            style={{ "--i": i } as CSSProperties}
+                                            onClick={() => navigate(`/inspections/${inspection.id}`)}
+                                        >
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                <Checkbox
+                                                    checked={selectedRows.has(inspection.id)}
+                                                    onCheckedChange={() => toggleSelectRow(inspection.id)}
+                                                    aria-label={`Select ${inspection.customerName}`}
+                                                />
+                                            </td>
+                                            <td>
+                                                <div className="person">
+                                                    <TplAvatar name={inspection.customerName} size={36} />
                                                     <div>
-                                                        <p className="text-sm font-medium text-body-text">{formatDate(inspection.date)}</p>
-                                                        <p className="text-xs text-muted-foreground">{formatTime(inspection.time)}</p>
+                                                        <strong>{inspection.customerName}</strong>
+                                                        <small>{inspection.customerPhone}</small>
                                                     </div>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span
-                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium"
-                                                        style={{ backgroundColor: status.bgColor, color: status.color }}
-                                                    >
-                                                        <StatusIcon size={12} />
-                                                        {status.label}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell onClick={(e) => e.stopPropagation()}>
-                                                    {renderInspectionActions(inspection)}
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
-                                )}
-                            </TableBody>
-                        </Table>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span className="muted" style={{ display: "inline-flex", alignItems: "center", gap: 6, maxWidth: 240 }}>
+                                                    <Icon name="pin" size={14} />
+                                                    <span className="truncate">{inspection.address}</span>
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div className="person">
+                                                    <TplAvatar name={inspection.inspectorName} size={26} />
+                                                    <span>{inspection.inspectorName}</span>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <div className="person"><div><strong>{formatDate(inspection.date)}</strong><small>{formatTime(inspection.time)}</small></div></div>
+                                            </td>
+                                            <td>
+                                                <span className={cn("chip sm", statusTone[inspection.status])}>
+                                                    <span className="chip-dot" />
+                                                    {status.label}
+                                                </span>
+                                            </td>
+                                            <td onClick={(e) => e.stopPropagation()}>
+                                                {renderInspectionActions(inspection)}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                        )}
                     </div>
-                </motion.div>
-            </div>
+            </Card>
+        </TplPage>
 
             <InspectionReportPreviewDialog
                 open={reportPreviewOpen}
@@ -1113,7 +952,7 @@ const InspectionList = () => {
                 clientId={emailComposerState.clientId}
                 leadId={emailComposerState.leadId}
             />
-        </div>
+        </>
     );
 };
 

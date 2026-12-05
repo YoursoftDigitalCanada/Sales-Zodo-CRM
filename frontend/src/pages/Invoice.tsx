@@ -1,9 +1,10 @@
 // src/pages/InvoicePage.tsx
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { Button } from "@/components/ui/button";
+import { Avatar, Card, Progress, Segmented } from "@/components/planora/tpl/ui";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, FinToolbar, Icon, statusTone } from "./finance-tpl/kit";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -28,8 +29,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
-  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import {
   Dialog,
@@ -39,8 +38,6 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { NotificationBell } from "@/components/NotificationBell";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,6 +52,7 @@ import { useToast } from "@/components/ui/use-toast";
 import {
   getInvoices,
   getInvoiceById,
+  getInvoiceCreationDefaults,
   deleteInvoice,
   createInvoice,
   downloadInvoicePdf,
@@ -66,57 +64,23 @@ import {
   importInvoicePdfs,
 } from "@/services/invoiceService";
 import { printInvoiceDocument } from "@/features/invoices/utils/invoice-print";
+import { buildDuplicateInvoicePayload } from "@/features/invoices/utils/invoice-duplicate";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
-  ListCardSkeleton,
   PullToRefreshIndicator,
   SwipeActionCard,
   usePullToRefresh,
 } from "@/features/clients/components/responsive-helpers";
 import {
-  Bell,
-  Plus,
   Loader2,
   Eye,
   Pencil,
   Trash2,
-  Search,
-  User,
-  Users,
   Building2,
-  MoreHorizontal,
-  MoreVertical,
-  Filter,
-  LayoutGrid,
-  List,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Download,
   Upload,
-  RefreshCw,
-  X,
-  Sparkles,
-  ArrowUpDown,
   Copy,
-  ExternalLink,
-  Calendar,
-  Star,
-  StarOff,
-  Clock,
-  FileSpreadsheet,
   FileText,
-  Columns,
-  CalendarDays,
-  DollarSign,
-  TrendingUp,
-  TrendingDown,
-  ArrowUp,
-  ArrowDown,
-  Activity,
-  Zap,
   Send,
   Mail,
   Printer,
@@ -128,20 +92,15 @@ import {
   CreditCard,
   Wallet,
   BanknoteIcon,
-  PiggyBank,
   CircleDot,
-  BadgeCheck,
   FileDown,
-  FilePlus,
   History,
   AlertTriangle,
-  IndianRupee,
-  Hash,
-  Settings,
-  type LucideIcon,
+  DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
+import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
 
 // ============================================
 // TYPES
@@ -202,11 +161,6 @@ interface InvoiceActivityItem {
   amount: number;
   timestamp: string;
   type: "payment" | "sent" | "created";
-}
-
-interface AppUser {
-  firstName: string;
-  lastName: string;
 }
 
 // ============================================
@@ -278,9 +232,10 @@ const backendStatusToUi: Record<string, string> = {
   REFUNDED: "Refunded",
 };
 
-const paymentMethodMap: Record<string, "CASH" | "CREDIT_CARD" | "CHECK" | "BANK_TRANSFER" | "E_TRANSFER" | "OTHER"> = {
+const paymentMethodMap: Record<string, "CASH" | "CREDIT_CARD" | "DEBIT_CARD" | "CHECK" | "BANK_TRANSFER" | "E_TRANSFER" | "OTHER"> = {
   cash: "CASH",
   card: "CREDIT_CARD",
+  debit_card: "DEBIT_CARD",
   cheque: "CHECK",
   bank_transfer: "BANK_TRANSFER",
   e_transfer: "E_TRANSFER",
@@ -290,16 +245,6 @@ const paymentMethodMap: Record<string, "CASH" | "CREDIT_CARD" | "CHECK" | "BANK_
 // ============================================
 // UTILITY FUNCTIONS
 // ============================================
-
-const getInitials = (name: string) => {
-  if (!name) return "??";
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-};
 
 const formatCurrency = (amount?: number, currency = "CAD") => {
   if (amount === undefined || amount === null) return "$0";
@@ -358,19 +303,6 @@ const getDaysUntilDue = (dueDate?: string) => {
     (due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
   );
   return diffInDays;
-};
-
-const getStatusConfig = (status: string) => {
-  const configs: Record<string, { bg: string; text: string; dot: string; icon: LucideIcon }> = {
-    draft: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground", icon: FileText },
-    sent: { bg: "bg-info", text: "text-primary", dot: "bg-primary", icon: Send },
-    viewed: { bg: "bg-primary", text: "text-primary", dot: "bg-primary", icon: Eye },
-    paid: { bg: "bg-success", text: "text-success", dot: "bg-success", icon: CheckCircle2 },
-    partial: { bg: "bg-warning", text: "text-warning", dot: "bg-warning", icon: Clock3 },
-    overdue: { bg: "bg-destructive", text: "text-destructive", dot: "bg-destructive", icon: AlertTriangle },
-    cancelled: { bg: "bg-subtle", text: "text-muted-foreground", dot: "bg-muted-foreground", icon: XCircle },
-  };
-  return configs[status?.toLowerCase()] || configs.draft;
 };
 
 const isOverdue = (dueDate?: string, status?: string) => {
@@ -461,8 +393,8 @@ const normalizeInvoice = (inv: any): Invoice => {
     id: String(inv?.id || ""),
     invoiceNumber: inv?.invoiceNumber || "",
     clientId: inv?.client?.id ? String(inv.client.id) : inv?.clientId ? String(inv.clientId) : undefined,
-    clientName: inv?.client?.clientName || inv?.clientName || "Unknown Client",
-    clientEmail: inv?.client?.primaryEmail || inv?.clientEmail || "",
+    clientName: inv?.clientBusinessName || inv?.client?.clientName || inv?.clientName || inv?.contact?.contactName || "Unknown Client",
+    clientEmail: inv?.clientEmail || inv?.contact?.email || inv?.client?.primaryEmail || "",
     invoiceDate: inv?.issueDate || inv?.invoiceDate || inv?.createdAt || "",
     dueDate: inv?.dueDate || "",
     status: backendStatusToUi[rawStatus] || rawStatus,
@@ -510,6 +442,11 @@ const getInvoiceOutstandingAmount = (invoice: Invoice) => {
     return Math.max(invoice.amountDue, 0);
   }
   return Math.max((invoice.total || 0) - (invoice.amountPaid || 0), 0);
+};
+
+const apiErrorMessage = (error: unknown, fallback: string) => {
+  const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+  return typeof message === "string" && message.trim() ? message : fallback;
 };
 
 const readText = (value: unknown) => {
@@ -596,70 +533,6 @@ const mapInvoiceToPrintableDocument = (invoice: any) => {
 // STAT CARD COMPONENT
 // ============================================
 
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "red" | "blue";
-  trend?: { value: number; positive: boolean };
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
-    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
-  };
-
-  const colors = colorClasses[color];
-
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-            {trend && (
-              <span className={cn(
-                "flex items-center text-xs font-semibold",
-                trend.positive ? "text-success" : "text-destructive"
-              )}>
-                {trend.positive ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-                {trend.value}%
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-        </div>
-        <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={18} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
 // ============================================
 // INVOICE ROW COMPONENT
 // ============================================
@@ -703,158 +576,89 @@ const InvoiceRow = ({
   canMarkPaid: boolean;
   canCreate: boolean;
 }) => {
-  const statusConfig = getStatusConfig(invoice.status);
-  const StatusIcon = statusConfig.icon;
   const overdue = isOverdue(invoice.dueDate, invoice.status);
   const daysUntilDue = getDaysUntilDue(invoice.dueDate);
   const amountDue = getInvoiceOutstandingAmount(invoice);
+  const overdueOpen = overdue && invoice.status !== "Paid";
 
   return (
     <motion.tr
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={cn(
-        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
-        isSelected && "bg-primary/5"
-      )}
+      data-state={isSelected ? "selected" : undefined}
+      className="fin-click"
       onClick={onView}
     >
-      {/* Checkbox */}
-      <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
-        <Checkbox
-          checked={isSelected}
-          onCheckedChange={onSelect}
-          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-        />
+      <td onClick={(e) => e.stopPropagation()}>
+        <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${invoice.invoiceNumber}`} />
       </td>
-
-      {/* Invoice Number */}
-      <td className="py-4 px-4">
-        <div className="flex items-center gap-3">
-          <div className={cn(
-            "w-10 h-10 rounded-md flex items-center justify-center",
-            overdue ? "bg-destructive" : "bg-primary/10"
-          )}>
-            <Receipt size={18} className={overdue ? "text-destructive" : "text-primary"} />
-          </div>
-          <div>
-            <p className="font-semibold text-foreground group-hover:text-primary transition-colors">
-              {invoice.invoiceNumber}
-            </p>
-            <p className="text-xs text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
+      <td>
+        <div className="person">
+          <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": overdue ? "var(--red)" : "var(--accent)" } as CSSProperties}>
+            <Icon name="receipt" size={18} />
+          </span>
+          <div className="person-text">
+            <strong>{invoice.invoiceNumber}</strong>
+            <small>{formatDate(invoice.invoiceDate)}</small>
           </div>
         </div>
       </td>
-
-      {/* Client */}
-      <td className="py-4 px-4">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-md bg-subtle flex items-center justify-center text-foreground text-xs font-semibold">
-            {getInitials(invoice.clientName)}
-          </div>
-          <div>
-            <p className="text-sm font-medium text-border">{invoice.clientName}</p>
-            {invoice.clientEmail && (
-              <p className="text-xs text-muted-foreground">{invoice.clientEmail}</p>
-            )}
+      <td>
+        <div className="person">
+          <Avatar name={invoice.clientName || "?"} size={32} />
+          <div className="person-text">
+            <strong>{invoice.clientName}</strong>
+            {invoice.clientEmail && <small>{invoice.clientEmail}</small>}
           </div>
         </div>
       </td>
-
-      {/* Due Date */}
-      <td className="py-4 px-4">
-        <div className={cn(
-          "flex items-center gap-2",
-          overdue ? "text-destructive" : "text-muted-foreground"
-        )}>
-          <CalendarDays size={14} className={overdue ? "text-destructive" : "text-muted-foreground"} />
-          <div>
-            <p className="text-sm">{invoice.dueDate ? formatDate(invoice.dueDate) : "-"}</p>
-            {daysUntilDue !== null && invoice.status !== "Paid" && (
-              <p className={cn(
-                "text-xs",
-                overdue ? "text-destructive font-semibold" : "text-muted-foreground"
-              )}>
-                {overdue
-                  ? `${Math.abs(daysUntilDue)} days overdue`
-                  : daysUntilDue === 0
-                    ? "Due today"
-                    : `Due in ${daysUntilDue} days`}
-              </p>
-            )}
-          </div>
-        </div>
-      </td>
-
-      {/* Status */}
-      <td className="py-4 px-4">
-        <span className={cn(
-          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold",
-          overdue && invoice.status !== "Paid" ? "bg-destructive text-destructive" : statusConfig.bg,
-          overdue && invoice.status !== "Paid" ? "" : statusConfig.text
-        )}>
-          {overdue && invoice.status !== "Paid" ? (
-            <AlertTriangle size={12} />
-          ) : (
-            <StatusIcon size={12} />
+      <td className="nowrap">
+        <div className="person-text">
+          <strong className={cn(overdue && "fin-text-red")}>{invoice.dueDate ? formatDate(invoice.dueDate) : "-"}</strong>
+          {daysUntilDue !== null && invoice.status !== "Paid" && (
+            <small className={cn(overdue && "fin-text-red")}>
+              {overdue
+                ? `${Math.abs(daysUntilDue)} days overdue`
+                : daysUntilDue === 0
+                  ? "Due today"
+                  : `Due in ${daysUntilDue} days`}
+            </small>
           )}
-          {overdue && invoice.status !== "Paid" ? "Overdue" : invoice.status}
-        </span>
+        </div>
       </td>
-
-      {/* Amount */}
-      <td className="py-4 px-4 text-right">
-        <div>
-          <p className="font-bold text-foreground">{formatCurrency(invoice.total)}</p>
+      <td>
+        <FinChip tone={overdueOpen ? "red" : statusTone(invoice.status)}>{overdueOpen ? "Overdue" : invoice.status}</FinChip>
+      </td>
+      <td className="num">
+        <div className="person-text">
+          <strong>{formatCurrency(invoice.total, invoice.currency)}</strong>
           {invoice.amountPaid && invoice.amountPaid > 0 && invoice.amountPaid < invoice.total && (
-            <p className="text-xs text-warning">
-              Due: {formatCurrency(amountDue)}
-            </p>
+            <small className="fin-text-amber">Due: {formatCurrency(amountDue, invoice.currency)}</small>
           )}
         </div>
       </td>
-
-      {/* Actions */}
-      <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+      <td className="td-menu" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-row-actions">
           {canSend && invoice.status === "Draft" && (
-            <motion.button
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={onSend}
-              className="p-2 rounded-md hover:bg-primary/10 text-primary transition-colors"
-              title="Send Invoice"
-            >
-              <Send size={16} />
-            </motion.button>
+            <Button variant="ghost" size="icon" onClick={onSend} title="Send Invoice" aria-label={`Send ${invoice.invoiceNumber}`}>
+              <Icon name="send" size={16} />
+            </Button>
           )}
           {canMarkPaid && (invoice.status === "Sent" || invoice.status === "Partial" || invoice.status === "Overdue") && (
-            <motion.button
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={onRecordPayment}
-              className="p-2 rounded-md hover:bg-success text-success transition-colors"
-              title="Record Payment"
-            >
-              <CreditCard size={16} />
-            </motion.button>
+            <Button variant="ghost" size="icon" onClick={onRecordPayment} title="Record Payment" aria-label={`Record payment for ${invoice.invoiceNumber}`}>
+              <Icon name="dollar" size={16} />
+            </Button>
           )}
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onDownload}
-            className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors"
-            title="Download PDF"
-          >
-            <FileDown size={16} />
-          </motion.button>
+          <Button variant="ghost" size="icon" onClick={onDownload} title="Download PDF" aria-label={`Download ${invoice.invoiceNumber} PDF`}>
+            <Icon name="download" size={16} />
+          </Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
-                <MoreVertical size={16} />
-              </button>
+              <Button variant="ghost" size="icon" aria-label={`Actions for ${invoice.invoiceNumber}`}>
+                <Icon name="dotsV" size={16} />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 rounded-md">
               <DropdownMenuItem onClick={onView} className="rounded-md">
@@ -954,53 +758,34 @@ const InvoiceCard = ({
   canDelete: boolean;
   canSend: boolean;
 }) => {
-  const statusConfig = getStatusConfig(invoice.status);
-  const StatusIcon = statusConfig.icon;
   const overdue = isOverdue(invoice.dueDate, invoice.status);
+  const overdueOpen = overdue && invoice.status !== "Paid";
+  const tone = overdueOpen ? "red" : statusTone(invoice.status);
+  const toneVar = tone === "neutral" ? "var(--muted)" : `var(--${tone})`;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      whileHover={{ y: -4 }}
-      className={cn(
-        "bg-card rounded-card border border-border overflow-hidden cursor-pointer group",
-        "hover:border-primary/30 hover:shadow-lg  transition-all",
-        isSelected && "border-primary bg-primary/5",
-        overdue && "border-destructive"
-      )}
+    <Card
+      as="article"
+      className={cn("co-card fin-svc-card", isSelected && "hl")}
+      d={240}
+      style={{ "--lc": toneVar } as CSSProperties}
       onClick={onView}
     >
-      {/* Status Bar */}
-      <div className={cn(
-        "h-1",
-        overdue ? "bg-destructive" : statusConfig.dot.replace("bg-", "bg-")
-      )} />
-
-      <div className="p-5">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <Checkbox
-              checked={isSelected}
-              onCheckedChange={onSelect}
-              onClick={(e) => e.stopPropagation()}
-              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-            />
-            <div className={cn(
-              "w-11 h-11 rounded-md flex items-center justify-center",
-              overdue ? "bg-destructive" : "bg-subtle"
-            )}>
-              <Receipt size={20} className={overdue ? "text-destructive" : "text-primary"} />
-            </div>
-          </div>
-
+      <span className="co-band" aria-hidden="true" />
+      <div className="co-top rv" style={{ "--i": 0 } as CSSProperties}>
+        <span className="ct-kpi-ic fin-svc-ic" style={{ "--kc": toneVar } as CSSProperties}>
+          <Icon name="receipt" size={22} />
+        </span>
+        <div className="co-name">
+          <h4>{invoice.invoiceNumber}</h4>
+          <small>{invoice.clientName}</small>
+        </div>
+        <div className="fin-svc-menu" onClick={(e) => e.stopPropagation()}>
           <DropdownMenu>
-            <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground opacity-0 group-hover:opacity-100 transition-all">
-                <MoreHorizontal size={16} />
-              </button>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label={`Actions for ${invoice.invoiceNumber}`}>
+                <Icon name="dotsH" size={16} />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48 rounded-md">
               <DropdownMenuItem onClick={onView} className="rounded-md">
@@ -1042,81 +827,42 @@ const InvoiceCard = ({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-
-        {/* Invoice Info */}
-        <div className="mb-3">
-          <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-bold text-foreground group-hover:text-primary transition-colors">
-              {invoice.invoiceNumber}
-            </h3>
-            <span className={cn(
-              "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold",
-              overdue && invoice.status !== "Paid" ? "bg-destructive text-destructive" : statusConfig.bg,
-              overdue && invoice.status !== "Paid" ? "" : statusConfig.text
-            )}>
-              {overdue && invoice.status !== "Paid" ? (
-                <AlertTriangle size={10} />
-              ) : (
-                <StatusIcon size={10} />
-              )}
-              {overdue && invoice.status !== "Paid" ? "Overdue" : invoice.status}
-            </span>
-          </div>
-          <p className="text-xs text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
-        </div>
-
-        {/* Client */}
-        <div className="flex items-center gap-2 mb-4">
-          <div className="w-7 h-7 rounded-md bg-subtle flex items-center justify-center text-muted-foreground text-xs font-semibold">
-            {getInitials(invoice.clientName)}
-          </div>
-          <span className="text-sm text-muted-foreground">{invoice.clientName}</span>
-        </div>
-
-        {/* Amount */}
-        <div className="flex items-center justify-between pt-4 border-t border-border">
-          <div>
-            <p className="text-xs text-muted-foreground">Total Amount</p>
-            <p className="text-lg font-bold text-foreground">{formatCurrency(invoice.total)}</p>
-          </div>
-          {invoice.dueDate && (
-            <div className="text-right">
-              <p className="text-xs text-muted-foreground">Due Date</p>
-              <p className={cn(
-                "text-sm font-medium",
-                overdue ? "text-destructive" : "text-muted-foreground"
-              )}>
-                {formatDate(invoice.dueDate)}
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Quick Actions */}
-        <div
-          className="flex gap-2 mt-4 pt-4 border-t border-border"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Button
-            size="sm"
-            onClick={onSend}
-            className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md h-9"
-          >
-            <Send size={14} className="mr-1.5" />
-            Send
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={onDownload}
-            className="flex-1 rounded-md h-9 border-border"
-          >
-            <FileDown size={14} className="mr-1.5" />
-            PDF
-          </Button>
-        </div>
       </div>
-    </motion.div>
+      <p className="fin-svc-price rv" style={{ "--i": 1 } as CSSProperties}>
+        <strong>{formatCurrency(invoice.total, invoice.currency)}</strong>
+      </p>
+      <dl className="co-stats rv" style={{ "--i": 2 } as CSSProperties}>
+        <div>
+          <dt>Status</dt>
+          <dd><FinChip tone={tone}>{overdueOpen ? "Overdue" : invoice.status}</FinChip></dd>
+        </div>
+        <div>
+          <dt>Issued</dt>
+          <dd>{formatDate(invoice.invoiceDate)}</dd>
+        </div>
+        <div>
+          <dt>Due Date</dt>
+          <dd className={cn(overdue && "fin-text-red")}>{invoice.dueDate ? formatDate(invoice.dueDate) : "-"}</dd>
+        </div>
+        <div>
+          <dt>Outstanding</dt>
+          <dd>{formatCurrency(getInvoiceOutstandingAmount(invoice), invoice.currency)}</dd>
+        </div>
+      </dl>
+      <div className="co-foot fin-card-actions rv" style={{ "--i": 3 } as CSSProperties} onClick={(e) => e.stopPropagation()}>
+        <span className="co-owner">
+          <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${invoice.invoiceNumber}`} />
+        </span>
+        {canSend ? (
+          <Button size="sm" onClick={onSend}>
+            <Icon name="send" size={14} />Send
+          </Button>
+        ) : null}
+        <Button size="sm" variant="outline" onClick={onDownload}>
+          <Icon name="download" size={14} />PDF
+        </Button>
+      </div>
+    </Card>
   );
 };
 
@@ -1136,8 +882,6 @@ const MobileInvoiceCard = ({
   canMarkPaid: boolean;
 }) => {
   const overdue = isOverdue(invoice.dueDate, invoice.status);
-  const statusConfig = getStatusConfig(overdue && invoice.status !== "Paid" ? "overdue" : invoice.status);
-  const StatusIcon = statusConfig.icon;
   const amountDue = getInvoiceOutstandingAmount(invoice);
   const quickActionLabel =
     invoice.status === "Draft" && canSend
@@ -1147,59 +891,48 @@ const MobileInvoiceCard = ({
         : "View";
 
   return (
-    <motion.button
-      type="button"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
+    <Card
+      as="article"
+      role="button"
+      tabIndex={0}
+      className={cn("co-card fin-svc-card fin-m-card", isSelected && "hl")}
+      d={120}
       onClick={onTap}
-      className={cn(
-        "w-full rounded-2xl border border-border bg-card p-4 text-left shadow-sm transition-all",
-        isSelected && "border-primary bg-primary/5"
-      )}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onTap();
+        }
+      }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl", overdue ? "bg-destructive" : "bg-primary/10")}>
-            <Receipt size={18} className={overdue ? "text-destructive" : "text-primary"} />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{invoice.invoiceNumber}</p>
-            <p className="truncate text-sm text-muted-foreground">{invoice.clientName}</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Due {invoice.dueDate ? formatDate(invoice.dueDate) : "-"}
-            </p>
-          </div>
-        </div>
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold",
-            statusConfig.bg,
-            statusConfig.text
-          )}
-        >
-          <StatusIcon size={11} />
-          {overdue && invoice.status !== "Paid" ? "Overdue" : invoice.status}
+      <div className="co-top">
+        <span className="ct-kpi-ic fin-svc-ic" style={{ "--kc": overdue ? "var(--red)" : "var(--accent)" } as CSSProperties}>
+          <Icon name="receipt" size={20} />
         </span>
+        <div className="co-name">
+          <h4>{invoice.invoiceNumber}</h4>
+          <small>{invoice.clientName} · Due {invoice.dueDate ? formatDate(invoice.dueDate) : "-"}</small>
+        </div>
+        <FinChip tone={overdue && invoice.status !== "Paid" ? "red" : statusTone(invoice.status)} className="fin-svc-menu">
+          {overdue && invoice.status !== "Paid" ? "Overdue" : invoice.status}
+        </FinChip>
       </div>
-
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-background px-3 py-2">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Amount</p>
-          <p className="mt-1 text-base font-semibold text-foreground">{formatCurrency(invoice.total, invoice.currency)}</p>
+      <dl className="co-stats">
+        <div>
+          <dt>Amount</dt>
+          <dd>{formatCurrency(invoice.total, invoice.currency)}</dd>
         </div>
-        <div className="rounded-xl bg-background px-3 py-2">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Outstanding</p>
-          <p className={cn("mt-1 text-base font-semibold", amountDue > 0 ? "text-foreground" : "text-success")}>
-            {formatCurrency(amountDue, invoice.currency)}
-          </p>
+        <div>
+          <dt>Outstanding</dt>
+          <dd className={cn(amountDue <= 0 && "fin-text-green")}>{formatCurrency(amountDue, invoice.currency)}</dd>
         </div>
-      </div>
-
-      <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">Invoice date</p>
-          <p className="truncate text-sm font-medium text-muted-foreground">{formatDate(invoice.invoiceDate)}</p>
+        <div>
+          <dt>Invoice date</dt>
+          <dd>{formatDate(invoice.invoiceDate)}</dd>
         </div>
+      </dl>
+      <div className="co-foot">
+        <span className="co-owner">{isSelected ? "Selected" : ""}</span>
         <Button
           type="button"
           size="sm"
@@ -1208,17 +941,11 @@ const MobileInvoiceCard = ({
             event.stopPropagation();
             onQuickAction();
           }}
-          className={cn(
-            "h-9 shrink-0 rounded-xl px-3",
-            quickActionLabel === "View"
-              ? "border-border"
-              : "bg-primary text-primary-foreground hover:bg-brand-active"
-          )}
         >
           {quickActionLabel}
         </Button>
       </div>
-    </motion.button>
+    </Card>
   );
 };
 
@@ -1237,7 +964,7 @@ const RecordPaymentDialog = ({
   onClose: () => void;
   invoice: Invoice | null;
   invoices: Invoice[];
-  onSubmit: (invoiceId: string, amount: number, method: string, notes: string) => void;
+  onSubmit: (invoiceId: string, amount: number, method: string, notes: string) => Promise<boolean>;
 }) => {
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("bank_transfer");
@@ -1276,11 +1003,20 @@ const RecordPaymentDialog = ({
     }
   }, [selectedInvoice, amountDue]);
 
+  const parsedAmount = parseFloat(amount);
+  const exceedsBalance = Number.isFinite(parsedAmount) && amountDue > 0 && parsedAmount > amountDue + 0.005;
+
   const handleSubmit = async () => {
-    if (!selectedInvoice) return;
+    if (!selectedInvoice || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || exceedsBalance) return;
     setIsSubmitting(true);
-    await onSubmit(selectedInvoice.id, parseFloat(amount), method, notes);
-    setIsSubmitting(false);
+    let recorded = false;
+    try {
+      recorded = await onSubmit(selectedInvoice.id, Math.round(parsedAmount * 100) / 100, method, notes);
+    } finally {
+      setIsSubmitting(false);
+    }
+    // Keep the dialog open on failure so the user can correct and retry.
+    if (!recorded) return;
     onClose();
     setAmount("");
     setMethod("bank_transfer");
@@ -1292,7 +1028,8 @@ const RecordPaymentDialog = ({
     { value: "bank_transfer", label: "Bank Transfer", icon: Building2 },
     { value: "e_transfer", label: "Interac e-Transfer", icon: Wallet },
     { value: "cash", label: "Cash", icon: BanknoteIcon },
-    { value: "card", label: "Credit/Debit Card", icon: CreditCard },
+    { value: "card", label: "Credit Card", icon: CreditCard },
+    { value: "debit_card", label: "Debit Card", icon: CreditCard },
     { value: "cheque", label: "Cheque", icon: FileText },
   ];
 
@@ -1324,7 +1061,7 @@ const RecordPaymentDialog = ({
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
                   {availableInvoices.map((entry) => {
-                    const outstanding = Math.max((entry.total || 0) - (entry.amountPaid || 0), 0);
+                    const outstanding = getInvoiceOutstandingAmount(entry);
                     return (
                       <SelectItem key={entry.id} value={entry.id} className="rounded-md">
                         {entry.invoiceNumber} - {entry.clientName} - {formatCurrency(outstanding, entry.currency)}
@@ -1364,7 +1101,7 @@ const RecordPaymentDialog = ({
               Payment Amount <span className="text-destructive">*</span>
             </label>
             <div className="relative">
-              <IndianRupee size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 type="number"
                 value={amount}
@@ -1373,7 +1110,13 @@ const RecordPaymentDialog = ({
                 className="h-12 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 text-lg font-semibold"
               />
             </div>
+            {exceedsBalance ? (
+              <p className="text-xs text-destructive">
+                Amount is more than the outstanding balance of {formatCurrency(amountDue, selectedInvoice?.currency)}.
+              </p>
+            ) : null}
             <button
+              type="button"
               onClick={() => setAmount(String(amountDue))}
               className="text-xs text-primary hover:underline"
             >
@@ -1429,7 +1172,7 @@ const RecordPaymentDialog = ({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={isSubmitting || !selectedInvoice || !amount || parseFloat(amount) <= 0}
+            disabled={isSubmitting || !selectedInvoice || !amount || !(parsedAmount > 0) || exceedsBalance}
             className="bg-success hover:bg-success text-foreground rounded-md"
           >
             {isSubmitting ? (
@@ -1458,23 +1201,28 @@ const SendInvoiceDialog = ({
   isOpen: boolean;
   onClose: () => void;
   invoice: Invoice | null;
-  onSend: (invoiceId: string, email: string, message: string) => void;
+  onSend: (invoiceId: string, email: string, message: string) => Promise<boolean>;
 }) => {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
-    if (invoice?.clientEmail) {
-      setEmail(invoice.clientEmail);
-    }
+    // Reset per invoice so a previous invoice's recipient is never reused.
+    setEmail(invoice?.clientEmail || "");
+    setMessage("");
   }, [invoice]);
 
   const handleSend = async () => {
-    if (!invoice) return;
+    if (!invoice || !email.trim()) return;
     setIsSending(true);
-    await onSend(invoice.id, email, message);
-    setIsSending(false);
+    let sent = false;
+    try {
+      sent = await onSend(invoice.id, email.trim(), message);
+    } finally {
+      setIsSending(false);
+    }
+    if (!sent) return;
     onClose();
     setEmail("");
     setMessage("");
@@ -1504,7 +1252,7 @@ const SendInvoiceDialog = ({
               <p className="font-semibold text-foreground">{invoice?.invoiceNumber}</p>
               <p className="text-sm text-muted-foreground">{invoice?.clientName}</p>
             </div>
-            <p className="text-lg font-bold text-primary">{formatCurrency(invoice?.total)}</p>
+            <p className="text-lg font-bold text-primary">{formatCurrency(invoice?.total, invoice?.currency)}</p>
           </div>
 
           {/* Email */}
@@ -1551,7 +1299,7 @@ const SendInvoiceDialog = ({
           </Button>
           <Button
             onClick={handleSend}
-            disabled={isSending || !email}
+            disabled={isSending || !email.trim()}
             className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md "
           >
             {isSending ? (
@@ -1572,28 +1320,17 @@ const SendInvoiceDialog = ({
 // ============================================
 
 const EmptyState = ({ onAdd, canCreate }: { onAdd: () => void; canCreate: boolean }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    className="flex flex-col items-center justify-center py-16 px-4"
-  >
-    <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-6">
-      <Receipt size={40} className="text-primary" />
-    </div>
-    <h3 className="text-xl font-semibold text-foreground mb-2">No invoices found</h3>
-    <p className="text-muted-foreground text-center max-w-sm mb-6">
-      Create your first invoice to start tracking payments and revenue.
-    </p>
-    {canCreate ? (
-      <Button
-        onClick={onAdd}
-        className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md "
-      >
-        <Plus size={18} className="mr-2" />
+  <FinEmpty
+    icon="receipt"
+    title="No invoices found"
+    body="Create your first invoice to start tracking payments and revenue."
+    action={canCreate ? (
+      <Button onClick={onAdd}>
+        <Icon name="plus" size={16} stroke={2.4} />
         Create Your First Invoice
       </Button>
     ) : null}
-  </motion.div>
+  />
 );
 
 function InvoiceImportDialog({
@@ -1733,10 +1470,16 @@ const InvoicePage = () => {
   const { toast } = useToast();
   const { isMobile } = useIsMobile();
   const canCreateInvoices = useCanPerformAction("invoices", "create");
+  useInvoiceCreateShortcut(); // shell top bar "Create Invoice"
   const canUpdateInvoices = useCanPerformAction("invoices", "update");
   const canDeleteInvoices = useCanPerformAction("invoices", "delete");
-  const canSendInvoices = useHasPermission("invoices.send");
-  const canMarkInvoicesPaid = useHasPermission("invoices.mark-paid");
+  const hasInvoiceSendPermission = useHasPermission("invoices.send");
+  const hasInvoiceMarkPaidPermission = useHasPermission("invoices.mark-paid");
+  const canCreatePayments = useCanPerformAction("payments", "create");
+  // Backend gates POST /invoices/:id/send on invoices.update and POST /invoices/:id/payments on
+  // payments.create, so only offer these actions when both the UI and API permissions are held.
+  const canSendInvoices = hasInvoiceSendPermission && canUpdateInvoices;
+  const canMarkInvoicesPaid = hasInvoiceMarkPaidPermission && canCreatePayments;
 
   const showPermissionDenied = useCallback((description: string) => {
     toast({
@@ -1760,7 +1503,6 @@ const InvoicePage = () => {
   const [mobileStatusTab, setMobileStatusTab] = useState<(typeof mobileStatusTabs)[number]["value"]>("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const [user, setUser] = useState<AppUser | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [isOffline, setIsOffline] = useState(
     typeof window !== "undefined" ? !window.navigator.onLine : false
@@ -1779,17 +1521,6 @@ const InvoicePage = () => {
   // ============================================
   // EFFECTS
   // ============================================
-
-  useEffect(() => {
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        setUser(JSON.parse(storedUser));
-      } catch (e) {
-        console.error("Failed to parse user data");
-      }
-    }
-  }, []);
 
   const loadInvoices = useCallback(async () => {
     setIsLoading(true);
@@ -1857,7 +1588,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to delete invoice",
+        description: apiErrorMessage(error, "Failed to delete invoice"),
         variant: "destructive",
       });
     } finally {
@@ -1867,10 +1598,10 @@ const InvoicePage = () => {
     }
   };
 
-  const handleRecordPayment = async (invoiceId: string, amount: number, method: string, notes: string) => {
+  const handleRecordPayment = async (invoiceId: string, amount: number, method: string, notes: string): Promise<boolean> => {
     if (!canMarkInvoicesPaid) {
       showPermissionDenied("You no longer have permission to record invoice payments.");
-      return;
+      return false;
     }
 
     try {
@@ -1883,21 +1614,23 @@ const InvoicePage = () => {
       setInvoices((prev) => prev.map((inv) => (inv.id === invoiceId ? normalized : inv)));
       toast({
         title: "Payment Recorded",
-        description: `Payment of ${formatCurrency(amount)} has been recorded.`,
+        description: `Payment of ${formatCurrency(amount, normalized.currency)} has been recorded.`,
       });
+      return true;
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to record payment",
+        description: apiErrorMessage(error, "Failed to record payment"),
         variant: "destructive",
       });
+      return false;
     }
   };
 
-  const handleSendInvoice = async (invoiceId: string, email: string, message: string) => {
+  const handleSendInvoice = async (invoiceId: string, email: string, message: string): Promise<boolean> => {
     if (!canSendInvoices) {
       showPermissionDenied("You no longer have permission to send invoices.");
-      return;
+      return false;
     }
 
     try {
@@ -1908,12 +1641,14 @@ const InvoicePage = () => {
         title: "Invoice Sent",
         description: `Invoice has been sent to ${email}`,
       });
+      return true;
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to send invoice",
+        description: apiErrorMessage(error, "Failed to send invoice"),
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -1927,7 +1662,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to download invoice PDF",
+        description: apiErrorMessage(error, "Failed to download invoice PDF"),
         variant: "destructive",
       });
     }
@@ -1943,7 +1678,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to save invoice PDF to Documents",
+        description: apiErrorMessage(error, "Failed to save invoice PDF to Documents"),
         variant: "destructive",
       });
     }
@@ -1956,7 +1691,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to open invoice for printing",
+        description: apiErrorMessage(error, "Failed to open invoice for printing"),
         variant: "destructive",
       });
     }
@@ -1969,32 +1704,23 @@ const InvoicePage = () => {
     }
 
     try {
-      if (!invoice.clientId) {
+      // Load the full record so every billing field (tax rate, terms, billing parties, line item
+      // names) is copied and the backend recalculates the same totals as the source invoice.
+      const [detailedInvoice, invoicePrefix] = await Promise.all([
+        getInvoiceById(invoice.id),
+        getInvoiceCreationDefaults()
+          .then((defaults) => defaults.invoicePrefix || "INV-")
+          .catch(() => "INV-"),
+      ]);
+      if (!detailedInvoice.items?.length) {
         toast({
-          title: "Client required",
-          description: "This invoice cannot be duplicated because its client record is missing.",
+          title: "Nothing to duplicate",
+          description: "This invoice has no line items to copy.",
           variant: "destructive",
         });
         return;
       }
-
-      const duplicateData = {
-        clientId: invoice.clientId,
-        invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
-        invoiceDate: new Date().toISOString(),
-        dueDate: invoice.dueDate || new Date(Date.now() + 30 * 86400000).toISOString(),
-        currency: invoice.currency || "CAD",
-        discountAmount: invoice.discount || 0,
-        notes: invoice.notes,
-        items: invoice.items?.map((item, index) => ({
-          description: item.description,
-          quantity: item.quantity,
-          unitPrice: item.rate,
-          amount: item.amount,
-          sortOrder: index,
-        })) || [],
-      };
-      const result = await createInvoice(duplicateData as any);
+      const result = await createInvoice(buildDuplicateInvoicePayload(detailedInvoice, { invoicePrefix }));
       const newInvoice = normalizeInvoice(result);
       setInvoices((prev) => [newInvoice, ...prev]);
       toast({
@@ -2004,7 +1730,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Error",
-        description: "Failed to duplicate invoice",
+        description: apiErrorMessage(error, "Failed to duplicate invoice"),
         variant: "destructive",
       });
     }
@@ -2296,18 +2022,25 @@ const InvoicePage = () => {
     }
 
     if (selectedInvoices.length === 0) return;
-    try {
-      await Promise.all(selectedInvoices.map((id) => deleteInvoice(id)));
-      setInvoices((prev) => prev.filter((inv) => !selectedInvoices.includes(inv.id)));
+    const ids = [...selectedInvoices];
+    if (!window.confirm(`Delete ${ids.length} selected invoice${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    const results = await Promise.allSettled(ids.map((id) => deleteInvoice(id)));
+    const deletedIds = ids.filter((_, index) => results[index].status === "fulfilled");
+    const failed = ids.length - deletedIds.length;
+    if (deletedIds.length) {
+      setInvoices((prev) => prev.filter((inv) => !deletedIds.includes(inv.id)));
+    }
+    setSelectedInvoices(ids.filter((id) => !deletedIds.includes(id)));
+    if (failed === 0) {
       toast({
         title: "Deleted",
-        description: `${selectedInvoices.length} invoices have been deleted.`,
+        description: `${deletedIds.length} invoice${deletedIds.length === 1 ? " has" : "s have"} been deleted.`,
       });
-      setSelectedInvoices([]);
-    } catch (error) {
+    } else {
+      const firstError = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
       toast({
-        title: "Error",
-        description: "Failed to delete invoices",
+        title: deletedIds.length ? "Some invoices were not deleted" : "Error",
+        description: `${deletedIds.length} deleted, ${failed} failed. ${apiErrorMessage(firstError, "")}`.trim(),
         variant: "destructive",
       });
     }
@@ -2320,23 +2053,27 @@ const InvoicePage = () => {
     }
 
     if (selectedInvoices.length === 0) return;
-    try {
-      await Promise.allSettled(
-        selectedInvoices.map((id) => {
-          const invoice = invoices.find((entry) => entry.id === id);
-          return sendInvoice(id, invoice?.clientEmail || undefined);
-        }),
-      );
-      await loadInvoices();
+    const ids = [...selectedInvoices];
+    const results = await Promise.allSettled(
+      ids.map((id) => {
+        const invoice = invoices.find((entry) => entry.id === id);
+        return sendInvoice(id, invoice?.clientEmail || undefined);
+      }),
+    );
+    const sentIds = ids.filter((_, index) => results[index].status === "fulfilled");
+    const failed = ids.length - sentIds.length;
+    await loadInvoices();
+    setSelectedInvoices(ids.filter((id) => !sentIds.includes(id)));
+    if (failed === 0) {
       toast({
         title: "Invoices Sent",
-        description: `${selectedInvoices.length} invoices have been updated.`,
+        description: `${sentIds.length} invoice${sentIds.length === 1 ? " was" : "s were"} emailed to the client.`,
       });
-      setSelectedInvoices([]);
-    } catch (error) {
+    } else {
+      const firstError = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
       toast({
-        title: "Error",
-        description: "Failed to send selected invoices",
+        title: sentIds.length ? "Some invoices were not sent" : "Failed to send selected invoices",
+        description: `${sentIds.length} sent, ${failed} failed. ${apiErrorMessage(firstError, "")}`.trim(),
         variant: "destructive",
       });
     }
@@ -2368,7 +2105,7 @@ const InvoicePage = () => {
     } catch (error) {
       toast({
         title: "Export failed",
-        description: "Could not export invoices.",
+        description: apiErrorMessage(error, "Could not export invoices."),
         variant: "destructive",
       });
     }
@@ -2420,710 +2157,376 @@ const InvoicePage = () => {
   // RENDER
   // ============================================
 
+  const hasInvoiceFilters = filterStatus !== "all" || filterDate !== "all" || sortBy !== "date-desc" || Boolean(searchTerm);
+  const paymentMethodTones = ["var(--accent)", "var(--amber)", "var(--teal)", "var(--green)", "var(--muted)", "var(--blue)"];
+  const showingFrom = filteredInvoices.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const showingTo = Math.min(currentPage * pageSize, filteredInvoices.length);
+  const pageNumbers = Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+    if (totalPages <= 5 || currentPage <= 3) return i + 1;
+    if (currentPage >= totalPages - 2) return totalPages - 4 + i;
+    return currentPage - 2 + i;
+  });
+  const pager = (
+    <div className="pager">
+      <span>
+        Showing <b>{showingFrom}-{showingTo}</b> of <b>{filteredInvoices.length}</b>
+      </span>
+      {!isMobile && (
+        <span className="fin-per-page">
+          <Select
+            value={String(pageSize)}
+            onValueChange={(v) => {
+              setPageSize(Number(v));
+              setCurrentPage(1);
+            }}
+          >
+            <SelectTrigger className="w-[76px]" aria-label="Invoices per page">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="rounded-md">
+              {[10, 20, 50, 100].map((size) => (
+                <SelectItem key={size} value={String(size)} className="rounded-md">
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          per page
+        </span>
+      )}
+      {totalPages > 1 && (
+        <div className="pager-btns">
+          {!isMobile && (
+            <Button variant="outline" size="sm" onClick={() => setCurrentPage(1)} disabled={currentPage === 1} aria-label="First page">
+              <Icon name="chevLeft" size={15} /><Icon name="chevLeft" size={15} className="fin-dbl" />
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.max(1, p - 1))} disabled={currentPage === 1} aria-label="Previous page">
+            <Icon name="chevLeft" size={15} />
+          </Button>
+          {!isMobile && pageNumbers.map((pageNum) => (
+            <Button
+              key={pageNum}
+              variant={currentPage === pageNum ? "default" : "outline"}
+              size="sm"
+              onClick={() => setCurrentPage(pageNum)}
+              aria-current={currentPage === pageNum ? "page" : undefined}
+            >
+              {pageNum}
+            </Button>
+          ))}
+          <Button variant="outline" size="sm" onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} aria-label="Next page">
+            <Icon name="chevRight" size={15} />
+          </Button>
+          {!isMobile && (
+            <Button variant="outline" size="sm" onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages} aria-label="Last page">
+              <Icon name="chevRight" size={15} /><Icon name="chevRight" size={15} className="fin-dbl" />
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="min-h-full">
-      <main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
+    <>
+      <div
+        className="fin-ptr"
         onTouchStart={isMobile ? handlers.onTouchStart : undefined}
         onTouchMove={isMobile ? handlers.onTouchMove : undefined}
         onTouchEnd={isMobile ? handlers.onTouchEnd : undefined}
       >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-          <div className="crm-toolbar-row px-6">
-            <div className="crm-toolbar-breadcrumb">
-              <span className="text-muted-foreground">Dashboard</span>
-              <ChevronRight size={16} className="text-muted-foreground" />
-              <span className="crm-toolbar-breadcrumb-current">Invoices</span>
-            </div>
-
-            <div className="crm-toolbar-actions">
-              <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
-                iconClassName="text-muted-foreground"
-                iconSize={20}
-              />
-
-              <div className="flex items-center gap-3 pl-3 border-l border-border">
-                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
-                  {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell">
+        <FinPage>
           <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
 
           {isOffline && (
-            <motion.div
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-center gap-3 rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning"
-            >
-              <AlertTriangle size={16} className="shrink-0" />
-              You&apos;re offline. Showing the latest loaded invoice data until the connection comes back.
-            </motion.div>
+            <div role="status" className="fin-alert warn">
+              <Icon name="info" size={16} />
+              <span>You&apos;re offline. Showing the latest loaded invoice data until the connection comes back.</span>
+            </div>
           )}
-          {/* Page Title */}
-          <CrmPageHeader
-            page="/invoice"
-            actions={
-              <div className="flex items-center gap-3">
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={loadInvoices}
-                  className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-                >
-                  <RefreshCw size={18} />
-                </motion.button>
 
-                {isMobile ? (
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => setIsFilterDrawerOpen(true)}
-                    className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-                  >
-                    <Filter size={18} />
-                  </motion.button>
-                ) : (
-                  <>
-                    {canCreateInvoices ? (
-                      <motion.button
-                        whileHover={{ scale: 1.05 }}
-                        whileTap={{ scale: 0.95 }}
-                        onClick={() => setImportDialogOpen(true)}
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-                      >
-                        <Upload size={18} />
-                        <span className="font-medium">Import</span>
-                      </motion.button>
-                    ) : null}
+          <FinHead page="/invoice">
+            <Button variant="outline" size="icon" onClick={loadInvoices} aria-label="Refresh invoices" title="Refresh">
+              <Icon name="refresh" size={17} className={isLoading ? "fin-spin" : undefined} />
+            </Button>
+            {isMobile ? (
+              <Button variant="outline" size="icon" onClick={() => setIsFilterDrawerOpen(true)} aria-label="Filter invoices">
+                <Icon name="filter" size={17} />
+              </Button>
+            ) : (
+              <>
+                {canCreateInvoices ? (
+                  <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+                    <Icon name="upload" size={16} />
+                    Import
+                  </Button>
+                ) : null}
+                <Button variant="outline" onClick={handleExport}>
+                  <Icon name="download" size={16} />
+                  Export
+                </Button>
+                {canCreateInvoices ? (
+                  <Button onClick={() => navigate("/invoice/create")}>
+                    <Icon name="plus" size={16} stroke={2.4} />
+                    New Invoice
+                  </Button>
+                ) : null}
+              </>
+            )}
+          </FinHead>
 
-                    <motion.button
-                      whileHover={{ scale: 1.05 }}
-                      whileTap={{ scale: 0.95 }}
-                      onClick={handleExport}
-                      className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-                    >
-                      <Download size={18} />
-                      <span className="font-medium">Export</span>
-                    </motion.button>
-
-                    {canCreateInvoices ? (
-                      <Button
-                        onClick={() => navigate("/invoice/create")}
-                        className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
-                      >
-                        <Plus size={18} className="mr-2" />
-                        New Invoice
-                      </Button>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            }
+          {/* KPI strip (template Contacts `.ct-kpis`) */}
+          <FinKpis
+            tiles={[
+              { id: "total", label: "Total Invoiced", value: stats.total, format: (n) => formatCurrency(n), icon: "receipt", tone: "var(--accent)", note: `${stats.count} invoices` },
+              {
+                id: "paid",
+                label: "Paid",
+                value: stats.paid,
+                format: (n) => formatCurrency(n),
+                icon: "checkCircle",
+                tone: "var(--green)",
+                note: invoiceAnalytics.monthTrend !== 0
+                  ? `${invoiceAnalytics.monthTrend >= 0 ? "▲" : "▼"} ${Math.round(Math.abs(invoiceAnalytics.monthTrend))}% vs last month`
+                  : "Received payments",
+              },
+              { id: "pending", label: "Pending", value: stats.pending, format: (n) => formatCurrency(n), icon: "clock", tone: "var(--amber)", note: "Awaiting payment" },
+              { id: "overdue", label: "Overdue", value: stats.overdue, format: (n) => formatCurrency(n), icon: "info", tone: "var(--red)", note: `${stats.overdueCount} invoices overdue`, onClick: () => setFilterStatus("overdue") },
+              {
+                id: "collection",
+                label: "Collection Rate",
+                value: `${stats.total > 0 ? Math.round((stats.paid / stats.total) * 100) : 0}%`,
+                ring: stats.total > 0 ? Math.min(1, stats.paid / stats.total) : 0,
+                tone: "var(--teal)",
+                note: "Payment success rate",
+              },
+            ]}
           />
 
-          {/* Stats Cards */}
-          <div
-            className={cn(
-              isMobile
-                ? "flex gap-3 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 sm:gap-4"
-            )}
-          >
-            <div className={cn(isMobile && "min-w-[220px]")}>
-            <StatCard
-              title="Total Invoiced"
-              value={formatCurrency(stats.total)}
-              subtitle={`${stats.count} invoices`}
-              icon={Receipt}
-              color="teal"
-              delay={0}
-            />
-            </div>
-            <div className={cn(isMobile && "min-w-[220px]")}>
-            <StatCard
-              title="Paid"
-              value={formatCurrency(stats.paid)}
-              subtitle="Received payments"
-              icon={CheckCircle2}
-              color="green"
-              trend={invoiceAnalytics.monthTrend !== 0 ? { value: Math.round(Math.abs(invoiceAnalytics.monthTrend)), positive: invoiceAnalytics.monthTrend >= 0 } : undefined}
-              delay={0.1}
-            />
-            </div>
-            <div className={cn(isMobile && "min-w-[220px]")}>
-            <StatCard
-              title="Pending"
-              value={formatCurrency(stats.pending)}
-              subtitle="Awaiting payment"
-              icon={Clock3}
-              color="gold"
-              delay={0.2}
-            />
-            </div>
-            <div className={cn(isMobile && "min-w-[220px]")}>
-            <StatCard
-              title="Overdue"
-              value={formatCurrency(stats.overdue)}
-              subtitle={`${stats.overdueCount} invoices overdue`}
-              icon={AlertTriangle}
-              color="red"
-              delay={0.3}
-            />
-            </div>
-            <div className={cn(isMobile && "min-w-[220px]")}>
-            <StatCard
-              title="Collection Rate"
-              value={`${stats.total > 0 ? Math.round((stats.paid / stats.total) * 100) : 0}%`}
-              subtitle="Payment success rate"
-              icon={TrendingUp}
-              color="purple"
-              delay={0.4}
-            />
-            </div>
-          </div>
-
           {isMobile ? (
-            <div className="space-y-4 pb-24">
-              <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
-                <div className="relative">
-                  <Search
-                    size={18}
-                    className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                  />
-                  <Input
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="Search invoices..."
-                    className="h-11 rounded-xl border-border pl-10"
-                  />
-                  {searchTerm && (
-                    <button
-                      onClick={() => setSearchTerm("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                    >
-                      <X size={16} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <div className="overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                    <Tabs value={mobileStatusTab} onValueChange={(value) => setMobileStatusTab(value as (typeof mobileStatusTabs)[number]["value"])}>
-                      <TabsList className="inline-flex w-max rounded-2xl bg-background p-1">
-                        {mobileStatusTabs.map((tab) => (
-                          <TabsTrigger key={tab.value} value={tab.value} className="rounded-xl px-4 text-xs">
-                            {tab.label}
-                          </TabsTrigger>
-                        ))}
-                      </TabsList>
-                    </Tabs>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsFilterDrawerOpen(true)}
-                    className="h-10 rounded-xl border-border px-3"
-                  >
-                    <Filter size={16} className="mr-2" />
+            <>
+              <FinCard className="ct-table-card">
+                <FinToolbar>
+                  <FinSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search invoices..." className="grow" />
+                  <Button type="button" variant="outline" onClick={() => setIsFilterDrawerOpen(true)}>
+                    <Icon name="filter" size={16} />
                     Filter
                   </Button>
+                </FinToolbar>
+                <div className="fin-filters">
+                  <Tabs value={mobileStatusTab} onValueChange={(value) => setMobileStatusTab(value as (typeof mobileStatusTabs)[number]["value"])}>
+                    <TabsList className="fin-tabs">
+                      {mobileStatusTabs.map((tab) => (
+                        <TabsTrigger key={tab.value} value={tab.value}>
+                          {tab.label}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                  <p className="muted fin-hint">
+                    Swipe right to view, swipe left to delete, and long press any invoice to start multi-select.
+                  </p>
                 </div>
 
-                <p className="text-xs text-muted-foreground">
-                  Swipe right to view, swipe left to delete, and long press any invoice to start multi-select.
-                </p>
-              </div>
-
-              {selectedInvoices.length > 0 && (
-                <div className="sticky top-[88px] z-20 rounded-2xl border border-border bg-card p-3 shadow-sm">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-sm font-medium text-foreground">
-                      {selectedInvoices.length} selected
-                    </span>
-                    <div className="flex items-center gap-2">
-                      {canSendInvoices ? (
-                        <Button size="sm" onClick={handleBulkSend} className="h-9 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
-                          <Send size={14} className="mr-1.5" />
-                          Send
-                        </Button>
-                      ) : null}
-                      {canDeleteInvoices ? (
-                        <Button size="sm" variant="outline" onClick={handleBulkDelete} className="h-9 rounded-xl border-destructive text-destructive hover:bg-destructive">
-                          <Trash2 size={14} className="mr-1.5" />
-                          Delete
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {isLoading ? (
-                <ListCardSkeleton rows={4} />
-              ) : filteredInvoices.length === 0 ? (
-                <div className="rounded-2xl border border-border bg-card">
-                  <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {paginatedInvoices.map((invoice) => {
-                    const isSelected = selectedInvoices.includes(invoice.id);
-                    const card = (
-                      <MobileInvoiceCard
-                        invoice={invoice}
-                        isSelected={isSelected}
-                        onTap={() => navigate(`/invoice/${invoice.id}`)}
-                        onQuickAction={() => handleMobileQuickAction(invoice)}
-                        canSend={canSendInvoices}
-                        canMarkPaid={canMarkInvoicesPaid}
-                      />
-                    );
-
-                    return canDeleteInvoices ? (
-                      <SwipeActionCard
-                        key={invoice.id}
-                        onView={() => navigate(`/invoice/${invoice.id}`)}
-                        onDelete={() => openDeleteDialog(invoice)}
-                        onLongPress={() => handleSelectInvoice(invoice.id, !isSelected)}
-                        primaryLabel="View"
-                        secondaryLabel="Delete"
-                      >
-                        {card}
-                      </SwipeActionCard>
-                    ) : (
-                      <div key={invoice.id}>{card}</div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between rounded-2xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground shadow-sm">
-                <span>
-                  Showing {filteredInvoices.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}-
-                  {Math.min(currentPage * pageSize, filteredInvoices.length)} of {filteredInvoices.length}
-                </span>
-                {totalPages > 1 && (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                      disabled={currentPage === 1}
-                      className="h-9 rounded-xl border-border px-3"
-                    >
-                      <ChevronLeft size={16} />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                      disabled={currentPage === totalPages}
-                      className="h-9 rounded-xl border-border px-3"
-                    >
-                      <ChevronRight size={16} />
-                    </Button>
+                {selectedInvoices.length > 0 && (
+                  <div className="bulkbar">
+                    <span className="grow">{selectedInvoices.length} selected</span>
+                    {canSendInvoices ? (
+                      <Button size="sm" onClick={handleBulkSend}>
+                        <Icon name="send" size={14} />
+                        Send
+                      </Button>
+                    ) : null}
+                    {canDeleteInvoices ? (
+                      <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
+                        <Icon name="trash" size={14} />
+                        Delete
+                      </Button>
+                    ) : null}
                   </div>
                 )}
-              </div>
+
+                {isLoading ? (
+                  <FinLoading label="Loading invoices..." />
+                ) : filteredInvoices.length === 0 ? (
+                  <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
+                ) : (
+                  <div className="fin-m-list">
+                    {paginatedInvoices.map((invoice) => {
+                      const isSelected = selectedInvoices.includes(invoice.id);
+                      const card = (
+                        <MobileInvoiceCard
+                          invoice={invoice}
+                          isSelected={isSelected}
+                          onTap={() => navigate(`/invoice/${invoice.id}`)}
+                          onQuickAction={() => handleMobileQuickAction(invoice)}
+                          canSend={canSendInvoices}
+                          canMarkPaid={canMarkInvoicesPaid}
+                        />
+                      );
+
+                      return canDeleteInvoices ? (
+                        <SwipeActionCard
+                          key={invoice.id}
+                          onView={() => navigate(`/invoice/${invoice.id}`)}
+                          onDelete={() => openDeleteDialog(invoice)}
+                          onLongPress={() => handleSelectInvoice(invoice.id, !isSelected)}
+                          primaryLabel="View"
+                          secondaryLabel="Delete"
+                        >
+                          {card}
+                        </SwipeActionCard>
+                      ) : (
+                        <div key={invoice.id}>{card}</div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {pager}
+              </FinCard>
 
               {canCreateInvoices ? (
                 <Button
                   type="button"
+                  size="icon"
                   onClick={() => navigate("/invoice/create")}
-                  className="mobile-create-fab fixed bottom-5 right-5 z-40 h-14 w-14 rounded-full bg-primary p-0 text-primary-foreground shadow-lg hover:bg-brand-active"
+                  aria-label="Create invoice"
+                  className="mobile-create-fab fin-fab"
                 >
-                  <Plus size={22} />
+                  <Icon name="plus" size={22} stroke={2.4} />
                 </Button>
               ) : null}
-            </div>
+            </>
           ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6">
-            {/* Main Content - 3 columns */}
-            <div className="col-span-full lg:col-span-3 space-y-4">
-              {/* Filters & Actions Bar */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="bg-card rounded-card border border-border p-4"
-              >
-                <div className="flex items-center justify-between gap-4">
-                  {/* Left Side - Search & Filters */}
-                  <div className="flex items-center gap-3 flex-1">
-                    {/* Search */}
-                    <div className="relative max-w-sm flex-1">
-                      <Search
-                        size={18}
-                        className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                      />
-                      <Input
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Search invoices..."
-                        className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-                      />
-                      {searchTerm && (
-                        <button
-                          onClick={() => setSearchTerm("")}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                    </div>
+          <div className="fin-split">
+            {/* Main column */}
+            <FinCard className="ct-table-card">
+              <FinToolbar>
+                <FinSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search invoices..." />
+                <Select value={filterStatus} onValueChange={setFilterStatus}>
+                  <SelectTrigger className="w-[150px]" aria-label="Filter by status">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-md">
+                    {statusOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="rounded-md">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={filterDate} onValueChange={setFilterDate}>
+                  <SelectTrigger className="w-[140px]" aria-label="Filter by period">
+                    <SelectValue placeholder="Period" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-md">
+                    {dateFilterOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="rounded-md">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                    {yearFilterOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="rounded-md">
+                        Year {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select value={sortBy} onValueChange={(value) => setSortBy(value as InvoiceSort)}>
+                  <SelectTrigger className="w-[190px]" aria-label="Sort invoices">
+                    <Icon name="sort" size={15} />
+                    <SelectValue placeholder="Sort invoices" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-md">
+                    {sortOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value} className="rounded-md">
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {hasInvoiceFilters && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchTerm("");
+                      setFilterStatus("all");
+                      setFilterDate("all");
+                      setSortBy("date-desc");
+                    }}
+                  >
+                    <Icon name="close" size={14} stroke={2.4} />
+                    Clear
+                  </Button>
+                )}
+                <span className="grow" />
+                <Segmented
+                  size="sm"
+                  iconOnly
+                  label="View"
+                  value={viewMode}
+                  onChange={(value: "table" | "grid") => setViewMode(value)}
+                  items={[
+                    { value: "table", label: "Table view", icon: "list" },
+                    { value: "grid", label: "Grid view", icon: "grid" },
+                  ]}
+                />
+              </FinToolbar>
 
-                    {/* Status Filter */}
-                    <Select value={filterStatus} onValueChange={setFilterStatus}>
-                      <SelectTrigger className="h-11 w-[150px] rounded-md border-border">
-                        <SelectValue placeholder="Status" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-md">
-                        {statusOptions.map((opt) => (
-                          <SelectItem
-                            key={opt.value}
-                            value={opt.value}
-                            className="rounded-md"
-                          >
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {/* Date Filter */}
-                    <Select value={filterDate} onValueChange={setFilterDate}>
-                      <SelectTrigger className="h-11 w-[140px] rounded-md border-border">
-                        <SelectValue placeholder="Period" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-md">
-                        {dateFilterOptions.map((opt) => (
-                          <SelectItem
-                            key={opt.value}
-                            value={opt.value}
-                            className="rounded-md"
-                          >
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                        {yearFilterOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value} className="rounded-md">
-                            Year {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {/* Sort */}
-                    <Select value={sortBy} onValueChange={(value) => setSortBy(value as InvoiceSort)}>
-                      <SelectTrigger className="h-11 w-[190px] rounded-md border-border">
-                        <ArrowUpDown size={15} className="mr-2 text-muted-foreground" />
-                        <SelectValue placeholder="Sort invoices" />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-md">
-                        {sortOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value} className="rounded-md">
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-
-                    {/* Clear Filters */}
-                    {(filterStatus !== "all" || filterDate !== "all" || sortBy !== "date-desc" || searchTerm) && (
-                      <motion.button
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        onClick={() => {
-                          setSearchTerm("");
-                          setFilterStatus("all");
-                          setFilterDate("all");
-                          setSortBy("date-desc");
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-muted-foreground hover:text-primary hover:bg-primary/5 transition-colors"
-                      >
-                        <X size={14} />
-                        Clear
-                      </motion.button>
-                    )}
-                  </div>
-
-                  {/* Right Side - View & Bulk Actions */}
-                  <div className="flex items-center gap-2">
-                    {/* Bulk Actions */}
-                    <AnimatePresence>
-                      {selectedInvoices.length > 0 && (
-                        <motion.div
-                          initial={{ opacity: 0, x: 20 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          exit={{ opacity: 0, x: 20 }}
-                          className="flex items-center gap-2 pr-3 mr-3 border-r border-border"
-                        >
-                          <span className="text-sm text-muted-foreground">
-                            {selectedInvoices.length} selected
-                          </span>
-                          {canSendInvoices ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-9 rounded-md border-border"
-                              onClick={handleBulkSend}
-                            >
-                              <Send size={14} className="mr-1" />
-                              Send
-                            </Button>
-                          ) : null}
-                          {canDeleteInvoices ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={handleBulkDelete}
-                              className="h-9 rounded-md border-destructive text-destructive hover:bg-destructive"
-                            >
-                              <Trash2 size={14} className="mr-1" />
-                              Delete
-                            </Button>
-                          ) : null}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    {/* View Toggle */}
-                    <div className="flex items-center p-1 bg-subtle rounded-md">
-                      <button
-                        onClick={() => setViewMode("table")}
-                        className={cn(
-                          "p-2 rounded-md transition-all",
-                          viewMode === "table"
-                            ? "bg-card text-primary shadow-sm"
-                            : "text-muted-foreground hover:text-border"
-                        )}
-                      >
-                        <List size={18} />
-                      </button>
-                      <button
-                        onClick={() => setViewMode("grid")}
-                        className={cn(
-                          "p-2 rounded-md transition-all",
-                          viewMode === "grid"
-                            ? "bg-card text-primary shadow-sm"
-                            : "text-muted-foreground hover:text-border"
-                        )}
-                      >
-                        <LayoutGrid size={18} />
-                      </button>
-                    </div>
-                  </div>
+              {selectedInvoices.length > 0 && (
+                <div className="bulkbar">
+                  <span className="grow">{selectedInvoices.length} selected</span>
+                  {canSendInvoices ? (
+                    <Button size="sm" variant="outline" onClick={handleBulkSend}>
+                      <Icon name="send" size={14} />
+                      Send
+                    </Button>
+                  ) : null}
+                  {canDeleteInvoices ? (
+                    <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
+                      <Icon name="trash" size={14} />
+                      Delete
+                    </Button>
+                  ) : null}
                 </div>
-              </motion.div>
+              )}
 
-              {/* Invoices Content */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: 0.3 }}
-                className="bg-card rounded-card border border-border overflow-hidden"
-              >
-                {isLoading ? (
-                  <div className="flex flex-col items-center justify-center py-20">
-                    <Loader2 size={40} className="animate-spin text-primary mb-4" />
-                    <p className="text-muted-foreground">Loading invoices...</p>
-                  </div>
-                ) : filteredInvoices.length === 0 ? (
-                  <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
-                ) : viewMode === "table" ? (
-                  <>
-                    {/* Table View */}
-                    <div className="responsive-table">
-                      <table className="w-full">
-                        <thead>
-                          <tr className="border-b border-border bg-background/50">
-                            <th className="py-4 px-4 text-left">
-                              <Checkbox
-                                checked={
-                                  selectedInvoices.length === paginatedInvoices.length &&
-                                  paginatedInvoices.length > 0
-                                }
-                                onCheckedChange={handleSelectAll}
-                                className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                              />
-                            </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Invoice
-                            </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Client
-                            </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Due Date
-                            </th>
-                            <th className="py-4 px-4 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Status
-                            </th>
-                            <th className="py-4 px-4 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Amount
-                            </th>
-                            <th className="py-4 px-4 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              Actions
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <AnimatePresence>
-                            {paginatedInvoices.map((invoice) => (
-                              <InvoiceRow
-                                key={invoice.id}
-                                invoice={invoice}
-                                isSelected={selectedInvoices.includes(invoice.id)}
-                                onSelect={(checked) => handleSelectInvoice(invoice.id, checked)}
-                                onView={() => navigate(`/invoice/${invoice.id}`)}
-                                onEdit={() => navigate(`/invoice/${invoice.id}/edit`)}
-                                onDelete={() => openDeleteDialog(invoice)}
-                                onSend={() => openSendDialog(invoice)}
-                                onDownload={() => handleDownloadPDF(invoice)}
-                                onSaveDocument={() => handleSavePdfToDocuments(invoice)}
-                                onDuplicate={() => handleDuplicate(invoice)}
-                                onRecordPayment={() => openPaymentDialog(invoice)}
-                                onPrint={() => handlePrintInvoice(invoice)}
-                                onHistory={() => navigate(`/invoice/${invoice.id}`)}
-                                canUpdate={canUpdateInvoices}
-                                canDelete={canDeleteInvoices}
-                                canSend={canSendInvoices}
-                                canMarkPaid={canMarkInvoicesPaid}
-                                canCreate={canCreateInvoices}
-                              />
-                            ))}
-                          </AnimatePresence>
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* Pagination */}
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-border">
-                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <span>
-                          Showing {((currentPage - 1) * pageSize) + 1} to{" "}
-                          {Math.min(currentPage * pageSize, filteredInvoices.length)} of{" "}
-                          {filteredInvoices.length}
-                        </span>
-                        <Select
-                          value={String(pageSize)}
-                          onValueChange={(v) => {
-                            setPageSize(Number(v));
-                            setCurrentPage(1);
-                          }}
-                        >
-                          <SelectTrigger className="h-8 w-[70px] rounded-md text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-md">
-                            {[10, 20, 50, 100].map((size) => (
-                              <SelectItem key={size} value={String(size)} className="rounded-md">
-                                {size}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <span>per page</span>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(1)}
-                          disabled={currentPage === 1}
-                          className="h-9 w-9 p-0 rounded-md"
-                        >
-                          <ChevronsLeft size={16} />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                          disabled={currentPage === 1}
-                          className="h-9 w-9 p-0 rounded-md"
-                        >
-                          <ChevronLeft size={16} />
-                        </Button>
-
-                        {/* Page Numbers */}
-                        <div className="flex items-center gap-1 mx-2">
-                          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                            let pageNum;
-                            if (totalPages <= 5) {
-                              pageNum = i + 1;
-                            } else if (currentPage <= 3) {
-                              pageNum = i + 1;
-                            } else if (currentPage >= totalPages - 2) {
-                              pageNum = totalPages - 4 + i;
-                            } else {
-                              pageNum = currentPage - 2 + i;
-                            }
-                            return (
-                              <button
-                                key={pageNum}
-                                onClick={() => setCurrentPage(pageNum)}
-                                className={cn(
-                                  "h-9 w-9 rounded-md text-sm font-medium transition-all",
-                                  currentPage === pageNum
-                                    ? "bg-primary text-primary-foreground "
-                                    : "text-muted-foreground hover:bg-brand-hover"
-                                )}
-                              >
-                                {pageNum}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                          disabled={currentPage === totalPages}
-                          className="h-9 w-9 p-0 rounded-md"
-                        >
-                          <ChevronRight size={16} />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(totalPages)}
-                          disabled={currentPage === totalPages}
-                          className="h-9 w-9 p-0 rounded-md"
-                        >
-                          <ChevronsRight size={16} />
-                        </Button>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  /* Grid View */
-                  <div className="p-6">
-                    <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                      <AnimatePresence>
-                        {paginatedInvoices.map((invoice, index) => (
-                          <motion.div
-                            key={invoice.id}
-                            initial={{ opacity: 0, y: 20 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: index * 0.05 }}
-                          >
-                            <InvoiceCard
+              {isLoading ? (
+                <FinLoading label="Loading invoices..." />
+              ) : filteredInvoices.length === 0 ? (
+                <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
+              ) : viewMode === "table" ? (
+                <>
+                  <div className="table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th className="td-menu">
+                            <Checkbox
+                              checked={
+                                selectedInvoices.length === paginatedInvoices.length &&
+                                paginatedInvoices.length > 0
+                              }
+                              onCheckedChange={handleSelectAll}
+                              aria-label="Select all invoices on this page"
+                            />
+                          </th>
+                          <th>Invoice</th>
+                          <th>Client</th>
+                          <th>Due Date</th>
+                          <th>Status</th>
+                          <th className="num">Amount</th>
+                          <th className="num">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <AnimatePresence>
+                          {paginatedInvoices.map((invoice) => (
+                            <InvoiceRow
+                              key={invoice.id}
                               invoice={invoice}
                               isSelected={selectedInvoices.includes(invoice.id)}
                               onSelect={(checked) => handleSelectInvoice(invoice.id, checked)}
@@ -3132,90 +2535,60 @@ const InvoicePage = () => {
                               onDelete={() => openDeleteDialog(invoice)}
                               onSend={() => openSendDialog(invoice)}
                               onDownload={() => handleDownloadPDF(invoice)}
+                              onSaveDocument={() => handleSavePdfToDocuments(invoice)}
+                              onDuplicate={() => handleDuplicate(invoice)}
+                              onRecordPayment={() => openPaymentDialog(invoice)}
                               onPrint={() => handlePrintInvoice(invoice)}
+                              onHistory={() => navigate(`/invoice/${invoice.id}`)}
                               canUpdate={canUpdateInvoices}
                               canDelete={canDeleteInvoices}
                               canSend={canSendInvoices}
+                              canMarkPaid={canMarkInvoicesPaid}
+                              canCreate={canCreateInvoices}
                             />
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                    </div>
-
-                    {/* Grid Pagination */}
-                    {totalPages > 1 && (
-                      <div className="flex items-center justify-center gap-2 mt-8">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                          disabled={currentPage === 1}
-                          className="rounded-md"
-                        >
-                          <ChevronLeft size={16} className="mr-1" />
-                          Previous
-                        </Button>
-
-                        <div className="flex items-center gap-1 mx-4">
-                          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                            let pageNum;
-                            if (totalPages <= 5) {
-                              pageNum = i + 1;
-                            } else if (currentPage <= 3) {
-                              pageNum = i + 1;
-                            } else if (currentPage >= totalPages - 2) {
-                              pageNum = totalPages - 4 + i;
-                            } else {
-                              pageNum = currentPage - 2 + i;
-                            }
-                            return (
-                              <button
-                                key={pageNum}
-                                onClick={() => setCurrentPage(pageNum)}
-                                className={cn(
-                                  "h-9 w-9 rounded-md text-sm font-medium transition-all",
-                                  currentPage === pageNum
-                                    ? "bg-primary text-primary-foreground "
-                                    : "text-muted-foreground hover:bg-brand-hover"
-                                )}
-                              >
-                                {pageNum}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                          disabled={currentPage === totalPages}
-                          className="rounded-md"
-                        >
-                          Next
-                          <ChevronRight size={16} className="ml-1" />
-                        </Button>
-                      </div>
-                    )}
+                          ))}
+                        </AnimatePresence>
+                      </tbody>
+                    </table>
                   </div>
-                )}
-              </motion.div>
-            </div>
+                  {pager}
+                </>
+              ) : (
+                <>
+                  <div className="co-grid">
+                    {paginatedInvoices.map((invoice) => (
+                      <InvoiceCard
+                        key={invoice.id}
+                        invoice={invoice}
+                        isSelected={selectedInvoices.includes(invoice.id)}
+                        onSelect={(checked) => handleSelectInvoice(invoice.id, checked)}
+                        onView={() => navigate(`/invoice/${invoice.id}`)}
+                        onEdit={() => navigate(`/invoice/${invoice.id}/edit`)}
+                        onDelete={() => openDeleteDialog(invoice)}
+                        onSend={() => openSendDialog(invoice)}
+                        onDownload={() => handleDownloadPDF(invoice)}
+                        onPrint={() => handlePrintInvoice(invoice)}
+                        canUpdate={canUpdateInvoices}
+                        canDelete={canDeleteInvoices}
+                        canSend={canSendInvoices}
+                      />
+                    ))}
+                  </div>
+                  {pager}
+                </>
+              )}
+            </FinCard>
 
-            {/* Right Sidebar - 1 column */}
-            <div className="space-y-4">
-              {/* Revenue Chart Mini */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4 }}
-                className="bg-card rounded-card border border-border p-5"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-foreground">Revenue</h3>
-                  <div className="flex items-center gap-1">
+            {/* Right rail */}
+            <div className="fin-rail">
+              {/* Revenue */}
+              <FinCard
+                title="Revenue"
+                d={520}
+                actions={
+                  <>
                     <Select value={String(revenueMonth)} onValueChange={(v) => setRevenueMonth(Number(v))}>
-                      <SelectTrigger className="h-7 text-xs border border-border hover:bg-subtle focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
+                      <SelectTrigger className="fin-mini-select w-[76px]" aria-label="Revenue month">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -3225,7 +2598,7 @@ const InvoicePage = () => {
                       </SelectContent>
                     </Select>
                     <Select value={String(revenueYear)} onValueChange={(v) => setRevenueYear(Number(v))}>
-                      <SelectTrigger className="h-7 text-xs border border-border hover:bg-subtle focus:ring-0 shadow-none px-2 w-[70px] rounded-md">
+                      <SelectTrigger className="fin-mini-select w-[80px]" aria-label="Revenue year">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="rounded-md">
@@ -3234,127 +2607,78 @@ const InvoicePage = () => {
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
-                </div>
-
-                <div className="text-center py-4">
-                  <p className="text-3xl font-bold text-foreground">{formatCurrency(invoiceAnalytics.currentMonthCollected)}</p>
-                  <p className="text-sm text-muted-foreground mt-1">Collected</p>
-                  <div className="flex items-center justify-center gap-1 mt-2">
-                    {invoiceAnalytics.monthTrend >= 0 ? (
-                      <TrendingUp size={14} className="text-success" />
-                    ) : (
-                      <TrendingDown size={14} className="text-destructive" />
-                    )}
-                    <span className={cn("text-xs font-semibold", invoiceAnalytics.monthTrend >= 0 ? "text-success" : "text-destructive")}>
-                      {invoiceAnalytics.previousMonthCollected > 0
-                        ? `${invoiceAnalytics.monthTrend >= 0 ? "+" : "-"}${Math.abs(invoiceAnalytics.monthTrend).toFixed(0)}% from last month`
-                        : invoiceAnalytics.currentMonthCollected > 0
-                          ? "New collections this month"
-                          : "No collections this month"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Mini Bar Chart */}
-                <div className="flex items-end justify-between h-20 mt-4 gap-1">
-                  {invoiceAnalytics.weeklyCollected.map((entry, index) => (
-                    <motion.div
-                      key={index}
-                      initial={{ height: 0 }}
-                      animate={{ height: `${entry.height}%` }}
-                      transition={{ delay: 0.5 + index * 0.1 }}
-                      className={cn(
-                        "flex-1 rounded-t-lg",
-                        index === 6 ? "bg-primary" : "bg-primary/20"
-                      )}
-                    />
-                  ))}
-                </div>
-                <div className="flex justify-between mt-2">
-                  {invoiceAnalytics.weeklyCollected.map((entry, index) => (
-                    <span key={index} className="text-[10px] text-muted-foreground flex-1 text-center">
-                      {entry.label}
-                    </span>
-                  ))}
-                </div>
-              </motion.div>
-
-              {/* Canadian Tax Summary */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.45 }}
-                className="bg-card rounded-card border border-border p-5"
+                  </>
+                }
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-foreground">Taxes</h3>
-                  <span className="text-xs text-muted-foreground">From invoices</span>
+                <div className="fin-rev">
+                  <strong>{formatCurrency(invoiceAnalytics.currentMonthCollected)}</strong>
+                  <small>Collected</small>
+                  <span className={cn("fin-rev-trend", invoiceAnalytics.monthTrend >= 0 ? "fin-text-green" : "fin-text-red")}>
+                    <Icon name={invoiceAnalytics.monthTrend >= 0 ? "arrowUpRight" : "arrowDownRight"} size={14} />
+                    {invoiceAnalytics.previousMonthCollected > 0
+                      ? `${invoiceAnalytics.monthTrend >= 0 ? "+" : "-"}${Math.abs(invoiceAnalytics.monthTrend).toFixed(0)}% from last month`
+                      : invoiceAnalytics.currentMonthCollected > 0
+                        ? "New collections this month"
+                        : "No collections this month"}
+                  </span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    { label: "GST", amount: invoiceAnalytics.taxTotals.GST, color: "text-primary" },
-                    { label: "PST", amount: invoiceAnalytics.taxTotals.PST, color: "text-warning" },
-                    { label: "HST", amount: invoiceAnalytics.taxTotals.HST, color: "text-primary" },
-                    { label: "QST / Other", amount: invoiceAnalytics.taxTotals.QST + invoiceAnalytics.taxTotals.Other, color: "text-muted-foreground" },
-                  ].map((taxItem) => (
-                    <div key={taxItem.label} className="rounded-md border border-border bg-background p-3">
-                      <p className="text-xs text-muted-foreground">{taxItem.label}</p>
-                      <p className={cn("mt-1 text-base font-bold", taxItem.color)}>{formatCurrency(taxItem.amount)}</p>
+                <div className="fin-bars" aria-label="Collected this week">
+                  {invoiceAnalytics.weeklyCollected.map((entry, index) => (
+                    <div key={index} className={cn("fin-bars-col", index === 6 && "hl")}>
+                      <span className="fin-bars-track">
+                        <i style={{ height: `${entry.height}%` }} title={formatCurrency(entry.total)} />
+                      </span>
+                      <small>{entry.label}</small>
                     </div>
                   ))}
                 </div>
-              </motion.div>
+              </FinCard>
+
+              {/* Canadian Tax Summary */}
+              <FinCard title="Taxes" actions={<span className="muted fin-card-note">From invoices</span>} d={580}>
+                <div className="fin-dl fin-tax-grid">
+                  {[
+                    { label: "GST", amount: invoiceAnalytics.taxTotals.GST, tone: "var(--accent)" },
+                    { label: "PST", amount: invoiceAnalytics.taxTotals.PST, tone: "var(--amber)" },
+                    { label: "HST", amount: invoiceAnalytics.taxTotals.HST, tone: "var(--teal)" },
+                    { label: "QST / Other", amount: invoiceAnalytics.taxTotals.QST + invoiceAnalytics.taxTotals.Other, tone: "var(--muted)" },
+                  ].map((taxItem) => (
+                    <div key={taxItem.label} className="fin-inset">
+                      <small>{taxItem.label}</small>
+                      <strong style={{ color: taxItem.tone }}>{formatCurrency(taxItem.amount)}</strong>
+                    </div>
+                  ))}
+                </div>
+              </FinCard>
 
               {/* Overdue Invoices Alert */}
               {stats.overdueCount > 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.5 }}
-                  className="bg-destructive rounded-md border border-destructive p-5"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-md bg-destructive flex items-center justify-center">
-                      <AlertTriangle size={20} className="text-destructive" />
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-destructive">Overdue Invoices</h3>
-                      <p className="text-sm text-destructive mt-1">
-                        {stats.overdueCount} invoice{stats.overdueCount > 1 ? "s" : ""} overdue totaling{" "}
-                        <span className="font-bold">{formatCurrency(stats.overdue)}</span>
-                      </p>
-                      <Button
-                        size="sm"
-                        onClick={() => setFilterStatus("overdue")}
-                        className="mt-3 bg-destructive hover:bg-destructive text-foreground rounded-md h-8"
-                      >
-                        View Overdue
-                      </Button>
-                    </div>
+                <div className="fin-alert danger">
+                  <Icon name="info" size={18} />
+                  <div className="fin-insight-text">
+                    <strong>Overdue Invoices</strong>
+                    <span>
+                      {stats.overdueCount} invoice{stats.overdueCount > 1 ? "s" : ""} overdue totaling{" "}
+                      <b>{formatCurrency(stats.overdue)}</b>
+                    </span>
+                    <Button size="sm" variant="destructive" className="fin-alert-btn" onClick={() => setFilterStatus("overdue")}>
+                      View Overdue
+                    </Button>
                   </div>
-                </motion.div>
+                </div>
               )}
 
               {/* Quick Actions */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.6 }}
-                className="bg-card rounded-card border border-border p-5"
-              >
-                <h3 className="font-semibold text-foreground mb-4">Quick Actions</h3>
-
-                <div className="space-y-2">
+              <FinCard title="Quick Actions" d={640}>
+                <div className="fin-quick">
                   {[
-                    canCreateInvoices ? { icon: FilePlus, label: "Create Invoice", color: "teal", action: () => navigate("/invoice/create") } : null,
-                    { icon: Receipt, label: "Create Proposal", color: "gold", action: () => navigate("/proposals?action=create") },
+                    canCreateInvoices ? { icon: "plus", label: "Create Invoice", tone: "var(--accent)", action: () => navigate("/invoice/create") } : null,
+                    { icon: "file", label: "Create Proposal", tone: "var(--amber)", action: () => navigate("/proposals?action=create") },
                     canMarkInvoicesPaid
                       ? {
-                          icon: CreditCard,
+                          icon: "dollar",
                           label: "Record Payment",
-                          color: "green",
+                          tone: "var(--green)",
                           action: () => {
                             const candidates = invoices.filter((inv) => inv.status !== "Paid" && inv.status !== "Cancelled");
                             if (candidates.length === 0) {
@@ -3369,155 +2693,98 @@ const InvoicePage = () => {
                           },
                         }
                       : null,
-                    { icon: FileSpreadsheet, label: "Generate Report", color: "purple", action: () => navigate("/reports/revenue") },
-                    { icon: Settings, label: "Invoice Settings", color: "slate", action: () => navigate("/settings/billing") },
-                  ].filter(Boolean).map((action, index) => {
-                    const colorClasses: Record<string, string> = {
-                      teal: "bg-primary/10 text-primary",
-                      gold: "bg-warning/10 text-warning",
-                      green: "bg-success/10 text-success",
-                      purple: "bg-primary/10 text-primary",
-                      slate: "bg-subtle text-muted-foreground",
-                    };
-
-                    return (
-                      <motion.button
-                        key={index}
-                        whileHover={{ x: 4 }}
-                        onClick={action.action}
-                        className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-background transition-colors text-left group"
-                      >
-                        <div className={cn("w-9 h-9 rounded-md flex items-center justify-center", colorClasses[action.color])}>
-                          <action.icon size={18} />
-                        </div>
-                        <span className="font-medium text-muted-foreground group-hover:text-foreground transition-colors">
-                          {action.label}
-                        </span>
-                        <ChevronRight size={16} className="ml-auto text-muted-foreground group-hover:text-muted-foreground transition-colors" />
-                      </motion.button>
-                    );
-                  })}
+                    { icon: "chart", label: "Generate Report", tone: "var(--teal)", action: () => navigate("/reports/revenue") },
+                    { icon: "gear", label: "Billing Settings", tone: "var(--muted)", action: () => navigate("/settings/billing") },
+                  ].filter((action): action is { icon: string; label: string; tone: string; action: () => void } => Boolean(action)).map((action) => (
+                    <button key={action.label} type="button" className="fin-quick-item" onClick={action.action}>
+                      <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": action.tone } as CSSProperties}>
+                        <Icon name={action.icon} size={17} />
+                      </span>
+                      <span className="grow">{action.label}</span>
+                      <Icon name="chevRight" size={15} />
+                    </button>
+                  ))}
                 </div>
-              </motion.div>
+              </FinCard>
 
               {/* Recent Activity */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.7 }}
-                className="bg-card rounded-card border border-border p-5"
+              <FinCard
+                title="Recent Activity"
+                d={700}
+                actions={<Button variant="link" onClick={() => navigate("/notifications")}>View All</Button>}
               >
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-semibold text-foreground">Recent Activity</h3>
-                  <button onClick={() => navigate("/notifications")} className="text-xs text-primary hover:underline">View All</button>
-                </div>
-
-                <div className="space-y-4">
-                  {recentInvoiceActivities.map((activity, index) => {
-                    const typeIcons: Record<string, { icon: LucideIcon; color: string }> = {
-                      payment: { icon: CheckCircle2, color: "text-success bg-success/10" },
-                      sent: { icon: Send, color: "text-info bg-info/10" },
-                      created: { icon: FilePlus, color: "text-primary bg-primary/10" },
+                <div className="fin-activity">
+                  {recentInvoiceActivities.map((activity) => {
+                    const typeIcons: Record<string, { icon: string; tone: string }> = {
+                      payment: { icon: "checkCircle", tone: "var(--green)" },
+                      sent: { icon: "send", tone: "var(--blue)" },
+                      created: { icon: "plus", tone: "var(--accent)" },
                     };
-                    const { icon: Icon, color } = typeIcons[activity.type];
+                    const { icon, tone } = typeIcons[activity.type];
 
                     return (
-                      <motion.div
-                        key={activity.id}
-                        initial={{ opacity: 0, x: -10 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: 0.8 + index * 0.1 }}
-                        className="flex items-start gap-3"
-                      >
-                        <div className={cn("w-8 h-8 rounded-md flex items-center justify-center", color.split(" ")[1])}>
-                          <Icon size={14} className={color.split(" ")[0]} />
+                      <div key={activity.id} className="fin-activity-item">
+                        <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": tone } as CSSProperties}>
+                          <Icon name={icon} size={15} />
+                        </span>
+                        <div className="person-text grow">
+                          <strong>{activity.action}</strong>
+                          <small>
+                            <span className="fin-text-accent">{activity.invoice}</span> · {formatCurrency(activity.amount)}
+                          </small>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm text-border">{activity.action}</p>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-xs font-medium text-primary">{activity.invoice}</span>
-                            <span className="text-xs text-muted-foreground">•</span>
-                            <span className="text-xs text-muted-foreground">{formatCurrency(activity.amount)}</span>
-                          </div>
-                        </div>
-                        <span className="text-xs text-muted-foreground">{getRelativeTime(activity.timestamp)}</span>
-                      </motion.div>
+                        <small className="muted nowrap">{getRelativeTime(activity.timestamp)}</small>
+                      </div>
                     );
                   })}
                   {recentInvoiceActivities.length === 0 ? (
-                    <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                      No invoice activity yet.
-                    </div>
+                    <p className="muted fin-hint">No invoice activity yet.</p>
                   ) : null}
                 </div>
-              </motion.div>
+              </FinCard>
 
               {/* Payment Methods Summary */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.8 }}
-                className="bg-card rounded-card border border-border p-5"
-              >
-                <h3 className="font-semibold text-foreground mb-4">Payment Methods</h3>
-
-                <div className="space-y-3">
+              <FinCard title="Payment Methods" d={760}>
+                <div className="fin-methods">
                   {(invoiceAnalytics.paymentMethods.length > 0 ? invoiceAnalytics.paymentMethods : [
-                    { method: "No payments recorded", percentage: 0, amount: 0, color: "bg-border" },
+                    { method: "No payments recorded", percentage: 0, amount: 0, color: "" },
                   ]).map((item, index) => (
-                    <div key={index}>
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm text-muted-foreground">{item.method}</span>
-                        <span className="text-sm font-semibold text-foreground">
+                    <div key={index} className="fin-method">
+                      <div className="fin-method-head">
+                        <span className="muted">{item.method}</span>
+                        <strong>
                           {item.percentage}% · {formatCurrency(item.amount)}
-                        </span>
+                        </strong>
                       </div>
-                      <div className="h-2 bg-subtle rounded-full overflow-hidden">
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${item.percentage}%` }}
-                          transition={{ duration: 0.5, delay: 0.9 + index * 0.1 }}
-                          className={cn("h-full rounded-full", item.color)}
-                        />
-                      </div>
+                      <Progress value={item.percentage} color={paymentMethodTones[index % paymentMethodTones.length]} />
                     </div>
                   ))}
                 </div>
-              </motion.div>
+              </FinCard>
 
               {/* Pro Tip */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.9 }}
-                className="p-4 bg-subtle rounded-md border border-primary/20"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
-                    <Sparkles size={16} className="text-primary" />
-                  </div>
-                  <div>
-                    <p className="font-medium text-foreground text-sm mb-1">Pro Tip</p>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      Set up automatic payment reminders to reduce overdue invoices by up to 30%.
-                    </p>
-                    <button onClick={() => navigate("/settings/notifications")} className="mt-2 text-xs font-medium text-primary hover:underline">
-                      Configure Reminders →
-                    </button>
-                  </div>
+              <div className="fin-alert">
+                <Icon name="sparkle" size={16} />
+                <div className="fin-insight-text">
+                  <strong>Payment Reminders</strong>
+                  <span>Sent invoices automatically email the client&apos;s primary address 2 days before, 1 day before, and on the due date.</span>
+                  <Button variant="link" className="fin-alert-btn" onClick={() => navigate("/settings/notifications")}>
+                    Notification Settings →
+                  </Button>
                 </div>
-              </motion.div>
+              </div>
             </div>
           </div>
           )}
-        </div>
+        </FinPage>
+      </div>
 
         <Drawer open={isMobile && isFilterDrawerOpen} onOpenChange={setIsFilterDrawerOpen}>
           <DrawerContent className="max-h-[85dvh] rounded-t-[24px] border-none bg-card px-0">
             <DrawerHeader className="px-5 pb-2 text-left">
               <DrawerTitle className="text-foreground">Filter Invoices</DrawerTitle>
               <DrawerDescription>
-                Refine the invoice list by time period and switch the mobile card style.
+                Refine the invoice list by time period and sort order, or import and export invoices.
               </DrawerDescription>
             </DrawerHeader>
             <div className="space-y-5 px-5 pb-6 pt-2">
@@ -3596,6 +2863,9 @@ const InvoicePage = () => {
                 className="h-11 rounded-xl"
                 onClick={() => {
                   setFilterDate("all");
+                  setSortBy("date-desc");
+                  setMobileStatusTab("all");
+                  setSearchTerm("");
                   setIsFilterDrawerOpen(false);
                 }}
               >
@@ -3685,8 +2955,7 @@ const InvoicePage = () => {
           invoice={invoiceToSend}
           onSend={handleSendInvoice}
         />
-      </main>
-    </div>
+    </>
   );
 };
 

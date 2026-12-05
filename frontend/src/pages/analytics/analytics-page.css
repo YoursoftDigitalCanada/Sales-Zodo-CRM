@@ -1,0 +1,95 @@
+/* Extras for the Analytics, Forecast and Reports pages that the Planora
+   template has no class for (section tabs, filter popover, plain tables,
+   notices). Everything else uses the template's own analytics.css. */
+
+/* section switcher under the page head */
+.pl-tpl .an-tabs {
+  margin-bottom: 0;
+}
+.pl-tpl .an-tabs .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pl-tpl .an-tabs .seg::-webkit-scrollbar {
+  display: none;
+}
+
+/* filter popover */
+.pl-tpl .pop.an-filter-pop {
+  padding: 16px;
+}
+.pl-tpl .an-filter-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* custom date range row (reports) */
+.pl-tpl .an-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 0;
+}
+.pl-tpl .an-range .field {
+  min-width: 170px;
+}
+
+/* plain tables inside analytics cards */
+.pl-tpl .an-table {
+  min-width: 520px;
+}
+.pl-tpl .an-table .num {
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.pl-tpl .an-table td:first-child {
+  font-weight: 650;
+  color: var(--ink);
+}
+.pl-tpl .an-table-card .empty,
+.pl-tpl .an-state .empty {
+  padding: 28px 12px;
+}
+
+/* stacked insight notes */
+.pl-tpl .an-notes {
+  display: grid;
+  gap: 10px;
+}
+.pl-tpl .an-notes .an-note {
+  margin-top: 0;
+}
+.pl-tpl .an-note.warn {
+  background: var(--amber-bg);
+}
+.pl-tpl .an-note.warn svg {
+  color: var(--amber);
+}
+
+/* chart cards whose data is empty keep the card's height */
+.pl-tpl .an-chart-empty {
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+}
+
+/* three-tile KPI rows */
+.pl-tpl .an-kpis.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* two equal cards */
+.pl-tpl .an-row.half {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 1017px) {
+  .pl-tpl .an-row.half,
+  .pl-tpl .an-kpis.three {
+    grid-template-columns: 1fr;
+  }
+}

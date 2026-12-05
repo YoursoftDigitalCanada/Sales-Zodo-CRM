@@ -1,0 +1,486 @@
+/* ============================================================
+   Leads & accounts pages (leads, pipeline, lead sources, forms,
+   organizations, clients, client groups) — only the parts the
+   Planora template has no class for. Everything else uses the
+   template's own classes (.dk-row, .ct-*, .lanes, .table, .pager…).
+   ============================================================ */
+
+/* page roots: one column of cards straight on the page background */
+.pl-tpl .lp-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.pl-tpl .lp-page > * {
+  min-width: 0;
+}
+.pl-tpl .lp-page .page-head {
+  margin-bottom: 0;
+}
+.pl-tpl .lp-page .page-head p {
+  max-width: 640px;
+}
+
+.pl-tpl .lp-click {
+  cursor: pointer;
+}
+
+/* two-column work area: filter rail + main card */
+.pl-tpl .lp-split {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pl-tpl .lp-split > * {
+  min-width: 0;
+}
+.pl-tpl .lp-rail {
+  display: grid;
+  gap: 22px;
+}
+
+/* quick filter list in the rail (template menu-item look) */
+.pl-tpl .lp-quick {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.pl-tpl .lp-quick button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+.pl-tpl .lp-quick button:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.pl-tpl .lp-quick button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pl-tpl .lp-quick button span {
+  flex: 1;
+  text-align: left;
+}
+.pl-tpl .lp-quick button b {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--muted);
+}
+.pl-tpl .lp-quick button.on b {
+  color: var(--accent);
+}
+
+/* rows inside small cards (sources, recent items) */
+.pl-tpl .lp-rows {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-tpl .lp-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 8px;
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink-2);
+  transition: background-color 0.2s var(--ease);
+}
+.pl-tpl button.lp-row:hover {
+  background: var(--soft);
+}
+.pl-tpl .lp-row > span:not(.avatar) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-tpl .lp-row strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-tpl .lp-row small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pl-tpl .lp-row b {
+  font-size: 12.5px;
+  font-weight: 750;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.pl-tpl .lp-row em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pl-tpl .lp-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+.pl-tpl .lp-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--kc, var(--accent)) 14%, var(--card));
+  color: var(--kc, var(--accent));
+}
+.pl-tpl .lp-muted {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+/* analytics row under a list */
+.pl-tpl .lp-insights {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px;
+}
+.pl-tpl .lp-insights > * {
+  min-width: 0;
+}
+.pl-tpl .lp-insights .src-body {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+/* status / filter strip inside a table card */
+.pl-tpl .lp-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.pl-tpl .lp-strip .grow {
+  flex: 1;
+}
+.pl-tpl .lp-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: -4px 0 14px;
+}
+.pl-tpl .lp-chips .filter-chip {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+/* inline select on a table row (stage picker) */
+.pl-tpl .lp-cell-select {
+  min-width: 132px;
+}
+.pl-tpl .lp-cell-select .select {
+  height: 32px;
+  font-size: 12.5px;
+}
+
+/* lead score cell */
+.pl-tpl .lp-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 110px;
+}
+.pl-tpl .lp-score .progress {
+  flex: 1;
+  max-width: 70px;
+}
+.pl-tpl .lp-score b {
+  font-size: 12.5px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+/* a row of action icons in a table cell */
+.pl-tpl .lp-acts {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  justify-content: flex-end;
+}
+
+/* card grid view (Contacts company cards) */
+.pl-tpl .lp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+/* gap marker in the pager */
+.pl-tpl .lp-gap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* notices */
+.pl-tpl .lp-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 14px;
+  background: var(--amber-bg);
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+  font-size: 13px;
+  font-weight: 650;
+}
+.pl-tpl .lp-notice.red {
+  background: var(--red-bg);
+  color: color-mix(in srgb, var(--red) 75%, var(--ink));
+}
+.pl-tpl .lp-notice.accent {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pl-tpl .lp-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* loading shimmer rows */
+.pl-tpl .lp-skel {
+  display: grid;
+  gap: 12px;
+  padding: 6px 0;
+}
+.pl-tpl .lp-skel span {
+  display: block;
+  height: 52px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--soft) 0%, var(--soft-2) 50%, var(--soft) 100%);
+  background-size: 200% 100%;
+  animation: tpl-shimmer 1.4s linear infinite;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+
+/* detail page: profile column + content */
+.pl-tpl .lp-detail {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pl-tpl .lp-detail > * {
+  min-width: 0;
+}
+.pl-tpl .lp-stack {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.pl-tpl .lp-profile {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+}
+.pl-tpl .lp-profile h2 {
+  margin: 10px 0 0;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+.pl-tpl .lp-profile p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pl-tpl .lp-profile .lp-chips {
+  justify-content: center;
+  margin: 8px 0 0;
+}
+.pl-tpl .lp-profile-acts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+/* label / value grid (drawer .dr-grid look, as a page section) */
+.pl-tpl .lp-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+  margin: 0;
+}
+.pl-tpl .lp-kv > div {
+  min-width: 0;
+}
+.pl-tpl .lp-kv dt {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.pl-tpl .lp-kv dd {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.pl-tpl .lp-kv.one {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* detail page card grid */
+.pl-tpl .lp-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.pl-tpl .lp-cards > * {
+  min-width: 0;
+}
+.pl-tpl .lp-link {
+  color: var(--accent);
+  font-weight: 650;
+}
+.pl-tpl .lp-link:hover {
+  text-decoration: underline;
+}
+.pl-tpl .lp-quote {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.pl-tpl .lp-quote small {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.pl-tpl .lp-quote p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.pl-tpl .lp-note-box {
+  display: grid;
+  gap: 10px;
+  justify-items: end;
+  margin-bottom: 14px;
+}
+.pl-tpl .lp-note-box textarea {
+  width: 100%;
+}
+.pl-tpl .lp-notes {
+  display: grid;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pl-tpl .lp-notes li {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--amber-bg);
+}
+.pl-tpl .lp-notes p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.pl-tpl .lp-notes small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.pl-tpl .lp-scroll {
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.pl-tpl .lp-mobile-bulk {
+  position: fixed;
+  inset: auto 16px 16px;
+  z-index: 40;
+  margin: 0;
+  box-shadow: var(--shadow-pop);
+}
+.pl-tpl .lead-detail-page .dr-grid {
+  margin: 18px 0 14px;
+}
+
+@media (max-width: 1280px) {
+  .pl-tpl .lp-insights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .pl-tpl .lp-split,
+  .pl-tpl .lp-detail,
+  .pl-tpl .lp-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-tpl .lp-page .dk-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+@media (max-width: 640px) {
+  .pl-tpl .lp-insights,
+  .pl-tpl .lp-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-tpl .lp-page .dk-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* main card + narrow side card (lead sources overview + donut) */
+.pl-tpl .lp-split.rev {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+@media (max-width: 1100px) {
+  .pl-tpl .lp-split.rev {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

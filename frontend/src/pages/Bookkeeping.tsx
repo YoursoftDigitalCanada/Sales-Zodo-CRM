@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ArrowDownUp, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FilterX, MoreHorizontal, Plus, RefreshCw, Search, Upload, WalletCards } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { ArrowDownUp, ChevronLeft, ChevronRight, Download, ExternalLink, Eye, FilterX, MoreHorizontal, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,7 +14,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { Card } from "@/components/planora/tpl/ui";
+import { Button, FinCard, FinEmpty, FinHead, FinKpis, FinPage, FinSearch, FinToolbar, Icon } from "./finance-tpl/kit";
 import { AiAccountantChat } from "@/components/bookkeeping/AiAccountantChat";
 import { DecisionTimelineDialog } from "@/components/bookkeeping/DecisionTimelineDialog";
 import { StatementImportPanel } from "@/components/bookkeeping/StatementImportPanel";
@@ -26,11 +26,9 @@ import {
   completeReconciliation,
   createAccount,
   createCategory,
-  createJournalEntry,
   createReconciliation,
   createRecurringRule,
   createTransaction,
-  createTransfer,
   createVendor,
   deleteReconciliation,
   deleteRecurringRule,
@@ -51,7 +49,6 @@ import {
   getTransactions,
   getTransfers,
   getVendors,
-  postJournalEntry,
   runDueRecurringRules,
   setupBookkeeping,
   syncBookkeeping,
@@ -88,7 +85,7 @@ function syncStatusBadge(tx: BookkeepingRecord) {
 
 function sourcePath(tx: BookkeepingRecord) {
   if (tx.invoiceId) return `/invoice/${tx.invoiceId}`;
-  if (tx.expenseId) return `/bookkeeping?expenseId=${tx.expenseId}`;
+  if (tx.expenseId) return `/bookkeeping?tab=transactions&expenseId=${encodeURIComponent(tx.expenseId)}`;
   return null;
 }
 
@@ -149,18 +146,24 @@ async function openReceiptPreview(fileId: string) {
   }
 }
 
+/** Template `.card` (Planora Dashboard 26). */
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border border-border bg-card p-5 shadow-sm transition-all hover:border-primary/20 hover:shadow-md ${className}`}>{children}</section>;
+  return <Card className={`fin-card fin-panel ${className}`} d={300}>{children}</Card>;
 }
 
+/** Template `.empty` state. */
 function EmptyState({ title, action }: { title: string; action?: ReactNode }) {
-  return (
-    <div className="flex min-h-32 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-background p-8 text-center transition-all hover:border-primary/30">
-      <p className="text-sm font-medium text-muted-foreground">{title}</p>
-      {action}
-    </div>
-  );
+  return <FinEmpty icon="file" title={title} action={action} />;
 }
+
+const KPI_TONE: Record<string, { tone: string; icon: string }> = {
+  "text-brand-active": { tone: "var(--green)", icon: "arrowDownRight" },
+  "text-destructive": { tone: "var(--red)", icon: "arrowUpRight" },
+  "text-warning": { tone: "var(--amber)", icon: "clock" },
+  "text-primary": { tone: "var(--accent)", icon: "chart" },
+  "text-foreground": { tone: "var(--blue)", icon: "trend" },
+  "text-body-text": { tone: "var(--blue)", icon: "receipt" },
+};
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div className="space-y-1.5"><Label className="text-xs text-body-text">{label}</Label>{children}</div>;
@@ -204,6 +207,8 @@ function normalizeVendorPayload(data: BookkeepingRecord) {
   };
 }
 
+const defaultTransactionForm = (): BookkeepingRecord => ({ type: "EXPENSE", description: "", amount: "", currency: "CAD", transactionDate: today(), status: "POSTED" });
+
 function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: controlledOpen, onOpenChange, allowReceiptUpload = false }: { accounts: BookkeepingRecord[]; categories: BookkeepingRecord[]; vendors: BookkeepingRecord[]; onSaved: () => void; tx?: BookkeepingRecord; open?: boolean; onOpenChange?: (open: boolean) => void; allowReceiptUpload?: boolean; }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const open = controlledOpen !== undefined ? controlledOpen : uncontrolledOpen;
@@ -212,8 +217,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<File | null>(null);
   
-  const defaultForm = { type: "EXPENSE", description: "", amount: "", currency: "CAD", transactionDate: today(), status: "POSTED" };
-  const [form, setForm] = useState<BookkeepingRecord>(defaultForm);
+  const [form, setForm] = useState<BookkeepingRecord>(defaultTransactionForm);
 
   useEffect(() => {
     if (open) {
@@ -224,7 +228,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
           transactionDate: tx.transactionDate ? new Date(tx.transactionDate).toISOString().slice(0, 10) : today()
         });
       } else {
-        setForm(defaultForm);
+        setForm(defaultTransactionForm());
       }
     }
   }, [open, tx]);
@@ -267,8 +271,11 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         vendorId: form.vendorId || null,
         currency: form.currency || "CAD",
         transactionDate: form.transactionDate || today(),
-        status: form.status || "POSTED",
+        // The backend only accepts PENDING/POSTED on create/update; omit any other ledger status.
+        status: ["PENDING", "POSTED"].includes(String(form.status || "POSTED").toUpperCase()) ? String(form.status || "POSTED").toUpperCase() : undefined,
         description: form.description.trim(),
+        paymentMethod: cleanOptionalText(form.paymentMethod),
+        reference: cleanOptionalText(form.reference),
         fileId,
       };
 
@@ -283,12 +290,12 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         toast.success("Transaction saved");
       }
       
-      setForm(defaultForm);
+      setForm(defaultTransactionForm());
       setReceipt(null);
       setOpen(false);
       onSaved();
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || "Failed to save transaction");
+      toast.error(apiErrorMessage(error, "Failed to save transaction"));
     } finally {
       setSaving(false);
     }
@@ -296,7 +303,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {!tx && <DialogTrigger asChild><Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground"><Plus className="mr-2 h-4 w-4" />Add Transaction</Button></DialogTrigger>}
+      {!tx && <DialogTrigger asChild><Button><Icon name="plus" size={17} />Add Transaction</Button></DialogTrigger>}
       <DialogContent className="max-w-2xl rounded-2xl">
         <DialogHeader>
           <DialogTitle className="text-foreground">{tx ? "Edit Transaction" : "Manual Transaction"}</DialogTitle>
@@ -336,7 +343,8 @@ function SimpleCreateDialog({ title, fields, onSubmit, trigger }: { title: strin
   const save = async () => {
     try {
       setSaving(true);
-      await onSubmit(form);
+      const cleaned = Object.fromEntries(Object.entries(form).filter(([, value]) => !(typeof value === "string" && value.trim() === "")));
+      await onSubmit(cleaned);
       setOpen(false);
       setForm({});
       toast.success(`${title} saved`);
@@ -381,6 +389,20 @@ export default function BookkeepingPage() {
   const canUpdate = useCanPerformAction("bookkeeping", "update");
   const canDelete = useCanPerformAction("bookkeeping", "delete");
   const canReconcile = useHasPermission("bookkeeping.reconcile");
+  const [headerTransactionOpen, setHeaderTransactionOpen] = useState(false);
+
+  /* Shell top bar "Add Transaction" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast.error("Access denied", { description: "You do not have permission to add transactions." });
+        return;
+      }
+      setHeaderTransactionOpen(true);
+    };
+    window.addEventListener("zodo:bookkeeping-create", onCreate);
+    return () => window.removeEventListener("zodo:bookkeeping-create", onCreate);
+  }, [canCreate]);
   const canViewReports = useHasPermission("bookkeeping.reports");
   const canExport = useHasPermission("bookkeeping.export");
   const canViewFiles = useHasPermission("files.view");
@@ -399,6 +421,15 @@ export default function BookkeepingPage() {
     : "overview";
   const [activeTab, setActiveTab] = useState(requestedTab);
   const handledDeepLink = useRef<string | null>(null);
+  useEffect(() => {
+    // Keep the active tab in sync with ?tab= (redirects from /expenses and /reports/expenses,
+    // in-app links while the page is mounted, and report permissions resolving after first render).
+    if (requestedTabValue && requestedTab === requestedTabValue) setActiveTab(requestedTab);
+  }, [requestedTab, requestedTabValue]);
+  const changeTab = (tab: string) => {
+    setActiveTab(tab);
+    setSearchParams((current) => { const next = new URLSearchParams(current); next.set("tab", tab); return next; }, { replace: true });
+  };
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -744,40 +775,42 @@ export default function BookkeepingPage() {
   }, []);
 
   return (
-    <main className="page-shell">
-      <div className="space-y-6">
-        <div className="crm-page-header flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <CrmPageHeaderMeta page="/bookkeeping" />
-          <div className="flex flex-wrap gap-3">
-            {canCreate && <Button variant="outline" onClick={setup} className="rounded-xl"><WalletCards className="mr-2 h-4 w-4" />Setup</Button>}
-            {canCreate && <Button variant="outline" onClick={sync} className="rounded-xl"><RefreshCw className="mr-2 h-4 w-4" />Sync Finance</Button>}
-            {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} />}
-          </div>
-        </div>
+    <>
+    <FinPage>
+        <FinHead page="/bookkeeping">
+            {canCreate && <Button variant="outline" onClick={setup}><Icon name="briefcase" size={17} />Setup</Button>}
+            {canCreate && <Button variant="outline" onClick={sync}><Icon name="refresh" size={17} />Sync Finance</Button>}
+            {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} open={headerTransactionOpen} onOpenChange={setHeaderTransactionOpen} />}
+        </FinHead>
 
         {loadErrors.length > 0 && (
-          <div role="alert" className="border-l-4 border-warning bg-warning px-4 py-3 text-sm text-warning">
-            Financial data is incomplete. Could not load: {loadErrors.join(", ")}. Refresh before relying on these figures.
+          <div role="alert" className="fin-alert warn">
+            <Icon name="info" size={18} />
+            <span>Financial data is incomplete. Could not load: {loadErrors.join(", ")}. Refresh before relying on these figures.</span>
           </div>
         )}
 
         {Number(dashboard.accountingReview?.unlinkedPostedTransactions || 0) > 0 && (
-          <div role="alert" className="border-l-4 border-warning bg-warning px-4 py-3 text-sm text-warning">
-            Bookkeeping needs review: {dashboard.accountingReview.unlinkedPostedTransactions} posted non-transfer transactions have no linked balanced journal. Ask your accountant to review them before relying on balance-sheet totals.
+          <div role="alert" className="fin-alert warn">
+            <Icon name="info" size={18} />
+            <span>Bookkeeping needs review: {dashboard.accountingReview.unlinkedPostedTransactions} posted non-transfer transactions have no linked balanced journal. Ask your accountant to review them before relying on balance-sheet totals.</span>
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          {kpiCards.map(([label, value, tone]) => (
-            <Panel key={String(label)}>
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-              <p className={`mt-3 text-3xl font-bold tracking-tight ${tone}`}>{money(value)}</p>
-            </Panel>
-          ))}
-        </div>
+        <FinKpis
+          tiles={kpiCards.map(([label, value, tone]) => ({
+            id: String(label),
+            label: String(label),
+            value: money(value),
+            tone: KPI_TONE[String(tone)]?.tone,
+            icon: KPI_TONE[String(tone)]?.icon,
+          }))}
+        />
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 md:flex-row md:items-center shadow-sm">
-          <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input className="pl-10 h-10 rounded-xl border-border focus-visible:ring-primary/20" placeholder="Search transactions, vendors, accounts" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+        <FinCard className="fin-toolbar-card">
+          <FinToolbar>
+            <FinSearch value={search} onChange={setSearch} placeholder="Search transactions, vendors, accounts" />
+            <span className="grow" />
           <Select value={type} onValueChange={setType}><SelectTrigger className="w-[140px] h-10 rounded-xl border-border"><SelectValue placeholder="All Types" /></SelectTrigger><SelectContent className="rounded-xl"><SelectItem value="ALL">All Types</SelectItem><SelectItem value="INCOME">Income</SelectItem><SelectItem value="EXPENSE">Expense</SelectItem></SelectContent></Select>
           <Select value={selectedYear} onValueChange={(value) => {
             if (value === "ALL") {
@@ -797,32 +830,36 @@ export default function BookkeepingPage() {
               {availableYears.map((year) => <SelectItem key={year} value={String(year)}>{year}</SelectItem>)}
             </SelectContent>
           </Select>
+            <div className="fin-dates">
           <Input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="md:w-40 h-10 rounded-xl border-border focus-visible:ring-primary/20" />
           <Input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="md:w-40 h-10 rounded-xl border-border focus-visible:ring-primary/20" />
-          <Button variant="outline" onClick={reload} disabled={loading} className="rounded-xl h-10"><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>
-        </div>
+            </div>
+          <Button variant="outline" onClick={reload} disabled={loading} className="rounded-xl h-10"><Icon name="refresh" size={17} />Refresh</Button>
+          </FinToolbar>
+        </FinCard>
 
-        <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); setSearchParams((current) => { const next = new URLSearchParams(current); next.set("tab", tab); return next; }, { replace: true }); }} className="space-y-6">
-          <TabsList className="flex h-auto min-h-12 flex-wrap justify-start gap-1 rounded-xl bg-card border border-border p-1 shadow-sm">
+        <Tabs value={activeTab} onValueChange={changeTab} className="space-y-6">
+          <TabsList className="fin-tabs">
             {BOOKKEEPING_TABS.filter((tab) => tab !== "reports" || canViewReports).map((tab) => (
               <TabsTrigger key={tab} value={tab} className="capitalize rounded-lg px-4 py-2 text-sm font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow-sm transition-all">{tab.replace("-", " ")}</TabsTrigger>
             ))}
           </TabsList>
 
           <TabsContent value="overview" className="space-y-6">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
+            <FinKpis
+              tiles={[
                 ["Unpaid invoices", dashboard.totals?.unpaidInvoices || 0, "text-warning"],
                 ["Overdue invoices", dashboard.totals?.overdueInvoices || 0, "text-destructive"],
                 ["Pending expenses", dashboard.totals?.pendingExpenses || 0, "text-body-text"],
                 ["Bookkeeping accounts", accounts.length, "text-primary"],
-              ].map(([label, value, tone]) => (
-                <Panel key={String(label)}>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</p>
-                  <p className={`mt-3 text-3xl font-bold tracking-tight ${tone}`}>{value}</p>
-                </Panel>
-              ))}
-            </div>
+              ].map(([label, value, tone]) => ({
+                id: String(label),
+                label: String(label),
+                value: value as number,
+                tone: KPI_TONE[String(tone)]?.tone,
+                icon: KPI_TONE[String(tone)]?.icon,
+              }))}
+            />
 
             <Panel>
               <div className="mb-4 flex items-center justify-between gap-3">
@@ -830,7 +867,7 @@ export default function BookkeepingPage() {
                   <h2 className="text-lg font-semibold text-foreground">Recent Transactions</h2>
                   <p className="mt-1 text-sm text-muted-foreground">Latest posted activity from finance records, imports, and manual entries.</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => setActiveTab("transactions")}>View ledger</Button>
+                <Button variant="outline" size="sm" onClick={() => changeTab("transactions")}>View ledger</Button>
               </div>
               {transactions.length ? (
                 <TransactionTable rows={transactions.slice(0, 8)} accountName={accountName} categoryName={categoryName} vendorName={vendorName} onVoid={voidLedgerTransaction} onReceipt={attachReceiptToTransaction} onToggleReconcile={toggleReconciled} onEdit={setEditingTx} onDelete={setDeleteTarget} onBulkDelete={async (ids) => { const result = await bulkDeleteTransactions(ids); reload(); return result; }} onTimeline={setTimelineTarget} canUpdate={canUpdate} canDelete={canDelete} canReconcile={canReconcile} canAttachReceipt={canAttachReceipt} canPreviewReceipt={canViewFiles} />
@@ -874,7 +911,7 @@ export default function BookkeepingPage() {
                     link.download = "bookkeeping-transactions.csv";
                     link.click();
                     URL.revokeObjectURL(url);
-                  }).catch((error) => toast.error(error?.response?.data?.message || "Export failed"))} className="rounded-xl">
+                  }).catch((error) => toast.error(apiErrorMessage(error, "Export failed")))} className="rounded-xl">
                     <Download className="mr-2 h-4 w-4" />Export CSV
                   </Button>}
                   {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} />}
@@ -968,7 +1005,7 @@ export default function BookkeepingPage() {
                 <h2 className="text-lg font-semibold text-foreground">Vendors</h2>
                 {canCreate && <SimpleCreateDialog title="Vendor" trigger={<Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground"><Plus className="mr-2 h-4 w-4" />Vendor</Button>} fields={[{ key: "name", label: "Name" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone", type: "tel" }, { key: "website", label: "Website", type: "url" }, { key: "taxId", label: "Tax ID" }]} onSubmit={async (data) => { await createVendor(normalizeVendorPayload(data)); reload(); }} />}
               </div>
-              <DataTable columns={["Name", "Email", "Phone", "Tax ID", "Status", "Actions"]} rows={vendors.map((v) => ({ Name: v.name, Email: v.email || "-", Phone: v.phone || "-", "Tax ID": v.taxId || "-", Status: v.isActive ? "Active" : "Inactive", Actions: canDelete && v.isActive ? <Button variant="ghost" size="sm" onClick={async () => { await deleteVendor(v.id); toast.success("Vendor deactivated"); reload(); }}>Deactivate</Button> : "-" }))} />
+              <DataTable columns={["Name", "Email", "Phone", "Tax ID", "Status", "Actions"]} rows={vendors.map((v) => ({ Name: v.name, Email: v.email || "-", Phone: v.phone || "-", "Tax ID": v.taxId || "-", Status: v.isActive ? "Active" : "Inactive", Actions: canDelete && v.isActive ? <Button variant="ghost" size="sm" onClick={async () => { try { await deleteVendor(v.id); toast.success("Vendor deactivated"); reload(); } catch (error: any) { toast.error(apiErrorMessage(error, "Failed to deactivate vendor")); } }}>Deactivate</Button> : "-" }))} />
             </Panel>
           </TabsContent>
 
@@ -988,7 +1025,7 @@ export default function BookkeepingPage() {
             <AiAccountantChat />
           </TabsContent>
         </Tabs>
-      </div>
+    </FinPage>
 
       {canDelete && <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
         <AlertDialogContent className="rounded-2xl">
@@ -1021,7 +1058,7 @@ export default function BookkeepingPage() {
 
       {canUpdate && editingTx && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} tx={editingTx} open={true} onOpenChange={(o) => { if (!o) setEditingTx(null); }} allowReceiptUpload={canUseReceiptFiles} />}
       <DecisionTimelineDialog transactionId={timelineTarget} open={!!timelineTarget} onOpenChange={(open) => { if (!open) setTimelineTarget(null); }} />
-    </main>
+    </>
   );
 }
 
@@ -1091,6 +1128,7 @@ function TransactionTable({
   const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
   const [tableWidth, setTableWidth] = useState(1200);
+  const navigate = useNavigate();
   const selectableRows = canDelete ? rows.filter((tx) =>
     (tx.sourceType || "MANUAL") === "MANUAL"
     && !tx.isReconciled
@@ -1133,9 +1171,10 @@ function TransactionTable({
   return (
     <div className="space-y-4">
       {canDelete && selectedIds.size > 0 && onBulkDelete && (
-        <div className="flex items-center justify-between rounded-2xl border border-destructive bg-destructive p-3 shadow-sm transition-all duration-300">
-          <span className="text-sm font-medium text-destructive">{selectedIds.size} transaction{selectedIds.size > 1 ? "s" : ""} selected</span>
-          <Button variant="destructive" size="sm" onClick={() => setShowBulkConfirm(true)} disabled={isDeleting} className="rounded-xl bg-destructive hover:bg-destructive h-8 shadow-sm">
+        <div className="bulkbar">
+          <span className="grow">{selectedIds.size} transaction{selectedIds.size > 1 ? "s" : ""} selected</span>
+          <Button variant="destructive" size="sm" onClick={() => setShowBulkConfirm(true)} disabled={isDeleting}>
+            <Icon name="trash" size={15} />
             Delete Selected
           </Button>
         </div>
@@ -1212,7 +1251,7 @@ function TransactionTable({
               <div className="flex items-center gap-1">
                 <Badge variant="outline">{tx.sourceType || "MANUAL"}</Badge>
                 {sourcePath(tx) ? (
-                  <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { window.location.href = sourcePath(tx) || "/bookkeeping"; }}>
+                  <Button variant="ghost" size="icon" className="h-7 w-7" title="Open source record" aria-label="Open source record" onClick={() => navigate(sourcePath(tx) || "/bookkeeping")}>
                     <ExternalLink className="h-3.5 w-3.5" />
                   </Button>
                 ) : null}
@@ -1286,7 +1325,7 @@ function TransactionTable({
 function DataTable({ columns, rows }: { columns: string[]; rows: BookkeepingRecord[] }) {
   if (!rows.length) return <EmptyState title="No records yet." />;
   return (
-    <div className="overflow-x-auto rounded-xl border border-border shadow-sm">
+    <div className="table-wrap">
       <Table><TableHeader><TableRow className="bg-background">{columns.map((col) => <TableHead key={col} className="text-muted-foreground uppercase text-xs tracking-wide">{col}</TableHead>)}</TableRow></TableHeader><TableBody>{rows.map((row, index) => <TableRow key={index}>{columns.map((col) => <TableCell key={col}>{row[col]}</TableCell>)}</TableRow>)}</TableBody></Table>
     </div>
   );
@@ -1306,13 +1345,38 @@ function ReconciliationPanel({ accounts, transactions, reconciliations, onSaved,
       transactionIds: selectedIds.includes(id) ? selectedIds.filter((value) => value !== id) : [...selectedIds, id],
     });
   };
+  const [saving, setSaving] = useState(false);
   const save = async () => {
+    if (!form.accountId) {
+      toast.error("Select the account to reconcile");
+      return;
+    }
+    if (String(form.statementEndingBalance ?? "").trim() === "") {
+      toast.error("Enter the statement ending balance");
+      return;
+    }
     try {
-      await createReconciliation(form);
+      setSaving(true);
+      await createReconciliation({
+        ...form,
+        statementStartingBalance: String(form.statementStartingBalance ?? "").trim() || "0",
+      });
       toast.success("Reconciliation draft created");
+      setForm({ statementDate: today(), statementStartingBalance: "0", statementEndingBalance: "", transactionIds: [] });
       onSaved();
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || "Failed to create reconciliation");
+      toast.error(apiErrorMessage(error, "Failed to create reconciliation"));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const runReconciliationAction = async (action: () => Promise<unknown>, success: string, failure: string) => {
+    try {
+      await action();
+      toast.success(success);
+      onSaved();
+    } catch (error: any) {
+      toast.error(apiErrorMessage(error, failure));
     }
   };
   return (
@@ -1335,12 +1399,12 @@ function ReconciliationPanel({ accounts, transactions, reconciliations, onSaved,
               </label>
             )) : <p className="py-4 text-center text-sm font-medium text-muted-foreground">Select an account to choose unreconciled transactions.</p>}
           </div>
-          <Button onClick={save} className="w-full rounded-xl bg-primary hover:bg-brand-active text-primary-foreground">Create Draft</Button>
+          <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-primary hover:bg-brand-active text-primary-foreground">{saving ? "Saving..." : "Create Draft"}</Button>
         </div>
       </Panel>}
       <Panel className={canReconcile ? "lg:col-span-2" : "lg:col-span-3"}>
         <h2 className="mb-4 text-lg font-semibold text-foreground">Reconciliations</h2>
-        <DataTable columns={["Date", "Account", "Ending", "Difference", "Status", "Action"]} rows={reconciliations.map((r) => ({ Date: r.statementDate ? new Date(r.statementDate).toLocaleDateString() : "-", Account: accounts.find((a) => a.id === r.accountId)?.name || "-", Ending: money(r.statementEndingBalance), Difference: money(r.difference), Status: r.status, Action: canReconcile && r.status === "DRAFT" ? <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={async () => { await completeReconciliation(r.id); onSaved(); }}>Complete</Button><Button variant="ghost" size="sm" onClick={async () => { await deleteReconciliation(r.id); onSaved(); }}>Void</Button></div> : "-" }))} />
+        <DataTable columns={["Date", "Account", "Ending", "Difference", "Status", "Action"]} rows={reconciliations.map((r) => ({ Date: r.statementDate ? new Date(r.statementDate).toLocaleDateString() : "-", Account: accounts.find((a) => a.id === r.accountId)?.name || "-", Ending: money(r.statementEndingBalance), Difference: money(r.difference), Status: r.status, Action: canReconcile && r.status === "DRAFT" ? <div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => runReconciliationAction(() => completeReconciliation(r.id), "Reconciliation completed", "Failed to complete reconciliation")}>Complete</Button><Button variant="ghost" size="sm" onClick={() => runReconciliationAction(() => deleteReconciliation(r.id), "Reconciliation voided", "Failed to void reconciliation")}>Void</Button></div> : "-" }))} />
       </Panel>
     </div>
   );
@@ -1357,7 +1421,16 @@ function RecurringPanel({ accounts, categories, vendors, rules, onSaved, canCrea
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-lg font-semibold text-foreground">Recurring Income & Expenses</h2>
         {canCreate && <div className="flex gap-3">
-          <Button variant="outline" onClick={async () => { await runDueRecurringRules(); toast.success("Due rules processed"); onSaved(); }} className="rounded-xl h-10">Run Due</Button>
+          <Button variant="outline" onClick={async () => {
+            try {
+              const result = await runDueRecurringRules();
+              const created = Number(result?.created || 0);
+              toast.success(created ? `Due rules processed: ${created} transaction${created === 1 ? "" : "s"} posted` : "No recurring rules were due");
+              onSaved();
+            } catch (error: any) {
+              toast.error(apiErrorMessage(error, "Failed to run due recurring rules"));
+            }
+          }} className="rounded-xl h-10">Run Due</Button>
           <SimpleCreateDialog title="Recurring Rule" trigger={<Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground"><Plus className="mr-2 h-4 w-4" />Rule</Button>} fields={[
             { key: "name", label: "Name" },
             { key: "type", label: "Type", options: ["INCOME", "EXPENSE"], onChange: (form, value) => ({ ...form, type: value, categoryId: "" }) },
@@ -1370,7 +1443,7 @@ function RecurringPanel({ accounts, categories, vendors, rules, onSaved, canCrea
           ]} onSubmit={create} />
         </div>}
       </div>
-      <DataTable columns={["Name", "Type", "Amount", "Frequency", "Next Run", "Status", "Actions"]} rows={rules.map((r) => ({ Name: r.name, Type: r.type, Amount: money(r.amount, r.currency || "CAD"), Frequency: r.frequency, "Next Run": r.nextRunAt ? new Date(r.nextRunAt).toLocaleDateString() : "-", Status: r.isActive ? "Active" : "Inactive", Actions: canDelete && r.isActive ? <Button variant="ghost" size="sm" onClick={async () => { await deleteRecurringRule(r.id); toast.success("Recurring rule deactivated"); onSaved(); }}>Deactivate</Button> : "-" }))} />
+      <DataTable columns={["Name", "Type", "Amount", "Frequency", "Next Run", "Status", "Actions"]} rows={rules.map((r) => ({ Name: r.name, Type: r.type, Amount: money(r.amount, r.currency || "CAD"), Frequency: r.frequency, "Next Run": r.nextRunAt ? new Date(r.nextRunAt).toLocaleDateString() : "-", Status: r.isActive ? "Active" : "Inactive", Actions: canDelete && r.isActive ? <Button variant="ghost" size="sm" onClick={async () => { try { await deleteRecurringRule(r.id); toast.success("Recurring rule deactivated"); onSaved(); } catch (error: any) { toast.error(apiErrorMessage(error, "Failed to deactivate recurring rule")); } }}>Deactivate</Button> : "-" }))} />
     </Panel>
   );
 }
@@ -1382,11 +1455,11 @@ function ReportsPanel({ reports, dateFrom, dateTo, canExport }: { reports: Bookk
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `${path}-${dateFrom}-${dateTo}.csv`;
+      link.download = `${path}${dateFrom || dateTo ? `-${dateFrom || "start"}-${dateTo || "today"}` : ""}.csv`;
       link.click();
       URL.revokeObjectURL(url);
     } catch (error: any) {
-      toast.error(error?.response?.data?.message || "Export failed");
+      toast.error(apiErrorMessage(error, "Export failed"));
     }
   };
   return (

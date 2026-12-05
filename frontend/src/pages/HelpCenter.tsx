@@ -1,35 +1,20 @@
 // src/pages/HelpCenter.tsx
 
-import { useState, useMemo, useRef, type RefObject } from "react";
+import { useEffect, useState, useMemo, useRef, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import "./help-center-reference.css";
+import { Card, CardHead, Chip, Segmented } from "@/components/planora/tpl/ui";
+import { Icon, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { useToast } from "@/hooks/use-toast";
 import { createTicket } from "@/services/supportTicketsService";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
-    Search,
-    X,
-    FileText,
-    HelpCircle,
-    BookOpen,
-    ChevronRight,
-    ChevronDown,
-    MessageSquare,
-    Mail,
-    Phone,
-    Keyboard,
-    ThumbsUp,
-    ThumbsDown,
-    Send,
-    CheckCircle2,
     Zap,
     Target,
     Sparkles,
     Plug,
     CreditCard,
     Shield,
-    Frown,
     type LucideIcon,
 } from "lucide-react";
 
@@ -139,89 +124,6 @@ const browseCategories: BrowseCategory[] = [
 // ARTWORK (portable inline SVG — reference design)
 // ============================================
 
-function HelpHeroArt() {
-    return (
-        <svg viewBox="0 0 420 240" fill="none" role="img" aria-label="ZODO help and support illustration">
-            <g fill="#ffffff" opacity="0.75"><ellipse cx="70" cy="36" rx="40" ry="12" /><ellipse cx="100" cy="27" rx="22" ry="8" /><ellipse cx="360" cy="50" rx="34" ry="10" /><ellipse cx="386" cy="42" rx="16" ry="6" /></g>
-            <path d="M28 96 l4 11 l11 4 l-11 4 l-4 11 l-4 -11 l-11 -4 l11 -4 Z" fill="#f5c542" />
-            <circle cx="398" cy="120" r="4" fill="#c3b4f9" /><circle cx="20" cy="170" r="3" fill="#c3b4f9" />
-            <g><circle cx="368" cy="86" r="24" fill="#7c5cf0" /><path d="M358 106 l-4 14 l14 -8 Z" fill="#7c5cf0" /><text x="368" y="95" textAnchor="middle" fontSize="26" fontWeight="800" fill="#ffffff" fontFamily="Inter, sans-serif">?</text></g>
-            <g>
-                <rect x="150" y="34" width="170" height="118" rx="10" fill="#4a3f8f" />
-                <rect x="158" y="42" width="154" height="102" rx="6" fill="#ffffff" />
-                <rect x="158" y="42" width="154" height="16" rx="6" fill="#8a6cf6" />
-                <circle cx="168" cy="50" r="2.5" fill="#ffffff" /><circle cx="177" cy="50" r="2.5" fill="#e4def9" /><circle cx="186" cy="50" r="2.5" fill="#e4def9" />
-                <rect x="212" y="72" width="46" height="46" rx="10" fill="#efeaff" />
-                <text x="235" y="104" textAnchor="middle" fontSize="26" fontWeight="800" fill="#6c5ce7" fontFamily="Inter, sans-serif">Z</text>
-                <g fill="#d9d2f6"><rect x="176" y="126" width="118" height="5" rx="2.5" /><rect x="196" y="135" width="78" height="5" rx="2.5" /></g>
-                <path d="M132 152 h206 l14 18 q 3 6 -6 6 h-222 q -9 0 -6 -6 Z" fill="#d9d2f6" />
-                <rect x="216" y="156" width="38" height="7" rx="3.5" fill="#b3a0fc" />
-            </g>
-            <g>
-                <path d="M282 96 q 0 -52 52 -52 q 52 0 52 52" stroke="#6c5ce7" strokeWidth="10" fill="none" strokeLinecap="round" />
-                <rect x="272" y="92" width="20" height="42" rx="10" fill="#7c5cf0" />
-                <rect x="376" y="92" width="20" height="42" rx="10" fill="#7c5cf0" />
-            </g>
-            <g>
-                <path d="M112 148 q -4 -34 14 -52 q 6 30 -14 52 Z" fill="#4ecb8d" />
-                <path d="M118 148 q 12 -26 30 -28 q -4 26 -30 28 Z" fill="#2eb877" />
-                <path d="M104 148 h30 l-5 26 h-20 Z" fill="#8a6cf6" />
-            </g>
-            <g><rect x="352" y="168" width="30" height="26" rx="6" fill="#b3a0fc" /><path d="M382 174 q 12 2 10 11 q -2 8 -12 7" stroke="#b3a0fc" strokeWidth="5" fill="none" /><path d="M360 160 q 3 -6 0 -10 M370 160 q 3 -6 0 -10" stroke="#d9d2f6" strokeWidth="3" strokeLinecap="round" /></g>
-            <g fill="#efeaff"><ellipse cx="90" cy="212" rx="60" ry="12" /><ellipse cx="330" cy="216" rx="70" ry="12" /></g>
-        </svg>
-    );
-}
-
-const catIllustration = (
-    <svg viewBox="0 0 160 90" fill="none">
-        <g><rect x="18" y="14" width="34" height="22" rx="11" fill="#7c5cf0" /><g fill="#fff"><circle cx="28" cy="25" r="2.5" /><circle cx="35" cy="25" r="2.5" /><circle cx="42" cy="25" r="2.5" /></g><path d="M30 36 l-4 8 l10 -4 Z" fill="#7c5cf0" /></g>
-        <g><rect x="44" y="4" width="26" height="17" rx="8.5" fill="#b3a0fc" /><g fill="#fff"><circle cx="52" cy="12.5" r="2" /><circle cx="57" cy="12.5" r="2" /><circle cx="62" cy="12.5" r="2" /></g></g>
-        <circle cx="104" cy="26" r="10" fill="#f7c9a3" /><path d="M94 24 q 2 -12 10 -12 q 10 0 10 12 q -5 -5 -10 -5 q -5 0 -10 5 Z" fill="#3b2f66" />
-        <path d="M90 62 q 2 -22 14 -22 q 12 0 14 22 Z" fill="#6c5ce7" />
-        <rect x="76" y="52" width="30" height="18" rx="3" fill="#4a3f8f" /><rect x="79" y="55" width="24" height="12" rx="2" fill="#b3a0fc" />
-        <rect x="72" y="70" width="40" height="4" rx="2" fill="#3b2f66" />
-        <g fill="#efeaff"><ellipse cx="80" cy="84" rx="66" ry="6" /></g>
-    </svg>
-);
-
-const mailIllustration = (
-    <svg viewBox="0 0 160 90" fill="none">
-        <g><rect x="22" y="10" width="52" height="34" rx="6" fill="#4ecb8d" /><path d="M22 16 l26 16 l26 -16" stroke="#ffffff" strokeWidth="3" fill="none" /><rect x="34" y="2" width="28" height="18" rx="3" fill="#ffffff" transform="rotate(-8 48 11)" /><g fill="#b9f3d2"><rect x="38" y="6" width="20" height="3" rx="1.5" transform="rotate(-8 48 11)" /><rect x="38" y="11" width="14" height="3" rx="1.5" transform="rotate(-8 48 11)" /></g></g>
-        <circle cx="106" cy="26" r="10" fill="#f7c9a3" /><path d="M96 26 q 0 -14 10 -14 q 12 0 10 16 q -2 -4 -4 -4 q 0 -6 -6 -6 q -8 0 -10 8 Z" fill="#3b2f66" />
-        <path d="M92 62 q 2 -22 14 -22 q 12 0 14 22 Z" fill="#8a6cf6" />
-        <rect x="78" y="52" width="30" height="18" rx="3" fill="#4a3f8f" /><rect x="81" y="55" width="24" height="12" rx="2" fill="#b3a0fc" />
-        <rect x="74" y="70" width="40" height="4" rx="2" fill="#3b2f66" />
-        <g fill="#efeaff"><ellipse cx="80" cy="84" rx="66" ry="6" /></g>
-    </svg>
-);
-
-const phoneIllustration = (
-    <svg viewBox="0 0 160 90" fill="none">
-        <g><path d="M28 12 q -8 20 8 34 q 14 12 30 8" stroke="#7c5cf0" strokeWidth="6" fill="none" strokeLinecap="round" /><path d="M34 20 q -4 12 6 22" stroke="#b3a0fc" strokeWidth="5" fill="none" strokeLinecap="round" /><rect x="20" y="6" width="14" height="14" rx="4" fill="#6c5ce7" transform="rotate(-20 27 13)" /></g>
-        <circle cx="104" cy="24" r="10" fill="#f7c9a3" /><path d="M94 22 q 2 -12 10 -12 q 10 0 10 12 q -5 -5 -10 -5 q -5 0 -10 5 Z" fill="#3b2f66" />
-        <path d="M90 62 q 2 -22 14 -22 q 12 0 14 22 Z" fill="#6c5ce7" />
-        <rect x="96" y="34" width="8" height="14" rx="3" fill="#3b2f66" />
-        <rect x="76" y="70" width="44" height="4" rx="2" fill="#3b2f66" />
-        <g fill="#efeaff"><ellipse cx="80" cy="84" rx="66" ry="6" /></g>
-    </svg>
-);
-
-const feedbackIllustration = (
-    <svg viewBox="0 0 180 130" fill="none">
-        <g fill="#ffffff" opacity="0.7"><ellipse cx="30" cy="24" rx="24" ry="8" /><ellipse cx="150" cy="20" rx="20" ry="7" /></g>
-        <path d="M20 66 q 20 10 34 -2" stroke="#b3a0fc" strokeWidth="2" strokeDasharray="4 6" fill="none" />
-        <path d="M44 60 l16 -7 l-9 11 l-3 -3 Z" fill="#8a6cf6" />
-        <g><rect x="66" y="18" width="52" height="76" rx="8" fill="#ffffff" stroke="#d9d2f6" strokeWidth="2" /><rect x="80" y="10" width="24" height="14" rx="5" fill="#8a6cf6" /><circle cx="92" cy="46" r="14" fill="#efeaff" /><path d="M86 46 q 3 4 6 4 q 3 0 6 -4" stroke="#6c5ce7" strokeWidth="2.5" fill="none" strokeLinecap="round" /><circle cx="87" cy="42" r="1.8" fill="#6c5ce7" /><circle cx="97" cy="42" r="1.8" fill="#6c5ce7" /><g fill="#d9d2f6"><rect x="76" y="68" width="32" height="4" rx="2" /><rect x="76" y="77" width="32" height="4" rx="2" /><rect x="76" y="86" width="20" height="4" rx="2" /></g></g>
-        <g transform="rotate(35 130 60)"><rect x="124" y="30" width="10" height="52" rx="4" fill="#f5a623" /><path d="M124 82 l5 10 l5 -10 Z" fill="#f7c9a3" /><rect x="124" y="30" width="10" height="8" rx="3" fill="#6c5ce7" /></g>
-        <g><path d="M158 108 q -2 -16 9 -22 q 4 14 -9 22 Z" fill="#4ecb8d" /><path d="M153 108 h16 l-3 14 h-10 Z" fill="#8a6cf6" /></g>
-    </svg>
-);
-
-// ============================================
-// MAIN COMPONENT
-// ============================================
-
 export default function HelpCenterPage() {
     const navigate = useNavigate();
     const { toast } = useToast();
@@ -286,10 +188,22 @@ export default function HelpCenterPage() {
     const handleContactAction = (method: string) => {
         if (method === "chat") {
             navigate("/chats");
-        } else {
-            navigate("/support/tickets");
+            return;
         }
+        if (!canCreateSupportTickets) {
+            toast({ title: "Access denied", description: "You do not have permission to create support tickets.", variant: "destructive" });
+            return;
+        }
+        // Opens the New Ticket form on the Support page (callback requests get a prefilled template).
+        navigate(method === "phone" ? "/support/tickets?new=1&topic=callback" : "/support/tickets?new=1");
     };
+
+    // Top bar "Contact Support" (shell dispatches zodo:help-contact).
+    useEffect(() => {
+        const onContact = () => contactRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        window.addEventListener("zodo:help-contact", onContact);
+        return () => window.removeEventListener("zodo:help-contact", onContact);
+    }, []);
 
     const handleFeedbackSubmit = async () => {
         if (!canCreateSupportTickets) {
@@ -321,310 +235,275 @@ export default function HelpCenterPage() {
     // Filtered KB articles
     const filteredKBArticles = kbArticles.filter((a) => a.category === activeKBCategory);
 
+    const contactCards = [
+        { id: "chat", title: "Live Chat", body: "Open your CRM conversations", cta: "Start Chat", status: "Reply in your inbox", icon: "chat", tone: "var(--accent)" },
+        { id: "email", title: "Support Request", body: "Create a request with the details your team needs", cta: "Create Request", status: "We will follow up", icon: "mail", tone: "var(--green)" },
+        { id: "phone", title: "Phone Support", body: "Include your number and a suitable time", cta: "Request a Callback", status: "We will call you back", icon: "phone", tone: "var(--blue)" },
+    ] as const;
+
     return (
-        <div className="help-reference-page flex min-h-full flex-col bg-background">
-            {/* Header */}
-            <header className="crm-module-header flex-shrink-0 border-b border-border bg-card px-6 py-4">
-                <div className="crm-toolbar-row">
-                    <div className="hc-head">
-                        <h1 className="hc-page-title">Help Center</h1>
-                        <p className="hc-page-sub">Everything you need to master ZODO CRM</p>
-                    </div>
-                    <div className="crm-toolbar-actions md:hidden">
-                        <button
-                            type="button"
-                            onClick={() => scrollToSection(contactRef)}
-                            className="crm-toolbar-button crm-toolbar-button-primary"
-                        >
-                            <MessageSquare size={16} /> Contact Support
+        <TplPage rootClass="wtp-help">
+            <TplHead page="/help" title="Help Center" sub="Everything you need to master ZODO CRM" eyebrow="Support">
+                <button type="button" className="btn accent" onClick={() => scrollToSection(contactRef)}>
+                    <Icon name="chat" size={16} /> Contact Support
+                </button>
+            </TplHead>
+
+            {/* Search (template Card + SearchInput) */}
+            <Card d={160} className="wtp-help-hero">
+                <CardHead title="How can we help you?" sub="Search our knowledge base and frequently asked questions" />
+                <div className="toolbar">
+                    <label className="search-input">
+                        <Icon name="search" size={17} />
+                        <input
+                            id="hc-search-input"
+                            type="search"
+                            placeholder="Search for articles and FAQs..."
+                            aria-label="Search the help center"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") handleSearchSubmit(); }}
+                        />
+                    </label>
+                    <button type="button" className="btn accent" onClick={handleSearchSubmit}>
+                        <Icon name="search" size={16} /> Search
+                    </button>
+                </div>
+                <div className="wtp-row" style={{ marginTop: 14 }}>
+                    <span className="wtp-muted">Popular Searches:</span>
+                    {["Getting Started", "Pipeline", "AI Assistant", "Invoicing", "Team Management"].map((tag) => (
+                        <button key={tag} type="button" className="filter-chip wtp-pill" onClick={() => setSearchQuery(tag)}>
+                            {tag}
                         </button>
-                    </div>
-                </div>
-            </header>
-
-            {/* Main Content */}
-            <main className="hc-page flex-1">
-                {/* Hero */}
-                <div className="hc-hero">
-                    <div className="hc-hero-body">
-                        <h2 className="hc-hero-title">How can we <span>help you?</span></h2>
-                        <p className="hc-hero-sub">Search our knowledge base and frequently asked questions</p>
-                        <div className="hc-search-big">
-                            <Search size={15} aria-hidden="true" />
-                            <input
-                                id="hc-search-input"
-                                type="search"
-                                placeholder="Search for articles and FAQs..."
-                                aria-label="Search the help center"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === "Enter") handleSearchSubmit(); }}
-                            />
-                            <button type="button" className="hc-search-btn" onClick={handleSearchSubmit}>
-                                <Search size={14} /> Search
-                            </button>
-                        </div>
-                        <div className="hc-popular">
-                            <span className="hc-popular-label">Popular Searches:</span>
-                            {["Getting Started", "Pipeline", "AI Assistant", "Invoicing", "Team Management"].map((tag) => (
-                                <button key={tag} type="button" className="hc-pill" onClick={() => setSearchQuery(tag)}>
-                                    {tag}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                    <div className="hc-hero-art" aria-hidden="true"><HelpHeroArt /></div>
+                    ))}
                 </div>
 
-                {/* Live search results */}
                 {searchResults && searchResults.total === 0 && (
-                    <div className="hc-no-results"><Frown size={14} /> No results found. Try a different keyword.</div>
+                    <p className="wtp-muted" style={{ marginTop: 16 }}>No results found. Try a different keyword.</p>
                 )}
 
                 {searchResults && searchResults.total > 0 && (
-                    <div className="hc-search-results" ref={searchResultsRef}>
-                        <div className="hc-search-results-head">
-                            <span>{searchResults.total} result{searchResults.total === 1 ? "" : "s"} found</span>
-                            <button type="button" className="hc-mini-link" onClick={() => setSearchQuery("")}>Clear <X size={12} /></button>
+                    <div ref={searchResultsRef} style={{ marginTop: 18 }}>
+                        <div className="wtp-row" style={{ justifyContent: "space-between", marginBottom: 8 }}>
+                            <strong className="wtp-strong">{searchResults.total} result{searchResults.total === 1 ? "" : "s"} found</strong>
+                            <button type="button" className="btn ghost sm" onClick={() => setSearchQuery("")}>
+                                Clear <Icon name="close" size={13} />
+                            </button>
                         </div>
-
                         {searchResults.kb.length > 0 && (
                             <>
-                                <span className="hc-search-group">Knowledge Base</span>
-                                {searchResults.kb.map((article) => (
-                                    <button
-                                        key={article.id}
-                                        type="button"
-                                        className="hc-search-item"
-                                        onClick={() => {
-                                            setSearchQuery("");
-                                            setActiveKBCategory(article.category as typeof kbCategories[number]);
-                                            setExpandedKB(article.id);
-                                            scrollToSection(kbRef);
-                                        }}
-                                    >
-                                        <FileText size={13} />
-                                        <span>
-                                            <strong>{article.title}</strong>
-                                            <small>{article.content}</small>
-                                        </span>
-                                    </button>
-                                ))}
+                                <span className="wtp-section-title">Knowledge Base</span>
+                                <ul className="wtp-list">
+                                    {searchResults.kb.map((article) => (
+                                        <li key={article.id}>
+                                            <button
+                                                type="button"
+                                                className="wtp-item wtp-item-btn"
+                                                onClick={() => {
+                                                    setSearchQuery("");
+                                                    setActiveKBCategory(article.category as typeof kbCategories[number]);
+                                                    setExpandedKB(article.id);
+                                                    scrollToSection(kbRef);
+                                                }}
+                                            >
+                                                <Icon name="file" size={16} />
+                                                <div><strong>{article.title}</strong><small>{article.content}</small></div>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
                             </>
                         )}
-
                         {searchResults.faq.length > 0 && (
                             <>
-                                <span className="hc-search-group">FAQ</span>
-                                {searchResults.faq.map((faq) => (
-                                    <button
-                                        key={faq.id}
-                                        type="button"
-                                        className="hc-search-item"
-                                        onClick={() => {
-                                            setSearchQuery("");
-                                            setExpandedFAQ(faq.id);
-                                            scrollToSection(faqRef);
-                                        }}
-                                    >
-                                        <HelpCircle size={13} />
-                                        <span><strong>{faq.question}</strong><small>{faq.answer}</small></span>
-                                    </button>
-                                ))}
+                                <span className="wtp-section-title">FAQ</span>
+                                <ul className="wtp-list">
+                                    {searchResults.faq.map((faq) => (
+                                        <li key={faq.id}>
+                                            <button
+                                                type="button"
+                                                className="wtp-item wtp-item-btn"
+                                                onClick={() => {
+                                                    setSearchQuery("");
+                                                    setExpandedFAQ(faq.id);
+                                                    scrollToSection(faqRef);
+                                                }}
+                                            >
+                                                <Icon name="info" size={16} />
+                                                <div><strong>{faq.question}</strong><small>{faq.answer}</small></div>
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
                             </>
                         )}
                     </div>
                 )}
+            </Card>
 
-                {/* Browse by Category */}
-                <h3 className="hc-sec-title">Browse by Category</h3>
-                <div className="hc-cats">
-                    {browseCategories.map((card) => {
-                        const Icon = card.icon;
-                        return (
-                            <button key={card.id} type="button" className="hc-cat" onClick={() => scrollToSection(kbRef, card.category)}>
-                                <span className="hc-cat-ico"><Icon size={18} /></span>
-                                <span className="hc-cat-txt">
-                                    <strong>{card.title}</strong>
-                                    <small>{card.description}</small>
-                                    <b>{kbArticles.filter((article) => article.category === card.category).length} articles</b>
-                                </span>
-                            </button>
-                        );
-                    })}
-                </div>
+            {/* Browse by Category (template KPI tiles as buttons) */}
+            <div className="ct-kpis wtp-kpis" style={{ "--wtp-cols": 3 }}>
+                {browseCategories.map((card, index) => {
+                    const CatIcon = card.icon;
+                    return (
+                        <button
+                            key={card.id}
+                            type="button"
+                            className="card ct-kpi wtp-kpi-btn rv"
+                            style={{ "--i": index, "--kc": "var(--accent)" }}
+                            onClick={() => scrollToSection(kbRef, card.category)}
+                        >
+                            <span className="ct-kpi-ic"><CatIcon size={20} strokeWidth={2} /></span>
+                            <div>
+                                <small>{card.title}</small>
+                                <strong style={{ fontSize: 15 }}>{card.description}</strong>
+                                <em>{kbArticles.filter((article) => article.category === card.category).length} articles</em>
+                            </div>
+                        </button>
+                    );
+                })}
+            </div>
 
-                {/* Knowledge Base / FAQ / Shortcuts */}
-                <div className="hc-main3">
-                    {/* Knowledge Base */}
-                    <div className="hc-card hc-kb-card" ref={kbRef}>
-                        <div className="hc-card-head">
-                            <span className="hc-card-ico"><BookOpen size={16} /></span>
-                            <h3>Knowledge Base</h3>
-                        </div>
-                        <div className="hc-kb-tabs" role="tablist" aria-label="Knowledge base categories">
-                            {kbCategories.map((cat) => (
-                                <button
-                                    key={cat}
-                                    type="button"
-                                    role="tab"
-                                    aria-selected={activeKBCategory === cat}
-                                    className={cn("hc-kb-tab", activeKBCategory === cat && "active")}
-                                    onClick={() => { setActiveKBCategory(cat); setExpandedKB(null); }}
-                                >
-                                    {cat}
-                                </button>
-                            ))}
-                        </div>
-                        <div className="hc-kb-list">
+            {/* Knowledge Base / FAQ / Shortcuts */}
+            <div className="wtp-grid wtp-grid-3">
+                <div ref={kbRef}>
+                    <Card d={260} className="wtp-fill">
+                        <CardHead title="Knowledge Base" sub={`${filteredKBArticles.length} articles in ${activeKBCategory}`} />
+                        <Segmented
+                            size="sm"
+                            className="wtp-wrap-seg"
+                            items={kbCategories.map((cat) => ({ value: cat, label: cat }))}
+                            value={activeKBCategory}
+                            onChange={(cat: typeof kbCategories[number]) => { setActiveKBCategory(cat); setExpandedKB(null); }}
+                            label="Knowledge base categories"
+                        />
+                        <ul className="wtp-list" style={{ marginTop: 14 }}>
                             {filteredKBArticles.map((article) => {
                                 const open = expandedKB === article.id;
                                 return (
-                                    <div key={article.id}>
+                                    <li key={article.id}>
                                         <button
                                             type="button"
-                                            className="hc-kb-item"
+                                            className="wtp-item wtp-item-btn"
                                             aria-expanded={open}
                                             onClick={() => setExpandedKB(open ? null : article.id)}
                                         >
-                                            <FileText size={14} />
-                                            <span>{article.title}</span>
-                                            {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                                            <Icon name="file" size={16} />
+                                            <div><strong>{article.title}</strong>{open ? <small className="wtp-prose">{article.content}</small> : null}</div>
+                                            <Icon name={open ? "chevDown" : "chevRight"} size={14} />
                                         </button>
-                                        {open && <p className="hc-kb-answer">{article.content}</p>}
-                                    </div>
+                                    </li>
                                 );
                             })}
-                        </div>
-                    </div>
+                        </ul>
+                    </Card>
+                </div>
 
-                    {/* FAQ */}
-                    <div className="hc-card hc-faq-card" ref={faqRef}>
-                        <div className="hc-card-head">
-                            <span className="hc-card-ico"><HelpCircle size={16} /></span>
-                            <h3>Frequently Asked Questions</h3>
-                        </div>
-                        <div className="hc-faq-list">
+                <div ref={faqRef}>
+                    <Card d={320} className="wtp-fill">
+                        <CardHead title="Frequently Asked Questions" sub={`${faqItems.length} answers`} />
+                        <ul className="wtp-list">
                             {faqItems.map((faq) => {
                                 const open = expandedFAQ === faq.id;
                                 return (
-                                    <div key={faq.id} className={cn("hc-faq-item", open && "open")}>
+                                    <li key={faq.id}>
                                         <button
                                             type="button"
-                                            className="hc-faq-q"
+                                            className="wtp-item wtp-item-btn"
                                             aria-expanded={open}
                                             onClick={() => setExpandedFAQ(open ? null : faq.id)}
                                         >
-                                            <HelpCircle size={14} />
-                                            <span>{faq.question}</span>
-                                            <ChevronRight size={12} className="hc-faq-chev" />
+                                            <Icon name="info" size={16} />
+                                            <div><strong>{faq.question}</strong>{open ? <small className="wtp-prose">{faq.answer}</small> : null}</div>
+                                            <Icon name={open ? "chevDown" : "chevRight"} size={14} />
                                         </button>
-                                        <div className="hc-faq-a"><p>{faq.answer}</p></div>
-                                    </div>
+                                    </li>
                                 );
                             })}
-                        </div>
-                    </div>
+                        </ul>
+                    </Card>
+                </div>
 
-                    {/* Keyboard Shortcuts */}
-                    <div className="hc-card hc-keys-card" ref={shortcutsRef}>
-                        <div className="hc-card-head">
-                            <span className="hc-card-ico"><Keyboard size={16} /></span>
-                            <h3>Keyboard Shortcuts</h3>
-                        </div>
-                        <div className="hc-keys-list">
+                <div ref={shortcutsRef}>
+                    <Card d={380} className="wtp-fill">
+                        <CardHead title="Keyboard Shortcuts" sub="Move faster around the CRM" />
+                        <ul className="wtp-list">
                             {keyboardShortcuts.map((shortcut, index) => (
-                                <div key={index} className="hc-key-row">
+                                <li key={index} className="wtp-row" style={{ justifyContent: "space-between" }}>
                                     <span>{shortcut.action}</span>
-                                    <span className="hc-keys">
-                                        {shortcut.keys.map((key, ki) => <kbd key={ki}>{key}</kbd>)}
+                                    <span className="wtp-row" style={{ gap: 4 }}>
+                                        {shortcut.keys.map((key, ki) => <kbd key={ki} className="kbd">{key}</kbd>)}
                                     </span>
-                                </div>
+                                </li>
                             ))}
-                        </div>
-                    </div>
+                        </ul>
+                    </Card>
                 </div>
+            </div>
 
-                {/* Contact Support */}
-                <h3 className="hc-sec-title">Contact Support</h3>
-                <div ref={contactRef}>
-                    <div className="hc-contact">
-                        <div className="hc-contact-card">
-                            <div className="hc-contact-art" aria-hidden="true">{catIllustration}</div>
-                            <h4>Live Chat</h4>
-                            <p>Open your CRM conversations</p>
-                            <button type="button" className="hc-btn purple" onClick={() => handleContactAction("chat")}>Start Chat</button>
-                            <div className="hc-contact-status blue"><MessageSquare size={12} /> Reply in your inbox</div>
-                        </div>
-                        <div className="hc-contact-card">
-                            <div className="hc-contact-art" aria-hidden="true">{mailIllustration}</div>
-                            <h4>Support Request</h4>
-                            <p>Create a request with the details your team needs</p>
-                            <button type="button" className="hc-btn green" onClick={() => handleContactAction("email")}>Create Request</button>
-                            <div className="hc-contact-status green"><Mail size={12} /> We will follow up</div>
-                        </div>
-                        <div className="hc-contact-card">
-                            <div className="hc-contact-art" aria-hidden="true">{phoneIllustration}</div>
-                            <h4>Phone Support</h4>
-                            <p>Include your number and a suitable time</p>
-                            <button type="button" className="hc-btn blue" onClick={() => handleContactAction("phone")}>Request a Callback</button>
-                            <div className="hc-contact-status blue"><Phone size={12} /> We will call you back</div>
-                        </div>
-                    </div>
+            {/* Contact Support (template Integrations-style cards) */}
+            <div ref={contactRef} className="wtp-stack">
+                <span className="wtp-section-title">Contact Support</span>
+                <div className="wtp-grid wtp-grid-3">
+                    {contactCards.map((card, index) => (
+                        <Card key={card.id} d={440 + index * 60} className="wtp-contact" style={{ "--kc": card.tone }}>
+                            <span className="ct-kpi-ic"><Icon name={card.icon} size={20} stroke={2} /></span>
+                            <h4>{card.title}</h4>
+                            <p className="wtp-muted">{card.body}</p>
+                            <button type="button" className="btn accent block" onClick={() => handleContactAction(card.id)}>{card.cta}</button>
+                            <Chip tone="muted"><Icon name={card.icon} size={12} /> {card.status}</Chip>
+                        </Card>
+                    ))}
                 </div>
+            </div>
 
-                {/* Feedback banner */}
-                <div className="hc-feedback">
-                    {feedbackSubmitted ? (
-                        <div className="hc-fb-left">
-                            <h3>Thank you for your feedback!</h3>
-                            <p>Your input helps us improve ZODO CRM for everyone.</p>
-                            <div className="hc-fb-btns">
-                                <span className="hc-fb-btn selected"><CheckCircle2 size={14} /> Submitted as a support ticket</span>
-                            </div>
+            {/* Feedback */}
+            <Card d={560}>
+                {feedbackSubmitted ? (
+                    <>
+                        <CardHead title="Thank you for your feedback!" sub="Your input helps us improve ZODO CRM for everyone." />
+                        <Chip tone="green" dot>Submitted as a support ticket</Chip>
+                    </>
+                ) : (
+                    <>
+                        <CardHead title="Was this helpful?" sub="Your feedback helps us improve the Help Center" />
+                        <div className="wtp-row">
+                            <button
+                                type="button"
+                                className={cn("btn", feedbackRating === "up" ? "accent" : "outline")}
+                                aria-pressed={feedbackRating === "up"}
+                                onClick={() => setFeedbackRating("up")}
+                            >
+                                Yes, helpful <Icon name="check" size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                className={cn("btn", feedbackRating === "down" ? "accent" : "outline")}
+                                aria-pressed={feedbackRating === "down"}
+                                onClick={() => setFeedbackRating("down")}
+                            >
+                                Not really <Icon name="close" size={15} />
+                            </button>
                         </div>
-                    ) : (
-                        <>
-                            <div className="hc-fb-left">
-                                <h3>Was this helpful? <span className="hc-wave">👋</span></h3>
-                                <p>Your feedback helps us improve the Help Center</p>
-                                <div className="hc-fb-btns">
-                                    <button
-                                        type="button"
-                                        className={cn("hc-fb-btn", feedbackRating === "up" && "selected")}
-                                        onClick={() => setFeedbackRating("up")}
-                                    >
-                                        Yes, helpful <ThumbsUp size={14} />
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className={cn("hc-fb-btn", feedbackRating === "down" && "selected")}
-                                        onClick={() => setFeedbackRating("down")}
-                                    >
-                                        Not really <ThumbsDown size={14} />
-                                    </button>
-                                </div>
-                                {feedbackRating && (
-                                    <textarea
-                                        value={feedbackText}
-                                        onChange={(e) => setFeedbackText(e.target.value)}
-                                        placeholder="Tell us how we can improve (optional)..."
-                                        rows={2}
-                                        className="hc-fb-text"
-                                    />
-                                )}
-                            </div>
-                            <div className="hc-fb-art" aria-hidden="true">{feedbackIllustration}</div>
-                            <div className="hc-fb-right">
-                                <button type="button" className="hc-btn purple" onClick={handleFeedbackSubmit} disabled={feedbackSubmitting}>
-                                    <Send size={14} /> {feedbackSubmitting ? "Submitting..." : "Submit Feedback"}
-                                </button>
-                                <small>Help us improve the Help Center</small>
-                            </div>
-                        </>
-                    )}
-                </div>
-            </main>
-        </div>
+                        {feedbackRating && (
+                            <textarea
+                                value={feedbackText}
+                                onChange={(e) => setFeedbackText(e.target.value)}
+                                placeholder="Tell us how we can improve (optional)..."
+                                rows={2}
+                                className="input"
+                                style={{ marginTop: 14, width: "100%" }}
+                            />
+                        )}
+                        <div className="wtp-row" style={{ marginTop: 14, justifyContent: "space-between" }}>
+                            <small className="wtp-muted">Help us improve the Help Center</small>
+                            <button type="button" className="btn accent" onClick={handleFeedbackSubmit} disabled={feedbackSubmitting}>
+                                <Icon name="send" size={15} /> {feedbackSubmitting ? "Submitting..." : "Submit Feedback"}
+                            </button>
+                        </div>
+                    </>
+                )}
+            </Card>
+        </TplPage>
     );
 }

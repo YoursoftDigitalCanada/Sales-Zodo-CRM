@@ -1,0 +1,20 @@
+/* Planora template styles, scoped to `.pl-tpl` (see _scope.css). */
+@import "./_scope.css";
+@import "./tokens.css";
+@import "./shell.css";
+@import "./ui.css";
+@import "./charts.css";
+@import "./modals.css";
+@import "./pages-activity.css";
+@import "./pages-analytics.css";
+@import "./pages-calendar.css";
+@import "./pages-contacts.css";
+@import "./pages-dashboard.css";
+@import "./pages-deals.css";
+@import "./pages-inbox.css";
+@import "./pages-integrations.css";
+@import "./pages-messages.css";
+@import "./pages-settings.css";
+@import "./pages-tasks.css";
+@import "./pages-workflows.css";
+@import "./_overrides.css";

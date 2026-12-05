@@ -42,6 +42,9 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Card, CardHead, Chip, Field, PageHead, Select as TSelect } from "@/components/planora/tpl/ui";
+import { TplLoading, TplNotice, TplPage } from "./Leads/tpl-kit";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import { normalizeProvinceName } from "@/lib/address-utils";
 import { getClientById, createClient, updateClient } from "@/services/clientService";
@@ -378,10 +381,9 @@ const validateClientForm = (data: FormData): FormErrors => {
 };
 
 // ============================================
-// STYLED COMPONENTS
+// TEMPLATE FORM PARTS (Planora Settings.jsx `.form` / `.field-row` / Field)
 // ============================================
 
-// Card Component matching dashboard style
 const StyledCard = ({
   children,
   className,
@@ -391,63 +393,32 @@ const StyledCard = ({
   className?: string;
   delay?: number;
 }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ delay }}
-    className={cn(
-      "bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 hover:shadow-lg  transition-all",
-      className
-    )}
-  >
+  <Card className={cn("st-card", className)} d={Math.round(delay * 600)}>
     {children}
-  </motion.div>
+  </Card>
 );
 
-// Card Header Component
 const StyledCardHeader = ({
-  icon: Icon,
   title,
   subtitle,
-  color = "teal",
 }: {
-  icon: React.ElementType;
+  icon?: React.ElementType;
   title: string;
   subtitle?: string;
   color?: "teal" | "gold" | "navy" | "purple";
-}) => {
-  const colorClasses = {
-    teal: "bg-primary/10 text-primary",
-    gold: "bg-warning/10 text-warning",
-    navy: "bg-background/10 text-foreground",
-    purple: "bg-primary/10 text-primary",
-  };
+}) => <CardHead title={title} sub={subtitle} />;
 
-  return (
-    <div className="p-6 border-b border-border">
-      <div className="flex items-center gap-3">
-        <div
-          className={cn(
-            "w-10 h-10 rounded-md flex items-center justify-center",
-            colorClasses[color]
-          )}
-        >
-          <Icon size={18} />
-        </div>
-        <div>
-          <h3 className="font-semibold text-foreground">{title}</h3>
-          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
-        </div>
-      </div>
-    </div>
-  );
-};
+const fieldLabel = (label: string, required?: boolean) => (
+  <>
+    {label}
+    {required && <span style={{ color: "var(--red)", marginLeft: 4 }}>*</span>}
+  </>
+);
 
-// Styled Input with theme
 const StyledInput = ({
   label,
   required,
-  icon: Icon,
+  icon: _icon,
   error,
   onClearError,
   ...props
@@ -458,34 +429,18 @@ const StyledInput = ({
   error?: string;
   onClearError?: () => void;
 } & React.InputHTMLAttributes<HTMLInputElement>) => (
-  <div className="space-y-2">
-    <Label className="text-sm font-medium text-muted-foreground">
-      {label}
-      {required && <span className="text-destructive ml-1">*</span>}
-    </Label>
-    <div className="relative">
-      {Icon && (
-        <Icon
-          size={16}
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-        />
-      )}
-      <Input
+  <div>
+    <Field label={fieldLabel(label, required)}>
+      <input
         {...props}
-        className={cn(
-          "h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all",
-          error && "border-destructive focus:border-destructive focus:ring-destructive/20",
-          Icon && "pl-10",
-          props.className
-        )}
+        className={cn("input", error && "invalid", props.className)}
         aria-invalid={Boolean(error)}
       />
-    </div>
+    </Field>
     {error ? <FieldErrorMessage message={error} onDismiss={onClearError} /> : null}
   </div>
 );
 
-// Styled Select with theme
 const StyledSelect = ({
   label,
   required,
@@ -505,34 +460,19 @@ const StyledSelect = ({
   error?: string;
   onClearError?: () => void;
 }) => (
-  <div className="space-y-2">
-    <Label className="text-sm font-medium text-muted-foreground">
-      {label}
-      {required && <span className="text-destructive ml-1">*</span>}
-    </Label>
-    <Select value={value} onValueChange={onValueChange}>
-      <SelectTrigger className={cn(
-        "h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20",
-        error && "border-destructive focus:border-destructive focus:ring-destructive/20"
-      )}>
-        <SelectValue placeholder={placeholder} />
-      </SelectTrigger>
-      <SelectContent className="rounded-md border-border">
-        {options.map((option) => (
-          <SelectItem
-            key={option.value}
-            value={option.value}
-            className="rounded-md focus:bg-primary/10 focus:text-primary"
-          >
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+  <div>
+    <Field label={fieldLabel(label, required)}>
+      <TSelect
+        block
+        label={label}
+        value={value}
+        onChange={onValueChange}
+        options={options.some((option) => option.value === value) ? options : [{ value, label: value || placeholder || "Select" }, ...options]}
+      />
+    </Field>
     {error ? <FieldErrorMessage message={error} onDismiss={onClearError} /> : null}
   </div>
 );
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -733,815 +673,415 @@ const AddClientPage = () => {
   // Loading State
   if (isFetching) {
     return (
-      <div className="min-h-full">
-        <main
-
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center"
-          >
-            <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <Loader2 className="w-8 h-8 text-primary animate-spin" />
-            </div>
-            <p className="text-muted-foreground font-medium">Loading organization data...</p>
-          </motion.div>
-        </main>
-      </div>
+      <TplPage root="lp-page add-client-page">
+        <PageHead eyebrow="Account management" title={isEditMode ? "Edit account" : "Add new account"} sub="Loading organization data..." />
+        <Card>
+          <TplLoading rows={5} />
+        </Card>
+      </TplPage>
     );
   }
 
+  const saveLabel = `${isEditMode ? "Update" : "Save"} Organization`;
+
   return (
-    <div className="min-h-full">
-
-      <main
-
-      >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
-          <div className="flex h-20 items-center justify-between px-6">
-            {/* Left Section - Back & Breadcrumb */}
-            <div className="flex items-center gap-4">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => navigate("/client-list")}
-                className="p-2.5 rounded-md bg-subtle text-muted-foreground hover:bg-border transition-colors"
-              >
-                <ArrowLeft size={18} />
-              </motion.button>
-
-              {/* Breadcrumb */}
-              <div className="hidden sm:flex items-center gap-2 text-sm">
-                <button
-                  onClick={() => navigate("/dashboard")}
-                  className="text-muted-foreground hover:text-primary transition-colors"
-                >
-                  Dashboard
-                </button>
-                <ChevronRight size={14} className="text-muted-foreground" />
-                <button
-                  onClick={() => navigate("/client-list")}
-                  className="text-muted-foreground hover:text-primary transition-colors"
-                >
-                  Organizations
-                </button>
-                <ChevronRight size={14} className="text-muted-foreground" />
-                <span className="font-semibold text-primary">
-                  {isEditMode ? "Edit Organization" : "New Organization"}
-                </span>
-              </div>
-            </div>
-
-            {/* Right Section - Actions */}
-            <div className="flex items-center gap-3">
-              <NotificationBell
-                buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
-                iconSize={18}
-              />
-
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => navigate("/client-list")}
-                className="hidden sm:flex px-4 py-2.5 rounded-md border border-border text-muted-foreground hover:bg-background transition-colors items-center gap-2 font-medium"
-              >
-                <X size={16} />
-                <span>Cancel</span>
-              </motion.button>
-
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={handleSubmit}
-                disabled={isLoading}
-                className="hidden sm:flex px-4 py-2.5 rounded-md bg-primary text-primary-foreground hover:bg-brand-active transition-colors items-center gap-2 font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isLoading ? (
-                  <Loader2 size={16} className="animate-spin" />
-                ) : (
-                  <Save size={16} />
-                )}
-                <span>
-                  {isEditMode ? "Update" : "Save"} Organization
-                </span>
-              </motion.button>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* MAIN CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell max-w-[1200px]">
-          {/* Page Header Banner */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="page-header p-8"
-          >
-            {/* Background Decorations */}
-            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-warning/10 rounded-full blur-3xl" />
-
-            <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-              <div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="flex items-center gap-2 mb-3"
-                >
-                  <Sparkles size={20} className="text-warning" />
-                  <span className="text-warning text-sm font-medium">
-                    Account Management
-                  </span>
-                </motion.div>
-                <h1 className="crm-toolbar-title">
-                  {isEditMode ? (
-                    <>
-                      Edit{" "}
-                      <span className="text-primary">
-                        {formData.clientName || "Account"}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Add New <span className="text-primary">Account</span>
-                    </>
-                  )}
-                </h1>
-                <p className="text-muted-foreground text-lg max-w-xl">
-                  {isEditMode
-                    ? "Update the account information below. All changes will be saved automatically."
-                    : "Register a new software sales account in your CRM system."}
-                </p>
-              </div>
-
-              {/* Status Badge */}
-              {isEditMode && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.3 }}
-                  className="flex items-center gap-3 bg-white/10 backdrop-blur-sm border border-border rounded-md p-4"
-                >
-                  <div
-                    className={cn(
-                      "w-12 h-12 rounded-md flex items-center justify-center",
-                      formData.status === "Active"
-                        ? "bg-success/20 text-success"
-                        : formData.status === "Inactive"
-                          ? "bg-destructive/20 text-destructive"
-                          : "bg-warning/20 text-warning"
-                    )}
-                  >
-                    {formData.status === "Active" ? (
-                      <CheckCircle2 size={24} />
-                    ) : (
-                      <AlertCircle size={24} />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Current Status</p>
-                    <p className="text-lg font-bold text-foreground">
-                      {formData.status}
-                    </p>
-                  </div>
-                </motion.div>
-              )}
-            </div>
-          </motion.div>
-
-          {/* Form Content */}
-          <form onSubmit={handleSubmit} className="space-y-6 pb-20 md:pb-0">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* ============================================ */}
-              {/* LEFT COLUMN */}
-              {/* ============================================ */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* Basic Information */}
-                <StyledCard delay={0.1}>
-                  <StyledCardHeader
-                    icon={Users}
-                    title="Account Information"
-                    subtitle="Company and account ownership"
-                    color="teal"
-                  />
-            <div className="space-y-5">
-                    {/* Photo Upload */}
-                    <div className="flex items-center gap-6">
-                      <div className="relative group">
-                        <motion.div
-                          whileHover={{ scale: 1.05 }}
-                          className={cn(
-                            "w-24 h-24 rounded-md border-2 border-dashed flex items-center justify-center overflow-hidden bg-background transition-all cursor-pointer",
-                            previewImage
-                              ? "border-primary"
-                              : "border-border hover:border-primary/50"
-                          )}
-                        >
-                          {previewImage ? (
-                            <img
-                              src={previewImage}
-                              alt="Preview"
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <ImageIcon className="text-muted-foreground w-8 h-8" />
-                          )}
-                        </motion.div>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleImageChange}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                        />
-                        <div className="absolute -bottom-2 -right-2 w-8 h-8 bg-primary text-primary-foreground rounded-md flex items-center justify-center pointer-events-none">
-                          <Upload size={14} />
-                        </div>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-foreground">
-                          Account Logo / Photo
-                        </h3>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Supports JPG, PNG (Max 10KB)
-                        </p>
-                        {previewImage && (
-                          <button
-                            type="button"
-                            onClick={handleRemoveImage}
-                            className="text-sm text-destructive hover:text-destructive mt-2 font-medium"
-                          >
-                            Remove Image
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Form Fields */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <StyledInput
-                        label="Account / Company Name"
-                        required
-                        id="clientName"
-                        placeholder="e.g. Maple Leaf Tech"
-                        value={formData.clientName}
-                        onChange={handleInputChange}
-                        icon={Building2}
-                        error={formErrors.clientName}
-                        onClearError={() => clearFormError("clientName")}
-                      />
-
-                      <StyledSelect
-                        label="Account Type"
-                        value={formData.clientType}
-                        onValueChange={(val) =>
-                          handleSelectChange("clientType", val)
-                        }
-                        options={[
-                          { value: "Business", label: "Business" },
-                          { value: "Individual", label: "Individual" },
-                        ]}
-                      />
-
-                      <StyledInput
-                        label="Primary Email"
-                        required
-                        id="primaryEmail"
-                        type="email"
-                        placeholder="contact@domain.ca"
-                        value={formData.primaryEmail}
-                        onChange={handleInputChange}
-                        icon={Mail}
-                        error={formErrors.primaryEmail}
-                        onClearError={() => clearFormError("primaryEmail")}
-                      />
-
-                      <StyledInput
-                        label="Primary Phone"
-                        required
-                        id="phone"
-                        placeholder="+1 (416) 555-0199"
-                        value={formData.phone}
-                        onChange={handleInputChange}
-                        icon={Phone}
-                        error={formErrors.phone}
-                        onClearError={() => clearFormError("phone")}
-                      />
-
-                      <StyledSelect
-                        label="Status"
-                        value={formData.status}
-                        onValueChange={(val) =>
-                          handleSelectChange("status", val)
-                        }
-                        options={[
-                          { value: "Prospect", label: "Prospect" },
-                          { value: "Active", label: "Active" },
-                          { value: "Inactive", label: "Inactive" },
-                          { value: "Churned", label: "Inactive / Churned" },
-                        ]}
-                      />
-
-                      <StyledSelect
-                        label="Assigned Owner"
-                        value={formData.assignedOwner}
-                        onValueChange={(val) =>
-                          handleSelectChange("assignedOwner", val)
-                        }
-                        placeholder="Select an employee"
-                        options={employeeOptions}
-                      />
-                    </div>
-                  </div>
-                </StyledCard>
-
-                {/* Business & Tax Details */}
-                <StyledCard delay={0.2}>
-                  <StyledCardHeader
-                    icon={FileText}
-                    title="Business & Tax Details"
-                    subtitle="Canadian business registration"
-                    color="gold"
-                  />
-                  <div className="p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <StyledInput
-                        label="GST/HST Number"
-                        id="gstNumber"
-                        placeholder="12345 6789 RT0001"
-                        value={formData.gstNumber}
-                        onChange={handleInputChange}
-                        icon={Hash}
-                      />
-
-                      <StyledInput
-                        label="PST/QST Number"
-                        id="pstNumber"
-                        placeholder="If applicable"
-                        value={formData.pstNumber}
-                        onChange={handleInputChange}
-                        icon={Hash}
-                      />
-
-                      <StyledSelect
-                        label="Business Structure"
-                        value={formData.businessType}
-                        onValueChange={(val) =>
-                          handleSelectChange("businessType", val)
-                        }
-                        placeholder="Select Type"
-                        options={businessTypes.map((type) => ({
-                          value: type,
-                          label: type,
-                        }))}
-                      />
-
-                      <StyledInput
-                        label="Corp Registration No."
-                        id="companyRegistrationNo"
-                        placeholder="123456-7"
-                        value={formData.companyRegistrationNo}
-                        onChange={handleInputChange}
-                        icon={Hash}
-                      />
-                    </div>
-                  </div>
-                </StyledCard>
-
-                {/* Billing Address */}
-                <StyledCard delay={0.3}>
-                  <StyledCardHeader
-                    icon={MapPin}
-                    title="Billing Address"
-                    subtitle="Canadian address details"
-                    color="navy"
-                  />
-                  <div className="p-6">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                      <div className="md:col-span-2 space-y-3">
-                        <div className="space-y-2">
-                          <Label className="text-sm font-medium text-muted-foreground">
-                            Street Address
-                          </Label>
-                          <AddressAutocompleteInput
-                            id="billingAddressLine1"
-                            placeholder="123 King St W"
-                            value={formData.billingAddressLine1}
-                            onValueChange={(value) =>
-                              setFormData((prev) => ({ ...prev, billingAddressLine1: value }))
-                            }
-                            onSelectAddress={(details) =>
-                              {
-                                setFormData((prev) => ({
-                                  ...prev,
-                                  billingAddressLine1: details.addressLine1 || details.formattedAddress || prev.billingAddressLine1,
-                                  city: details.city || prev.city,
-                                  state: normalizeProvinceName(details.state) || prev.state,
-                                  pincode: details.postalCode || prev.pincode,
-                                  country: details.country || prev.country,
-                                }));
-                                setFormErrors((prev) => {
-                                  const next = { ...prev };
-                                  delete next.pincode;
-                                  return next;
-                                });
-                              }
-                            }
-                            className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all"
-                            iconClassName="text-muted-foreground"
-                          />
-                        </div>
-                        <Input
-                          id="billingAddressLine2"
-                          placeholder="Suite 100 (Optional)"
-                          value={formData.billingAddressLine2}
-                          onChange={handleInputChange}
-                          className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-                        />
-                      </div>
-
-                      <StyledInput
-                        label="City"
-                        id="city"
-                        placeholder="Toronto"
-                        value={formData.city}
-                        onChange={handleInputChange}
-                      />
-
-                      <StyledSelect
-                        label="Province / Territory"
-                        value={formData.state}
-                        onValueChange={(val) =>
-                          handleSelectChange("state", val)
-                        }
-                        placeholder="Select Province"
-                        options={provincesOfCanada.map((p) => ({
-                          value: p,
-                          label: p,
-                        }))}
-                      />
-
-                      <StyledInput
-                        label="Postal Code"
-                        id="pincode"
-                        placeholder="M5V 2T6"
-                        value={formData.pincode}
-                        onChange={handleInputChange}
-                        className="uppercase"
-                        error={formErrors.pincode}
-                        onClearError={() => clearFormError("pincode")}
-                      />
-
-                      <div className="space-y-2">
-                        <Label className="text-sm font-medium text-muted-foreground">
-                          Country
-                        </Label>
-                        <div className="relative">
-                          <Globe
-                            size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-                          />
-                          <Input
-                            value="Canada"
-                            disabled
-                            className="h-11 pl-10 rounded-md bg-background border-border"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </StyledCard>
-
-                {/* Notes */}
-                <StyledCard delay={0.4}>
-                  <StyledCardHeader
-                    icon={FileText}
-                    title="Internal Notes"
-                    subtitle="Additional information"
-                    color="purple"
-                  />
-                  <div className="p-6">
-                    <div className="space-y-2">
-                      <Label className="text-sm font-medium text-muted-foreground">
-                        Notes
-                      </Label>
-                      <Textarea
-                        id="notes"
-                        placeholder="Internal notes about this organization..."
-                        value={formData.notes}
-                        onChange={handleInputChange}
-                        className="min-h-[120px] rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-                      />
-                    </div>
-                  </div>
-                </StyledCard>
-              </div>
-
-              {/* ============================================ */}
-              {/* RIGHT COLUMN */}
-              {/* ============================================ */}
-              <div className="space-y-6">
-                {/* Primary Contact */}
-                <StyledCard delay={0.2}>
-                  <StyledCardHeader
-                    icon={User}
-                    title="Primary Contact"
-                    subtitle="Main point of contact"
-                    color="teal"
-                  />
-                  <div className="p-6 space-y-4">
-                    <StyledInput
-                      label="Contact Name"
-                      id="primaryContactName"
-                      placeholder="e.g. Jane Doe"
-                      value={formData.primaryContactName}
-                      onChange={handleInputChange}
-                      icon={User}
-                      error={formErrors.primaryContactName}
-                      onClearError={() => clearFormError("primaryContactName")}
-                    />
-
-                    <StyledInput
-                      label="Position"
-                      id="primaryContactDesignation"
-                      placeholder="e.g. VP Sales"
-                      value={formData.primaryContactDesignation}
-                      onChange={handleInputChange}
-                    />
-
-                    <StyledInput
-                      label="Direct Phone"
-                      id="primaryContactPhone"
-                      placeholder="+1 (555) 123-4567"
-                      value={formData.primaryContactPhone}
-                      onChange={handleInputChange}
-                      icon={Phone}
-                      error={formErrors.primaryContactPhone}
-                      onClearError={() => clearFormError("primaryContactPhone")}
-                    />
-
-                    <StyledInput
-                      label="Secondary Phone"
-                      id="secondaryPhone"
-                      placeholder="+1 (555) 123-4567"
-                      value={formData.secondaryPhone}
-                      onChange={handleInputChange}
-                      icon={Phone}
-                      error={formErrors.secondaryPhone}
-                      onClearError={() => clearFormError("secondaryPhone")}
-                    />
-                  </div>
-                </StyledCard>
-
-                {/* Financial Settings */}
-                <StyledCard delay={0.3}>
-                  <StyledCardHeader
-                    icon={CreditCard}
-                    title="Financial Settings"
-                    subtitle="Payment & credit terms"
-                    color="gold"
-                  />
-                  <div className="p-6 space-y-4">
-                    <StyledInput
-                      label="Credit Limit ($)"
-                      id="creditLimit"
-                      type="number"
-                      placeholder="0.00"
-                      value={formData.creditLimit}
-                      onChange={handleNumberChange}
-                      icon={DollarSign}
-                    />
-
-                    <StyledSelect
-                      label="Payment Terms"
-                      value={String(formData.paymentTermsDays)}
-                      onValueChange={(val) =>
-                        setFormData({
-                          ...formData,
-                          paymentTermsDays: parseInt(val),
-                        })
-                      }
-                      placeholder="Select Terms"
-                      options={[
-                        { value: "0", label: "Due on Receipt" },
-                        { value: "15", label: "Net 15" },
-                        { value: "30", label: "Net 30" },
-                        { value: "45", label: "Net 45" },
-                        { value: "60", label: "Net 60" },
-                      ]}
-                    />
-
-                    <StyledSelect
-                      label="Currency"
-                      value={formData.currency}
-                      onValueChange={(val) =>
-                        handleSelectChange("currency", val)
-                      }
-                      options={[
-                        { value: "CAD", label: "CAD ($)" },
-                        { value: "USD", label: "USD ($)" },
-                        { value: "EUR", label: "EUR (€)" },
-                      ]}
-                    />
-                  </div>
-                </StyledCard>
-
-                {/* Communication Preferences */}
-                <StyledCard delay={0.35}>
-                  <StyledCardHeader
-                    icon={Mail}
-                    title="Communication Preferences"
-                    subtitle="How and when this account prefers follow-up"
-                    color="teal"
-                  />
-                  <div className="p-6 space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <StyledSelect
-                        label="Preferred Contact Method"
-                        value={formData.preferredContactMethod}
-                        onValueChange={(val) => handleSelectChange("preferredContactMethod", val)}
-                        placeholder="Select"
-                        options={[
-                          { value: "Phone Call", label: "Phone Call" },
-                          { value: "Text", label: "Text" },
-                          { value: "Email", label: "Email" },
-                        ]}
-                      />
-                      <StyledSelect
-                        label="Best Time to Contact"
-                        value={formData.bestTimeToContact}
-                        onValueChange={(val) => handleSelectChange("bestTimeToContact", val)}
-                        placeholder="Select"
-                        options={[
-                          { value: "Morning", label: "Morning" },
-                          { value: "Afternoon", label: "Afternoon" },
-                          { value: "Evening", label: "Evening" },
-                          { value: "Anytime", label: "Anytime" },
-                        ]}
-                      />
-                    </div>
-                  </div>
-                </StyledCard>
-
-                {/* Categorization */}
-                <StyledCard delay={0.4}>
-                  <StyledCardHeader
-                    icon={Tag}
-                    title="Categorization"
-                    subtitle="Organization classification"
-                    color="purple"
-                  />
-                  <div className="p-6 space-y-4">
-                    <StyledSelect
-                      label="Lead Source"
-                      value={formData.leadSource}
-                      onValueChange={(val) =>
-                        handleSelectChange("leadSource", val)
-                      }
-                      placeholder="Select Source"
-                      options={leadSources.map((s) => ({
-                        value: s,
-                        label: s,
-                      }))}
-                    />
-
-                    <StyledSelect
-                      label="Organization Category"
-                      value={formData.clientCategory}
-                      onValueChange={(val) =>
-                        handleSelectChange("clientCategory", val)
-                      }
-                      options={[
-                        { value: "VIP", label: "VIP" },
-                        { value: "Regular", label: "Regular" },
-                        { value: "New", label: "New" },
-                      ]}
-                    />
-
-                    <StyledInput
-                      label="Tags"
-                      id="tags"
-                      placeholder="e.g. Tech, Retail"
-                      value={formData.tags}
-                      onChange={handleInputChange}
-                      icon={Tag}
-                    />
-                  </div>
-                </StyledCard>
-
-                {/* Edit Mode Info Card */}
-                {isEditMode && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 }}
-                    className="bg-primary/10 border border-primary/20 rounded-md p-5"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="w-10 h-10 rounded-md bg-primary/20 flex items-center justify-center flex-shrink-0">
-                        <CheckCircle2 size={18} className="text-primary" />
-                      </div>
-                      <div>
-                        <h4 className="font-semibold text-foreground">
-                          Editing Mode
-                        </h4>
-                        <p className="text-sm text-muted-foreground mt-1">
-                          You are editing an existing organization record. Click
-                          "Update Organization" to save your changes.
-                        </p>
-                      </div>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* Quick Tips */}
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.6 }}
-                  className="bg-warning/10 border border-warning/20 rounded-md p-5"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-md bg-warning/20 flex items-center justify-center flex-shrink-0">
-                      <Sparkles size={18} className="text-warning" />
-                    </div>
-                    <div>
-                      <h4 className="font-semibold text-foreground">
-                        Quick Tips
-                      </h4>
-                      <ul className="text-sm text-muted-foreground mt-2 space-y-1">
-                        <li>• Fields marked with * are required</li>
-                        <li>• GST/HST format: 12345 6789 RT0001</li>
-                        <li>• Postal code format: A1A 1A1</li>
-                      </ul>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            </div>
-
-            {isMobile && <div className="h-4" />}
-
-            {isMobile && (
-              <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card px-4 py-3 backdrop-blur">
-                <div className="mx-auto grid max-w-[640px] grid-cols-2 gap-3">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11 rounded-md"
-                    onClick={() => navigate("/client-list")}
-                  >
-                    <X size={15} className="mr-2" />
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="h-11 rounded-md bg-primary text-primary-foreground hover:bg-brand-active"
-                    disabled={isLoading}
-                  >
-                    {isLoading ? (
-                      <Loader2 size={15} className="mr-2 animate-spin" />
-                    ) : (
-                      <Save size={15} className="mr-2" />
-                    )}
-                    {isEditMode ? "Update" : "Save"}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </form>
+    <TplPage root="lp-page add-client-page" testId="add-client-page">
+        <div>
+          <button type="button" className="link-btn" onClick={() => navigate("/client-list")}>
+            <TplIcon name="arrowLeft" size={14} /> Organizations
+          </button>
         </div>
+        <PageHead
+          eyebrow="Account management"
+          title={isEditMode ? `Edit ${formData.clientName || "Account"}` : "Add new account"}
+          sub={isEditMode
+            ? "Update the account information below. All changes will be saved automatically."
+            : "Register a new software sales account in your CRM system."}
+        >
+          {isEditMode ? (
+            <Chip tone={formData.status === "Active" ? "green" : formData.status === "Inactive" ? "red" : "amber"} dot>
+              {formData.status}
+            </Chip>
+          ) : null}
+          <NotificationBell iconSize={18} />
+          {!isMobile ? (
+            <>
+              <button type="button" className="btn outline" onClick={() => navigate("/client-list")}>
+                <TplIcon name="close" size={16} /> Cancel
+              </button>
+              <button type="button" className="btn accent" onClick={handleSubmit} disabled={isLoading}>
+                <TplIcon name={isLoading ? "refresh" : "check"} size={16} stroke={2.4} className={isLoading ? "spin" : undefined} /> {saveLabel}
+              </button>
+            </>
+          ) : null}
+        </PageHead>
 
-        {/* Footer */}
-        <footer className="mt-6 hidden border-t border-border bg-card px-6 py-4 md:block">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground max-w-7xl mx-auto">
-            <div className="flex items-center gap-2">
-              <span>© {new Date().getFullYear()}</span>
-              <span className="font-semibold text-foreground">Yoursoft</span>
-              <span className="text-primary font-semibold">Digital</span>
-              <span>• All rights reserved</span>
+        <form onSubmit={handleSubmit} style={{ paddingBottom: isMobile ? 80 : 0 }}>
+          <div className="lp-split rev">
+            {/* LEFT COLUMN */}
+            <div className="lp-stack">
+              {/* Basic Information */}
+              <StyledCard delay={0.1}>
+                <StyledCardHeader title="Account Information" subtitle="Company and account ownership" />
+                <div className="st-row rv" style={{ "--i": 1, marginBottom: 18 } as React.CSSProperties}>
+                  <label className="st-avatar" style={{ position: "relative", cursor: "pointer", width: 84, height: 84, borderRadius: 20, overflow: "hidden", display: "grid", placeItems: "center", background: "var(--soft)", outline: previewImage ? "2px solid var(--accent)" : "2px dashed var(--soft-3)" }}>
+                    {previewImage ? (
+                      <img src={previewImage} alt="Preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    ) : (
+                      <TplIcon name="image" size={26} />
+                    )}
+                    <input type="file" accept="image/*" onChange={handleImageChange} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} aria-label="Upload account logo" />
+                  </label>
+                  <div>
+                    <strong>Account Logo / Photo</strong>
+                    <small>Supports JPG, PNG (Max 10KB)</small>
+                  </div>
+                  {previewImage ? (
+                    <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} onClick={handleRemoveImage}>
+                      Remove Image
+                    </button>
+                  ) : null}
+                </div>
+                <div className="form">
+                  <div className="field-row">
+                    <StyledInput
+                      label="Account / Company Name"
+                      required
+                      id="clientName"
+                      placeholder="e.g. Maple Leaf Tech"
+                      value={formData.clientName}
+                      onChange={handleInputChange}
+                      error={formErrors.clientName}
+                      onClearError={() => clearFormError("clientName")}
+                    />
+                    <StyledSelect
+                      label="Account Type"
+                      value={formData.clientType}
+                      onValueChange={(val) => handleSelectChange("clientType", val)}
+                      options={[
+                        { value: "Business", label: "Business" },
+                        { value: "Individual", label: "Individual" },
+                      ]}
+                    />
+                  </div>
+                  <div className="field-row">
+                    <StyledInput
+                      label="Primary Email"
+                      required
+                      id="primaryEmail"
+                      type="email"
+                      placeholder="contact@domain.ca"
+                      value={formData.primaryEmail}
+                      onChange={handleInputChange}
+                      error={formErrors.primaryEmail}
+                      onClearError={() => clearFormError("primaryEmail")}
+                    />
+                    <StyledInput
+                      label="Primary Phone"
+                      required
+                      id="phone"
+                      placeholder="+1 (416) 555-0199"
+                      value={formData.phone}
+                      onChange={handleInputChange}
+                      error={formErrors.phone}
+                      onClearError={() => clearFormError("phone")}
+                    />
+                  </div>
+                  <div className="field-row">
+                    <StyledSelect
+                      label="Status"
+                      value={formData.status}
+                      onValueChange={(val) => handleSelectChange("status", val)}
+                      options={[
+                        { value: "Prospect", label: "Prospect" },
+                        { value: "Active", label: "Active" },
+                        { value: "Inactive", label: "Inactive" },
+                        { value: "Churned", label: "Inactive / Churned" },
+                      ]}
+                    />
+                    <StyledSelect
+                      label="Assigned Owner"
+                      value={formData.assignedOwner}
+                      onValueChange={(val) => handleSelectChange("assignedOwner", val)}
+                      placeholder="Select an employee"
+                      options={employeeOptions}
+                    />
+                  </div>
+                </div>
+              </StyledCard>
+
+              {/* Business & Tax Details */}
+              <StyledCard delay={0.2}>
+                <StyledCardHeader title="Business & Tax Details" subtitle="Canadian business registration" />
+                <div className="form">
+                  <div className="field-row">
+                    <StyledInput label="GST/HST Number" id="gstNumber" placeholder="12345 6789 RT0001" value={formData.gstNumber} onChange={handleInputChange} />
+                    <StyledInput label="PST/QST Number" id="pstNumber" placeholder="If applicable" value={formData.pstNumber} onChange={handleInputChange} />
+                  </div>
+                  <div className="field-row">
+                    <StyledSelect
+                      label="Business Structure"
+                      value={formData.businessType}
+                      onValueChange={(val) => handleSelectChange("businessType", val)}
+                      placeholder="Select Type"
+                      options={businessTypes.map((type) => ({ value: type, label: type }))}
+                    />
+                    <StyledInput label="Corp Registration No." id="companyRegistrationNo" placeholder="123456-7" value={formData.companyRegistrationNo} onChange={handleInputChange} />
+                  </div>
+                </div>
+              </StyledCard>
+
+              {/* Billing Address */}
+              <StyledCard delay={0.3}>
+                <StyledCardHeader title="Billing Address" subtitle="Canadian address details" />
+                <div className="form">
+                  <Field label="Street Address">
+                    <AddressAutocompleteInput
+                      id="billingAddressLine1"
+                      placeholder="123 King St W"
+                      value={formData.billingAddressLine1}
+                      onValueChange={(value) => setFormData((prev) => ({ ...prev, billingAddressLine1: value }))}
+                      onSelectAddress={(details) => {
+                        setFormData((prev) => ({
+                          ...prev,
+                          billingAddressLine1: details.addressLine1 || details.formattedAddress || prev.billingAddressLine1,
+                          city: details.city || prev.city,
+                          state: normalizeProvinceName(details.state) || prev.state,
+                          pincode: details.postalCode || prev.pincode,
+                          country: details.country || prev.country,
+                        }));
+                        setFormErrors((prev) => {
+                          const next = { ...prev };
+                          delete next.pincode;
+                          return next;
+                        });
+                      }}
+                      className="input"
+                      iconClassName="text-muted-foreground"
+                    />
+                  </Field>
+                  <input
+                    id="billingAddressLine2"
+                    className="input"
+                    placeholder="Suite 100 (Optional)"
+                    value={formData.billingAddressLine2}
+                    onChange={handleInputChange}
+                    aria-label="Address line 2"
+                  />
+                  <div className="field-row">
+                    <StyledInput label="City" id="city" placeholder="Toronto" value={formData.city} onChange={handleInputChange} />
+                    <StyledSelect
+                      label="Province / Territory"
+                      value={formData.state}
+                      onValueChange={(val) => handleSelectChange("state", val)}
+                      placeholder="Select Province"
+                      options={provincesOfCanada.map((p) => ({ value: p, label: p }))}
+                    />
+                  </div>
+                  <div className="field-row">
+                    <StyledInput
+                      label="Postal Code"
+                      id="pincode"
+                      placeholder="M5V 2T6"
+                      value={formData.pincode}
+                      onChange={handleInputChange}
+                      style={{ textTransform: "uppercase" }}
+                      error={formErrors.pincode}
+                      onClearError={() => clearFormError("pincode")}
+                    />
+                    <Field label="Country">
+                      <input className="input" value="Canada" disabled />
+                    </Field>
+                  </div>
+                </div>
+              </StyledCard>
+
+              {/* Notes */}
+              <StyledCard delay={0.4}>
+                <StyledCardHeader title="Internal Notes" subtitle="Additional information" />
+                <div className="form">
+                  <Field label="Notes">
+                    <textarea
+                      id="notes"
+                      className="input"
+                      rows={5}
+                      placeholder="Internal notes about this organization..."
+                      value={formData.notes}
+                      onChange={handleInputChange}
+                      style={{ resize: "none" }}
+                    />
+                  </Field>
+                </div>
+              </StyledCard>
             </div>
-            <div className="flex items-center gap-4">
-              <a href="/privacy-policy" className="hover:text-primary transition-colors">
-                Privacy
-              </a>
-              <a href="/terms-of-service" className="hover:text-primary transition-colors">
-                Terms
-              </a>
-              <a href="/help" className="hover:text-primary transition-colors">
-                Support
-              </a>
+
+            {/* RIGHT COLUMN */}
+            <div className="lp-stack">
+              {/* Primary Contact */}
+              <StyledCard delay={0.2}>
+                <StyledCardHeader title="Primary Contact" subtitle="Main point of contact" />
+                <div className="form">
+                  <StyledInput
+                    label="Contact Name"
+                    id="primaryContactName"
+                    placeholder="e.g. Jane Doe"
+                    value={formData.primaryContactName}
+                    onChange={handleInputChange}
+                    error={formErrors.primaryContactName}
+                    onClearError={() => clearFormError("primaryContactName")}
+                  />
+                  <StyledInput label="Position" id="primaryContactDesignation" placeholder="e.g. VP Sales" value={formData.primaryContactDesignation} onChange={handleInputChange} />
+                  <StyledInput
+                    label="Direct Phone"
+                    id="primaryContactPhone"
+                    placeholder="+1 (555) 123-4567"
+                    value={formData.primaryContactPhone}
+                    onChange={handleInputChange}
+                    error={formErrors.primaryContactPhone}
+                    onClearError={() => clearFormError("primaryContactPhone")}
+                  />
+                  <StyledInput
+                    label="Secondary Phone"
+                    id="secondaryPhone"
+                    placeholder="+1 (555) 123-4567"
+                    value={formData.secondaryPhone}
+                    onChange={handleInputChange}
+                    error={formErrors.secondaryPhone}
+                    onClearError={() => clearFormError("secondaryPhone")}
+                  />
+                </div>
+              </StyledCard>
+
+              {/* Financial Settings */}
+              <StyledCard delay={0.3}>
+                <StyledCardHeader title="Financial Settings" subtitle="Payment & credit terms" />
+                <div className="form">
+                  <StyledInput label="Credit Limit ($)" id="creditLimit" type="number" placeholder="0.00" value={formData.creditLimit} onChange={handleNumberChange} />
+                  <StyledSelect
+                    label="Payment Terms"
+                    value={String(formData.paymentTermsDays)}
+                    onValueChange={(val) => setFormData({ ...formData, paymentTermsDays: parseInt(val) })}
+                    placeholder="Select Terms"
+                    options={[
+                      { value: "0", label: "Due on Receipt" },
+                      { value: "15", label: "Net 15" },
+                      { value: "30", label: "Net 30" },
+                      { value: "45", label: "Net 45" },
+                      { value: "60", label: "Net 60" },
+                    ]}
+                  />
+                  <StyledSelect
+                    label="Currency"
+                    value={formData.currency}
+                    onValueChange={(val) => handleSelectChange("currency", val)}
+                    options={[
+                      { value: "CAD", label: "CAD ($)" },
+                      { value: "USD", label: "USD ($)" },
+                      { value: "EUR", label: "EUR (€)" },
+                    ]}
+                  />
+                </div>
+              </StyledCard>
+
+              {/* Communication Preferences */}
+              <StyledCard delay={0.35}>
+                <StyledCardHeader title="Communication Preferences" subtitle="How and when this account prefers follow-up" />
+                <div className="form">
+                  <StyledSelect
+                    label="Preferred Contact Method"
+                    value={formData.preferredContactMethod}
+                    onValueChange={(val) => handleSelectChange("preferredContactMethod", val)}
+                    placeholder="Select"
+                    options={[
+                      { value: "Phone Call", label: "Phone Call" },
+                      { value: "Text", label: "Text" },
+                      { value: "Email", label: "Email" },
+                    ]}
+                  />
+                  <StyledSelect
+                    label="Best Time to Contact"
+                    value={formData.bestTimeToContact}
+                    onValueChange={(val) => handleSelectChange("bestTimeToContact", val)}
+                    placeholder="Select"
+                    options={[
+                      { value: "Morning", label: "Morning" },
+                      { value: "Afternoon", label: "Afternoon" },
+                      { value: "Evening", label: "Evening" },
+                      { value: "Anytime", label: "Anytime" },
+                    ]}
+                  />
+                </div>
+              </StyledCard>
+
+              {/* Categorization */}
+              <StyledCard delay={0.4}>
+                <StyledCardHeader title="Categorization" subtitle="Organization classification" />
+                <div className="form">
+                  <StyledSelect
+                    label="Lead Source"
+                    value={formData.leadSource}
+                    onValueChange={(val) => handleSelectChange("leadSource", val)}
+                    placeholder="Select Source"
+                    options={leadSources.map((s) => ({ value: s, label: s }))}
+                  />
+                  <StyledSelect
+                    label="Organization Category"
+                    value={formData.clientCategory}
+                    onValueChange={(val) => handleSelectChange("clientCategory", val)}
+                    options={[
+                      { value: "VIP", label: "VIP" },
+                      { value: "Regular", label: "Regular" },
+                      { value: "New", label: "New" },
+                    ]}
+                  />
+                  <StyledInput label="Tags" id="tags" placeholder="e.g. Tech, Retail" value={formData.tags} onChange={handleInputChange} />
+                </div>
+              </StyledCard>
+
+              {/* Edit Mode Info Card */}
+              {isEditMode && (
+                <TplNotice tone="accent">
+                  <strong>Editing Mode.</strong> You are editing an existing organization record. Click "Update Organization" to save your changes.
+                </TplNotice>
+              )}
+
+              {/* Quick Tips */}
+              <Card d={420}>
+                <CardHead title="Quick tips" />
+                <ul className="lp-rows">
+                  {["Fields marked with * are required", "GST/HST format: 12345 6789 RT0001", "Postal code format: A1A 1A1"].map((tip) => (
+                    <li key={tip} className="lp-row">
+                      <span className="lp-ic" style={{ "--kc": "var(--amber)", width: 26, height: 26, borderRadius: 8 } as React.CSSProperties}>
+                        <TplIcon name="check" size={13} />
+                      </span>
+                      <span>{tip}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
             </div>
           </div>
-        </footer>
-      </main>
-    </div>
+
+          {isMobile && (
+            <div className="bulkbar lp-mobile-bulk">
+              <button type="button" className="btn outline" style={{ flex: 1 }} onClick={() => navigate("/client-list")}>
+                <TplIcon name="close" size={15} /> Cancel
+              </button>
+              <button type="submit" className="btn accent" style={{ flex: 1 }} disabled={isLoading}>
+                <TplIcon name={isLoading ? "refresh" : "check"} size={15} className={isLoading ? "spin" : undefined} />
+                {isEditMode ? "Update" : "Save"}
+              </button>
+            </div>
+          )}
+        </form>
+
+        <p className="lp-muted" style={{ textAlign: "center" }}>
+          © {new Date().getFullYear()} Yoursoft Digital · All rights reserved ·{" "}
+          <a href="/privacy-policy" className="lp-link">Privacy</a> ·{" "}
+          <a href="/terms-of-service" className="lp-link">Terms</a> ·{" "}
+          <a href="/help" className="lp-link">Support</a>
+        </p>
+    </TplPage>
   );
 };
 

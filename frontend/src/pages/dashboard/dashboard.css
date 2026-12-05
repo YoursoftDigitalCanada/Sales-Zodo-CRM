@@ -1,0 +1,60 @@
+/* Dashboard additions that the template's own stylesheet doesn't cover:
+   CRM-only sections built from template parts, and rows that lose a card
+   to permissions. Template values only (spacing, radii, tokens). */
+
+/* A row with a card hidden by permissions keeps its remaining cards evenly
+   spread instead of leaving a hole. */
+@media (min-width: 1182px) {
+  .pl-tpl .dash-row.n1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-tpl .dash-row.n2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-tpl .kpis.n1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pl-tpl .kpis.n2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-tpl .kpis.n3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Sales pipeline: the template Deals page lanes, under a dashboard card head. */
+.pl-tpl .dash-pipe {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.pl-tpl .dash-pipe > .card-head {
+  margin-bottom: 0;
+  padding: 0 4px;
+}
+.pl-tpl .dash-pipe .lanes {
+  grid-auto-columns: minmax(220px, 1fr);
+}
+.pl-tpl .dash-pipe .lane {
+  min-height: 0;
+}
+.pl-tpl .dash-pipe .dcard {
+  cursor: pointer;
+}
+
+/* List cards: agenda rows used as buttons. */
+.pl-tpl .dash-list-card .ag-row {
+  width: 100%;
+  text-align: left;
+}
+.pl-tpl .dash-list-card .ag-row .logo {
+  border-radius: 12px;
+}
+.pl-tpl .dash-amount {
+  font-size: 14px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.pl-tpl .dash-list-card .as-sum {
+  margin: 0 0 12px;
+}

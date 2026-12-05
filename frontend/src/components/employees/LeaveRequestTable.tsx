@@ -1,41 +1,15 @@
 import React from 'react';
 import { format } from 'date-fns';
-import {
-  MoreHorizontal,
-  Eye,
-  Check,
-  X,
-  Clock,
-  Calendar,
-  FileText,
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { Avatar, Checkbox, Chip, Menu } from '@/components/planora/tpl/ui';
+import { hueFrom } from '@/components/planora/utils';
+import { cx } from '@/components/planora/tpl/format';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { LeaveRequest } from './types';
-import { getLeaveTypeConfig, getLeaveStatusConfig, getInitials } from './utils';
+import { getLeaveTypeConfig, getLeaveStatusConfig } from './utils';
+import { LEAVE_STATUS_TONE, LEAVE_TYPE_TONE } from './tpl-tones';
+
+// Leave requests in the Planora template table (`.table` with `.person`
+// cells, chips and a "⋯" menu), rendered inside the page's table card.
 
 interface LeaveRequestTableProps {
   requests: LeaveRequest[];
@@ -61,223 +35,98 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
   showActions = true,
 }) => {
   const allSelected = requests.length > 0 && selectedIds.length === requests.length;
-  const someSelected = selectedIds.length > 0 && selectedIds.length < requests.length;
+  const someSelected = selectedIds.length > 0 && !allSelected;
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow className="bg-subtle/50">
+    <div className="table-wrap">
+      <table className="table">
+        <thead>
+          <tr>
             {showSelection && (
-              <TableHead className="w-12">
-                <Checkbox
-                  checked={allSelected}
-                  onCheckedChange={onSelectAll}
-                  aria-label="Select all"
-                />
-              </TableHead>
+              <th className="th-check">
+                <Checkbox checked={allSelected} mixed={someSelected} onChange={(on: boolean) => onSelectAll?.(on)} label="Select all" />
+              </th>
             )}
-            <TableHead>Employee</TableHead>
-            <TableHead>Leave Type</TableHead>
-            <TableHead>Duration</TableHead>
-            <TableHead>Days</TableHead>
-            <TableHead>Reason</TableHead>
-            <TableHead>Applied On</TableHead>
-            <TableHead>Status</TableHead>
-            {showActions && <TableHead className="text-right">Actions</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {requests.map((request) => {
+            <th>Employee</th>
+            <th>Leave Type</th>
+            <th className="hide-sm">Duration</th>
+            <th className="num">Days</th>
+            <th className="hide-md">Reason</th>
+            <th className="hide-md">Applied On</th>
+            <th>Status</th>
+            {showActions && <th aria-label="Actions" />}
+          </tr>
+        </thead>
+        <tbody>
+          {requests.map((request, i) => {
             const leaveConfig = getLeaveTypeConfig(request.leaveType);
             const statusConfig = getLeaveStatusConfig(request.status);
-            const nameParts = request.employeeName.split(' ');
             const isSelected = selectedIds.includes(request.id);
             const isPending = request.status === 'pending';
-
+            const items: any[] = [{ label: 'View Details', icon: 'eye', run: () => onViewDetails?.(request) }];
+            if (request.attachments && request.attachments.length > 0) {
+              items.push({ label: 'View Attachments', icon: 'paperclip', run: () => onViewDetails?.(request) });
+            }
+            if (isPending) {
+              items.push('divider', { label: 'Approve', icon: 'check', run: () => onApprove?.(request) }, { label: 'Reject', icon: 'close', tone: 'danger', run: () => onReject?.(request) });
+            }
             return (
-              <TableRow
-                key={request.id}
-                className={isSelected ? 'bg-primary/5' : ''}
-              >
+              <tr key={request.id} className={cx('click', isSelected && 'sel')} style={{ '--i': i }} onClick={() => onViewDetails?.(request)}>
                 {showSelection && (
-                  <TableCell>
-                    <Checkbox
-                      checked={isSelected}
-                      onCheckedChange={(checked) =>
-                        onSelectOne?.(request.id, checked as boolean)
-                      }
-                      aria-label={`Select ${request.employeeName}`}
-                    />
-                  </TableCell>
+                  <td onClick={(event) => event.stopPropagation()}>
+                    <Checkbox checked={isSelected} onChange={(on: boolean) => onSelectOne?.(request.id, on)} label={`Select ${request.employeeName}`} />
+                  </td>
                 )}
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarImage src={request.employeeAvatar} />
-                      <AvatarFallback className="bg-primary/10 text-primary">
-                        {getInitials(nameParts[0], nameParts[1] || '')}
-                      </AvatarFallback>
-                    </Avatar>
+                <td className="td-person">
+                  <div className="person">
+                    <Avatar name={request.employeeName} hue={hueFrom(request.employeeName)} size={38} />
                     <div>
-                      <p className="font-medium text-foreground">
-                        {request.employeeName}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {request.employeePosition}
-                      </p>
+                      <strong>{request.employeeName}</strong>
+                      <small>{request.employeePosition}</small>
                     </div>
                   </div>
-                </TableCell>
-                <TableCell>
-                  <Badge className={`${leaveConfig.color} border-0`}>
-                    {leaveConfig.icon} {leaveConfig.label}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1.5 text-border">
-                    <Calendar className="w-4 h-4 text-muted-foreground" />
-                    <span>
-                      {format(new Date(request.startDate), 'MMM d')} -{' '}
-                      {format(new Date(request.endDate), 'MMM d, yyyy')}
-                    </span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <span className="font-semibold text-foreground">
-                    {request.totalDays} day{request.totalDays !== 1 ? 's' : ''}
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <p className="text-sm text-muted-foreground truncate max-w-[200px] cursor-help">
-                          {request.reason}
-                        </p>
-                      </TooltipTrigger>
-                      <TooltipContent className="max-w-sm">
-                        <p>{request.reason}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-1.5 text-muted-foreground text-sm">
-                    <Clock className="w-4 h-4" />
-                    <span>{format(new Date(request.appliedAt), 'MMM d, yyyy')}</span>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge className={`${statusConfig.color} border-0`}>
-                    {statusConfig.label}
-                  </Badge>
-                  {request.approvedBy && (
-                    <p className="text-xs text-muted-foreground mt-1">
-                      by {request.approvedBy}
-                    </p>
-                  )}
-                </TableCell>
+                </td>
+                <td>
+                  <Chip tone={LEAVE_TYPE_TONE[request.leaveType] ?? 'muted'}>
+                    {leaveConfig?.icon} {leaveConfig?.label ?? request.leaveType}
+                  </Chip>
+                </td>
+                <td className="hide-sm">
+                  {format(new Date(request.startDate), 'MMM d')} – {format(new Date(request.endDate), 'MMM d, yyyy')}
+                </td>
+                <td className="num">
+                  <strong>{request.totalDays}</strong> day{request.totalDays !== 1 ? 's' : ''}
+                </td>
+                <td className="hide-md">
+                  <span className="wtp-ellipsis" title={request.reason}>{request.reason}</span>
+                </td>
+                <td className="hide-md">{format(new Date(request.appliedAt), 'MMM d, yyyy')}</td>
+                <td>
+                  <Chip tone={LEAVE_STATUS_TONE[request.status] ?? 'muted'} dot>
+                    {statusConfig?.label ?? request.status}
+                  </Chip>
+                  {request.approvedBy && <small className="wtp-muted" style={{ display: 'block', marginTop: 4 }}>by {request.approvedBy}</small>}
+                </td>
                 {showActions && (
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      {isPending && (
-                        <>
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-success hover:text-success hover:bg-success"
-                                  onClick={() => onApprove?.(request)}
-                                >
-                                  <Check className="w-4 h-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Approve</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                          <TooltipProvider>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive"
-                                  onClick={() => onReject?.(request)}
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Reject</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        </>
-                      )}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <MoreHorizontal className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => onViewDetails?.(request)}>
-                            <Eye className="mr-2 h-4 w-4" />
-                            View Details
-                          </DropdownMenuItem>
-                          {request.attachments && request.attachments.length > 0 && (
-                            <DropdownMenuItem>
-                              <FileText className="mr-2 h-4 w-4" />
-                              View Attachments
-                            </DropdownMenuItem>
-                          )}
-                          {isPending && (
-                            <>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => onApprove?.(request)}
-                                className="text-success"
-                              >
-                                <Check className="mr-2 h-4 w-4" />
-                                Approve
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => onReject?.(request)}
-                                className="text-destructive"
-                              >
-                                <X className="mr-2 h-4 w-4" />
-                                Reject
-                              </DropdownMenuItem>
-                            </>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
+                  <td className="td-actions" onClick={(event) => event.stopPropagation()}>
+                    {isPending && (
+                      <>
+                        <button type="button" className="icon-btn sm" data-tip="Approve" aria-label={`Approve ${request.employeeName}`} onClick={() => onApprove?.(request)}>
+                          <Icon name="check" size={16} />
+                        </button>
+                        <button type="button" className="icon-btn sm" data-tip="Reject" aria-label={`Reject ${request.employeeName}`} onClick={() => onReject?.(request)}>
+                          <Icon name="close" size={16} />
+                        </button>
+                      </>
+                    )}
+                    <Menu items={items} label={`${request.employeeName} leave actions`} />
+                  </td>
                 )}
-              </TableRow>
+              </tr>
             );
           })}
-
-          {requests.length === 0 && (
-            <TableRow>
-              <TableCell
-                colSpan={showSelection ? 9 : 8}
-                className="text-center py-12"
-              >
-                <div className="flex flex-col items-center">
-                  <Calendar className="w-12 h-12 text-border mb-3" />
-                  <p className="text-muted-foreground font-medium">No leave requests found</p>
-                  <p className="text-muted-foreground text-sm">
-                    Leave requests will appear here
-                  </p>
-                </div>
-              </TableCell>
-            </TableRow>
-          )}
-        </TableBody>
-      </Table>
+        </tbody>
+      </table>
     </div>
   );
 };

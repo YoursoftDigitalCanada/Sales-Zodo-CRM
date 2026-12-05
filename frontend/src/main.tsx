@@ -2,9 +2,15 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import "./styles/zodo-app-shell-reference.css";
+import "./styles/planora/tokens.css";
+import "./styles/planora/shell.css";
+import "./styles/planora/blocks.css";
+import "./styles/planora/tpl/index.css";
 import { initializeUserLocalization } from "@/lib/user-localization";
+import { applyAppearancePrefs } from "@/lib/appearance-prefs";
 
 initializeUserLocalization();
+applyAppearancePrefs();
 
 const CURRENT_ENTRY_PATH = new URL(import.meta.url).pathname;
 const BUILD_CHECK_INTERVAL_MS = 60_000;

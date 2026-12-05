@@ -6,13 +6,19 @@ import { Loader2, GitCommit, Search, Sparkles, Server, CheckCircle2 } from "luci
 export function DecisionTimelineDialog({ transactionId, open, onOpenChange }: { transactionId: string | null, open: boolean, onOpenChange: (open: boolean) => void }) {
   const [timeline, setTimeline] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     if (open && transactionId) {
       setLoading(true);
+      setLoadError(false);
       getTransactionTimeline(transactionId)
         .then(res => setTimeline(res.data || []))
-        .catch(err => console.error("Failed to load timeline", err))
+        .catch(err => {
+          console.error("Failed to load timeline", err);
+          setTimeline([]);
+          setLoadError(true);
+        })
         .finally(() => setLoading(false));
     } else {
       setTimeline([]);
@@ -43,6 +49,10 @@ export function DecisionTimelineDialog({ transactionId, open, onOpenChange }: { 
         {loading ? (
           <div className="flex justify-center p-8">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : loadError ? (
+          <div role="alert" className="text-center p-8 text-destructive text-sm">
+            Could not load the timeline for this transaction. Close and try again.
           </div>
         ) : timeline.length === 0 ? (
           <div className="text-center p-8 text-muted-foreground text-sm">

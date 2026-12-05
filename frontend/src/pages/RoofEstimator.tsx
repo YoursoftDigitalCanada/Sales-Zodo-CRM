@@ -1,5 +1,7 @@
 // src/pages/RoofEstimator.tsx — Estimates Landing Page (Client List style)
 
+import { Card, Segmented } from "@/components/planora/tpl/ui";
+import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -110,57 +112,6 @@ const getEstimatePartyName = (estimate: RoofEstimate) => {
   const leadName = `${estimate.lead?.firstName || ""} ${estimate.lead?.lastName || ""}`.trim();
   return estimate.client?.clientName || leadName || estimate.lead?.companyName || "—";
 };
-
-/* ─── Stat Card (matches Client List) ────────────────────── */
-
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  delay = 0,
-}: {
-  title: string;
-  value: string;
-  subtitle?: string;
-  icon: React.ElementType;
-  color: "teal" | "gold" | "green" | "navy" | "red" | "purple";
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
-  };
-
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-          {subtitle && <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>}
-        </div>
-        <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={18} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
 /* ─── Status Badge ─────────────────────────────────────────── */
 
 function StatusBadge({ status }: { status: string }) {
@@ -684,181 +635,74 @@ export default function RoofEstimator() {
   });
 
   return (
-    <div className="min-h-full" {...(isMobile ? handlers : {})}>
-      {/* ── Header ───────────────────────────────────────── */}
-      <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-        <div className={cn("crm-toolbar-row", isMobile ? "min-h-16 px-4 py-3" : "px-6")}>
-          <div className={cn("crm-toolbar-breadcrumb", isMobile && "min-w-0")}>
-            <span className="text-muted-foreground">CRM</span>
-            <ChevronRight size={16} className="text-muted-foreground" />
-            <span className="crm-toolbar-breadcrumb-current truncate">EagleView Roof Estimator</span>
-          </div>
-          <div className="crm-toolbar-actions">
-            <span className="crm-toolbar-status-chip bg-info text-info border-info">
-              <span className="h-1.5 w-1.5 rounded-full bg-info" />
-              EagleView Sandbox
-            </span>
-            {!isMobile && canCreateEstimates && (
-              <Button
-                onClick={() => navigate("/roof-estimator/new")}
-                className="crm-toolbar-button crm-toolbar-button-primary"
-              >
-                <Plus size={18} className="mr-2" />
-                Create Estimate
-              </Button>
-            )}
-          </div>
-        </div>
-      </header>
-
-      <div className={cn("mx-auto max-w-[1600px]", isMobile ? "px-4 py-4 pb-24" : "px-6 py-6")}>
+    <div {...(isMobile ? handlers : {})}>
+      <TplPage
+        page="/roof-estimator"
+        eyebrow="Estimating"
+        title="EagleView Roof Estimator"
+        sub={`${estimates.length} estimates • Manage EagleView sandbox measurements and pricing`}
+        actions={<>
+          <span className="chip accent"><span className="chip-dot" />EagleView Sandbox</span>
+          {!isMobile && canCreateEstimates && (
+            <button type="button" className="btn accent" onClick={() => navigate("/roof-estimator/new")}>
+              <Icon name="plus" size={17} />
+              Create Estimate
+            </button>
+          )}
+        </>}
+      >
         {isMobile && <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />}
-        {/* ── Title ─────────────────────────────────────── */}
-        <div className="mb-6">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center">
-              <ClipboardList size={20} className="text-primary" />
-            </div>
-            <div>
-              <h1 className="crm-toolbar-title">EagleView Roof Estimator</h1>
-              <p className="text-sm text-muted-foreground">
-                {estimates.length} estimates • Manage EagleView sandbox measurements and pricing
-              </p>
-            </div>
-          </div>
-        </div>
 
-        {/* ── Stats ─────────────────────────────────────── */}
-        <div className={cn(
-          "mb-6 gap-4",
-          isMobile
-            ? "flex overflow-x-auto pb-2 [&>*]:min-w-[240px] [&>*]:shrink-0"
-            : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
-        )}>
-          <StatCard title="Total Estimates" value={stats ? String(stats.totalEstimates) : "—"} subtitle="All estimates" icon={ClipboardList} color="teal" delay={0} />
-          <StatCard title="Total Revenue" value={stats ? fmt(stats.totalRevenue) : "—"} subtitle="Booked revenue" icon={DollarSign} color="gold" delay={0.05} />
-          <StatCard title="Avg Roof Area" value={stats ? fmtArea(stats.avgRoofArea) : "—"} subtitle="Average per estimate" icon={Triangle} color="green" delay={0.1} />
-          <StatCard title="Avg Confidence" value={stats ? fmtPct(stats.avgConfidence) : "—"} subtitle="AI detection accuracy" icon={Shield} color="navy" delay={0.15} />
+        <TplKpis cols={5} tiles={[
+          { id: "total", label: "Total Estimates", value: stats ? String(stats.totalEstimates) : "—", icon: "note", note: "All estimates" },
+          { id: "revenue", label: "Total Revenue", value: stats ? fmt(stats.totalRevenue) : "—", icon: "dollar", tone: "var(--amber)", note: "Booked revenue" },
+          { id: "area", label: "Avg Roof Area", value: stats ? fmtArea(stats.avgRoofArea) : "—", icon: "home", tone: "var(--green)", note: "Average per estimate" },
+          { id: "confidence", label: "Avg Confidence", value: stats ? fmtPct(stats.avgConfidence) : "—", icon: "shield", tone: "var(--blue)", note: "AI detection accuracy" },
+          { id: "wallet", label: "Wallet Balance", value: wallet ? fmt(wallet.balance) : "—", icon: "receipt", tone: "var(--accent)", note: <button type="button" className="btn sm soft" style={{ height: 24, marginTop: 4 }} onClick={(event) => { event.stopPropagation(); setShowAddFunds(true); }}>+ Add Funds</button> },
+        ]} />
 
-          {/* Wallet */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            whileHover={{ y: -4 }}
-            className="relative bg-gradient-to-br from-primary to-brand-active rounded-md p-5 border border-primary/20 hover:shadow-lg transition-all overflow-hidden group"
-          >
-            <div className="absolute -right-4 -top-4 w-20 h-20 rounded-full bg-white/10 group-hover:bg-white/20 transition-all" />
-            <div className="relative flex items-start justify-between">
-              <div>
-                <p className="text-sm text-white/70 mb-1">Wallet Balance</p>
-                <p className="text-xl sm:text-2xl font-bold text-white">{wallet ? fmt(wallet.balance) : "—"}</p>
-              </div>
-              <div className="flex flex-col items-end gap-2">
-                <div className="w-10 h-10 rounded-md bg-white/15 flex items-center justify-center">
-                  <Wallet size={18} className="text-white" />
-                </div>
-                <button
-                  onClick={() => setShowAddFunds(true)}
-                  className="text-xs font-semibold text-white/80 hover:text-white px-2 py-1 rounded-md bg-white/10 hover:bg-white/20 transition-all"
-                >
-                  + Add Funds
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-
-        {/* ── Toolbar ──────────────────────────────────── */}
-        <div className="bg-card rounded-card border border-border p-4 mb-6">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="flex flex-1 flex-col gap-3 md:flex-row md:items-center">
-              <div className="relative flex-1 max-w-md">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search by address, client, or ID..."
-                  className="pl-9 rounded-md border-border"
-                />
-              </div>
-
-              {/* Status filter tabs */}
-              <div className={cn(
-                "flex items-center gap-1 bg-subtle rounded-md p-1",
-                isMobile && "overflow-x-auto"
-              )}>
-                {[
-                  { label: "All", val: "all", count: estimates.length },
-                  { label: "Draft", val: "draft", count: draftCount },
-                  { label: "Completed", val: "completed", count: completedCount },
-                  { label: "Sent", val: "sent", count: sentCount },
-                ].map((t) => (
-                  <button
-                    key={t.val}
-                    onClick={() => setFilterStatus(t.val)}
-                    className={cn(
-                      "px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap",
-                      filterStatus === t.val
-                        ? "bg-card text-primary shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {t.label} <span className="opacity-60">({t.count})</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* View toggle */}
+        <Card className="ct-table-card fw-legacy" d={460}>
+          <div className="toolbar">
+            <label className="search-input">
+              <Icon name="search" size={17} />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by address, client, or ID..." aria-label="Search estimates" />
+            </label>
+            <Segmented
+              size="sm"
+              items={[
+                { value: "all", label: "All", count: estimates.length },
+                { value: "draft", label: "Draft", count: draftCount },
+                { value: "completed", label: "Completed", count: completedCount },
+                { value: "sent", label: "Sent", count: sentCount },
+              ]}
+              value={filterStatus}
+              onChange={setFilterStatus}
+              label="Estimate status"
+            />
+            <span className="grow" />
             {!isMobile && (
-              <div className="flex items-center border border-border rounded-md overflow-hidden">
-              <button
-                onClick={() => setViewMode("grid")}
-                className={cn(
-                  "p-2 transition-colors",
-                  viewMode === "grid"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-card text-muted-foreground hover:bg-subtle"
-                )}
-              >
-                <LayoutGrid size={16} />
-              </button>
-              <button
-                onClick={() => setViewMode("table")}
-                className={cn(
-                  "p-2 transition-colors",
-                  viewMode === "table"
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-card text-muted-foreground hover:bg-subtle"
-                )}
-              >
-                <List size={16} />
-              </button>
-              </div>
+              <Segmented
+                iconOnly
+                size="sm"
+                items={[{ value: "grid", label: "Grid view", icon: "grid" }, { value: "table", label: "Table view", icon: "list" }]}
+                value={viewMode}
+                onChange={(value: string) => setViewMode(value as typeof viewMode)}
+                label="Estimate layout"
+              />
             )}
           </div>
 
-          {/* Bulk actions */}
-          <AnimatePresence>
-            {selectedEstimates.size > 0 && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="mt-3 pt-3 border-t border-border flex items-center gap-3"
-              >
-                <span className="text-sm font-medium text-primary">{selectedEstimates.size} selected</span>
-                <Button size="sm" variant="outline" className="rounded-md text-destructive border-destructive hover:bg-destructive" onClick={() => setSelectedEstimates(new Set())}>
-                  <Trash2 size={14} className="mr-1" /> Clear Selection
-                </Button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-
+          {selectedEstimates.size > 0 && (
+            <div className="bulkbar">
+              <span>{selectedEstimates.size} selected</span>
+              <span className="grow" />
+              <button type="button" className="btn sm outline" onClick={() => setSelectedEstimates(new Set())}>
+                <Icon name="close" size={14} /> Clear Selection
+              </button>
+            </div>
+          )}
         {/* ── Estimates Table / Grid ──────────────────────── */}
-        <div className="bg-card rounded-card border border-border overflow-hidden">
+        <div className="fw-host">
           {loading ? (
             <div className="p-4 sm:p-6">
               <ListCardSkeleton rows={isMobile ? 4 : 3} />
@@ -964,10 +808,11 @@ export default function RoofEstimator() {
             {!isMobile && <span>{selectedEstimates.size > 0 ? `${selectedEstimates.size} selected` : ""}</span>}
           </div>
         </div>
+        </Card>
 
         {/* ── Transaction History ─────────────────────────── */}
         {transactions.length > 0 && (
-          <div className="bg-card rounded-card border border-border overflow-hidden mt-6">
+          <div className="fw-legacy"><div className="bg-card rounded-card border border-border overflow-hidden">
             <div className="px-5 py-4 border-b border-border flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center">
@@ -1035,9 +880,9 @@ export default function RoofEstimator() {
                 </table>
               </div>
             )}
-          </div>
+          </div></div>
         )}
-      </div>
+      </TplPage>
 
       {isMobile && canCreateEstimates && (
         <Button

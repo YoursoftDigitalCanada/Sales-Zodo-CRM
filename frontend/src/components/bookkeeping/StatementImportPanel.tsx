@@ -398,7 +398,7 @@ export function StatementImportPanel({
           <Badge className="bg-sunken text-body-text hover:bg-sunken">{duplicateCount} duplicates</Badge>
           {session?.status ? <Badge variant="outline">Session: {session.status}</Badge> : null}
         </div>
-        <Button variant="outline" size="icon" title="Refresh import" disabled={!activeSessionId || busy} onClick={() => loadSession(activeSessionId)}>
+        <Button variant="outline" size="icon" title="Refresh import" disabled={!activeSessionId || busy} onClick={() => loadSession(activeSessionId).catch((error) => toast.error(errorMessage(error, "Could not refresh the import session.")))}>
           <RefreshCw className="h-4 w-4" />
         </Button>
         <Button onClick={finalize} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-brand-active hover:bg-success">

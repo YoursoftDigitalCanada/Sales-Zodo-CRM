@@ -1,23 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Plus,
-  Search,
-  LayoutGrid,
-  List,
-  Download,
-  Building2,
-} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Card, SearchInput, Segmented, Select as TplSelect } from '@/components/planora/tpl/ui';
+import { Icon, TplEmpty, TplHead, TplLoading, TplPage } from '@/pages/workspace-tpl/parts';
 import { toast } from 'sonner';
+import { useForwardEmployeeCreate } from './useForwardEmployeeCreate';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import {
   DepartmentStats,
@@ -33,6 +19,16 @@ import {
   usePullToRefresh,
 } from '@/features/clients/components/responsive-helpers';
 import { useHasPermission } from '@/hooks/usePermissionAccess';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   getDepartments as fetchDepartments,
   getEmployees,
@@ -145,6 +141,7 @@ const mapEmployeeData = (data: ApiEmployee[]): Employee[] =>
   }));
 
 const DepartmentsPage: React.FC = () => {
+  useForwardEmployeeCreate();
   const navigate = useNavigate();
   const { isMobile } = useIsMobile();
   const canViewEmployees = useHasPermission('employees.view');
@@ -159,6 +156,7 @@ const DepartmentsPage: React.FC = () => {
   const [sortBy, setSortBy] = useState('name');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | undefined>();
+  const [departmentToDelete, setDepartmentToDelete] = useState<Department | null>(null);
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
   const refreshData = useCallback(async (showErrorToast = true) => {
@@ -244,7 +242,7 @@ const DepartmentsPage: React.FC = () => {
     setIsAddDialogOpen(true);
   };
 
-  const handleDeleteDepartment = async (department: Department) => {
+  const handleDeleteDepartment = (department: Department) => {
     if (!canDeleteDepartments) {
       toast.error('You do not have permission to delete departments.');
       return;
@@ -255,10 +253,20 @@ const DepartmentsPage: React.FC = () => {
       return;
     }
 
+    setDepartmentToDelete(department);
+  };
+
+  const confirmDeleteDepartment = async () => {
+    const department = departmentToDelete;
+    if (!department || !canDeleteDepartments) {
+      return;
+    }
+
     try {
       await deleteDepartmentRequest(department.id);
       setDepartments((current) => current.filter((item) => item.id !== department.id));
       toast.success(`${department.name} department has been deleted`);
+      setDepartmentToDelete(null);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to delete department'));
     }
@@ -338,94 +346,86 @@ const DepartmentsPage: React.FC = () => {
   };
 
   return (
-    <div className="page-shell" {...pullHandlers}>
-      <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="crm-toolbar-title">Departments</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage organizational structure and departments
-          </p>
-        </div>
-        <div className="hidden items-center gap-3 sm:flex">
-          <Button variant="outline" className="gap-2" onClick={handleExport}>
-            <Download className="w-4 h-4" />
-            Export
-          </Button>
+    <TplPage rootClass="wtp-departments">
+      <div {...pullHandlers} className="wtp">
+        <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
+        <TplHead title="Departments" sub="Manage organizational structure and departments" eyebrow="Team">
+          <button type="button" className="btn outline" onClick={handleExport}>
+            <Icon name="download" size={17} /> Export
+          </button>
           {canCreateDepartments ? (
-            <Button
-              onClick={() => setIsAddDialogOpen(true)}
-              className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground "
-            >
-              <Plus className="w-4 h-4" />
-              Add Department
-            </Button>
+            <button type="button" className="btn accent" onClick={() => setIsAddDialogOpen(true)}>
+              <Icon name="plus" size={17} /> Add Department
+            </button>
           ) : null}
-        </div>
-      </div>
+        </TplHead>
 
-      <DepartmentStats
-        totalDepartments={stats.totalDepartments}
-        totalEmployees={stats.totalEmployees}
-        totalBudget={stats.totalBudget}
-        activeManagers={stats.activeManagers}
-      />
+        <DepartmentStats
+          totalDepartments={stats.totalDepartments}
+          totalEmployees={stats.totalEmployees}
+          totalBudget={stats.totalBudget}
+          activeManagers={stats.activeManagers}
+        />
 
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="Search departments..."
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className="pl-10 bg-card"
+        <div className="toolbar rv" style={{ '--i': 0 }}>
+          <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search departments..." />
+          <span className="grow" />
+          <TplSelect
+            value={sortBy}
+            onChange={setSortBy}
+            icon="sort"
+            label="Sort by"
+            align="end"
+            options={[
+              { value: 'name', label: 'Name' },
+              { value: 'employees', label: 'Most Employees' },
+              { value: 'budget', label: 'Highest Budget' },
+              { value: 'created', label: 'Recently Created' },
+            ]}
+          />
+          <Segmented
+            className="wtp-view-seg"
+            iconOnly
+            size="sm"
+            label="View"
+            value={viewMode}
+            onChange={(value: string) => setViewMode(value as typeof viewMode)}
+            items={[
+              { value: 'grid', label: 'Grid', icon: 'grid' },
+              { value: 'list', label: 'List', icon: 'list' },
+            ]}
           />
         </div>
 
-        <Select value={sortBy} onValueChange={setSortBy}>
-          <SelectTrigger className="w-full bg-card sm:w-[180px]">
-            <SelectValue placeholder="Sort by" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="name">Name</SelectItem>
-            <SelectItem value="employees">Most Employees</SelectItem>
-            <SelectItem value="budget">Highest Budget</SelectItem>
-            <SelectItem value="created">Recently Created</SelectItem>
-          </SelectContent>
-        </Select>
+        {isLoading ? (
+          <Card d={300}>
+            <TplLoading label="Loading departments…" />
+          </Card>
+        ) : null}
 
-        <div className="flex rounded-card border border-border bg-card p-1">
-          <Button
-            variant={viewMode === 'grid' ? 'default' : 'ghost'}
-            size="icon"
-            className={`h-8 w-8 ${viewMode === 'grid' ? 'bg-primary hover:bg-brand-active' : ''}`}
-            onClick={() => setViewMode('grid')}
-          >
-            <LayoutGrid className="w-4 h-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'list' ? 'default' : 'ghost'}
-            size="icon"
-            className={`h-8 w-8 ${viewMode === 'list' ? 'bg-primary hover:bg-brand-active' : ''}`}
-            onClick={() => setViewMode('list')}
-          >
-            <List className="w-4 h-4" />
-          </Button>
-        </div>
-      </div>
-
-      {!isLoading && effectiveViewMode === 'grid' ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 sm:gap-6">
-          {filteredDepartments.map((department, index) => (
-            isMobile && canDeleteDepartments ? (
-              <SwipeActionCard
-                key={department.id}
-                onView={() => handleViewEmployees(department)}
-                onDelete={() => handleDeleteDepartment(department)}
-                primaryLabel="View Team"
-                secondaryLabel="Delete"
-              >
+        {!isLoading && effectiveViewMode === 'grid' ? (
+          <div className="co-grid">
+            {filteredDepartments.map((department, index) => (
+              isMobile && canDeleteDepartments ? (
+                <SwipeActionCard
+                  key={department.id}
+                  onView={() => handleViewEmployees(department)}
+                  onDelete={() => handleDeleteDepartment(department)}
+                  primaryLabel="View Team"
+                  secondaryLabel="Delete"
+                >
+                  <DepartmentCard
+                    department={department}
+                    totalEmployees={stats.totalEmployees}
+                    onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
+                    onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
+                    onViewEmployees={handleViewEmployees}
+                    index={index}
+                  />
+                </SwipeActionCard>
+              ) : (
                 <DepartmentCard
+                  key={department.id}
                   department={department}
                   totalEmployees={stats.totalEmployees}
                   onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
@@ -433,44 +433,35 @@ const DepartmentsPage: React.FC = () => {
                   onViewEmployees={handleViewEmployees}
                   index={index}
                 />
-              </SwipeActionCard>
-            ) : (
-              <DepartmentCard
-                key={department.id}
-                department={department}
-                totalEmployees={stats.totalEmployees}
-                onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
-                onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
-                onViewEmployees={handleViewEmployees}
-                index={index}
-              />
-            )
-          ))}
-        </div>
-      ) : !isLoading ? (
-        <DepartmentList
-          departments={filteredDepartments}
-          totalEmployees={stats.totalEmployees}
-          onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
-          onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
-          onViewEmployees={handleViewEmployees}
-          viewMode={effectiveViewMode === 'list' ? 'list' : 'table'}
-        />
-      ) : null}
-
-      {!isLoading && filteredDepartments.length === 0 && (
-        <div className="text-center py-12">
-          <div className="w-16 h-16 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
-            <Building2 className="w-8 h-8 text-muted-foreground" />
+              )
+            ))}
           </div>
-          <h3 className="text-lg font-medium text-foreground mb-1">No departments found</h3>
-          <p className="text-muted-foreground">
-            {searchQuery
-              ? 'Try adjusting your search'
-              : 'Create your first department to get started'}
-          </p>
-        </div>
-      )}
+        ) : !isLoading ? (
+          <DepartmentList
+            departments={filteredDepartments}
+            totalEmployees={stats.totalEmployees}
+            onEdit={canUpdateDepartments ? handleEditDepartment : undefined}
+            onDelete={canDeleteDepartments ? handleDeleteDepartment : undefined}
+            onViewEmployees={handleViewEmployees}
+            viewMode={effectiveViewMode === 'list' ? 'list' : 'table'}
+          />
+        ) : null}
+
+        {!isLoading && filteredDepartments.length === 0 && (
+          <Card d={300}>
+            <TplEmpty
+              icon="building"
+              title="No departments found"
+              body={searchQuery ? 'Try adjusting your search' : 'Create your first department to get started'}
+              action={!searchQuery && canCreateDepartments ? (
+                <button type="button" className="btn accent sm" onClick={() => setIsAddDialogOpen(true)}>
+                  <Icon name="plus" size={15} /> Add Department
+                </button>
+              ) : null}
+            />
+          </Card>
+        )}
+      </div>
 
       <AddDepartmentDialog
         open={isAddDialogOpen}
@@ -480,17 +471,47 @@ const DepartmentsPage: React.FC = () => {
         editingDepartment={editingDepartment}
       />
 
+      <AlertDialog
+        open={Boolean(departmentToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setDepartmentToDelete(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete department?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the{' '}
+              <span className="font-semibold text-foreground">{departmentToDelete?.name}</span>{' '}
+              department. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDeleteDepartment();
+              }}
+              className="bg-destructive hover:bg-destructive"
+            >
+              Delete Department
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {isMobile && canCreateDepartments && (
-        <Button
+        <button
+          type="button"
           onClick={() => setIsAddDialogOpen(true)}
-          size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
+          className="btn accent mobile-create-fab wtp-fab"
           aria-label="Add Department"
         >
-          <Plus className="h-5 w-5" />
-        </Button>
+          <Icon name="plus" size={20} />
+        </button>
       )}
-    </div>
+    </TplPage>
   );
 };
 

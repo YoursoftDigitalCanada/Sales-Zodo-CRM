@@ -33,14 +33,14 @@ import { useHasPermission } from "@/hooks/usePermissionAccess";
 interface SourceTypeOption {
     type: string; name: string; category: string; icon: string; color: string; description: string; method: string;
 }
-interface Props { isOpen: boolean; onClose: () => void; onCreated: () => void; }
+interface Props { isOpen: boolean; onClose: () => void; onCreated: () => void; /** Source type picked from a suggested-source card; preselected when the dialog opens. */ initialType?: string | null; }
 
 const iconMap: Record<string, React.ElementType> = { Phone, Mail, Chrome, UserPlus, Share2, Presentation, MapPin, Globe };
 
 // Types that need type-specific config (Step 2b)
 const typesWithConfig = ["REFERRAL", "TRADE_SHOW", "WEBSITE", "GOOGLE_ADS", "SOCIAL_MEDIA", "EMAIL_CAMPAIGN"];
 
-const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
+const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => {
     const { toast } = useToast();
     const canCreateSource = useHasPermission("lead-sources.create");
     const [step, setStep] = useState(1);
@@ -96,6 +96,16 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated }: Props) => {
             integrationConfig: defaultIntegrationConfig[type.type] || {},
         }));
     };
+
+    // A suggested-source card ("Add <type> source") opens the dialog with that type already chosen.
+    useEffect(() => {
+        if (!isOpen || !initialType || selectedType || step !== 1) return;
+        const match = sourceTypes.find((type) => type.type === initialType);
+        if (!match) return;
+        handleSelectType(match);
+        setStep(2);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialType, isOpen, sourceTypes]);
 
     const handleSubmit = async () => {
         if (!canCreateSource || !selectedType) return;

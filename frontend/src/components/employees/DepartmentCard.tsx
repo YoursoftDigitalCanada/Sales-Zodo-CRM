@@ -1,35 +1,13 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { 
-  Users, 
-  DollarSign, 
-  MoreVertical, 
-  Edit, 
-  Trash2,
-  UserCircle,
-  TrendingUp
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Progress } from '@/components/ui/progress';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import { useIsMobile } from '@/hooks/useIsMobile';
+import { Avatar, Card, Menu, Ring } from '@/components/planora/tpl/ui';
+import { hueFrom } from '@/components/planora/utils';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { Department } from './types';
-import { formatCurrency, getInitials } from './utils';
+import { formatCurrency } from './utils';
+
+// Department tile, copied from the Planora template's company card
+// (pages/contacts/Companies.jsx › `.co-card`): colour band, logo-style code
+// tile, share-of-headcount ring, stat strip and footer with the head.
 
 interface DepartmentCardProps {
   department: Department;
@@ -48,217 +26,75 @@ export const DepartmentCard: React.FC<DepartmentCardProps> = ({
   index = 0,
   totalEmployees,
 }) => {
-  const { isMobile } = useIsMobile();
-  const [isActionsOpen, setIsActionsOpen] = React.useState(false);
-  const employeePercentage = totalEmployees > 0 
-    ? Math.round((department.employeeCount / totalEmployees) * 100) 
-    : 0;
-
-  const actionContent = (
-    <>
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-md"
-        onClick={() => {
-          onViewEmployees?.(department);
-          setIsActionsOpen(false);
-        }}
-      >
-        <Users className="mr-2 h-4 w-4" />
-        View Employees
-      </Button>
-      {onEdit ? (
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-md"
-          onClick={() => {
-            onEdit(department);
-            setIsActionsOpen(false);
-          }}
-        >
-          <Edit className="mr-2 h-4 w-4" />
-          Edit Department
-        </Button>
-      ) : null}
-      {onDelete ? (
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-md text-destructive hover:bg-destructive hover:text-destructive"
-          onClick={() => {
-            onDelete(department);
-            setIsActionsOpen(false);
-          }}
-        >
-          <Trash2 className="mr-2 h-4 w-4" />
-          Delete Department
-        </Button>
-      ) : null}
-    </>
-  );
+  const share = totalEmployees > 0 ? Math.round((department.employeeCount / totalEmployees) * 100) : 0;
+  const color = department.color || 'var(--accent)';
+  const items: any[] = [{ label: 'View Employees', icon: 'users', run: () => onViewEmployees?.(department) }];
+  if (onEdit) items.push({ label: 'Edit Department', icon: 'pencil', run: () => onEdit(department) });
+  if (onDelete) items.push('divider', { label: 'Delete Department', icon: 'trash', tone: 'danger', run: () => onDelete(department) });
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.1 }}
-      whileHover={isMobile ? undefined : { y: -4 }}
-      className="bg-card rounded-card border border-border shadow-sm overflow-hidden group"
+    <Card
+      className="co-card wtp-dep-card"
+      d={240 + index * 60}
+      style={{ '--i': index, '--lc': color }}
+      role="button"
+      tabIndex={0}
+      aria-label={`${department.name}: view employees`}
+      onClick={() => onViewEmployees?.(department)}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onViewEmployees?.(department);
+        }
+      }}
     >
-      {/* Color Strip */}
-      <div 
-        className="h-2"
-        style={{ backgroundColor: department.color }}
-      />
-
-      <div className="p-6">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div 
-              className="w-12 h-12 rounded-md flex items-center justify-center"
-              style={{ backgroundColor: `${department.color}20` }}
-            >
-              <span 
-                className="text-lg font-bold"
-                style={{ color: department.color }}
-              >
-                {department.code}
-              </span>
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground">{department.name}</h3>
-              <Badge 
-                variant={department.isActive ? 'default' : 'secondary'}
-                className={department.isActive 
-                  ? 'bg-success text-success border-0' 
-                  : 'bg-subtle text-muted-foreground'
-                }
-              >
-                {department.isActive ? 'Active' : 'Inactive'}
-              </Badge>
-            </div>
-          </div>
-          {isMobile ? (
-            <>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsActionsOpen(true)}>
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-              <Sheet open={isActionsOpen} onOpenChange={setIsActionsOpen}>
-                <SheetContent side="bottom" className="rounded-t-3xl border-border px-5 pb-8 pt-10">
-                  <SheetHeader className="mb-4 text-left">
-                    <SheetTitle>{department.name}</SheetTitle>
-                    <SheetDescription>Department actions</SheetDescription>
-                  </SheetHeader>
-                  <div className="space-y-2">
-                    {actionContent}
-                  </div>
-                </SheetContent>
-              </Sheet>
-            </>
-          ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onViewEmployees?.(department)}>
-                  <Users className="mr-2 h-4 w-4" />
-                  View Employees
-                </DropdownMenuItem>
-                {onEdit ? (
-                  <DropdownMenuItem onClick={() => onEdit(department)}>
-                    <Edit className="mr-2 h-4 w-4" />
-                    Edit Department
-                  </DropdownMenuItem>
-                ) : null}
-                {onDelete ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => onDelete(department)}
-                      className="text-destructive"
-                    >
-                      <Trash2 className="mr-2 h-4 w-4" />
-                      Delete
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
+      <span className="co-band" aria-hidden="true" />
+      <div className="co-top rv" style={{ '--i': 0 }}>
+        <span className="logo wtp-dep-code" style={{ width: 50, height: 50, '--lc': color }}>
+          {department.code}
+        </span>
+        <div className="co-name">
+          <h4>{department.name}</h4>
+          <small>{department.description || 'No description yet'}</small>
         </div>
-
-        {/* Description */}
-        <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
-          {department.description}
-        </p>
-
-        {/* Stats */}
-        <div className="grid grid-cols-2 gap-4 mb-4">
-          <div className="bg-subtle rounded-md p-3">
-            <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-              <Users className="w-3.5 h-3.5" />
-              <span>Employees</span>
-            </div>
-            <p className="text-xl font-bold text-foreground">
-              {department.employeeCount}
-            </p>
-          </div>
-          <div className="bg-subtle rounded-md p-3">
-            <div className="flex items-center gap-2 text-muted-foreground text-xs mb-1">
-              <DollarSign className="w-3.5 h-3.5" />
-              <span>Budget</span>
-            </div>
-            <p className="text-xl font-bold text-foreground">
-              {formatCurrency(department.budget / 1000)}k
-            </p>
-          </div>
-        </div>
-
-        {/* Employee Distribution */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between text-sm mb-2">
-            <span className="text-muted-foreground">Employee Distribution</span>
-            <span className="font-medium text-foreground">{employeePercentage}%</span>
-          </div>
-          <Progress 
-            value={employeePercentage} 
-            className="h-2"
-            style={{ 
-              ['--progress-background' as string]: department.color 
-            }}
-          />
-        </div>
-
-        {/* Department Head */}
-        {department.headId && (
-          <div className="flex items-center gap-3 pt-4 border-t border-border">
-            <Avatar className="h-10 w-10">
-              <AvatarImage src={department.headAvatar} />
-              <AvatarFallback 
-                className="text-sm"
-                style={{ 
-                  backgroundColor: `${department.color}20`,
-                  color: department.color 
-                }}
-              >
-                {department.headName ? getInitials(
-                  department.headName.split(' ')[0], 
-                  department.headName.split(' ')[1] || ''
-                ) : 'DH'}
-              </AvatarFallback>
-            </Avatar>
-            <div>
-              <p className="text-sm font-medium text-foreground">
-                {department.headName}
-              </p>
-              <p className="text-xs text-muted-foreground">Department Head</p>
-            </div>
-          </div>
-        )}
+        <Ring value={share / 100} size={54} stroke={5} color={color} delay={index * 50}>
+          <b className="co-health">{share}%</b>
+        </Ring>
+        <span onClick={(event) => event.stopPropagation()}>
+          <Menu items={items} icon="dotsV" label={`${department.name} actions`} />
+        </span>
       </div>
-    </motion.div>
+      <span className="co-tag rv" style={{ '--i': 1, '--hc': department.isActive ? 'var(--green)' : 'var(--muted)' }}>
+        <i /> {department.isActive ? 'Active' : 'Inactive'}
+      </span>
+      <dl className="co-stats rv wtp-dep-stats" style={{ '--i': 2 }}>
+        <div>
+          <dt>Employees</dt>
+          <dd>{department.employeeCount}</dd>
+        </div>
+        <div>
+          <dt>Budget</dt>
+          <dd>{formatCurrency(department.budget / 1000)}k</dd>
+        </div>
+        <div>
+          <dt>Headcount share</dt>
+          <dd>{share}%</dd>
+        </div>
+      </dl>
+      <div className="co-foot rv" style={{ '--i': 3 }}>
+        {department.headId ? (
+          <span className="co-owner">
+            <Avatar name={department.headName || 'Department Head'} hue={hueFrom(department.headName || department.name)} size={26} />
+            {department.headName}
+            <small className="wtp-muted">· Head</small>
+          </span>
+        ) : (
+          <span className="co-owner wtp-muted">No department head</span>
+        )}
+        <span className="co-go">
+          View team <Icon name="arrowRight" size={14} stroke={2.2} />
+        </span>
+      </div>
+    </Card>
   );
 };

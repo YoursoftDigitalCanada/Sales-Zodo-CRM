@@ -60,7 +60,7 @@ describe("Automation repair queue", () => {
   it("does not expose or fetch the repair queue for non-admin employees", async () => {
     auth.isStoredEmployeeAdmin.mockReturnValue(false);
     await renderPage();
-    expect(container.querySelector('[role="tab"][data-state]')?.textContent).toBe("Overview");
+    expect(container.querySelector('[role="tab"]')?.textContent).toBe("Overview");
     expect([...container.querySelectorAll('[role="tab"]')].some((tab) => tab.textContent === "Repair")).toBe(false);
     expect(service.getAutomationReviewKeys).not.toHaveBeenCalled();
     expect(service.getFailedAutomationEvents).not.toHaveBeenCalled();
@@ -71,7 +71,7 @@ describe("Automation repair queue", () => {
     await renderPage();
     const repairTab = [...container.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Repair") as HTMLButtonElement;
     expect(repairTab).toBeTruthy();
-    await act(async () => repairTab.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await act(async () => repairTab.click());
     await vi.waitFor(() => expect(container.textContent).toContain("Acknowledgement lost"));
     expect(container.textContent).toContain("SMTP unavailable");
     expect(container.textContent).toContain("Do not retry until its outcome is verified");

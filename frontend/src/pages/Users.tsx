@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { Avatar as TplAvatar, Card as TplCard, Checkbox as TplCheckbox, Chip, Menu as TplMenu, Segmented } from "@/components/planora/tpl/ui";
+import { hueFrom } from "@/components/planora/utils";
+import { Icon as TplIcon, TplEmpty, TplHead, TplLoading, TplPage } from "@/pages/workspace-tpl/parts";
 import { formatUserDateTime } from "@/features/users/lib/format-user-date";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -216,6 +218,12 @@ const STATUS_OPTIONS: Array<{ value: UserStatus; label: string }> = [
   { value: "pending", label: "Pending" },
   { value: "suspended", label: "Suspended" },
 ];
+
+/**
+ * PATCH /users/:id/status only accepts ACTIVE | INACTIVE | SUSPENDED.
+ * "Pending" is a read-only state (invited / unverified) and can be filtered on, not set.
+ */
+const SETTABLE_STATUS_OPTIONS = STATUS_OPTIONS.filter((option) => option.value !== "pending");
 
 function getInitials(name: string): string {
   return name
@@ -498,6 +506,9 @@ function toDepartmentDialogEntity(
   };
 }
 
+const STAT_TONE = { teal: "var(--accent)", gold: "var(--amber)", green: "var(--green)", blue: "var(--blue)" } as const;
+
+/** Template Contacts KPI tile (`.ct-kpi`). */
 const StatCard = ({
   title,
   value,
@@ -514,49 +525,21 @@ const StatCard = ({
   icon: LucideIcon;
   color: "teal" | "gold" | "green" | "blue";
   delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    blue: { bg: "bg-info", light: "bg-info/10", text: "text-info" },
-  } as const;
-
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative overflow-hidden rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
-    >
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="mb-1 text-sm text-muted-foreground">{title}</p>
-          <p className="text-xl font-bold text-foreground sm:text-2xl">{value}</p>
-          {change !== undefined && (
-            <div className="mt-2 flex items-center gap-1">
-              {change >= 0 ? (
-                <ArrowUpRight size={14} className="text-success" />
-              ) : (
-                <ArrowDownRight size={14} className="text-destructive" />
-              )}
-              <span className={cn("text-xs font-semibold", change >= 0 ? "text-success" : "text-destructive")}>
-                {Math.abs(change)}%
-              </span>
-              {changeLabel && <span className="text-xs text-muted-foreground">{changeLabel}</span>}
-            </div>
-          )}
-        </div>
-        <div className={cn("flex h-12 w-12 items-center justify-center rounded-md", colors.light)}>
-          <Icon size={22} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
+}) => (
+  <TplCard className="ct-kpi" d={Math.round(delay * 1000) + 120} style={{ "--kc": STAT_TONE[color] }}>
+    <span className="ct-kpi-ic"><Icon size={20} strokeWidth={2} /></span>
+    <div>
+      <small>{title}</small>
+      <strong>{value}</strong>
+      {change !== undefined ? (
+        <em>
+          <Chip tone={change >= 0 ? "green" : "red"}>{change >= 0 ? "+" : "-"}{Math.abs(change)}%</Chip>
+          {changeLabel ? ` ${changeLabel}` : ""}
+        </em>
+      ) : null}
+    </div>
+  </TplCard>
+);
 
 const UserCard = ({
   user,
@@ -573,11 +556,13 @@ const UserCard = ({
   canDelete,
   canSendEmail,
   canManageStatus,
+  metricsAvailable,
   isMobile = false,
   delay = 0,
 }: {
   user: UserRecord;
   metrics: UserMetrics;
+  metricsAvailable: boolean;
   isSelected: boolean;
   onSelect: () => void;
   onView: () => void;
@@ -594,154 +579,59 @@ const UserCard = ({
   delay?: number;
 }) => {
   const roleVisual = getRoleVisual(user.roleName);
+  const items: any[] = [{ label: "View Profile", icon: "eye", run: onView }];
+  if (canEdit) items.push({ label: "Edit User", icon: "pencil", run: onEdit });
+  if (canSendEmail) items.push({ label: "Send Email", icon: "mail", run: onSendEmail });
+  if (canManageStatus) {
+    items.push("divider");
+    SETTABLE_STATUS_OPTIONS.forEach((option) => items.push({ label: `Set ${option.label}`, icon: "refresh", run: () => onStatusChange(option.value) }));
+  }
+  if (canDelete) items.push("divider", { label: "Delete User", icon: "trash", tone: "danger", run: onDelete });
 
+  // Template company card (Companies.jsx › `.co-card`).
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className={cn(
-        "group relative overflow-hidden rounded-md border bg-card transition-all",
-        isSelected
-          ? "border-primary ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg",
-      )}
+    <TplCard
+      as="article"
+      className={cn("co-card", isSelected && "hl")}
+      d={Math.round(delay * 1000) + 240}
+      style={{ "--lc": roleVisual.color, cursor: "pointer" }}
+      onClick={onView}
+      aria-label={`${user.fullName}: open profile`}
     >
-      {canSelect && (
-        <div
-          className={cn(
-            "absolute left-4 top-4 z-10 transition-opacity",
-            isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-          )}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <Checkbox
-            checked={isSelected}
-            onCheckedChange={() => onSelect()}
-            className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
-          />
-        </div>
-      )}
-
-      <div
-        className={cn(
-          "absolute right-4 top-4 z-10 transition-opacity",
-          isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-        )}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md bg-card hover:bg-card">
-              <MoreHorizontal size={16} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 rounded-md">
-            <DropdownMenuItem onClick={onView} className="rounded-md">
-              <Eye size={14} className="mr-2" />
-              View Profile
-            </DropdownMenuItem>
-            {canEdit && (
-              <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                <Pencil size={14} className="mr-2" />
-                Edit User
-              </DropdownMenuItem>
-            )}
-            {canSendEmail && (
-              <DropdownMenuItem onClick={onSendEmail} className="rounded-md">
-                <Mail size={14} className="mr-2" />
-                Send Email
-              </DropdownMenuItem>
-            )}
-            {(canManageStatus || canDelete) && <DropdownMenuSeparator />}
-            {canManageStatus && (
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger className="rounded-md">
-                  <UserCog size={14} className="mr-2" />
-                  Change Status
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="rounded-md">
-                  {STATUS_OPTIONS.map((option) => (
-                    <DropdownMenuItem
-                      key={option.value}
-                      onClick={() => onStatusChange(option.value)}
-                      className="rounded-md"
-                    >
-                      <div className={cn("mr-2 h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
-                      {option.label}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            )}
-            {canManageStatus && canDelete && <DropdownMenuSeparator />}
-            {canDelete && (
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
-                <Trash2 size={14} className="mr-2" />
-                Delete User
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      <div className="cursor-pointer p-6 pt-12 text-center" onClick={onView}>
-        <div className="relative mb-4 inline-block">
-          {user.avatarUrl ? (
-            <img
-              src={user.avatarUrl}
-              alt={user.fullName}
-              className="mx-auto h-20 w-20 rounded-md object-cover"
-            />
-          ) : (
-            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-md bg-subtle text-xl font-bold text-foreground sm:text-2xl">
-              {getInitials(user.fullName)}
-            </div>
-          )}
-          {user.isOnline && (
-            <span className="absolute -bottom-1 -right-1 h-5 w-5 rounded-full border-4 border-card bg-success" />
-          )}
-        </div>
-
-        <h3 className="mb-1 font-semibold text-foreground transition-colors group-hover:text-primary">
-          {user.fullName}
-        </h3>
-        <p className="mb-3 text-sm text-muted-foreground">{user.position || "Team Member"}</p>
-
-        <div className="mb-4 flex items-center justify-center gap-2">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium"
-            style={{ backgroundColor: `${roleVisual.color}15`, color: roleVisual.color }}
-          >
-            <roleVisual.icon size={12} />
-            {user.roleName}
+      <span className="co-band" aria-hidden="true" />
+      <div className="co-top rv" style={{ "--i": 0 }}>
+        {user.avatarUrl ? (
+          <span className="avatar" style={{ width: 50, height: 50, overflow: "hidden" }}>
+            <img src={user.avatarUrl} alt={user.fullName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </span>
+        ) : (
+          <TplAvatar name={user.fullName || "?"} hue={hueFrom(user.fullName || "?")} size={50} online={user.isOnline} />
+        )}
+        <div className="co-name">
+          <h4>{user.fullName}</h4>
+          <small>{[user.position || "Team Member", user.department].filter(Boolean).join(" · ")}</small>
         </div>
-
-        <div className="flex items-center justify-center gap-3 text-xs">
-          <PresenceBadge user={user} />
-          {user.department && <span className="text-muted-foreground">{user.department}</span>}
-        </div>
+        <span onClick={(event) => event.stopPropagation()} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          {canSelect ? <TplCheckbox checked={isSelected} onChange={() => onSelect()} label={`Select ${user.fullName}`} /> : null}
+          <TplMenu items={items} icon="dotsV" label={`${user.fullName} actions`} />
+        </span>
       </div>
-
-      <div className="border-t border-border bg-background/50 px-6 py-4">
-        <div className="flex items-center justify-between text-xs">
-          <div className="text-center">
-            <p className="font-semibold text-foreground">{metrics.tasksCompleted}</p>
-            <p className="text-muted-foreground">Task Logs</p>
-          </div>
-          <div className="text-center">
-            <p className="font-semibold text-foreground">{metrics.projectsCount}</p>
-            <p className="text-muted-foreground">Deal Logs</p>
-          </div>
-          <div className="text-center">
-            <p className="font-semibold text-foreground">{metrics.loginCount}</p>
-            <p className="text-muted-foreground">Recent Logins</p>
-          </div>
-        </div>
+      <div className="wtp-row rv" style={{ "--i": 1 }}>
+        <span className="co-tag" style={{ "--hc": roleVisual.color }}><i /> {user.roleName}</span>
+        <PresenceBadge user={user} />
       </div>
-    </motion.div>
+      <dl className="co-stats rv wtp-dep-stats" style={{ "--i": 2 }}>
+        <div><dt>Task Logs</dt><dd>{metricsAvailable ? metrics.tasksCompleted : "—"}</dd></div>
+        <div><dt>Deal Logs</dt><dd>{metricsAvailable ? metrics.projectsCount : "—"}</dd></div>
+        <div><dt>Recent Logins</dt><dd>{metricsAvailable ? metrics.loginCount : "—"}</dd></div>
+      </dl>
+      <div className="co-foot rv" style={{ "--i": 3 }}>
+        <span className="co-owner wtp-muted wtp-ellipsis">{user.email}</span>
+        <span className="co-go">
+          View profile <TplIcon name="arrowRight" size={14} stroke={2.2} />
+        </span>
+      </div>
+    </TplCard>
   );
 };
 
@@ -828,7 +718,13 @@ const UserRow = ({
         <span className="text-sm text-muted-foreground">{user.department || "-"}</span>
       </TableCell>
       <TableCell>
-        <PresenceBadge user={user} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={cn("inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium bg-background", getStatusColor(user.status).text)}>
+            <span className={cn("h-1.5 w-1.5 rounded-full", getStatusColor(user.status).dot)} />
+            {STATUS_OPTIONS.find((option) => option.value === user.status)?.label || user.status}
+          </span>
+          <PresenceBadge user={user} />
+        </div>
       </TableCell>
       <TableCell>
         <div className="space-y-1">
@@ -879,7 +775,7 @@ const UserRow = ({
                     Change Status
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="rounded-md">
-                    {STATUS_OPTIONS.map((option) => (
+                    {SETTABLE_STATUS_OPTIONS.map((option) => (
                       <DropdownMenuItem
                         key={option.value}
                         onClick={() => onStatusChange(option.value)}
@@ -1146,7 +1042,7 @@ const UserFormDialog = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+          {user && <div className="space-y-2">
             <Label className="text-sm font-medium text-muted-foreground">Status</Label>
             <Select
               value={formData.status}
@@ -1157,8 +1053,8 @@ const UserFormDialog = ({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="rounded-md">
-                {STATUS_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value} className="rounded-md">
+                {STATUS_OPTIONS.filter((option) => option.value !== "pending" || formData.status === "pending").map((option) => (
+                  <SelectItem key={option.value} value={option.value} disabled={option.value === "pending"} className="rounded-md">
                     <div className="flex items-center gap-2">
                       <span className={cn("h-2 w-2 rounded-full", getStatusColor(option.value).dot)} />
                       {option.label}
@@ -1167,7 +1063,10 @@ const UserFormDialog = ({
                 ))}
               </SelectContent>
             </Select>
-          </div>
+            {formData.status === "pending" && (
+              <p className="text-xs text-muted-foreground">Pending is set automatically until the invitation is accepted; choose another status only to override it.</p>
+            )}
+          </div>}
 
           {!user && (
             <div className="flex items-center justify-between rounded-md bg-background p-4">
@@ -1228,6 +1127,7 @@ const RoleFormDialog = ({
   onSubmit: (values: RoleFormValues) => Promise<void>;
 }) => {
   const { isMobile } = useIsMobile();
+  const permissionsLocked = Boolean(role?.isSystemRole);
   const [formValues, setFormValues] = useState<RoleFormValues>({
     name: "",
     description: "",
@@ -1280,6 +1180,8 @@ const RoleFormDialog = ({
         permissionIds: [...new Set(formValues.permissionIds)],
       });
       onClose();
+    } catch {
+      // The parent displays the API error. Keep the dialog open so changes are not lost.
     } finally {
       setSaving(false);
     }
@@ -1334,7 +1236,11 @@ const RoleFormDialog = ({
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="font-semibold text-foreground">Permissions</h3>
-                <p className="text-sm text-muted-foreground">Choose the actions this role can perform.</p>
+                <p className="text-sm text-muted-foreground">
+                  {permissionsLocked
+                    ? "System role permissions are managed by the platform and cannot be changed here."
+                    : "Choose the actions this role can perform."}
+                </p>
               </div>
               <Badge variant="outline" className="rounded-md">
                 {permissions.length} available
@@ -1353,6 +1259,7 @@ const RoleFormDialog = ({
                       >
                         <Checkbox
                           checked={formValues.permissionIds.includes(permission.id)}
+                          disabled={permissionsLocked}
                           onCheckedChange={(checked) => togglePermission(permission.id, Boolean(checked))}
                           className="mt-0.5 border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                         />
@@ -1515,19 +1422,19 @@ const UserProfileDialog = ({
             <TabsContent value="overview" className="space-y-6">
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-md bg-background p-4 text-center">
-                  <p className="text-2xl font-bold text-foreground">{metrics.tasksCompleted}</p>
+                  <p className="text-2xl font-bold text-foreground">{canViewAudit ? metrics.tasksCompleted : "—"}</p>
                   <p className="text-sm text-muted-foreground">Task Logs</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
-                  <p className="text-2xl font-bold text-primary">{metrics.projectsCount}</p>
+                  <p className="text-2xl font-bold text-primary">{canViewAudit ? metrics.projectsCount : "—"}</p>
                   <p className="text-sm text-muted-foreground">Deal Logs</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
-                  <p className="text-2xl font-bold text-warning">{metrics.loginCount}</p>
+                  <p className="text-2xl font-bold text-warning">{canViewAudit ? metrics.loginCount : "—"}</p>
                   <p className="text-sm text-muted-foreground">Recent Login Events</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
-                  <p className="text-2xl font-bold text-primary">{role?.permissions.length || 0}</p>
+                  <p className="text-2xl font-bold text-primary">{role ? role.permissions.length : "—"}</p>
                   <p className="text-sm text-muted-foreground">Permissions</p>
                 </div>
               </div>
@@ -1633,7 +1540,7 @@ const UserProfileDialog = ({
                     ))
                   ) : (
                     <div className="rounded-md bg-background p-4 text-sm text-muted-foreground">
-                      No permissions are assigned to this role yet.
+                      {role ? "No permissions are assigned to this role yet." : "Role details are unavailable with your current access."}
                     </div>
                   )}
                 </div>
@@ -1655,7 +1562,8 @@ const InviteUsersDialog = ({
   isOpen: boolean;
   onClose: () => void;
   roles: ApiRole[];
-  onInvite: (emails: string[], roleId: string) => Promise<void>;
+  /** Resolves with the addresses that could not be invited (empty when all succeeded). */
+  onInvite: (emails: string[], roleId: string) => Promise<string[]>;
 }) => {
   const [emails, setEmails] = useState("");
   const [roleId, setRoleId] = useState("");
@@ -1679,7 +1587,12 @@ const InviteUsersDialog = ({
 
     setSending(true);
     try {
-      await onInvite(emailList, roleId);
+      const failedEmails = await onInvite([...new Set(emailList)], roleId);
+      if (failedEmails.length) {
+        // Keep the dialog open with only the failed addresses so they can be corrected and retried.
+        setEmails(failedEmails.join("\n"));
+        return;
+      }
       onClose();
       setEmails("");
     } finally {
@@ -1861,7 +1774,7 @@ const RolesSection = ({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.08 }}
               whileHover={{ y: -4 }}
-              className="rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
+              className="card"
             >
               <div className="mb-4 flex items-start justify-between">
                 <div className="flex items-center gap-3">
@@ -2006,7 +1919,7 @@ const DepartmentsSection = ({
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: index * 0.08 }}
             whileHover={{ y: -4 }}
-            className="group cursor-pointer rounded-card border border-border bg-card p-5 transition-all hover:border-primary/30 hover:shadow-lg"
+            className="card group cursor-pointer"
             onClick={() => onViewMembers(department)}
           >
             <div className="mb-4 flex items-start justify-between">
@@ -2195,13 +2108,13 @@ const ActivityLogSection = ({
             );
           })}
           {filteredLogs.length === 0 && (
-            <div className="rounded-card border border-border bg-card py-10 text-center text-muted-foreground">
+            <div className="card wtp-center wtp-muted">
               No activity found for the selected filter.
             </div>
           )}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-card border border-border bg-card">
+        <div className="card wtp-table-card wtp-legacy-table">
           <Table>
             <TableHeader>
               <TableRow className="bg-background">
@@ -2546,6 +2459,30 @@ export default function UsersPage() {
     setShowUserForm(true);
   };
 
+  // Top bar "Add User" / "Invite Users" (shell dispatches these events).
+  useEffect(() => {
+    const denied = () => toast({
+      title: "Access denied",
+      description: "Adding or inviting users requires user creation and role assignment permissions.",
+      variant: "destructive",
+    });
+    const onCreate = () => {
+      if (!canInviteUsers) return denied();
+      setEditingUser(null);
+      setShowUserForm(true);
+    };
+    const onInvite = () => {
+      if (!canInviteUsers) return denied();
+      setShowInviteDialog(true);
+    };
+    window.addEventListener("zodo:users-create", onCreate);
+    window.addEventListener("zodo:users-invite", onInvite);
+    return () => {
+      window.removeEventListener("zodo:users-create", onCreate);
+      window.removeEventListener("zodo:users-invite", onInvite);
+    };
+  }, [canInviteUsers, toast]);
+
   const handleEditUser = (user: UserRecord) => {
     if (!canUpdateUsers) {
       return;
@@ -2590,7 +2527,7 @@ export default function UsersPage() {
       console.error("Failed to update user status", error);
       toast({
         title: "Update Failed",
-        description: "The user status could not be updated.",
+        description: getApiErrorMessage(error, "The user status could not be updated."),
         variant: "destructive",
       });
     }
@@ -2659,9 +2596,9 @@ export default function UsersPage() {
     }
   };
 
-  const handleInviteUsers = async (emails: string[], roleId: string) => {
+  const handleInviteUsers = async (emails: string[], roleId: string): Promise<string[]> => {
     if (!canInviteUsers) {
-      return;
+      return emails;
     }
     const results = await Promise.allSettled(
       emails.map((email) => {
@@ -2677,16 +2614,20 @@ export default function UsersPage() {
 
     const successCount = results.filter((result) => result.status === "fulfilled").length;
     const failedCount = results.length - successCount;
+    const failedEmails = emails.filter((_, index) => results[index].status === "rejected");
+    const firstFailure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
 
     await loadPageData();
 
     toast({
       title: successCount ? "Invitations Processed" : "Invitations Failed",
       description: failedCount
-        ? `${successCount} invitation(s) sent, ${failedCount} failed.`
+        ? `${successCount} invitation(s) sent, ${failedCount} failed: ${getApiErrorMessage(firstFailure?.reason, "The invitation could not be sent.")}`
         : `${successCount} invitation(s) have been sent.`,
-      variant: failedCount && !successCount ? "destructive" : undefined,
+      variant: failedCount ? "destructive" : undefined,
     });
+
+    return failedEmails;
   };
 
   const handleBulkAction = async (action: BulkAction) => {
@@ -2735,7 +2676,8 @@ export default function UsersPage() {
         await updateRoleApi(editingRole.id, {
           name: values.name,
           description: values.description || undefined,
-          permissionIds: values.permissionIds,
+          // System role permissions are managed by the backend; sending them is rejected.
+          ...(editingRole.isSystemRole ? {} : { permissionIds: values.permissionIds }),
         });
         toast({
           title: "Role Updated",
@@ -2758,9 +2700,10 @@ export default function UsersPage() {
       console.error("Failed to save role", error);
       toast({
         title: "Role Save Failed",
-        description: "The role could not be saved.",
+        description: getApiErrorMessage(error, "The role could not be saved."),
         variant: "destructive",
       });
+      throw error;
     }
   };
 
@@ -2784,7 +2727,7 @@ export default function UsersPage() {
       console.error("Failed to duplicate role", error);
       toast({
         title: "Duplicate Failed",
-        description: "The role could not be duplicated.",
+        description: getApiErrorMessage(error, "The role could not be duplicated."),
         variant: "destructive",
       });
     }
@@ -2800,7 +2743,7 @@ export default function UsersPage() {
   }) => {
     if ((editingDepartment && !canUpdateDepartments)
       || (!editingDepartment && !canCreateDepartments)) {
-      return;
+      throw new Error(`You do not have permission to ${editingDepartment ? "update" : "create"} departments.`);
     }
     try {
       const payload = {
@@ -2825,16 +2768,18 @@ export default function UsersPage() {
           description: `${values.name} was added successfully.`,
         });
       }
-
-      await loadPageData();
     } catch (error) {
       console.error("Failed to save department", error);
       toast({
         title: "Department Save Failed",
-        description: "The department could not be saved.",
+        description: getApiErrorMessage(error, "The department could not be saved."),
         variant: "destructive",
       });
+      // Keeps the dialog open with the user's input; it shows the same message inline.
+      throw new Error(getApiErrorMessage(error, "The department could not be saved."));
     }
+    // The save succeeded; a failed refresh must not keep the dialog open (a retry would duplicate it).
+    await loadPageData().catch((error) => console.error("Failed to reload after saving department", error));
   };
 
   const handleViewMembers = (department: DepartmentEntity) => {
@@ -2875,11 +2820,15 @@ export default function UsersPage() {
       link.click();
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
+      toast({
+        title: "Export Complete",
+        description: "The workspace audit log was downloaded as CSV.",
+      });
     } catch (error) {
       console.error("Failed to export audit logs", error);
       toast({
         title: "Export Failed",
-        description: "Audit logs could not be exported.",
+        description: getApiErrorMessage(error, "Audit logs could not be exported."),
         variant: "destructive",
       });
     }
@@ -2927,12 +2876,14 @@ export default function UsersPage() {
       console.error("Failed to delete item", error);
       toast({
         title: "Delete Failed",
-        description:
+        description: getApiErrorMessage(
+          error,
           deleteTarget.type === "department"
             ? "Departments with active employees cannot be deleted."
             : deleteTarget.type === "role"
               ? "Roles assigned to active users cannot be deleted."
               : `The selected ${deleteTarget.type} could not be deleted.`,
+        ),
         variant: "destructive",
       });
     } finally {
@@ -2940,89 +2891,48 @@ export default function UsersPage() {
     }
   };
 
+  const teamTabs = [
+    { value: "users", label: "All Users" },
+    ...(canViewRoles ? [{ value: "roles", label: "Roles" }] : []),
+    ...(canViewEmployees ? [{ value: "departments", label: "Departments" }] : []),
+    ...(canViewAudit ? [{ value: "activity", label: "Activity Log" }] : []),
+  ];
+
   return (
-    <div className="min-h-full">
-      <main className="flex-1 transition-all duration-300">
-        <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-          <div>
-            <div className="crm-toolbar-row">
-              <CrmPageHeaderMeta page="/users" />
+    <TplPage rootClass="wtp-users">
+        <TplHead page="/users">
+          {canInviteUsers && (
+            <>
+              <button type="button" className="btn outline hide-sm" onClick={() => setShowInviteDialog(true)}>
+                <TplIcon name="mail" size={16} /> Invite Users
+              </button>
+              <button type="button" className="btn accent hide-sm" onClick={handleCreateUser}>
+                <TplIcon name="userPlus" size={16} /> Add User
+              </button>
+            </>
+          )}
+          <NotificationBell
+            buttonClassName="icon-btn"
+            iconClassName="text-muted-foreground"
+            iconSize={18}
+          />
+        </TplHead>
 
-              <div className="crm-toolbar-actions hidden sm:flex">
-                {canInviteUsers && (
-                  <>
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowInviteDialog(true)}
-                      className="crm-toolbar-button crm-toolbar-button-secondary"
-                    >
-                      <MailPlus size={16} className="mr-2" />
-                      Invite Users
-                    </Button>
-                    <Button onClick={handleCreateUser} className="crm-toolbar-button crm-toolbar-button-primary">
-                      <UserPlus size={16} className="mr-2" />
-                      Add User
-                    </Button>
-                  </>
-                )}
+        <div className="toolbar">
+          <Segmented items={teamTabs} value={activeTab} onChange={setActiveTab} label="Team sections" />
+        </div>
 
-                <NotificationBell
-                  buttonClassName="border-0 bg-subtle p-2.5 hover:bg-border"
-                  iconClassName="text-muted-foreground"
-                  iconSize={20}
-                />
-
-                <div className="flex items-center gap-3 border-l border-border pl-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-md bg-subtle font-bold text-foreground">
-                    SA
-                  </div>
-                  <div className="hidden sm:block">
-                    <p className="text-sm font-semibold text-foreground">SAdmin</p>
-                    <p className="text-xs text-muted-foreground">Administrator</p>
-                  </div>
-                  <ChevronDown size={16} className="text-muted-foreground" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-6">
-            <div className="flex items-center gap-1 overflow-x-auto">
-              {[
-                { id: "users", label: "All Users", icon: Users },
-                ...(canViewRoles ? [{ id: "roles", label: "Roles", icon: Shield }] : []),
-                ...(canViewEmployees ? [{ id: "departments", label: "Departments", icon: Building2 }] : []),
-                ...(canViewAudit ? [{ id: "activity", label: "Activity Log", icon: Activity }] : []),
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={cn(
-                    "flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium transition-all",
-                    activeTab === tab.id
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-muted-foreground",
-                  )}
-                >
-                  <tab.icon size={16} />
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </header>
-
-        <div className="p-6">
+        <div className="wtp-stack">
           {activeTab === "users" && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-4">
+            <div className="wtp-stack">
+              <div className="ct-kpis wtp-kpis">
                 <StatCard title="Total Users" value={stats.totalUsers} icon={Users} color="teal" delay={0} />
                 <StatCard title="Active Users" value={stats.activeUsers} icon={UserCheck} color="green" delay={0.08} />
                 <StatCard title="Online Now" value={stats.onlineUsers} icon={Activity} color="blue" delay={0.16} />
                 <StatCard title="Pending Invites" value={stats.pendingUsers} icon={Clock} color="gold" delay={0.24} />
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-border bg-card p-4">
+              <div className="card toolbar wtp-users-bar">
                 <div className="flex flex-wrap items-center gap-3">
                   {canBulkManageUsers && (
                     <Checkbox
@@ -3163,11 +3073,9 @@ export default function UsersPage() {
               </div>
 
               {loading ? (
-                <div className="flex items-center justify-center py-20">
-                  <RefreshCw size={32} className="animate-spin text-primary" />
-                </div>
+                <section className="card wtp-card-sm"><TplLoading label="Loading users…" /></section>
               ) : isMobile || viewMode === "grid" ? (
-                <div className="grid grid-cols-2 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <div className="co-grid">
                   <AnimatePresence>
                     {filteredUsers.map((user, index) => (
                       <UserCard
@@ -3186,6 +3094,7 @@ export default function UsersPage() {
                         canDelete={canDeleteUsers}
                         canSendEmail={canSendUserEmail}
                         canManageStatus={canManageUserStatus}
+                        metricsAvailable={canViewAudit}
                         isMobile={isMobile}
                         delay={index * 0.04}
                       />
@@ -3193,7 +3102,7 @@ export default function UsersPage() {
                   </AnimatePresence>
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-card border border-border bg-card">
+                <div className="card wtp-table-card wtp-legacy-table">
                   <Table>
                     <TableHeader>
                       <TableRow className="bg-background">
@@ -3240,25 +3149,18 @@ export default function UsersPage() {
               )}
 
               {!loading && filteredUsers.length === 0 && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center rounded-card border border-border bg-card py-20"
-                >
-                  <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-md bg-background">
-                    <Users size={40} className="text-muted-foreground" />
-                  </div>
-                  <h3 className="mb-2 text-lg font-semibold text-foreground">No users found</h3>
-                  <p className="mb-6 text-center text-muted-foreground">
-                    {searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
-                  </p>
-                  {canInviteUsers && (
-                    <Button onClick={handleCreateUser} className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active">
-                      <UserPlus size={16} className="mr-2" />
-                      Add User
-                    </Button>
-                  )}
-                </motion.div>
+                <section className="card wtp-card-sm">
+                  <TplEmpty
+                    icon="users"
+                    title="No users found"
+                    body={searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
+                    action={canInviteUsers ? (
+                      <button type="button" className="btn accent" onClick={handleCreateUser}>
+                        <TplIcon name="userPlus" size={16} /> Add User
+                      </button>
+                    ) : undefined}
+                  />
+                </section>
               )}
             </div>
           )}
@@ -3316,7 +3218,6 @@ export default function UsersPage() {
             />
           )}
         </div>
-      </main>
 
       {isMobile && (
         (activeTab === "users" && canInviteUsers)
@@ -3340,7 +3241,7 @@ export default function UsersPage() {
             }
           }}
           size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
+          className="wtp-fab"
           aria-label="Create Team Item"
         >
           <Plus size={20} />
@@ -3442,6 +3343,6 @@ export default function UsersPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </TplPage>
   );
 }

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -8,11 +7,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
+import { Card, Chip } from "@/components/planora/tpl/ui";
+import { Icon, TplAlert, TplEmpty, TplHead, TplKpis, TplLoading, TplPage } from "@/pages/workspace-tpl/parts";
 import { createEmailTemplate, getEmailTemplates, updateEmailTemplate } from "@/features/engagement/services/engagement-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
-import { AlertCircle, CheckCircle2, Copy, LayoutTemplate, Loader2, Mail, Pencil, Plus, Tags } from "lucide-react";
 
 const categories = ["Cold Outreach", "Demo Follow-up", "Proposal Follow-up", "Renewal", "Re-engagement"];
 const variables = ["contactName", "companyName", "repName", "proposalLink", "planName"];
@@ -59,39 +57,110 @@ export default function EmailTemplatesPage() {
 
   useEffect(() => { if (!open) setForm(emptyTemplate); }, [open]);
 
+  /* The top bar's "New Template" action. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateTemplates) {
+        toast({ title: "Access denied", description: "You do not have permission to create email templates.", variant: "destructive" });
+        return;
+      }
+      setForm(emptyTemplate);
+      setOpen(true);
+    };
+    window.addEventListener("zodo:email-templates-create", onCreate);
+    return () => window.removeEventListener("zodo:email-templates-create", onCreate);
+  }, [canCreateTemplates, toast]);
+
   const edit = (template?: any) => {
     setForm(template || emptyTemplate);
     setOpen(true);
   };
   const templates = templatesQuery.data || [];
 
+  const copyDraft = async (template: any) => {
+    try {
+      await navigator.clipboard.writeText(`${template.subject}\n\n${template.body}`);
+      toast({ title: "Template copied" });
+    } catch {
+      toast({ title: "Could not copy template", variant: "destructive" });
+    }
+  };
+
   return (
-    <div className="min-h-full">
-      <main className="page-shell">
-        <CrmPageHeader page="/email-templates" actions={canCreateTemplates ? <Button onClick={() => edit()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />New Template</Button> : undefined} />
-        {templatesQuery.isError && <div role="alert" className="rounded-md border border-destructive bg-card p-4 text-sm text-destructive"><AlertCircle className="mr-2 inline" size={16} />Templates could not be loaded. <Button variant="link" onClick={() => templatesQuery.refetch()}>Try again</Button></div>}
-        {templatesQuery.isLoading && <div className="py-8 text-center text-sm text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" size={22} />Loading templates...</div>}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <WorkspaceMetric title="Total Templates" value={templates.length} icon={LayoutTemplate} />
-          <WorkspaceMetric title="Active" value={templates.filter((item) => item.isActive).length} icon={CheckCircle2} tone="green" delay={0.04} />
-          <WorkspaceMetric title="Categories" value={new Set(templates.map((item) => item.category)).size} icon={Tags} tone="blue" delay={0.08} />
-          <WorkspaceMetric title="Variables" value={variables.length} icon={Mail} tone="amber" delay={0.12} />
-        </div>
-        <div className="grid gap-4 md:grid-cols-2">
-        {!templatesQuery.isError && templates.map((template) => (
-          <div key={template.id} className="rounded-card border border-border bg-card p-5">
-            <div className="flex items-start justify-between gap-3">
-              <div><h2 className="font-semibold text-foreground">{template.templateName}</h2><p className="mt-1 text-sm text-muted-foreground">{template.subject}</p></div>
-              {canUpdateTemplates && <Button variant="ghost" size="icon" onClick={() => edit(template)} aria-label={`Edit ${template.templateName}`}><Pencil size={16} /></Button>}
-            </div>
-            <div className="mt-3 flex gap-2"><Badge variant="outline">{template.category}</Badge><Badge variant="outline">{template.isActive ? "Active" : "Inactive"}</Badge></div>
-            <div className="mt-4 rounded-md bg-background p-3 text-sm text-muted-foreground whitespace-pre-wrap">{preview(template.body).slice(0, 260)}</div>
-            <div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={async () => { try { await navigator.clipboard.writeText(`${template.subject}\n\n${template.body}`); toast({ title: "Template copied" }); } catch { toast({ title: "Could not copy template", variant: "destructive" }); } }}><Copy size={14} className="mr-2" />Copy draft</Button>{canUpdateTemplates && <Button size="sm" variant="outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate(template)}>{template.isActive ? "Deactivate" : "Activate"}</Button>}</div>
+    <>
+      <TplPage rootClass="wtp-templates">
+        <TplHead page="/email-templates">
+          {canCreateTemplates ? (
+            <button type="button" className="btn accent" onClick={() => edit()}>
+              <Icon name="plus" size={17} /> New Template
+            </button>
+          ) : null}
+        </TplHead>
+        {templatesQuery.isError ? (
+          <TplAlert action={<button type="button" className="btn sm outline" onClick={() => templatesQuery.refetch()}>Try again</button>}>
+            Templates could not be loaded.
+          </TplAlert>
+        ) : null}
+        <TplKpis
+          tiles={[
+            { id: "total", label: "Total Templates", value: templates.length, icon: "layers", tone: "accent", note: "reusable sales emails" },
+            { id: "active", label: "Active", value: templates.filter((item) => item.isActive).length, icon: "checkCircle", tone: "green", note: "available to reps" },
+            { id: "cats", label: "Categories", value: new Set(templates.map((item) => item.category)).size, icon: "tag", tone: "blue", note: "outreach stages covered" },
+            { id: "vars", label: "Variables", value: variables.length, icon: "mail", tone: "amber", note: "merge fields per email" },
+          ]}
+        />
+        {templatesQuery.isLoading ? (
+          <Card d={420}>
+            <TplLoading label="Loading templates..." />
+          </Card>
+        ) : null}
+        {!templatesQuery.isLoading && !templatesQuery.isError && !templates.length ? (
+          <Card d={420}>
+            <TplEmpty
+              icon="mail"
+              title="No templates yet"
+              body="Create your first reusable sales email template."
+              action={canCreateTemplates ? <button type="button" className="btn accent sm" onClick={() => edit()}><Icon name="plus" size={15} /> New Template</button> : null}
+            />
+          </Card>
+        ) : null}
+        {!templatesQuery.isError && templates.length ? (
+          <div className="wtp-grid">
+            {templates.map((template, i) => (
+              <Card key={template.id} d={420 + i * 60} className="wtp-tpl-card">
+                <header className="card-head">
+                  <div>
+                    <h3>{template.templateName}</h3>
+                    <p>{template.subject}</p>
+                  </div>
+                  {canUpdateTemplates ? (
+                    <div className="card-actions">
+                      <button type="button" className="btn ghost sm" onClick={() => edit(template)} aria-label={`Edit ${template.templateName}`}>
+                        <Icon name="pencil" size={16} />
+                      </button>
+                    </div>
+                  ) : null}
+                </header>
+                <div className="wtp-row">
+                  <Chip tone="accent">{template.category}</Chip>
+                  <Chip tone={template.isActive ? "green" : "muted"} dot>{template.isActive ? "Active" : "Inactive"}</Chip>
+                </div>
+                <div className="wtp-box wtp-prose" style={{ marginTop: 14 }}>{String(template.body || "").slice(0, 260)}</div>
+                <div className="wtp-row" style={{ marginTop: 14 }}>
+                  <button type="button" className="btn sm outline" onClick={() => copyDraft(template)}>
+                    <Icon name="copy" size={15} /> Copy draft
+                  </button>
+                  {canUpdateTemplates ? (
+                    <button type="button" className="btn sm outline" disabled={statusMutation.isPending} onClick={() => statusMutation.mutate(template)}>
+                      {template.isActive ? "Deactivate" : "Activate"}
+                    </button>
+                  ) : null}
+                </div>
+              </Card>
+            ))}
           </div>
-        ))}
-        {!templatesQuery.isLoading && !templatesQuery.isError && !templates.length && <div className="rounded-md border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground md:col-span-2"><Mail className="mx-auto mb-3 text-primary" />Create your first reusable sales email template.</div>}
-        </div>
-      </main>
+        ) : null}
+      </TplPage>
       <Dialog open={open && (form.id ? canUpdateTemplates : canCreateTemplates)} onOpenChange={(nextOpen) => {
         if (!nextOpen || (form.id ? canUpdateTemplates : canCreateTemplates)) setOpen(nextOpen);
       }}>
@@ -111,6 +180,6 @@ export default function EmailTemplatesPage() {
           <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !String(form.templateName || "").trim() || !String(form.subject || "").trim() || !String(form.body || "").trim()} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : "Save Template"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

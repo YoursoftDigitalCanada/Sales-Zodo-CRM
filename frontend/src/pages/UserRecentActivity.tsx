@@ -15,6 +15,7 @@ export function UserRecentActivity({ userId, formatTime, canViewSessionHistory =
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState(false);
 
   const load = useCallback(async (isCurrent: () => boolean) => {
     setState({ status: "loading", logs: [] });
@@ -38,12 +39,15 @@ export function UserRecentActivity({ userId, formatTime, canViewSessionHistory =
 
   const loadMore = async () => {
     setLoadingMore(true);
+    setLoadMoreError(false);
     try {
       const nextPage = page + 1;
       const logs = await getAuditLogs({ userId, page: nextPage, limit: 10, sortBy: "createdAt", sortOrder: "desc" });
       setState((current) => current.status === "ready" ? { status: "ready", logs: [...current.logs, ...logs] } : current);
       setPage(nextPage);
       setHasMore(logs.length === 10);
+    } catch {
+      setLoadMoreError(true);
     } finally {
       setLoadingMore(false);
     }
@@ -78,7 +82,8 @@ export function UserRecentActivity({ userId, formatTime, canViewSessionHistory =
         </div>
       </div>)}
     </div>}
-    {state.status === "ready" && hasMore && <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void loadMore().catch(() => undefined)}>
+    {loadMoreError && <p role="alert" className="text-sm text-destructive">Could not load more activity. Try again.</p>}
+    {state.status === "ready" && hasMore && <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={() => void loadMore()}>
       {loadingMore ? "Loading..." : "Load more activity"}
     </Button>}
   </div>;

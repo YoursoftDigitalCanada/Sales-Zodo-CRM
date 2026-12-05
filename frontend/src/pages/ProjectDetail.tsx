@@ -2,16 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useNavigate, useParams } from "react-router-dom";
 import {
   AlertCircle,
-  ArrowLeft,
   Banknote,
-  CalendarClock,
   Calculator,
   CheckSquare,
   Download,
   FileText,
   HardHat,
   Loader2,
-  MapPin,
   Pencil,
   Percent,
   Plus,
@@ -29,15 +26,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { getFiles, type FileResponse } from "@/features/files/services/files-service";
 import { getProjectById, updateProject, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { RoofingStageRail } from "@/features/projects/components/RoofingStageRail";
+import { Icon, TplCard, TplEmpty, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import {
   ROOFING_TASK_SUGGESTIONS,
   buildRoofingFileBuckets,
@@ -450,38 +446,28 @@ export default function ProjectDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-full">
-        <div className="page-shell max-w-[1400px]">
-          <div className="space-y-4">
-            <Skeleton className="h-10 w-40 rounded-md" />
-            <Skeleton className="h-52 w-full rounded-md" />
-            <Skeleton className="h-36 w-full rounded-md" />
-            <Skeleton className="h-64 w-full rounded-md" />
-          </div>
-        </div>
-      </div>
+      <TplPage page="/projects" eyebrow="Deals" title="Deal">
+        <TplCard><TplLoading label="Loading deal…" /></TplCard>
+      </TplPage>
     );
   }
 
   if (!project) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-lg rounded-md border-border shadow-sm">
-          <CardContent className="flex flex-col items-center py-14 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-md bg-destructive/15 text-destructive">
-              <AlertCircle className="h-6 w-6" />
-            </div>
-            <h2 className="mt-5 text-xl font-semibold text-foreground">Deal not found</h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              The project may have been deleted or the link is no longer valid.
-            </p>
-            <Button className="mt-5 rounded-md" variant="outline" onClick={() => navigate("/projects")}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back to Deals
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
+      <TplPage page="/projects" eyebrow="Deals" title="Deal not found">
+        <TplCard>
+          <TplEmpty
+            icon="info"
+            title="Deal not found"
+            body="The project may have been deleted or the link is no longer valid."
+            action={
+              <button type="button" className="btn outline" onClick={() => navigate("/projects")}>
+                <Icon name="arrowLeft" size={16} /> Back to Deals
+              </button>
+            }
+          />
+        </TplCard>
+      </TplPage>
     );
   }
 
@@ -574,121 +560,68 @@ export default function ProjectDetailPage() {
   })();
 
   return (
-    <div className="min-h-full pb-28 md:pb-10">
-      <div className="px-4 py-5 md:px-6 md:py-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Button variant="outline" className="rounded-md" onClick={() => navigate("/projects")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Deals
-          </Button>
+    <TplPage
+      page="/projects"
+      eyebrow={getProjectCode(project)}
+      title={project.name}
+      sub={`${getProjectClientName(project)}${project.description ? ` • ${project.description}` : ""}`}
+      actions={
+        <>
+          <button type="button" className="btn outline" onClick={() => navigate("/projects")}>
+            <Icon name="arrowLeft" size={17} /> Back to Deals
+          </button>
+          <button type="button" className="btn accent" onClick={() => navigate(`/projects/${id}/edit`)}>
+            <Icon name="pencil" size={17} /> Edit Deal
+          </button>
+        </>
+      }
+    >
+      <TplKpis
+        tiles={[
+          { id: "progress", label: "Progress", value: `${progress}%`, icon: "trend", ring: progress / 100 },
+          { id: "next", label: "Next Action", value: getNextAction(project), icon: "flag", tone: "var(--amber)", note: workStatus },
+          { id: "timeline", label: "Timeline", value: formatTimelineDate(dueDate), icon: "calendar", tone: "var(--accent)", note: formatRelativeTimeline(dueDate) },
+          { id: "account", label: "Account", value: getProjectClientName(project), icon: "building", tone: "var(--green)" },
+        ]}
+      />
 
-          <Button
-            className="rounded-md"
-            variant="outline"
-            onClick={() => navigate(`/projects/${id}/edit`)}
-          >
-            <Pencil className="mr-2 h-4 w-4" />
-            Edit Deal
-          </Button>
+      <TplCard
+        title="Deal stage"
+        sub={`Roofing stage: ${stageMeta?.label ?? stageKey}`}
+        actions={
+          <div className="fw-toolbar">
+            <span className="chip accent">Deal</span>
+            <span className="chip">Deal Stage: {dealStatus}</span>
+            <span className="chip">Priority: {getProjectPriorityLabel(project)}</span>
+            {stageKey === "production" ? (
+              <span className="chip green"><Icon name="sparkle" size={13} /> Active Opportunity</span>
+            ) : null}
+          </div>
+        }
+      >
+        <div className="fw-toolbar">
+          {["Qualification", "Demo Scheduled", "Demo Completed", "Proposal Sent", "Negotiation", "Won", "Lost"].map((stage) => (
+            <button
+              key={stage}
+              type="button"
+              onClick={() => moveDealStage(stage)}
+              aria-pressed={dealStatus === stage}
+              className={cn("btn sm", dealStatus === stage ? "accent" : "outline")}
+            >
+              {stage}
+            </button>
+          ))}
         </div>
+        <div className="fw-legacy" style={{ marginTop: 18 }}>
+          <p className="fw-meta" style={{ textTransform: "uppercase", letterSpacing: ".14em", fontWeight: 700 }}>Roofing Stage</p>
+          <div style={{ marginTop: 8 }}>
+            <RoofingStageRail currentStage={stageKey} compact={isMobile} />
+          </div>
+        </div>
+      </TplCard>
 
-        <Card className="mt-4 overflow-hidden rounded-md border-border shadow-sm hover:shadow-lg transition-all">
-          <CardContent className="bg-[radial-gradient(circle_at_top_right,_rgba(14,165,233,0.14),_transparent_28%),linear-gradient(180deg,#FFFFFF_0%,#F8FCFE_100%)] p-6 md:p-7">
-            <div className="flex flex-col gap-6 xl:flex-row xl:items-start xl:justify-between">
-              <div className="max-w-3xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge className="rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-brand-active">
-                    Deal
-                  </Badge>
-                  <Badge className="rounded-card border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                    Deal Stage: {dealStatus}
-                  </Badge>
-                  <Badge className="rounded-card border border-border bg-card px-2.5 py-1 text-xs font-medium text-muted-foreground">
-                    Priority: {getProjectPriorityLabel(project)}
-                  </Badge>
-                  {stageKey === "production" ? (
-                    <Badge className="rounded-md border border-success/10 bg-success/10 px-2.5 py-1 text-xs font-medium text-success">
-                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-                      Active Opportunity
-                    </Badge>
-                  ) : null}
-                </div>
-
-                <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">{getProjectCode(project)}</p>
-                <h1 className="crm-toolbar-title">{project.name}</h1>
-                <p className="mt-2 text-base text-muted-foreground">
-                  {getProjectClientName(project)}{project.description ? ` • ${project.description}` : ""}
-                </p>
-
-                <div className="mt-5">
-                  <div className="flex flex-wrap gap-2">
-                    {["Qualification", "Demo Scheduled", "Demo Completed", "Proposal Sent", "Negotiation", "Won", "Lost"].map((stage) => (
-                      <button
-                        key={stage}
-                        type="button"
-                        onClick={() => moveDealStage(stage)}
-                        className={cn(
-                          "rounded-md border px-3 py-1.5 text-xs font-semibold transition",
-                          dealStatus === stage
-                            ? "border-primary bg-success/10 text-brand-active"
-                            : "border-border bg-card text-muted-foreground hover:border-primary/40",
-                        )}
-                      >
-                        {stage}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="mt-5">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Roofing Stage</p>
-                  <div className="mt-2">
-                    <RoofingStageRail currentStage={stageKey} compact={isMobile} />
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2 xl:w-[440px]">
-                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    <TrendingUp className="h-3.5 w-3.5" />
-                    Progress
-                  </div>
-                  <p className="mt-2 text-2xl font-semibold text-foreground">{progress}%</p>
-                  <Progress value={progress} className="mt-3 h-2 rounded-md bg-sunken" />
-                </div>
-
-                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    <HardHat className="h-3.5 w-3.5" />
-                    Next Action
-                  </div>
-                  <p className="mt-2 text-base font-semibold text-foreground">{getNextAction(project)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{workStatus}</p>
-                </div>
-
-                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    <CalendarClock className="h-3.5 w-3.5" />
-                    Timeline
-                  </div>
-                  <p className="mt-2 text-base font-semibold text-foreground">{formatTimelineDate(dueDate)}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{formatRelativeTimeline(dueDate)}</p>
-                </div>
-
-                <div className="rounded-card border border-border bg-card p-4 shadow-sm">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-                    <MapPin className="h-3.5 w-3.5" />
-                    Account
-                  </div>
-                  <p className="mt-2 text-base font-semibold text-foreground">{getProjectClientName(project)}</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mt-6 rounded-md border-border shadow-sm">
+      <div className="fw-legacy fw-stack">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
               <div>
@@ -756,7 +689,7 @@ export default function ProjectDetailPage() {
         )}
 
         <div ref={overviewRef}>
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-foreground">Financial Visibility</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -785,7 +718,7 @@ export default function ProjectDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-foreground">Invoice Preview</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -961,7 +894,7 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={tasksRef}>
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-foreground">Sales Execution</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -1057,7 +990,7 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={filesRef}>
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
               <div>
@@ -1153,7 +1086,7 @@ export default function ProjectDetailPage() {
         </div>
 
         <div ref={timelineRef}>
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-foreground">Files</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -1223,7 +1156,7 @@ export default function ProjectDetailPage() {
           </CardContent>
         </Card>
 
-        <Card className="mt-6 rounded-md border-border shadow-sm hover:shadow-lg transition-all">
+        <Card className="rounded-card border-border shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-foreground">Activity Timeline</CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -1410,6 +1343,6 @@ export default function ProjectDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </TplPage>
   );
 }

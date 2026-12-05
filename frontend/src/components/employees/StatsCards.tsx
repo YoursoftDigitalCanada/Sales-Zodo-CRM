@@ -1,69 +1,8 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { 
-  Users, 
-  UserCheck, 
-  UserX, 
-  Clock, 
-  Building2, 
-  TrendingUp,
-  Calendar,
-  AlertCircle
-} from 'lucide-react';
+import { TplKpis } from '@/pages/workspace-tpl/parts';
 
-interface StatCardProps {
-  title: string;
-  value: string | number;
-  subtitle?: string;
-  icon: React.ReactNode;
-  trend?: {
-    value: number;
-    isPositive: boolean;
-  };
-  color: string;
-  delay?: number;
-}
-
-const StatCard: React.FC<StatCardProps> = ({
-  title,
-  value,
-  subtitle,
-  icon,
-  trend,
-  color,
-  delay = 0,
-}) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay }}
-      whileHover={{ y: -2 }}
-      className="bg-card rounded-card border border-border p-6 shadow-sm"
-    >
-      <div className="flex items-start justify-between">
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="text-3xl font-bold text-foreground">{value}</p>
-          {subtitle && (
-            <p className="text-sm text-muted-foreground">{subtitle}</p>
-          )}
-          {trend && (
-            <div className={`flex items-center gap-1 text-sm ${
-              trend.isPositive ? 'text-success' : 'text-destructive'
-            }`}>
-              <TrendingUp className={`w-4 h-4 ${!trend.isPositive && 'rotate-180'}`} />
-              <span>{trend.value}% from last month</span>
-            </div>
-          )}
-        </div>
-        <div className={`p-3 rounded-md ${color}`}>
-          {icon}
-        </div>
-      </div>
-    </motion.div>
-  );
-};
+// KPI strips for the employee pages, drawn with the Planora template's
+// Contacts KPI tiles. Every value is passed in from real data.
 
 interface EmployeeStatsProps {
   totalEmployees: number;
@@ -72,54 +11,18 @@ interface EmployeeStatsProps {
   newHires: number;
 }
 
-export const EmployeeStats: React.FC<EmployeeStatsProps> = ({
-  totalEmployees,
-  activeEmployees,
-  onLeave,
-  newHires,
-}) => {
-  const activePercentage = totalEmployees > 0
-    ? Math.round((activeEmployees / totalEmployees) * 100)
-    : 0;
+const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
 
-  const stats = [
-    {
-      title: 'Total Employees',
-      value: totalEmployees,
-      icon: <Users className="w-6 h-6 text-primary" />,
-      color: 'bg-primary/10',
-      trend: { value: 12, isPositive: true },
-    },
-    {
-      title: 'Active Employees',
-      value: activeEmployees,
-      subtitle: `${activePercentage}% of total`,
-      icon: <UserCheck className="w-6 h-6 text-success" />,
-      color: 'bg-success',
-    },
-    {
-      title: 'On Leave',
-      value: onLeave,
-      icon: <Calendar className="w-6 h-6 text-warning" />,
-      color: 'bg-warning',
-    },
-    {
-      title: 'New Hires (This Month)',
-      value: newHires,
-      icon: <TrendingUp className="w-6 h-6 text-info" />,
-      color: 'bg-info',
-      trend: { value: 25, isPositive: true },
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {stats.map((stat, index) => (
-        <StatCard key={stat.title} {...stat} delay={index * 0.1} />
-      ))}
-    </div>
-  );
-};
+export const EmployeeStats: React.FC<EmployeeStatsProps> = ({ totalEmployees, activeEmployees, onLeave, newHires }) => (
+  <TplKpis
+    tiles={[
+      { id: 'total', label: 'Total Employees', value: totalEmployees, icon: 'users', tone: 'accent', note: 'across every department' },
+      { id: 'active', label: 'Active Employees', value: activeEmployees, icon: 'checkCircle', tone: 'green', note: `${pct(activeEmployees, totalEmployees)}% of total` },
+      { id: 'leave', label: 'On Leave', value: onLeave, icon: 'calendar', tone: 'amber', note: 'away right now' },
+      { id: 'new', label: 'New Hires (This Month)', value: newHires, icon: 'userPlus', tone: 'blue', note: 'joined this month' },
+    ]}
+  />
+);
 
 interface DepartmentStatsProps {
   totalDepartments: number;
@@ -128,47 +31,16 @@ interface DepartmentStatsProps {
   activeManagers: number;
 }
 
-export const DepartmentStats: React.FC<DepartmentStatsProps> = ({
-  totalDepartments,
-  totalEmployees,
-  totalBudget,
-  activeManagers,
-}) => {
-  const stats = [
-    {
-      title: 'Total Departments',
-      value: totalDepartments,
-      icon: <Building2 className="w-6 h-6 text-primary" />,
-      color: 'bg-primary/10',
-    },
-    {
-      title: 'Total Employees',
-      value: totalEmployees,
-      icon: <Users className="w-6 h-6 text-info" />,
-      color: 'bg-info',
-    },
-    {
-      title: 'Total Budget',
-      value: `$${(totalBudget / 1000000).toFixed(1)}M`,
-      icon: <TrendingUp className="w-6 h-6 text-success" />,
-      color: 'bg-success',
-    },
-    {
-      title: 'Department Heads',
-      value: activeManagers,
-      icon: <UserCheck className="w-6 h-6 text-primary" />,
-      color: 'bg-primary',
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {stats.map((stat, index) => (
-        <StatCard key={stat.title} {...stat} delay={index * 0.1} />
-      ))}
-    </div>
-  );
-};
+export const DepartmentStats: React.FC<DepartmentStatsProps> = ({ totalDepartments, totalEmployees, totalBudget, activeManagers }) => (
+  <TplKpis
+    tiles={[
+      { id: 'deps', label: 'Total Departments', value: totalDepartments, icon: 'building', tone: 'accent', note: 'in your organization' },
+      { id: 'emps', label: 'Total Employees', value: totalEmployees, icon: 'users', tone: 'blue', note: 'assigned to departments' },
+      { id: 'budget', label: 'Total Budget', value: `$${(totalBudget / 1000000).toFixed(1)}M`, icon: 'dollar', tone: 'green', note: 'combined department budgets' },
+      { id: 'heads', label: 'Department Heads', value: activeManagers, icon: 'crown', tone: 'amber', note: 'departments with a manager' },
+    ]}
+  />
+);
 
 interface AttendanceStatsProps {
   presentToday: number;
@@ -179,50 +51,16 @@ interface AttendanceStatsProps {
   attendanceRate: number;
 }
 
-export const AttendanceStats: React.FC<AttendanceStatsProps> = ({
-  presentToday,
-  absentToday,
-  lateToday,
-  onLeaveToday,
-  averageCheckIn,
-  attendanceRate,
-}) => {
-  const stats = [
-    {
-      title: 'Present Today',
-      value: presentToday,
-      subtitle: `${attendanceRate}% attendance rate`,
-      icon: <UserCheck className="w-6 h-6 text-success" />,
-      color: 'bg-success',
-    },
-    {
-      title: 'Absent Today',
-      value: absentToday,
-      icon: <UserX className="w-6 h-6 text-destructive" />,
-      color: 'bg-destructive',
-    },
-    {
-      title: 'Late Arrivals',
-      value: lateToday,
-      icon: <Clock className="w-6 h-6 text-warning" />,
-      color: 'bg-warning',
-    },
-    {
-      title: 'On Leave',
-      value: onLeaveToday,
-      icon: <Calendar className="w-6 h-6 text-info" />,
-      color: 'bg-info',
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {stats.map((stat, index) => (
-        <StatCard key={stat.title} {...stat} delay={index * 0.1} />
-      ))}
-    </div>
-  );
-};
+export const AttendanceStats: React.FC<AttendanceStatsProps> = ({ presentToday, absentToday, lateToday, onLeaveToday, attendanceRate }) => (
+  <TplKpis
+    tiles={[
+      { id: 'present', label: 'Present Today', value: presentToday, icon: 'checkCircle', tone: 'green', note: `${attendanceRate}% attendance rate` },
+      { id: 'absent', label: 'Absent Today', value: absentToday, icon: 'close', tone: 'red', note: 'not checked in' },
+      { id: 'late', label: 'Late Arrivals', value: lateToday, icon: 'clock', tone: 'amber', note: 'checked in late' },
+      { id: 'leave', label: 'On Leave', value: onLeaveToday, icon: 'calendar', tone: 'blue', note: 'approved leave today' },
+    ]}
+  />
+);
 
 interface LeaveStatsProps {
   pendingRequests: number;
@@ -231,44 +69,13 @@ interface LeaveStatsProps {
   employeesOnLeave: number;
 }
 
-export const LeaveStats: React.FC<LeaveStatsProps> = ({
-  pendingRequests,
-  approvedThisMonth,
-  rejectedThisMonth,
-  employeesOnLeave,
-}) => {
-  const stats = [
-    {
-      title: 'Pending Requests',
-      value: pendingRequests,
-      icon: <AlertCircle className="w-6 h-6 text-warning" />,
-      color: 'bg-warning',
-    },
-    {
-      title: 'Approved This Month',
-      value: approvedThisMonth,
-      icon: <UserCheck className="w-6 h-6 text-success" />,
-      color: 'bg-success',
-    },
-    {
-      title: 'Rejected This Month',
-      value: rejectedThisMonth,
-      icon: <UserX className="w-6 h-6 text-destructive" />,
-      color: 'bg-destructive',
-    },
-    {
-      title: 'Currently On Leave',
-      value: employeesOnLeave,
-      icon: <Calendar className="w-6 h-6 text-primary" />,
-      color: 'bg-primary/10',
-    },
-  ];
-
-  return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      {stats.map((stat, index) => (
-        <StatCard key={stat.title} {...stat} delay={index * 0.1} />
-      ))}
-    </div>
-  );
-};
+export const LeaveStats: React.FC<LeaveStatsProps> = ({ pendingRequests, approvedThisMonth, rejectedThisMonth, employeesOnLeave }) => (
+  <TplKpis
+    tiles={[
+      { id: 'pending', label: 'Pending Requests', value: pendingRequests, icon: 'info', tone: 'amber', note: 'waiting for a decision' },
+      { id: 'approved', label: 'Approved This Month', value: approvedThisMonth, icon: 'checkCircle', tone: 'green', note: 'requests approved' },
+      { id: 'rejected', label: 'Rejected This Month', value: rejectedThisMonth, icon: 'close', tone: 'red', note: 'requests declined' },
+      { id: 'away', label: 'Currently On Leave', value: employeesOnLeave, icon: 'calendar', tone: 'accent', note: 'away right now' },
+    ]}
+  />
+);

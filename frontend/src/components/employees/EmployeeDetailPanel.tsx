@@ -148,6 +148,8 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
         location: meetingType === 'offline' ? meetingLocation : undefined,
         meetingLink: meetingType === 'online' ? (meetingLink || 'https://meet.google.com/new') : undefined,
         priority: 'MEDIUM',
+        notes: meetingNotes || undefined,
+        attendeeIds: [employee.id],
       });
 
       toast.success(`Meeting scheduled with ${employeeName}.`);

@@ -1,6 +1,6 @@
 // src/pages/Support.tsx
 import { useState, useMemo, useEffect, useCallback } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,9 @@ import {
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import useIsMobile from "@/hooks/useIsMobile";
+import { Avatar, Card, CardHead, Chip, Menu, SearchInput, Segmented } from "@/components/planora/tpl/ui";
+import { hueFrom } from "@/components/planora/utils";
+import { Icon, TplAlert, TplEmpty, TplHead, TplKpis, TplPage } from "@/pages/workspace-tpl/parts";
 import {
   Headphones, Search, Plus, X, Eye, Pencil, Trash2, MoreVertical, RefreshCw,
   Sparkles, CheckCircle2, Clock, AlertTriangle, XCircle, MessageSquare,
@@ -234,6 +237,7 @@ const timeAgo = (d: string) => {
 const SupportPage = () => {
   const { isMobile } = useIsMobile();
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { toast } = useToast();
   const initialTab = location.pathname.includes("knowledge-base") ? "kb" : location.pathname.includes("faq") ? "faq" : "tickets";
   const [activeTab, setActiveTab] = useState<"tickets" | "kb" | "faq">(initialTab);
@@ -273,17 +277,63 @@ const SupportPage = () => {
   }, [toast]);
 
   // Load tickets from API
-  const loadTickets = useCallback(async () => {
+  const loadTickets = useCallback(async (): Promise<boolean> => {
     try {
       setIsLoading(true);
       const result = await apiGetTickets();
       setTickets(result.data.map(mapTicket));
+      return true;
     } catch (err) {
       console.error('Failed to load tickets:', err);
+      return false;
     } finally {
       setIsLoading(false);
     }
   }, []);
+
+  const refreshTickets = useCallback(async () => {
+    const ok = await loadTickets();
+    toast(ok
+      ? { title: "Refreshed", description: "Support tickets are up to date." }
+      : { title: "Refresh failed", description: "Support tickets could not be loaded. Please try again.", variant: "destructive" });
+  }, [loadTickets, toast]);
+
+  const openNewTicketForm = useCallback((prefill?: Partial<{ subject: string; description: string }>) => {
+    if (!canCreateTickets) {
+      showPermissionDenied("You do not have permission to create support tickets.");
+      return;
+    }
+    setActiveTab("tickets");
+    if (prefill) setFormData((current) => ({ ...current, ...prefill }));
+    setIsFormOpen(true);
+  }, [canCreateTickets, showPermissionDenied]);
+
+  // Top bar "New Ticket" / "Refresh" (shell dispatches these events).
+  useEffect(() => {
+    const onNewTicket = () => openNewTicketForm();
+    const onRefresh = () => void refreshTickets();
+    window.addEventListener("zodo:support-new-ticket", onNewTicket);
+    window.addEventListener("zodo:support-refresh", onRefresh);
+    return () => {
+      window.removeEventListener("zodo:support-new-ticket", onNewTicket);
+      window.removeEventListener("zodo:support-refresh", onRefresh);
+    };
+  }, [openNewTicketForm, refreshTickets]);
+
+  // Help Center "Create Request" / "Request a Callback" link here with ?new=1.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    const topic = searchParams.get("topic");
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("new");
+      next.delete("topic");
+      return next;
+    }, { replace: true });
+    openNewTicketForm(topic === "callback"
+      ? { subject: "Callback request", description: "Please call me back.\nPhone number: \nBest time to call: " }
+      : undefined);
+  }, [openNewTicketForm, searchParams, setSearchParams]);
 
   const openTicketDetail = useCallback(async (ticket: Ticket) => {
     setCurrentTicket(ticket);
@@ -306,8 +356,10 @@ const SupportPage = () => {
   }, [toast]);
 
   useEffect(() => {
-    loadTickets();
-  }, [loadTickets]);
+    void loadTickets().then((ok) => {
+      if (!ok) toast({ title: "Tickets unavailable", description: "Support tickets could not be loaded. Use Refresh to try again.", variant: "destructive" });
+    });
+  }, [loadTickets, toast]);
 
   useEffect(() => {
     const stopRealtime = createSupportTicketsRealtimeStream({
@@ -347,7 +399,7 @@ const SupportPage = () => {
     open: tickets.filter(t => t.status === "open").length,
     inProgress: tickets.filter(t => t.status === "in-progress").length,
     resolved: tickets.filter(t => t.status === "resolved" || t.status === "closed").length,
-    avgResponseTime: "2.4h",
+    waiting: tickets.filter(t => t.status === "waiting").length,
     totalArticles: articles.filter(a => a.status === "published").length,
     totalFaqs: faqs.length,
   }), [tickets, articles, faqs]);
@@ -497,281 +549,221 @@ const SupportPage = () => {
     { id: "faq" as const, label: "FAQ", icon: HelpCircle, count: stats.totalFaqs },
   ];
 
+  const statusTone: Record<string, string> = { open: "amber", "in-progress": "blue", waiting: "accent", resolved: "green", closed: "muted" };
+  const priorityTone: Record<string, string> = { low: "muted", medium: "blue", high: "amber", urgent: "red" };
+  const insightTone: Record<string, "red" | "amber" | "green"> = { danger: "red", warning: "amber", success: "green" };
+
   return (
-    <div className="flex min-h-full">
-      <div className="flex-1 overflow-auto">
-        <div className={cn("max-w-[1400px] mx-auto", isMobile ? "p-3" : "p-6")}>
-          {/* Header */}
-          <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} className={cn("crm-page-header sticky top-0 z-30 mb-6", isMobile ? "space-y-4" : "")}>
-            <div className={cn("crm-toolbar-row", isMobile && "items-start")}>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center"><Headphones size={20} className="text-primary" /></div>
-              <div className="crm-toolbar-meta">
-                <h1 className="crm-toolbar-title">Support Center</h1>
-                <p className="crm-toolbar-copy">{stats.open} open tickets · {stats.totalArticles} articles · {stats.totalFaqs} FAQs</p>
-              </div>
-            </div>
-            <div className={cn("crm-toolbar-actions", isMobile && "flex-wrap")}>
-              <Button variant="outline" size="sm" className="crm-toolbar-button crm-toolbar-button-secondary" onClick={() => { loadTickets(); toast({ title: "Refreshed" }); }}>
-                <RefreshCw size={16} className={cn("mr-2", isLoading && "animate-spin")} />Refresh
-              </Button>
-              {activeTab === "tickets" && (
-                <div className={cn(
-                  "px-2.5 py-1 rounded-full text-xs font-semibold border",
-                  streamState === "live"
-                    ? "bg-success text-success border-success"
-                    : "bg-warning text-warning border-warning"
-                )}>
-                  {streamState === "live" ? "Live Sync" : "Reconnecting..."}
-                </div>
-              )}
-              {activeTab === "tickets" && canCreateTickets && (
-                <Button size="sm" className={cn("crm-toolbar-button crm-toolbar-button-primary", isMobile && "flex-1")} onClick={() => setIsFormOpen(true)}>
-                  <Plus size={16} className="mr-2" />New Ticket
-                </Button>
-              )}
-            </div>
-            </div>
-          </motion.div>
+    <TplPage rootClass="wtp-support">
+      <TplHead title="Support Center" eyebrow="Support" sub={`${stats.open} open tickets · ${stats.totalArticles} articles · ${stats.totalFaqs} FAQs`}>
+        <button type="button" className="btn outline" onClick={() => void refreshTickets()}>
+          <Icon name="refresh" size={16} className={cn(isLoading && "wtp-spin")} /> Refresh
+        </button>
+        {activeTab === "tickets" && (
+          <Chip tone={streamState === "live" ? "green" : "amber"} dot>
+            {streamState === "live" ? "Live Sync" : "Reconnecting..."}
+          </Chip>
+        )}
+        {activeTab === "tickets" && canCreateTickets && (
+          <button type="button" className="btn accent" onClick={() => setIsFormOpen(true)}>
+            <Icon name="plus" size={16} stroke={2.2} /> New Ticket
+          </button>
+        )}
+      </TplHead>
 
-          {/* AI Insights */}
-          {aiInsights.length > 0 && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-6">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="flex items-center gap-1.5 px-2 py-1 bg-gradient-to-r from-primary/10 to-primary/10 rounded-full">
-                  <Sparkles size={12} className="text-primary" /><span className="text-xs font-semibold text-primary">AI Insights</span>
-                </div>
-              </div>
-              <div className={cn(isMobile ? "-mx-1 overflow-x-auto pb-1" : "")}>
-                <div className={cn("grid gap-3", isMobile ? "grid-flow-col auto-cols-[280px] px-1" : "grid-cols-1 md:grid-cols-3")}>
-                {aiInsights.map((ins, i) => {
-                  const InsIcon = ins.icon;
-                  return (
-                    <div key={i} className={cn("p-3 rounded-md border flex items-center gap-3",
-                      ins.type === "danger" && "bg-destructive border-destructive",
-                      ins.type === "warning" && "bg-warning border-warning",
-                      ins.type === "success" && "bg-success border-success")}>
-                      <InsIcon size={16} className={cn(ins.type === "danger" && "text-destructive", ins.type === "warning" && "text-warning", ins.type === "success" && "text-success")} />
-                      <p className="text-xs text-muted-foreground">{ins.text}</p>
-                    </div>
-                  );
-                })}
-                </div>
-              </div>
-            </motion.div>
-          )}
+      {/* AI Insights */}
+      {aiInsights.length > 0 && (
+        <div className="wtp-stack">
+          <span className="wtp-section-title"><Icon name="sparkle" size={14} /> AI Insights</span>
+          {aiInsights.map((ins, i) => (
+            <TplAlert key={i} tone={insightTone[ins.type] ?? "accent"}>{ins.text}</TplAlert>
+          ))}
+        </div>
+      )}
 
-          {/* Stats */}
-          <div className={cn("mb-6", isMobile ? "-mx-1 overflow-x-auto pb-1" : "")}>
-            <div className={cn("grid gap-4", isMobile ? "grid-flow-col auto-cols-[180px] px-1" : "grid-cols-2 md:grid-cols-4")}>
-            {[
-              { label: "Open Tickets", value: stats.open, icon: AlertTriangle, color: "text-warning", bg: "bg-warning" },
-              { label: "In Progress", value: stats.inProgress, icon: Clock, color: "text-info", bg: "bg-info" },
-              { label: "Resolved", value: stats.resolved, icon: CheckCircle2, color: "text-success", bg: "bg-success" },
-              { label: "Avg Response", value: stats.avgResponseTime, icon: Zap, color: "text-primary", bg: "bg-primary/10" },
-            ].map((s, i) => (
-              <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}
-                whileHover={{ y: -4 }}
-                className="bg-card rounded-card p-4 border border-border hover:border-primary/30 hover:shadow-lg transition-all">
-                <div className="flex items-center justify-between">
-                  <div><p className="text-xs text-muted-foreground">{s.label}</p><p className="text-xl sm:text-2xl font-bold text-foreground">{s.value}</p></div>
-                  <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", s.bg)}><s.icon size={18} className={s.color} /></div>
-                </div>
-              </motion.div>
-            ))}
-            </div>
+      {/* Stats */}
+      <TplKpis
+        tiles={[
+          { id: "open", label: "Open Tickets", value: stats.open, icon: "info", tone: "amber", note: "waiting for a first answer" },
+          { id: "progress", label: "In Progress", value: stats.inProgress, icon: "clock", tone: "blue", note: "being worked on" },
+          { id: "waiting", label: "Waiting", value: stats.waiting, icon: "pause", tone: "accent", note: "waiting on the requester" },
+          { id: "resolved", label: "Resolved", value: stats.resolved, icon: "checkCircle", tone: "green", note: "resolved or closed" },
+        ]}
+      />
+
+      {/* Tabs + search (template toolbar) */}
+      <div className="toolbar">
+        <Segmented
+          items={tabs.map((tab) => ({ value: tab.id, label: tab.label, count: tab.count }))}
+          value={activeTab}
+          onChange={(id: typeof activeTab) => { setActiveTab(id); setSearchQuery(""); setStatusFilter("all"); }}
+          label="Support sections"
+        />
+        <span className="grow" />
+        <SearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder={activeTab === "tickets" ? "Search tickets..." : activeTab === "kb" ? "Search articles..." : "Search FAQs..."}
+        />
+      </div>
+
+      {/* TICKETS TAB */}
+      {activeTab === "tickets" && (
+        <section className="card wtp-table-card">
+          <div className="toolbar wtp-pad">
+            <Segmented
+              size="sm"
+              items={["all", "open", "in-progress", "waiting", "resolved", "closed"].map((st) => ({
+                value: st,
+                label: st === "all" ? "All" : statusConfig[st]?.label ?? st,
+              }))}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              label="Filter tickets by status"
+            />
+            <span className="grow" />
+            <span className="wtp-muted">{filteredTickets.length} tickets</span>
           </div>
-
-          {/* Tabs */}
-          <div className={cn("mb-6 bg-card rounded-card border border-border p-1", isMobile ? "overflow-x-auto" : "flex items-center gap-1")}>
-            <div className={cn("flex items-center gap-1", isMobile && "min-w-max")}>
-            {tabs.map(tab => (
-              <button key={tab.id} onClick={() => { setActiveTab(tab.id); setSearchQuery(""); setStatusFilter("all"); }}
-                className={cn("flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium transition-all flex-1 justify-center",
-                  activeTab === tab.id ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-background")}>
-                <tab.icon size={16} />{tab.label}
-                <span className={cn("px-1.5 py-0.5 rounded-full text-[10px] font-bold",
-                  activeTab === tab.id ? "bg-white/20 text-white" : "bg-subtle text-muted-foreground")}>{tab.count}</span>
-              </button>
-            ))}
-            </div>
-          </div>
-
-          {/* Search */}
-          <div className="mb-6">
-            <div className="relative">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input value={searchQuery} onChange={e => setSearchQuery(e.target.value)}
-                placeholder={activeTab === "tickets" ? "Search tickets..." : activeTab === "kb" ? "Search articles..." : "Search FAQs..."}
-                className="pl-10 rounded-md border-border h-11 bg-card" />
-              {searchQuery && <button onClick={() => setSearchQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"><X size={14} /></button>}
-            </div>
-          </div>
-
-          {/* TICKETS TAB */}
-          {activeTab === "tickets" && (
-            <div className="space-y-3">
-              {/* Toolbar: Status filter pills */}
-              <div className={cn("mb-4", isMobile ? "space-y-3" : "flex items-center justify-between")}>
-                <div className={cn("flex items-center gap-2", isMobile && "overflow-x-auto pb-1")}>
-                  {["all", "open", "in-progress", "waiting", "resolved", "closed"].map(s => (
-                    <button key={s} onClick={() => setStatusFilter(s)}
-                      className={cn("px-3 py-1.5 rounded-full text-xs font-medium transition-colors capitalize",
-                        statusFilter === s ? "bg-primary text-primary-foreground" : "bg-card border border-border text-muted-foreground hover:bg-background")}>
-                      {s === "all" ? "All" : s.replace("-", " ")}
-                    </button>
-                  ))}
-                </div>
-                <span className="text-sm text-muted-foreground">List view</span>
-              </div>
-
-              {/* LIST VIEW */}
-              <>
-              {filteredTickets.length === 0 ? (
-                <div className="bg-card rounded-card border border-border p-16 text-center">
-                  <Headphones size={48} className="text-muted-foreground mx-auto mb-4" />
-                  <h3 className="text-lg font-semibold text-foreground mb-2">No tickets found</h3>
-                  <p className="text-muted-foreground mb-4">All clear or adjust your filters</p>
-                  {canCreateTickets ? (
-                    <Button className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md" onClick={() => setIsFormOpen(true)}><Plus size={16} className="mr-2" />New Ticket</Button>
-                  ) : null}
-                </div>
-              ) : (
-                <AnimatePresence>
-                  {filteredTickets.map(ticket => {
+          {filteredTickets.length === 0 ? (
+            <TplEmpty
+              icon="chat"
+              title="No tickets found"
+              body="All clear or adjust your filters"
+              action={canCreateTickets ? (
+                <button type="button" className="btn accent" onClick={() => setIsFormOpen(true)}>
+                  <Icon name="plus" size={16} stroke={2.2} /> New Ticket
+                </button>
+              ) : undefined}
+            />
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Ticket</th>
+                    <th>Status</th>
+                    <th className="hide-sm">Priority</th>
+                    <th className="hide-md">Requester</th>
+                    <th className="hide-md">Assignee</th>
+                    <th className="hide-sm">Updated</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredTickets.map((ticket, i) => {
                     const sc = statusConfig[ticket.status];
-                    const StatusIcon = sc.icon;
-                    const pc = priorityConfig[ticket.priority];
+                    const items: any[] = [{ label: "View", icon: "eye", run: () => { void openTicketDetail(ticket); } }];
+                    if (canReopenTicket(ticket)) items.push("divider", { label: "Reopen Ticket", icon: "refresh", run: () => updateTicketStatus(ticket.id, "open") });
+                    if (canDeleteTickets) items.push("divider", { label: "Delete", icon: "trash", tone: "danger", run: () => setDeleteId(ticket.id) });
                     return (
-                      <motion.div key={ticket.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                        whileHover={{ y: -2 }}
-                        className="bg-card rounded-card border border-border p-4 hover:border-primary/30 hover:shadow-lg transition-all cursor-pointer group"
-                        onClick={() => { void openTicketDetail(ticket); }}>
-                        <div className={cn("flex items-start gap-4", isMobile && "flex-col gap-3")}>
-                          <div className={cn("w-10 h-10 rounded-md flex items-center justify-center shrink-0", sc.bg)}>
-                            <StatusIcon size={18} className={sc.color} />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className="text-xs font-mono text-muted-foreground">{ticket.ticketNumber}</span>
-                              <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold", sc.bg, sc.color)}>{sc.label}</span>
-                              <span className={cn("px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize", pc.bg, pc.color)}>{ticket.priority}</span>
-                            </div>
-                            <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors">{ticket.subject}</h3>
-                            <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{ticket.description}</p>
-                            <div className="flex items-center gap-4 mt-2">
-                              <span className="text-xs text-muted-foreground flex items-center gap-1"><User size={12} />{ticket.requester}</span>
-                              <span className="text-xs text-muted-foreground flex items-center gap-1"><Clock size={12} />{timeAgo(ticket.updatedAt)}</span>
-                              {ticket.messagesCount > 0 && <span className="text-xs text-muted-foreground flex items-center gap-1"><MessageSquare size={12} />{ticket.messagesCount}</span>}
-                              {ticket.assignee && <span className="text-xs text-primary flex items-center gap-1"><Users size={12} />{ticket.assignee}</span>}
+                      <tr key={ticket.id} className="click" style={{ "--i": i }} onClick={() => { void openTicketDetail(ticket); }}>
+                        <td className="td-person">
+                          <div className="person">
+                            <span className="logo" style={{ width: 38, height: 38, "--lc": "var(--accent)", fontSize: 12 }}>
+                              <Icon name="chat" size={17} />
+                            </span>
+                            <div>
+                              <strong>{ticket.subject}</strong>
+                              <small>
+                                {ticket.ticketNumber}
+                                {ticket.messagesCount > 0 ? ` · ${ticket.messagesCount} messages` : ""}
+                              </small>
                             </div>
                           </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild onClick={e => e.stopPropagation()}>
-                              <button className={cn("p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-all", isMobile ? "self-end opacity-100" : "opacity-0 group-hover:opacity-100")}><MoreVertical size={16} /></button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48 rounded-md">
-                              <DropdownMenuItem onClick={() => { void openTicketDetail(ticket); }} className="rounded-md"><Eye size={14} className="mr-2" />View</DropdownMenuItem>
-                              {canReopenTicket(ticket) && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem onClick={() => updateTicketStatus(ticket.id, "open")} className="rounded-md">
-                                    <RefreshCw size={14} className="mr-2" />
-                                    Reopen Ticket
-                                  </DropdownMenuItem>
-                                </>
-                              )}
-                              {canDeleteTickets ? (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem onClick={() => setDeleteId(ticket.id)} className="rounded-md text-destructive"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem>
-                                </>
-                              ) : null}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </motion.div>
+                        </td>
+                        <td><Chip tone={statusTone[ticket.status] ?? "muted"} dot>{sc?.label ?? ticket.status}</Chip></td>
+                        <td className="hide-sm"><Chip tone={priorityTone[ticket.priority] ?? "muted"}>{ticket.priority}</Chip></td>
+                        <td className="hide-md">
+                          <span className="co-owner">
+                            <Avatar name={ticket.requester || "?"} hue={hueFrom(ticket.requester || "?")} size={26} />
+                            {ticket.requester}
+                          </span>
+                        </td>
+                        <td className="hide-md">{ticket.assignee || <span className="wtp-muted">Unassigned</span>}</td>
+                        <td className="hide-sm wtp-muted">{timeAgo(ticket.updatedAt)}</td>
+                        <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                          <Menu items={items} label={`${ticket.ticketNumber} actions`} />
+                        </td>
+                      </tr>
                     );
                   })}
-                </AnimatePresence>
-              )}
-              </>
+                </tbody>
+              </table>
             </div>
           )}
+        </section>
+      )}
 
-          {/* KNOWLEDGE BASE TAB */}
-          {activeTab === "kb" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredArticles.map(article => (
-                <motion.div key={article.id} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -4 }}
-                  className="bg-card rounded-card border border-border p-5 hover:border-primary/30 hover:shadow-lg transition-all cursor-pointer group">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="w-10 h-10 rounded-md bg-primary/10 flex items-center justify-center"><BookOpen size={18} className="text-primary" /></div>
-                    <Badge variant="secondary" className="text-[10px] rounded-md">{article.category}</Badge>
+      {/* KNOWLEDGE BASE TAB */}
+      {activeTab === "kb" && (
+        filteredArticles.length === 0 ? (
+          <Card className="wtp-card-sm"><TplEmpty icon="file" title="No articles found" body="Try a different search." /></Card>
+        ) : (
+          <div className="co-grid">
+            {filteredArticles.map((article, index) => (
+              <Card key={article.id} as="article" className="co-card" d={240 + index * 50} style={{ "--i": index, "--lc": "var(--accent)" }}>
+                <span className="co-band" aria-hidden="true" />
+                <div className="co-top rv" style={{ "--i": 0 }}>
+                  <span className="logo" style={{ width: 46, height: 46, "--lc": "var(--accent)" }}><Icon name="file" size={20} /></span>
+                  <div className="co-name">
+                    <h4>{article.title}</h4>
+                    <small>{article.category} · {article.author}</small>
                   </div>
-                  <h3 className="font-semibold text-foreground mb-2 group-hover:text-primary transition-colors">{article.title}</h3>
-                  <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{article.content}</p>
-                  <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                    <span className="flex items-center gap-1"><Eye size={12} />{article.views}</span>
-                    <span className="flex items-center gap-1"><ThumbsUp size={12} />{article.helpful}</span>
-                    <span className="flex items-center gap-1"><User size={12} />{article.author}</span>
+                  <Chip tone={article.status === "published" ? "green" : "muted"}>{article.status}</Chip>
+                </div>
+                <p className="wtp-muted rv" style={{ "--i": 1, margin: 0 }}>{article.content}</p>
+                {article.tags.length > 0 && (
+                  <div className="wtp-row rv" style={{ "--i": 2 }}>
+                    {article.tags.map((tag) => <Chip key={tag} tone="muted">#{tag}</Chip>)}
                   </div>
-                  {article.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-3">
-                      {article.tags.map(tag => <span key={tag} className="px-2 py-0.5 bg-subtle text-muted-foreground rounded-full text-[10px]">#{tag}</span>)}
-                    </div>
-                  )}
-                </motion.div>
-              ))}
-            </div>
-          )}
+                )}
+              </Card>
+            ))}
+          </div>
+        )
+      )}
 
-          {/* FAQ TAB */}
-          {activeTab === "faq" && (
-            <div className="space-y-3">
-              {filteredFaqs.map(faq => (
-                <motion.div key={faq.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
-                  className="bg-card rounded-card border border-border overflow-hidden hover:border-primary/30 transition-all">
-                  <button onClick={() => setExpandedFaq(expandedFaq === faq.id ? null : faq.id)}
-                    className="w-full flex items-center gap-3 p-4 text-left">
-                    <div className="w-8 h-8 rounded-md bg-primary/10 flex items-center justify-center shrink-0">
-                      <HelpCircle size={16} className="text-primary" />
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-foreground">{faq.question}</p>
-                      <div className="flex items-center gap-3 mt-1">
-                        <span className="text-[10px] px-2 py-0.5 bg-subtle rounded-full text-muted-foreground">{faq.category}</span>
-                        <span className="text-xs text-muted-foreground flex items-center gap-1"><Eye size={10} />{faq.views} views</span>
+      {/* FAQ TAB */}
+      {activeTab === "faq" && (
+        <Card d={240}>
+          <CardHead title="Frequently Asked Questions" sub={`${filteredFaqs.length} answers`} />
+          {filteredFaqs.length === 0 ? (
+            <TplEmpty icon="info" title="No FAQs found" body="Try a different search." />
+          ) : (
+            <ul className="wtp-list">
+              {filteredFaqs.map((faq) => {
+                const open = expandedFaq === faq.id;
+                return (
+                  <li key={faq.id}>
+                    <button type="button" className="wtp-item wtp-item-btn" aria-expanded={open} onClick={() => setExpandedFaq(open ? null : faq.id)}>
+                      <Icon name="info" size={16} />
+                      <div>
+                        <strong>{faq.question}</strong>
+                        <small>{faq.category}</small>
                       </div>
-                    </div>
-                    <ChevronDown size={16} className={cn("text-muted-foreground transition-transform", expandedFaq === faq.id && "rotate-180")} />
-                  </button>
-                  <AnimatePresence>
-                    {expandedFaq === faq.id && (
-                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-                        className="overflow-hidden">
-                        <div className="px-4 pb-4 pl-[60px]">
-                          <p className="text-sm text-muted-foreground leading-relaxed">{faq.answer}</p>
-                          <div className="flex items-center gap-3 mt-3">
-                            <span className="text-xs text-muted-foreground">Was this helpful?</span>
-                            <Button size="sm" variant="outline" className="h-7 text-xs rounded-md" onClick={() => toast({ title: "Thanks for the feedback!" })}>
-                              <ThumbsUp size={12} className="mr-1" />Yes ({faq.helpful})
-                            </Button>
-                            <Button size="sm" variant="outline" className="h-7 text-xs rounded-md" onClick={() => toast({ title: "Thanks, we'll improve this!" })}>
-                              <ThumbsDown size={12} className="mr-1" />No
-                            </Button>
-                          </div>
+                      <Icon name={open ? "chevDown" : "chevRight"} size={14} />
+                    </button>
+                    {open && (
+                      <div className="wtp-faq-a">
+                        <p className="wtp-prose">{faq.answer}</p>
+                        <div className="wtp-row">
+                          <span className="wtp-muted">Was this helpful?</span>
+                          <button type="button" className="btn outline sm" onClick={() => toast({ title: "Thanks for the feedback!" })}>
+                            <Icon name="check" size={13} /> Yes
+                          </button>
+                          <button type="button" className="btn outline sm" onClick={() => toast({ title: "Thanks, we'll improve this!" })}>
+                            <Icon name="close" size={13} /> No
+                          </button>
                         </div>
-                      </motion.div>
+                      </div>
                     )}
-                  </AnimatePresence>
-                </motion.div>
-              ))}
-            </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
-      </div>
+        </Card>
+      )}
 
       {/* Create Ticket Dialog */}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
@@ -1056,7 +1048,7 @@ const SupportPage = () => {
             <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive rounded-md">Delete</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </TplPage>
   );
 };
 

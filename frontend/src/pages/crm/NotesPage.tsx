@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileText, Loader2, MoreHorizontal, Pencil, Pin, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Icon, TplCard, TplEmpty, TplError, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
+import { Loader2, Pencil, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
-import { Badge } from "@/components/ui/badge";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -130,6 +128,30 @@ export default function NotesPage() {
     setEditorOpen(true);
   };
 
+  /* The top bar's "New Note" action: same guards as the page's own New Note button. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canUpdateNotes) {
+        toast({ title: "Access denied", description: "You do not have permission to create deal notes.", variant: "destructive" });
+        return;
+      }
+      if (projectsLoading || isLoading) {
+        toast({ title: "Still loading", description: "Notes are loading. Try again in a moment." });
+        return;
+      }
+      if (projectsError || notesError || !projectId) {
+        toast({ title: "Pick a deal first", description: "Notes are attached to a deal. Select an available deal, then add the note.", variant: "destructive" });
+        return;
+      }
+      setEditingNote(null);
+      setContent("");
+      setIsPinned(false);
+      setEditorOpen(true);
+    };
+    window.addEventListener("zodo:notes-create", onCreate);
+    return () => window.removeEventListener("zodo:notes-create", onCreate);
+  }, [canUpdateNotes, isLoading, notesError, projectId, projectsError, projectsLoading, toast]);
+
   const saveNote = async () => {
     if (!canUpdateNotes) {
       toast({ title: "Permission required", description: "You cannot create or edit deal notes.", variant: "destructive" });
@@ -138,9 +160,9 @@ export default function NotesPage() {
     if (!projectId || notesError || !content.trim()) return;
     setIsSaving(true);
     try {
-      const payload = { content: content.trim(), noteType: "GENERAL", isInternal: true, visibleToClient: false, isPinned };
-      if (editingNote) await updateProjectNote(projectId, editingNote.id, payload);
-      else await createProjectNote(projectId, payload);
+      // Editing keeps the note's existing type and visibility; only the text and pin change.
+      if (editingNote) await updateProjectNote(projectId, editingNote.id, { content: content.trim(), isPinned });
+      else await createProjectNote(projectId, { content: content.trim(), noteType: "GENERAL", isInternal: true, visibleToClient: false, isPinned });
       setEditorOpen(false);
       await loadNotes();
       toast({ title: editingNote ? "Note updated" : "Note added", description: "The note is saved on this deal." });
@@ -177,17 +199,52 @@ export default function NotesPage() {
     URL.revokeObjectURL(url);
   };
 
-  return <div className="min-h-full">
-    <header className="crm-page-header mx-4 mt-4 md:mx-5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <CrmPageHeaderMeta page="/notes" />
-        <div className="flex flex-wrap gap-2"><Button variant="outline" size="icon" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><RefreshCw size={16} /></Button><Button variant="outline" className="gap-2" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Download size={16} />Export</Button>{canUpdateNotes && <Button className="gap-2 bg-primary hover:bg-brand-active" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Plus size={16} />New Note</Button>}</div>
-      </div>
-    </header>
-    <main className="page-shell">
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(260px,360px)]"><div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" /></div><Select value={projectId} onValueChange={(value) => { setProjectId(value); setSearchParams({ projectId: value }); }}><SelectTrigger><SelectValue placeholder="Select a deal" /></SelectTrigger><SelectContent>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectContent></Select></div>
-      {projectsError ? <div role="alert" className="rounded-md border border-destructive bg-destructive p-8 text-center text-sm text-destructive">Deals could not be loaded. <Button variant="outline" size="sm" className="ml-2" onClick={() => void loadProjects()}>Retry</Button></div> : isLoading || projectsLoading ? <div className="flex min-h-64 items-center justify-center text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" size={18} />Loading notes...</div> : notesError ? <div role="alert" className="rounded-md border border-destructive bg-destructive p-8 text-center text-sm text-destructive">{notesError} <Button variant="outline" size="sm" className="ml-2" onClick={() => void loadNotes()}>Retry</Button></div> : !projectId ? <div className="rounded-lg border border-dashed border-border bg-card p-10 text-center"><p className="font-medium text-foreground">No deals available</p><p className="mt-1 text-sm text-muted-foreground">Create a deal first, then attach notes to it.</p></div> : !visibleNotes.length ? <div className="rounded-lg border border-dashed border-border bg-card p-10 text-center"><FileText className="mx-auto text-muted-foreground" /><p className="mt-3 font-medium text-foreground">No notes found</p><p className="mt-1 text-sm text-muted-foreground">{canUpdateNotes ? "Add the first internal note for this deal." : "No internal notes are available for this deal."}</p></div> : <div className="grid gap-3 md:grid-cols-2">{visibleNotes.map((note) => <article key={note.id} className="rounded-card border border-border bg-card p-4"><div className="flex items-start justify-between gap-3"><div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{note.noteType.toLowerCase()}</Badge>{note.isPinned && <Badge className="gap-1 bg-warning text-warning hover:bg-warning"><Pin size={11} />Pinned</Badge>}</div>{(canUpdateNotes || canDeleteNotes) && <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Note actions"><MoreHorizontal size={17} /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">{canUpdateNotes && <DropdownMenuItem onClick={() => openEditor(note)}><Pencil className="mr-2" size={14} />Edit</DropdownMenuItem>}{canDeleteNotes && <DropdownMenuItem className="text-destructive" onClick={() => void removeNote(note)}><Trash2 className="mr-2" size={14} />Delete</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}</div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{note.content}</p><p className="mt-4 text-xs text-muted-foreground">Updated {new Date(note.updatedAt).toLocaleString()}</p></article>)}</div>}
-    </main>
+  const pinnedCount = notes.filter((note) => note.isPinned).length;
+  const selectedProject = projects.find((project) => project.id === projectId);
+  const latest = notes.reduce<string | null>((acc, note) => (!acc || new Date(note.updatedAt) > new Date(acc) ? note.updatedAt : acc), null);
+
+  return <>
+    <TplPage
+      page="/notes"
+      actions={<>
+        <button type="button" className="btn outline" onClick={() => { void loadProjects(); void loadNotes(); }} aria-label="Refresh notes"><Icon name="refresh" size={17} /></button>
+        <button type="button" className="btn outline" onClick={exportNotes} disabled={!visibleNotes.length || isLoading || Boolean(notesError)}><Icon name="download" size={17} />Export</button>
+        {canUpdateNotes && <button type="button" className="btn accent" onClick={() => openEditor()} disabled={!projectId || isLoading || projectsLoading || Boolean(notesError) || projectsError}><Icon name="plus" size={17} />New Note</button>}
+      </>}
+    >
+      <TplKpis tiles={[
+        { id: "notes", label: "Notes on this deal", value: notes.length, icon: "note", note: selectedProject?.name || "Pick a deal" },
+        { id: "pinned", label: "Pinned", value: pinnedCount, icon: "pin", tone: "var(--amber)", note: "kept at the top" },
+        { id: "deals", label: "Deals", value: projects.length, icon: "briefcase", tone: "var(--green)", note: "you can attach notes to" },
+        { id: "updated", label: "Last updated", value: latest ? new Date(latest).toLocaleDateString() : "—", icon: "clock", tone: "var(--blue)", note: latest ? new Date(latest).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "no notes yet" },
+      ]} />
+      <TplCard className="ct-table-card">
+        <div className="toolbar">
+          <label className="search-input"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" /></label>
+          <span className="grow" />
+          <div style={{ minWidth: 260 }}><Select value={projectId} onValueChange={(value) => { setProjectId(value); setSearchParams({ projectId: value }); }}><SelectTrigger><SelectValue placeholder="Select a deal" /></SelectTrigger><SelectContent>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectContent></Select></div>
+        </div>
+        {projectsError ? <TplError onRetry={() => void loadProjects()}>Deals could not be loaded.</TplError>
+          : isLoading || projectsLoading ? <TplLoading label="Loading notes..." />
+          : notesError ? <TplError onRetry={() => void loadNotes()}>{notesError}</TplError>
+          : !projectId ? <TplEmpty icon="briefcase" title="No deals available" body="Create a deal first, then attach notes to it." />
+          : !visibleNotes.length ? <TplEmpty icon="note" title="No notes found" body={canUpdateNotes ? "Add the first internal note for this deal." : "No internal notes are available for this deal."} />
+          : <div className="co-grid">{visibleNotes.map((note, i) => (
+            <article key={note.id} className="card co-card" style={{ "--i": i, "--lc": note.isPinned ? "var(--amber)" : "var(--accent)" } as CSSProperties}>
+              <span className="co-band" aria-hidden="true" />
+              <div className="co-top">
+                <div className="co-name" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <span className="chip sm">{note.noteType.toLowerCase()}</span>
+                  {note.isPinned && <span className="chip sm amber"><Icon name="pin" size={11} />Pinned</span>}
+                </div>
+                {(canUpdateNotes || canDeleteNotes) && <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="btn ghost sm" aria-label="Note actions"><Icon name="dotsH" size={17} /></button></DropdownMenuTrigger><DropdownMenuContent align="end">{canUpdateNotes && <DropdownMenuItem onClick={() => openEditor(note)}><Pencil className="mr-2" size={14} />Edit</DropdownMenuItem>}{canDeleteNotes && <DropdownMenuItem className="text-destructive" onClick={() => void removeNote(note)}><Trash2 className="mr-2" size={14} />Delete</DropdownMenuItem>}</DropdownMenuContent></DropdownMenu>}
+              </div>
+              <p className="fw-text">{note.content}</p>
+              <div className="co-foot"><span className="fw-meta">Updated {new Date(note.updatedAt).toLocaleString()}</span></div>
+            </article>
+          ))}</div>}
+      </TplCard>
+    </TplPage>
     {canUpdateNotes && <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editingNote ? "Edit note" : "New deal note"}</DialogTitle><DialogDescription>This is an internal CRM note and is not sent to the customer.</DialogDescription></DialogHeader><div className="space-y-4 py-2"><div className="space-y-2"><Label htmlFor="note-content">Note</Label><Textarea id="note-content" rows={7} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Add context, next steps, or a decision..." /></div><div className="flex items-center justify-between rounded-md border border-border p-3"><div><Label htmlFor="pin-note">Pin note</Label><p className="text-xs text-muted-foreground">Keep this note at the top.</p></div><Switch id="pin-note" checked={isPinned} onCheckedChange={setIsPinned} /></div></div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button><Button onClick={() => void saveNote()} disabled={!content.trim() || isSaving} className="bg-primary hover:bg-brand-active">{isSaving && <Loader2 className="mr-2 animate-spin" size={16} />}{editingNote ? "Save changes" : "Add note"}</Button></DialogFooter></DialogContent></Dialog>}
-  </div>;
+  </>;
 }

@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Segmented } from "@/components/planora/tpl/ui";
+import { cx, Icon, TplCard, TplEmpty, TplError, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import api from "@/lib/axios";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -10,15 +11,16 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
-import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
 import { deleteCall, getCalls, logCall, updateCall } from "@/features/engagement/services/engagement-service";
 import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { getDealById, getDeals } from "@/features/projects/services/projects-service";
 import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
-import { CalendarClock, Pencil, Phone, PhoneIncoming, PhoneOutgoing, Plus, Trash2 } from "lucide-react";
 
+const outcomeTone = (outcome?: string) =>
+  outcome === "Connected" || outcome === "Interested" ? "green"
+    : outcome === "Not Interested" || outcome === "Wrong Number" ? "red"
+    : outcome === "Callback Requested" ? "amber" : "";
 const outcomes = ["Connected", "No Answer", "Voicemail", "Wrong Number", "Interested", "Not Interested", "Callback Requested"];
 const emptyCall = { direction: "Outbound", outcome: "Connected", duration: "", callNotes: "", nextAction: "", followUpDate: "", leadId: "", contactId: "", clientId: "", projectId: "" };
 const dateLabel = (value?: string) => value ? new Date(value).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "-";
@@ -175,16 +177,37 @@ export default function CallsPage() {
     setOpen(true);
   };
 
+  /* The top bar's "New Call" action. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateCalls) {
+        toast({ title: "Access denied", description: "You do not have permission to log calls.", variant: "destructive" });
+        return;
+      }
+      openCreate();
+    };
+    window.addEventListener("zodo:calls-create", onCreate);
+    return () => window.removeEventListener("zodo:calls-create", onCreate);
+  });
+
   const removeCall = (call: any) => {
     if (!window.confirm("Delete this call log? This cannot be undone.")) return;
     deleteMutation.mutate(String(call.id));
   };
 
-  const calls = callsQuery.data || [];
+  const calls = useMemo(() => callsQuery.data || [], [callsQuery.data]);
   const leadOptions = useMemo(() => [...(leadsQuery.data || []), ...(linkedLeadQuery.data && !(leadsQuery.data || []).some((lead) => String(lead.id) === contextualLeadId) ? [linkedLeadQuery.data] : [])], [contextualLeadId, leadsQuery.data, linkedLeadQuery.data]);
   const dealOptions = useMemo(() => [...(dealsQuery.data || []), ...(linkedDealQuery.data && !(dealsQuery.data || []).some((deal) => String(deal.id) === contextualDealId) ? [linkedDealQuery.data] : [])], [contextualDealId, dealsQuery.data, linkedDealQuery.data]);
   const contactOptions = useMemo(() => [...(contactsQuery.data || []), ...(linkedContactQuery.data && !(contactsQuery.data || []).some((contact) => String(contact.id) === contextualContactId) ? [linkedContactQuery.data] : [])], [contextualContactId, contactsQuery.data, linkedContactQuery.data]);
   const followUps = calls.filter((call) => call.followUpDate).length;
+  const [callQuery, setCallQuery] = useState("");
+  const [directionFilter, setDirectionFilter] = useState("all");
+  const visibleCalls = useMemo(() => {
+    const term = callQuery.trim().toLowerCase();
+    return calls.filter((call) =>
+      (directionFilter === "all" || call.direction === directionFilter)
+      && (!term || [call.nextAction, call.callNotes, call.outcome, call.direction].some((value) => String(value || "").toLowerCase().includes(term))));
+  }, [calls, callQuery, directionFilter]);
 
   useEffect(() => {
     if (!contextKey) {
@@ -241,35 +264,58 @@ export default function CallsPage() {
   ]);
 
   return (
-    <div className="min-h-full">
-      <main className="page-shell">
-        <CrmPageHeader page="/calls" actions={canCreateCalls ? <Button onClick={openCreate} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Log Call</Button> : undefined} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <WorkspaceMetric title="Total Calls" value={calls.length} icon={Phone} />
-          <WorkspaceMetric title="Outbound" value={calls.filter((call) => call.direction === "Outbound").length} icon={PhoneOutgoing} tone="blue" delay={0.04} />
-          <WorkspaceMetric title="Inbound" value={calls.filter((call) => call.direction === "Inbound").length} icon={PhoneIncoming} tone="green" delay={0.08} />
-          <WorkspaceMetric title="Follow-ups" value={followUps} icon={CalendarClock} tone="amber" delay={0.12} />
-        </div>
-        <div className="overflow-x-auto rounded-card border border-border bg-card">
-          <div className="grid min-w-[860px] grid-cols-7 border-b border-border bg-background px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground"><span className="col-span-2">Call</span><span>Direction</span><span>Outcome</span><span>Follow-up</span><span>Duration</span><span className="text-right">Actions</span></div>
-          {calls.map((call) => (
-            <div key={call.id} className="grid min-w-[860px] grid-cols-7 items-center gap-3 border-b border-border px-4 py-3 last:border-0">
-              <div className="col-span-2"><p className="font-medium text-foreground">{call.nextAction || "Sales call"}</p><p className="text-sm text-muted-foreground">{call.callNotes || "No notes"}</p></div>
-              <Badge variant="outline">{call.direction}</Badge>
-              <Badge variant="outline">{call.outcome}</Badge>
-              <span className="text-sm text-muted-foreground">{dateLabel(call.followUpDate)}</span>
-              <span className="text-sm text-muted-foreground">{call.duration ? `${call.duration} min` : "-"}</span>
-              <div className="flex justify-end gap-1">
-                {canUpdateCalls ? <Button type="button" size="icon" variant="ghost" title="Edit call" aria-label="Edit call" onClick={() => openEdit(call)}><Pencil size={15} /></Button> : null}
-                {canDeleteCalls ? <Button type="button" size="icon" variant="ghost" title="Delete call" aria-label="Delete call" disabled={deleteMutation.isPending} onClick={() => removeCall(call)} className="text-destructive hover:text-destructive"><Trash2 size={15} /></Button> : null}
+    <>
+      <TplPage
+        page="/calls"
+        actions={canCreateCalls ? <button type="button" className="btn accent" onClick={openCreate}><Icon name="plus" size={17} />Log Call</button> : undefined}
+      >
+        <TplKpis tiles={[
+          { id: "total", label: "Total Calls", value: calls.length, icon: "phone", note: "logged in the CRM" },
+          { id: "out", label: "Outbound", value: calls.filter((call) => call.direction === "Outbound").length, icon: "arrowUpRight", tone: "var(--blue)", note: "calls you made" },
+          { id: "in", label: "Inbound", value: calls.filter((call) => call.direction === "Inbound").length, icon: "arrowDownRight", tone: "var(--green)", note: "calls you received" },
+          { id: "follow", label: "Follow-ups", value: followUps, icon: "calendar", tone: "var(--amber)", note: "with a follow-up date" },
+        ]} />
+        <TplCard className="ct-table-card">
+          <div className="toolbar">
+            <label className="search-input"><Icon name="search" size={17} /><input value={callQuery} onChange={(event) => setCallQuery(event.target.value)} placeholder="Search calls" aria-label="Search calls" /></label>
+            <Segmented
+              items={[{ value: "all", label: "All", count: calls.length }, { value: "Outbound", label: "Outbound" }, { value: "Inbound", label: "Inbound" }]}
+              value={directionFilter}
+              onChange={setDirectionFilter}
+              size="sm"
+              label="Call direction"
+            />
+            <span className="grow" />
+            <span className="fw-meta">{visibleCalls.length} of {calls.length} calls</span>
+          </div>
+          {callsQuery.isLoading ? <TplLoading label="Loading calls..." />
+            : callsQuery.isError ? <TplError>Calls could not be loaded. Refresh and try again.</TplError>
+            : !calls.length ? <TplEmpty icon="phone" title="No calls logged yet." body={canCreateCalls ? "Log your first call to track outcomes and follow-ups." : undefined} />
+            : !visibleCalls.length ? <TplEmpty icon="search" title="No calls match" body="Try another search or direction." />
+            : (
+              <div className="table-wrap">
+                <table className="table ct-table">
+                  <thead><tr><th>Call</th><th>Direction</th><th>Outcome</th><th>Follow-up</th><th>Duration</th><th style={{ textAlign: "right" }}>Actions</th></tr></thead>
+                  <tbody>
+                    {visibleCalls.map((call, i) => (
+                      <tr key={call.id} style={{ "--i": i } as CSSProperties}>
+                        <td><div className="person"><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div><strong>{call.nextAction || "Sales call"}</strong><small>{call.callNotes || "No notes"}</small></div></div></td>
+                        <td><span className={cx("chip sm", call.direction === "Inbound" ? "green" : "accent")}>{call.direction}</span></td>
+                        <td><span className={cx("chip sm", outcomeTone(call.outcome))}>{call.outcome}</span></td>
+                        <td className="muted">{dateLabel(call.followUpDate)}</td>
+                        <td className="muted">{call.duration ? `${call.duration} min` : "-"}</td>
+                        <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          {canUpdateCalls ? <button type="button" className="btn ghost sm" title="Edit call" aria-label="Edit call" onClick={() => openEdit(call)}><Icon name="pencil" size={15} /></button> : null}
+                          {canDeleteCalls ? <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} title="Delete call" aria-label="Delete call" disabled={deleteMutation.isPending} onClick={() => removeCall(call)}><Icon name="trash" size={15} /></button> : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            </div>
-          ))}
-          {callsQuery.isLoading && <div className="p-8 text-center text-sm text-muted-foreground">Loading calls...</div>}
-          {callsQuery.isError && <div className="p-8 text-center text-sm text-destructive">Calls could not be loaded. Refresh and try again.</div>}
-          {!callsQuery.isLoading && !callsQuery.isError && !calls.length && <div className="p-8 text-center text-sm text-muted-foreground"><Phone className="mx-auto mb-3 text-primary" />No calls logged yet.</div>}
-        </div>
-      </main>
+            )}
+        </TplCard>
+      </TplPage>
       <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) closeCallDialog(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -329,6 +375,6 @@ export default function CallsPage() {
           <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : editingCall ? "Update Call" : "Save Call"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

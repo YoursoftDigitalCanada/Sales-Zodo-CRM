@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { Building2, ExternalLink, Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, Users, X, RefreshCw } from "lucide-react";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Avatar as TAvatar, Card, Chip, Empty, Menu, PageHead, SearchInput, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, TONE_COLOR, TplLoading, TplPage, TplPager } from "./Leads/tpl-kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -202,6 +205,8 @@ export default function OrganizationsPage() {
   const [linkedErrors, setLinkedErrors] = useState<OrganizationLinkErrors>({});
   const [linkedRefresh, setLinkedRefresh] = useState(0);
   const [form, setForm] = useState<OrgForm>(emptyForm);
+  const [orgPage, setOrgPage] = useState(1);
+  const [view, setView] = useState<"list" | "grid">("list");
   const linkedCountsReady = !linkedLoading && linkedForId === viewing?.id;
   const linkedTableState = (resource: OrganizationLink) => ({
     loading: !linkedCountsReady,
@@ -339,6 +344,19 @@ export default function OrganizationsPage() {
     setModalOpen(true);
   }
 
+  /* The top bar's "Add Organization" action. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast({ title: "Access denied", description: "You do not have permission to create organizations.", variant: "destructive" });
+        return;
+      }
+      openCreate();
+    };
+    window.addEventListener("zodo:organizations-create", onCreate);
+    return () => window.removeEventListener("zodo:organizations-create", onCreate);
+  });
+
   function openEdit(org: Organization) {
     setEditing(org);
     setForm({
@@ -436,163 +454,264 @@ export default function OrganizationsPage() {
     }
   }
 
+  const ORG_STATUS_TONE: Record<string, string> = { ACTIVE: "green", PROSPECT: "blue", INACTIVE: "muted", CHURNED: "red" };
+  const ORG_PAGE_SIZE = view === "grid" ? 12 : 15;
+  const orgPages = Math.max(1, Math.ceil(filtered.length / ORG_PAGE_SIZE));
+  const currentOrgPage = Math.min(orgPage, orgPages);
+  const pageOrgs = filtered.slice((currentOrgPage - 1) * ORG_PAGE_SIZE, currentOrgPage * ORG_PAGE_SIZE);
+  const clearAllFilters = () => { setSearch(""); setStatusFilter("ALL"); setIndustryFilter("ALL"); setTerritoryFilter("ALL"); };
+  const orgLogo = (org: Organization, size: number) =>
+    org.clientLogo ? (
+      <span className="avatar" style={{ width: size, height: size, overflow: "hidden", borderRadius: 12 }}>
+        <img src={String(org.clientLogo)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      </span>
+    ) : (
+      <TAvatar name={org.clientName} hue={hueOf(org.clientName)} size={size} />
+    );
+
   return (
-    <main className="page-shell">
-      <div className="space-y-5">
-        <CrmPageHeader page="/organizations" actions={canCreate ? <Button onClick={openCreate} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Plus size={16} className="mr-2" />Create Organization</Button> : undefined} />
+    <TplPage root="lp-page organizations-page" testId="organizations-page">
+        <PageHead eyebrow="Accounts" title="Organizations" sub="Every company you sell to, with its contacts, deals and invoices.">
+          <button type="button" className="btn outline" onClick={loadOrganizations}>
+            <TplIcon name="refresh" size={16} /> Refresh
+          </button>
+          {canCreate ? (
+            <button type="button" className="btn accent" onClick={openCreate}>
+              <TplIcon name="plus" size={17} stroke={2.4} /> Create Organization
+            </button>
+          ) : null}
+        </PageHead>
 
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            ["Organizations", stats.total, Building2, "hsl(var(--primary))"],
-            ["Active", stats.active, Users, "hsl(var(--success))"],
-            ["Invoice Revenue", formatCurrency(stats.revenue), Mail, "hsl(var(--warning))"],
-            ["Contacts", stats.contacts, Phone, "hsl(var(--info))"],
-          ].map(([label, value, Icon, color]: any, index) => (
-            <OrganizationStatCard
-              key={label}
-              title={label}
-              value={value}
-              Icon={Icon}
-              color={color}
-              delay={index * 0.05}
+        <KpiRow
+          cards={[
+            { id: "orgs", label: "Organizations", icon: "building", value: stats.total, note: `${filtered.length} in view`, color: "var(--accent)" },
+            { id: "active", label: "Active", icon: "users", value: stats.active, note: "Active accounts", color: "var(--green)", ring: stats.total ? stats.active / stats.total : 0 },
+            { id: "revenue", label: "Invoice Revenue", icon: "dollar", value: stats.revenue, fmt: (n) => formatCurrency(n), note: "Invoiced to date", color: "var(--amber)" },
+            { id: "contacts", label: "Contacts", icon: "user", value: stats.contacts, note: "Across all organizations", color: "var(--blue)" },
+          ]}
+        />
+
+        <Card className="ct-table-card" d={240}>
+          <div className="toolbar">
+            <SearchInput value={search} onChange={(value: string) => { setSearch(value); setOrgPage(1); }} placeholder="Search organizations, website, email..." />
+            <span className="grow" />
+            <TSelect
+              value={statusFilter}
+              onChange={(value: string) => { setStatusFilter(value); setOrgPage(1); }}
+              label="Status"
+              options={[
+                { value: "ALL", label: "All Statuses" },
+                { value: "ACTIVE", label: "Active" },
+                { value: "PROSPECT", label: "Prospect" },
+                { value: "INACTIVE", label: "Inactive" },
+                { value: "CHURNED", label: "Churned" },
+              ]}
             />
-          ))}
-        </div>
+            <TSelect
+              value={industryFilter}
+              onChange={(value: string) => { setIndustryFilter(value); setOrgPage(1); }}
+              label="Industry"
+              icon="briefcase"
+              options={[{ value: "ALL", label: "All Industries" }, ...uniqueIndustries.map((ind) => ({ value: String(ind), label: String(ind) }))]}
+            />
+            <TSelect
+              value={territoryFilter}
+              onChange={(value: string) => { setTerritoryFilter(value); setOrgPage(1); }}
+              label="Territory"
+              icon="globe"
+              align="right"
+              options={[{ value: "ALL", label: "All Territories" }, ...uniqueTerritories.map((terr) => ({ value: String(terr), label: String(terr) }))]}
+            />
+            <Segmented
+              size="sm"
+              iconOnly
+              label="View"
+              value={view}
+              onChange={(value: "list" | "grid") => { setView(value); setOrgPage(1); }}
+              items={[
+                { value: "list", label: "List", icon: "list" },
+                { value: "grid", label: "Cards", icon: "grid" },
+              ]}
+            />
+          </div>
 
-        <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm flex flex-col">
-          <div className="border-b border-border p-6 bg-background">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <div className="relative flex-1 sm:max-w-md">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search organizations, website, email..." className="h-10 rounded-xl border-border pl-10 focus-visible:ring-primary/20" />
-              </div>
-              <div className="flex items-center gap-2 overflow-x-auto">
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-border text-sm flex-shrink-0">
-                    <SelectValue placeholder="Status" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl">
-                    <SelectItem value="ALL" className="rounded-xl">All Statuses</SelectItem>
-                    <SelectItem value="ACTIVE" className="rounded-xl">Active</SelectItem>
-                    <SelectItem value="PROSPECT" className="rounded-xl">Prospect</SelectItem>
-                    <SelectItem value="INACTIVE" className="rounded-xl">Inactive</SelectItem>
-                    <SelectItem value="CHURNED" className="rounded-xl">Churned</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={industryFilter} onValueChange={setIndustryFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[150px] h-10 rounded-xl border-border text-sm flex-shrink-0">
-                    <SelectValue placeholder="Industry" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl max-h-64">
-                    <SelectItem value="ALL" className="rounded-xl">All Industries</SelectItem>
-                    {uniqueIndustries.map((ind) => (
-                      <SelectItem key={String(ind)} value={String(ind)} className="rounded-xl">
-                        {String(ind)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={territoryFilter} onValueChange={setTerritoryFilter}>
-                  <SelectTrigger className="w-[120px] sm:w-[140px] h-10 rounded-xl border-border text-sm flex-shrink-0">
-                    <SelectValue placeholder="Territory" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-xl max-h-64">
-                    <SelectItem value="ALL" className="rounded-xl">All Territories</SelectItem>
-                    {uniqueTerritories.map((terr) => (
-                      <SelectItem key={String(terr)} value={String(terr)} className="rounded-xl">
-                        {String(terr)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button variant="outline" onClick={loadOrganizations} className="rounded-xl h-10"><RefreshCw size={14} className="mr-2" />Refresh</Button>
-              </div>
-            </div>
-
-            {/* Active Filter Chips */}
-            {hasActiveFilters && (
-              <div className="flex items-center gap-2 mt-3 flex-wrap">
-                <span className="text-xs text-muted-foreground font-medium">Active filters:</span>
-                {search && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
-                    <Search size={10} /> "{search}"
-                    <button onClick={() => setSearch("")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
-                  </span>
-                )}
-                {statusFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
-                    Status: {statusFilter.charAt(0) + statusFilter.slice(1).toLowerCase()}
-                    <button onClick={() => setStatusFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
-                  </span>
-                )}
-                {industryFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
-                    Industry: {industryFilter}
-                    <button onClick={() => setIndustryFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
-                  </span>
-                )}
-                {territoryFilter !== "ALL" && (
-                  <span className="inline-flex items-center gap-1 px-2 py-1 bg-card border border-border text-muted-foreground rounded-lg text-xs shadow-sm">
-                    Territory: {territoryFilter}
-                    <button onClick={() => setTerritoryFilter("ALL")} className="ml-0.5 hover:text-destructive transition-colors"><X size={12} /></button>
-                  </span>
-                )}
-                <button onClick={() => { setSearch(""); setStatusFilter("ALL"); setIndustryFilter("ALL"); setTerritoryFilter("ALL"); }} className="text-xs text-primary hover:text-brand-active font-medium transition-colors ml-1">
-                  Clear all
+          {/* Active Filter Chips */}
+          {hasActiveFilters && (
+            <div className="lp-chips">
+              <span className="muted" style={{ fontSize: 12.5 }}>Active filters:</span>
+              {search && (
+                <button type="button" className="filter-chip" onClick={() => setSearch("")}>
+                  "{search}" <TplIcon name="close" size={12} />
                 </button>
-              </div>
-            )}
-          </div>
+              )}
+              {statusFilter !== "ALL" && (
+                <button type="button" className="filter-chip" onClick={() => setStatusFilter("ALL")}>
+                  Status: {statusFilter.charAt(0) + statusFilter.slice(1).toLowerCase()} <TplIcon name="close" size={12} />
+                </button>
+              )}
+              {industryFilter !== "ALL" && (
+                <button type="button" className="filter-chip" onClick={() => setIndustryFilter("ALL")}>
+                  Industry: {industryFilter} <TplIcon name="close" size={12} />
+                </button>
+              )}
+              {territoryFilter !== "ALL" && (
+                <button type="button" className="filter-chip" onClick={() => setTerritoryFilter("ALL")}>
+                  Territory: {territoryFilter} <TplIcon name="close" size={12} />
+                </button>
+              )}
+              <button type="button" className="link-btn" onClick={clearAllFilters}>
+                Clear all
+              </button>
+            </div>
+          )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-sm">
-              <thead className="bg-background text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-4 py-3">Organization</th>
-                  <th className="px-4 py-3">Website</th>
-                  <th className="px-4 py-3">Industry</th>
-                  <th className="px-4 py-3">Employees</th>
-                  <th className="px-4 py-3 text-right">Annual Revenue</th>
-                  <th className="px-4 py-3">Territory</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground"><Loader2 className="mx-auto mb-2 animate-spin" />Loading organizations...</td></tr>
-                ) : filtered.length ? filtered.map((org) => (
-                  <tr key={org.id} className="group border-l-2 border-l-transparent border-t border-border transition-colors hover:border-l-primary hover:bg-brand-hover">
-                    <td className="px-4 py-4">
-                      <button onClick={() => setViewing(org)} className="flex items-center gap-3 text-left">
-                        <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-md bg-primary/10 font-semibold text-primary">
-                          {org.clientLogo ? <img src={String(org.clientLogo)} alt="" className="h-full w-full object-cover" /> : org.clientName.slice(0, 2).toUpperCase()}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-foreground">{org.clientName}</p>
-                          <p className="text-xs text-muted-foreground">{org.primaryEmail || "-"}</p>
-                        </div>
-                      </button>
-                    </td>
-                    <td className="px-4 py-4">{org.website ? <a className="text-primary" href={withProtocol(String(org.website))} target="_blank" rel="noreferrer">{cleanWebsite(String(org.website))}</a> : "-"}</td>
-                    <td className="px-4 py-4">{org.industry || "-"}</td>
-                    <td className="px-4 py-4">{org.noOfEmployees || "-"}</td>
-                    <td className="px-4 py-4 text-right font-medium">{formatCurrency(org.annualRevenue, String(org.currency || "CAD"))}</td>
-                    <td className="px-4 py-4">{org.territory || "-"}</td>
-                    <td className="px-4 py-4">
-                      <div className="flex justify-end gap-2">
-                        {canUpdate ? <Button size="icon" variant="outline" onClick={() => openEdit(org)} aria-label={`Edit ${org.clientName}`} className="h-9 w-9 rounded-xl hover:border-primary/30 hover:bg-primary/10 hover:text-primary"><Pencil size={15} /></Button> : null}
-                        {canDelete ? <Button size="icon" variant="outline" onClick={() => removeOrganization(org)} aria-label={`Delete ${org.clientName}`} className="h-9 w-9 rounded-xl text-destructive"><Trash2 size={15} /></Button> : null}
-                      </div>
-                    </td>
+          {loading ? (
+            <TplLoading rows={5} />
+          ) : !filtered.length ? (
+            <Empty icon="building" title="No organizations found." body={hasActiveFilters ? "Try clearing the filters." : "Create your first organization to start tracking accounts."} />
+          ) : view === "grid" ? (
+            <div className="co-grid lp-grid">
+              {pageOrgs.map((org, index) => (
+                <Card
+                  key={org.id}
+                  as="article"
+                  className="co-card"
+                  style={{ "--i": index, "--lc": TONE_COLOR[ORG_STATUS_TONE[org.status] || "muted"] }}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setViewing(org)}
+                  onKeyDown={(event: React.KeyboardEvent) => {
+                    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                    event.preventDefault();
+                    setViewing(org);
+                  }}
+                >
+                  <span className="co-band" />
+                  <div className="co-top">
+                    {orgLogo(org, 46)}
+                    <div className="co-name">
+                      <h4>{org.clientName}</h4>
+                      <small>{org.website ? cleanWebsite(String(org.website)) : org.primaryEmail || "—"}</small>
+                    </div>
+                    {canUpdate || canDelete ? (
+                      <span onClick={(event) => event.stopPropagation()}>
+                        <Menu
+                          icon="dotsV"
+                          size={18}
+                          label={`Actions for ${org.clientName}`}
+                          items={[
+                            { label: "View details", icon: "eye", run: () => setViewing(org) },
+                            canUpdate ? { label: "Edit", icon: "edit", run: () => openEdit(org) } : null,
+                            canDelete ? "divider" : null,
+                            canDelete ? { label: "Delete", icon: "trash", tone: "danger", run: () => removeOrganization(org) } : null,
+                          ].filter(Boolean)}
+                        />
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="lp-chips" style={{ margin: "14px 0 0" }}>
+                    <Chip tone={ORG_STATUS_TONE[org.status] || "muted"} dot>
+                      {org.status.charAt(0) + org.status.slice(1).toLowerCase()}
+                    </Chip>
+                    {org.industry ? <Chip tone="muted">{String(org.industry)}</Chip> : null}
+                  </div>
+                  <dl className="co-stats">
+                    <div>
+                      <dt>Revenue</dt>
+                      <dd>{formatCurrency(org.annualRevenue, String(org.currency || "CAD"))}</dd>
+                    </div>
+                    <div>
+                      <dt>Employees</dt>
+                      <dd>{org.noOfEmployees || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Contacts</dt>
+                      <dd>{org.contactsCount || 0}</dd>
+                    </div>
+                    <div>
+                      <dt>Projects</dt>
+                      <dd>{org.projectsCount || 0}</dd>
+                    </div>
+                  </dl>
+                  <div className="co-foot">
+                    <span className="muted">{org.territory || "No territory"}</span>
+                    <span className="muted">{org.primaryPhone || ""}</span>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table ct-table">
+                <thead>
+                  <tr>
+                    <th>Organization</th>
+                    <th className="hide-sm">Website</th>
+                    <th className="hide-md">Industry</th>
+                    <th className="hide-md">Employees</th>
+                    <th className="num">Annual Revenue</th>
+                    <th className="hide-sm">Territory</th>
+                    <th>Status</th>
+                    <th className="td-menu" aria-label="Actions" />
                   </tr>
-                )) : (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">No organizations found.</td></tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
+                </thead>
+                <tbody>
+                  {pageOrgs.map((org, index) => (
+                    <tr key={org.id} className="click" style={{ "--i": index } as React.CSSProperties} onClick={() => setViewing(org)}>
+                      <td className="td-person">
+                        <div className="person">
+                          {orgLogo(org, 38)}
+                          <div>
+                            <strong>{org.clientName}</strong>
+                            <small>{org.primaryEmail || "-"}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="hide-sm" onClick={(event) => event.stopPropagation()}>
+                        {org.website ? <a className="lp-link" href={withProtocol(String(org.website))} target="_blank" rel="noreferrer">{cleanWebsite(String(org.website))}</a> : <span className="muted">-</span>}
+                      </td>
+                      <td className="hide-md muted">{org.industry || "-"}</td>
+                      <td className="hide-md muted">{org.noOfEmployees || "-"}</td>
+                      <td className="num">{formatCurrency(org.annualRevenue, String(org.currency || "CAD"))}</td>
+                      <td className="hide-sm muted">{org.territory || "-"}</td>
+                      <td>
+                        <Chip tone={ORG_STATUS_TONE[org.status] || "muted"} dot>
+                          {org.status.charAt(0) + org.status.slice(1).toLowerCase()}
+                        </Chip>
+                      </td>
+                      <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                        <span className="lp-acts">
+                          {canUpdate ? (
+                            <button type="button" className="icon-btn sm" onClick={() => openEdit(org)} aria-label={`Edit ${org.clientName}`} data-tip="Edit">
+                              <TplIcon name="edit" size={16} />
+                            </button>
+                          ) : null}
+                          {canDelete ? (
+                            <button type="button" className="icon-btn sm" onClick={() => removeOrganization(org)} aria-label={`Delete ${org.clientName}`} data-tip="Delete">
+                              <TplIcon name="trash" size={16} />
+                            </button>
+                          ) : null}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {!loading && filtered.length ? (
+            <TplPager
+              page={currentOrgPage}
+              pages={orgPages}
+              onPage={setOrgPage}
+              summary={
+                <>
+                  Showing <b>{(currentOrgPage - 1) * ORG_PAGE_SIZE + 1}–{Math.min(currentOrgPage * ORG_PAGE_SIZE, filtered.length)}</b> of <b>{filtered.length}</b> organizations
+                </>
+              }
+            />
+          ) : null}
+        </Card>
 
       <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={setModalOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[760px]">
@@ -803,7 +922,7 @@ export default function OrganizationsPage() {
           ) : null}
         </DialogContent>
       </Dialog>
-    </main>
+    </TplPage>
   );
 }
 

@@ -1,35 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// Ported from the Planora template (pages/Settings.jsx + pages/settings/Panels.jsx).
+// The template's Profile, Appearance, Notifications, Team and Billing panels are
+// kept in the template's order and markup, filled with the signed-in user's
+// employee profile and the workspace's real settings. CRM-only sections
+// (Company, Email, Security, General) follow in the same tab style; every
+// field, permission check and save call of the old settings page is kept.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  AlertTriangle,
-  Bell,
-  Building2,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  CreditCard,
-  Download,
-  Globe2,
-  ImageIcon,
-  Loader2,
-  Mail,
-  PenLine,
-  RefreshCw,
-  Save,
-  Settings,
-  Shield,
-  Trash2,
-  Upload,
-  UserPlus,
-  Users,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import Icon from "@/components/planora/tpl/Icon";
+import { Avatar, Card, CardHead, Chip, CountUp, Empty, Field, Modal, PageHead, Progress, Ring, Segmented, Select, Toggle } from "@/components/planora/tpl/ui";
+import { cx } from "@/components/planora/tpl/format";
+import { hueFrom } from "@/components/planora/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { logoutCurrentSession } from "@/features/auth/services/auth-service";
+import { getMyEmployeeProfile, updateMyEmployeeProfile, type EmployeeProfileEntity } from "@/features/users";
 import {
   cancelBillingSubscription,
   exportAuditLogs,
@@ -65,7 +51,6 @@ import {
   type BillingCycle,
   type BillingInvoice,
   type BillingPlanKey,
-  type BillingPlanOption,
   type BillingSettings,
   type CompanyProfile,
   type DateFormatValue,
@@ -82,10 +67,11 @@ import {
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { writeStoredNotificationPreferences } from "@/features/settings/lib/notification-preferences";
 import { getUserLocalizationSnapshot } from "@/lib/user-localization";
-import { syncLegacyThemeStorage } from "@/lib/workspace-theme";
-import useIsMobile from "@/hooks/useIsMobile";
+import { isDeviceFollowingSystemTheme, setDeviceFollowsSystemTheme, syncLegacyThemeStorage } from "@/lib/workspace-theme";
+import { ACCENTS, QUIET_HOURS, readAppearancePrefs, updateAppearancePrefs, type AppearancePrefs } from "@/lib/appearance-prefs";
+import "./settings-planora.css";
 
-type SettingsTab = "general" | "company" | "billing" | "email" | "security" | "notifications" | "team";
+type SettingsTab = "profile" | "appearance" | "notifications" | "team" | "billing" | "company" | "email" | "security" | "general";
 type WorkspaceNotificationSettings = NotificationSettings & { smsNotifications: boolean };
 
 const withSmsNotificationSetting = (
@@ -98,38 +84,69 @@ const withSmsNotificationSetting = (
     ?? fallback,
 });
 
-const notificationPreferenceItems: Array<{
-  key: keyof WorkspaceNotificationSettings;
-  label: string;
-  description: string;
-}> = [
-  { key: "emailNotifications", label: "Email notifications", description: "Email team members when leads and workflow items are assigned to them." },
-  { key: "smsNotifications", label: "SMS notifications", description: "Text team members about lead assignments when their profile has a valid phone number." },
-  { key: "pushNotifications", label: "Push notifications", description: "Send push notifications to connected devices." },
-  { key: "desktopNotifications", label: "Desktop notifications", description: "Show browser desktop notifications while signed in." },
-  { key: "weeklyDigest", label: "Weekly digest", description: "Send a weekly workspace summary." },
-  { key: "productUpdates", label: "Product updates", description: "Receive release notes and product announcements." },
+type NotificationItem = { key: keyof WorkspaceNotificationSettings; label: string; description: string };
+
+// Grouped like the template's Email / Push / In-app groups.
+const notificationGroups: Array<{ id: string; title: string; icon: string; items: NotificationItem[] }> = [
+  {
+    id: "assignments",
+    title: "Assignments",
+    icon: "mail",
+    items: [
+      { key: "emailNotifications", label: "Email notifications", description: "Email team members when leads and workflow items are assigned to them." },
+      { key: "smsNotifications", label: "SMS notifications", description: "Text team members about lead assignments when their profile has a valid phone number." },
+    ],
+  },
+  {
+    id: "devices",
+    title: "Devices",
+    icon: "bell",
+    items: [
+      { key: "pushNotifications", label: "Push notifications", description: "Send push notifications to connected devices." },
+      { key: "desktopNotifications", label: "Desktop notifications", description: "Show browser desktop notifications while signed in." },
+    ],
+  },
+  {
+    id: "digests",
+    title: "Digests & news",
+    icon: "grid",
+    items: [
+      { key: "weeklyDigest", label: "Weekly digest", description: "Send a weekly workspace summary." },
+      { key: "productUpdates", label: "Product updates", description: "Receive release notes and product announcements." },
+    ],
+  },
 ];
 
 interface SettingsTabItem {
   id: SettingsTab;
   label: string;
   description: string;
-  icon: typeof Settings;
+  icon: string;
 }
 
+// The template's five tabs first (its order, labels and icons), then the
+// CRM-only sections in the same tab style.
 const settingsTabs: SettingsTabItem[] = [
-  { id: "general", label: "General", description: "Workspace preferences", icon: Settings },
-  { id: "company", label: "Company Profile", description: "Branding and contact info", icon: Building2 },
-  { id: "billing", label: "Billing & Plans", description: "Plan limits and usage", icon: CreditCard },
-  { id: "email", label: "Email Settings", description: "Personal mailbox, sync, and templates", icon: Mail },
-  { id: "security", label: "Security", description: "Sessions, policies, and audit", icon: Shield },
-  { id: "notifications", label: "Notifications", description: "Workspace alerts", icon: Bell },
-  { id: "team", label: "Team Management", description: "Invite and manage workspace members", icon: Users },
+  { id: "profile", label: "Profile", description: "Name, avatar and contact", icon: "user" },
+  { id: "appearance", label: "Appearance", description: "Workspace light or dark theme", icon: "palette" },
+  { id: "notifications", label: "Notifications", description: "Email, SMS, push and desktop", icon: "bell" },
+  { id: "team", label: "Team", description: "Members, roles and seats", icon: "users" },
+  { id: "billing", label: "Billing", description: "Plan, usage and invoices", icon: "receipt" },
+  { id: "company", label: "Company", description: "Branding and contact info", icon: "building" },
+  { id: "email", label: "Email", description: "Personal mailbox, sync, and templates", icon: "mail" },
+  { id: "security", label: "Security", description: "Sessions, policies, and audit", icon: "shield" },
+  { id: "general", label: "General", description: "Language, time and currency", icon: "sliders" },
+];
+
+// Settings that live on their own page, kept in the same nav.
+const externalTabs = [
+  { id: "integrations", label: "Integrations", description: "Connected apps and external tools", icon: "plug", path: "/integrations" },
 ];
 
 const routeMap: Record<string, SettingsTab> = {
-  "/settings": "general",
+  "/settings": "profile",
+  "/settings/profile": "profile",
+  "/settings/appearance": "appearance",
   "/settings/general": "general",
   "/settings/company": "company",
   "/settings/billing": "billing",
@@ -140,6 +157,8 @@ const routeMap: Record<string, SettingsTab> = {
 };
 
 const reverseRouteMap: Record<SettingsTab, string> = {
+  profile: "/settings/profile",
+  appearance: "/settings/appearance",
   general: "/settings/general",
   company: "/settings/company",
   billing: "/settings/billing",
@@ -176,12 +195,18 @@ const MAX_COMPANY_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
 const MAX_EMAIL_SIGNATURE_ASSET_SIZE_BYTES = 2 * 1024 * 1024;
 const EMAIL_SIGNATURE_ASSET_TYPES = new Set(["image/svg+xml", "image/png", "image/jpeg", "image/jpg"]);
 
-const fieldClass =
-  "w-full rounded-md border border-border bg-background px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-70";
+const THEMES: Array<{ value: WorkspaceTheme | "system"; label: string; icon: string }> = [
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "dark", label: "Dark", icon: "moon" },
+  { value: "system", label: "System", icon: "monitor" },
+];
 
-const cardClass = "rounded-card border border-border bg-card p-6 shadow-sm hover:shadow-lg transition-shadow";
-const secondaryButtonClass =
-  "inline-flex h-9 items-center justify-center gap-2 rounded-card border border-border bg-card px-3 text-sm font-medium text-muted-foreground transition hover:bg-background disabled:cursor-not-allowed disabled:opacity-60 hover:bg-subtle";
+// Template "Motion & data" rows, each backed by a per-device preference.
+const MOTION_ROWS: Array<{ key: "reduced" | "live" | "compact"; icon: string; title: string; body: string }> = [
+  { key: "reduced", icon: "pause", title: "Reduce motion", body: "Turn off entrance animations, count-ups and chart draw-ins." },
+  { key: "live", icon: "bolt", title: "Live data", body: "Keep notifications and menu badges refreshing in the background while you work." },
+  { key: "compact", icon: "rows", title: "Compact density", body: "Tighter spacing so more fits on screen." },
+];
 
 function getErrorMessage(error: unknown): string {
   const maybeError = error as { response?: { data?: { message?: string } }; message?: string };
@@ -248,27 +273,22 @@ function formatBillingStatus(status: string): string {
   return normalized.replace(/_/g, " ");
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <label className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-medium text-foreground">{label}</span>
-      </div>
-      {children}
-      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
-    </label>
-  );
-}
+/* ---------------- template pieces ---------------- */
 
-function SectionHeader({ title, description, badge }: { title: string; description: string; badge?: React.ReactNode }) {
+function ThemePreview({ kind }: { kind: string }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-      </div>
-      {badge}
-    </div>
+    <span className={cx("tp", kind)} aria-hidden="true">
+      <i className="tp-band" />
+      <span className="tp-body">
+        <i className="tp-line w60" />
+        <span className="tp-cards">
+          <i />
+          <i />
+          <i />
+        </span>
+        <i className="tp-chart" />
+      </span>
+    </span>
   );
 }
 
@@ -284,87 +304,78 @@ function SaveButton({
   disabled?: boolean;
 }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={loading || disabled}
-      className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-brand-active disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
-    >
-      {loading ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-      {loading ? "Saving..." : label}
-    </button>
-  );
-}
-
-function Toggle({
-  checked,
-  onChange,
-  disabled = false,
-}: {
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={cn(
-        "relative inline-flex h-7 w-12 items-center rounded-full transition disabled:cursor-not-allowed disabled:opacity-60",
-        checked ? "bg-primary" : "bg-border"
-      )}
-    >
-      <span
-        className={cn(
-          "inline-block h-5 w-5 transform rounded-full bg-card shadow transition",
-          checked ? "translate-x-6" : "translate-x-1"
-        )}
-      />
+    <button type="button" className="btn accent" onClick={onClick} disabled={loading || disabled}>
+      <Icon name={loading ? "refresh" : "check"} size={16} stroke={2.4} className={loading ? "spin" : undefined} />
+      {loading ? "Saving…" : label}
     </button>
   );
 }
 
 function AccessDeniedCard({ label }: { label: string }) {
   return (
-    <div className={cardClass}>
-      <div className="flex items-start gap-3 rounded-md border border-destructive/10 bg-destructive/10 p-4 text-destructive">
-        <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" />
-        <div>
-          <p className="font-medium">Access restricted</p>
-          <p className="mt-1 text-sm">You do not have permission to view {label} for this workspace.</p>
-        </div>
+    <Card className="st-card" d={120}>
+      <Empty icon="lock" title="Access restricted" body={`You do not have permission to view ${label} for this workspace.`} />
+    </Card>
+  );
+}
+
+function SettingRow({ icon, tone, title, body, children, slim = false, i = 1 }: { icon?: string; tone?: string; title: ReactNode; body?: ReactNode; children?: ReactNode; slim?: boolean; i?: number }) {
+  return (
+    <div className={cx("st-row", slim ? "slim" : "rv")} style={slim ? undefined : { "--i": i }}>
+      {icon ? (
+        <span className={cx("st-row-ic", tone)}>
+          <Icon name={icon} size={18} />
+        </span>
+      ) : null}
+      <div>
+        <strong>{title}</strong>
+        {body ? <small>{body}</small> : null}
       </div>
+      {children}
     </div>
   );
 }
 
-function UsageBar({
-  label,
-  used,
-  limit,
-  percent,
-  formatter = (value: number) => String(value),
-}: {
-  label: string;
-  used: number;
-  limit: number | null;
-  percent: number;
-  formatter?: (value: number) => string;
-}) {
+function StatusLine({ ok, okText, badText }: { ok: boolean; okText: string; badText: string }) {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <span className="font-medium text-foreground">{label}</span>
-        <span className="text-muted-foreground">
-          {formatter(used)} / {limit === null ? "Unlimited" : formatter(limit)}
-        </span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-sunken">
-        <div className="h-full rounded-full bg-gradient-to-r from-primary to-brand-active" style={{ width: `${Math.min(percent, 100)}%` }} />
-      </div>
-    </div>
+    <Chip tone={ok ? "green" : "amber"} dot className="sm">
+      {ok ? okText : badText}
+    </Chip>
   );
 }
+
+const strOptions = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
+
+type ProfileForm = { firstName: string; lastName: string; email: string; position: string; phone: string; city: string };
+const EMPTY_PROFILE_FORM: ProfileForm = { firstName: "", lastName: "", email: "", position: "", phone: "", city: "" };
+const profileToForm = (profile: EmployeeProfileEntity): ProfileForm => ({
+  firstName: profile.user?.firstName || "",
+  lastName: profile.user?.lastName || "",
+  email: profile.user?.email || "",
+  position: profile.position || "",
+  phone: profile.phone || "",
+  city: profile.address?.city || "",
+});
+
+/** Keeps the signed-in user's cached name, email and phone in step (as the /profile page does). */
+const persistProfileSession = (profile: EmployeeProfileEntity) => {
+  try {
+    const storedUser = JSON.parse(window.localStorage.getItem("user") || "{}");
+    window.localStorage.setItem("user", JSON.stringify({
+      ...storedUser,
+      firstName: profile.user?.firstName || storedUser.firstName,
+      lastName: profile.user?.lastName || storedUser.lastName,
+      email: profile.user?.email || storedUser.email,
+      avatar: profile.user?.avatar || storedUser.avatar,
+      phone: profile.phone || storedUser.phone,
+    }));
+    const storedEmployee = JSON.parse(window.localStorage.getItem("employee") || "{}");
+    window.localStorage.setItem("employee", JSON.stringify({ ...storedEmployee, position: profile.position }));
+  } catch {
+    // The profile is saved even if the cached session can't be updated.
+  }
+};
+
 
 interface BillingDraftState {
   planType: BillingPlanKey;
@@ -372,7 +383,6 @@ interface BillingDraftState {
 }
 
 export default function SettingsPage() {
-  const { isMobile } = useIsMobile();
   const location = useLocation();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -380,6 +390,8 @@ export default function SettingsPage() {
   const { updateBranding } = useWorkspaceBranding();
   const canViewSettings = useHasPermission("settings.view");
   const canUpdateSettings = useHasPermission("settings.update");
+  // Plan, cycle, cancel and reactivate are guarded by tenants.manage-subscription on the backend.
+  const canManageSubscription = useHasPermission("tenants.manage-subscription");
   const canManageEmailSettings = useHasPermission("settings.manage-integrations");
   const canViewEmails = useHasPermission("emails.view");
   const canSendEmails = useHasPermission("emails.send");
@@ -394,7 +406,7 @@ export default function SettingsPage() {
   const canViewAudit = useHasPermission("audit.view");
   const canExportAudit = useHasPermission("audit.export");
   const userLocalization = useMemo(() => getUserLocalizationSnapshot(), []);
-  const [activeTab, setActiveTab] = useState<SettingsTab>(routeMap[location.pathname] || "general");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(routeMap[location.pathname] || "profile");
   const [isLoading, setIsLoading] = useState(true);
   const [savingSection, setSavingSection] = useState<string | null>(null);
 
@@ -413,6 +425,12 @@ export default function SettingsPage() {
   const [testEmailAddress, setTestEmailAddress] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState<EmailTemplateId>("TEAM_INVITE");
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
+  const [generalBase, setGeneralBase] = useState<GeneralSettings | null>(null);
+  const [companyBase, setCompanyBase] = useState<CompanyProfile | null>(null);
+  const [planModalOpen, setPlanModalOpen] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<{ id: string; name: string; invite: boolean } | null>(null);
   const [inviteForm, setInviteForm] = useState({
     email: "",
     firstName: "",
@@ -425,7 +443,7 @@ export default function SettingsPage() {
   const signatureImageInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    setActiveTab(routeMap[location.pathname] || "general");
+    setActiveTab(routeMap[location.pathname] || "profile");
   }, [location.pathname]);
 
   useEffect(() => {
@@ -446,39 +464,6 @@ export default function SettingsPage() {
   }, []);
 
   const activeTabItem = settingsTabs.find((tab) => tab.id === activeTab);
-  const showMobileSettingsIndex = isMobile && location.pathname === "/settings";
-  const mobileSettingsGroups = [
-    {
-      label: "Workspace",
-      items: [
-        settingsTabs.find((tab) => tab.id === "general"),
-        settingsTabs.find((tab) => tab.id === "company"),
-        settingsTabs.find((tab) => tab.id === "billing"),
-      ].filter(Boolean) as SettingsTabItem[],
-    },
-    {
-      label: "Communication",
-      items: [
-        settingsTabs.find((tab) => tab.id === "email"),
-        {
-          id: "integrations-external",
-          label: "Integrations",
-          description: "Connected apps and external tools",
-          icon: Globe2,
-          path: "/settings/integrations",
-        },
-      ],
-    },
-    {
-      label: "Security & Team",
-      items: [
-        settingsTabs.find((tab) => tab.id === "security"),
-        settingsTabs.find((tab) => tab.id === "notifications"),
-        settingsTabs.find((tab) => tab.id === "team"),
-      ].filter(Boolean) as Array<SettingsTabItem | { id: string; label: string; description: string; icon: typeof Settings; path: string }>,
-    },
-  ];
-
   const selectedTemplate = useMemo(
     () => emailSettings?.templates.find((template) => template.id === selectedTemplateId) || null,
     [emailSettings, selectedTemplateId]
@@ -496,6 +481,131 @@ export default function SettingsPage() {
   const canViewEmailSettings = canViewSettings || canManageEmailSettings || canViewEmails || canSendEmails;
   const canInviteUsers = canCreateUsers && canAssignRolePermissions && canViewRoles;
   const canChangeUserRoles = canUpdateUsers && canAssignRolePermissions && canViewRoles;
+
+  // Profile panel: the signed-in user's own employee profile (same API as /profile).
+  const [myProfile, setMyProfile] = useState<EmployeeProfileEntity | null>(null);
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileForm, setProfileForm] = useState<ProfileForm>(EMPTY_PROFILE_FORM);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMyEmployeeProfile()
+      .then((profile) => {
+        if (cancelled) return;
+        setMyProfile(profile);
+        setProfileForm(profileToForm(profile));
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setProfileLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const profileBase = useMemo(() => (myProfile ? profileToForm(myProfile) : EMPTY_PROFILE_FORM), [myProfile]);
+  const profileDirty = (Object.keys(profileBase) as Array<keyof ProfileForm>).some((key) => profileForm[key] !== profileBase[key]);
+  const profileEmailOk = /^\S+@\S+\.\S+$/.test(profileForm.email);
+  const profileNameOk = profileForm.firstName.trim().length > 0;
+
+  const handleSaveProfile = async () => {
+    if (!myProfile || !profileEmailOk || !profileNameOk) return;
+    setSavingSection("profile");
+    try {
+      const next = await updateMyEmployeeProfile({
+        firstName: profileForm.firstName.trim(),
+        lastName: profileForm.lastName.trim(),
+        email: profileForm.email.trim().toLowerCase(),
+        phone: profileForm.phone.trim(),
+        department: myProfile.department ?? null,
+        position: profileForm.position.trim(),
+        hireDate: myProfile.hireDate ?? null,
+        employmentType: myProfile.employmentType,
+        employmentStatus: myProfile.employmentStatus,
+        isActive: myProfile.isActive,
+        salary: myProfile.salary ?? null,
+        skills: myProfile.skills ?? [],
+        address: { ...(myProfile.address ?? {}), city: profileForm.city.trim() },
+        emergencyContact: myProfile.emergencyContact ?? {},
+      });
+      setMyProfile(next);
+      setProfileForm(profileToForm(next));
+      persistProfileSession(next);
+      toast({ title: "Profile saved", description: "Your changes are live across Zodo." });
+    } catch (error) {
+      toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await logoutCurrentSession().catch(() => undefined);
+    window.location.href = "/login";
+  };
+
+  // Appearance: the workspace theme applies and saves at once, like the template.
+  const [followSystem, setFollowSystem] = useState(() => isDeviceFollowingSystemTheme());
+  const [prefs, setPrefs] = useState<AppearancePrefs>(() => readAppearancePrefs());
+  const [previewOn, setPreviewOn] = useState(true);
+  const updatePrefs = (patch: Partial<AppearancePrefs>) => setPrefs(updateAppearancePrefs(patch));
+
+  const handleThemeChange = async (theme: WorkspaceTheme | "system") => {
+    if (theme === "system") {
+      // Per device: follow the OS, and stop applying the workspace theme here.
+      setDeviceFollowsSystemTheme(true);
+      setFollowSystem(true);
+      setTheme("system");
+      toast({ title: "Following your system theme", description: "This device now matches your operating system." });
+      return;
+    }
+    if (!general) return;
+    if (general.theme === theme) {
+      setDeviceFollowsSystemTheme(false);
+      setFollowSystem(false);
+      setTheme(theme);
+      syncLegacyThemeStorage(theme);
+      return;
+    }
+    if (!requireActionPermission(canUpdateSettings, "change the workspace theme")) return;
+    setDeviceFollowsSystemTheme(false);
+    setFollowSystem(false);
+    const previous = general;
+    setGeneral({ ...general, theme });
+    setTheme(theme);
+    syncLegacyThemeStorage(theme);
+    setSavingSection("appearance");
+    try {
+      const next = await updateGeneralSettings({ ...(generalBase ?? general), theme });
+      setGeneralBase(next);
+      setGeneral((current) => (current ? { ...current, theme: next.theme } : next));
+      toast({ title: `${theme === "dark" ? "Dark" : "Light"} theme on`, description: "Saved for this workspace." });
+    } catch (error) {
+      setGeneral(previous);
+      setTheme(previous.theme);
+      syncLegacyThemeStorage(previous.theme);
+      toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  // Tabs the signed-in user can use (Profile is open to everyone).
+  const tabAllowed: Record<SettingsTab, boolean> = {
+    profile: true,
+    appearance: canViewSettings,
+    notifications: canViewNotifications,
+    team: canViewUsers || canInviteUsers,
+    billing: canViewSettings,
+    company: canViewSettings,
+    email: canViewEmailSettings,
+    security: canViewSettings,
+    general: canViewSettings,
+  };
 
   const availableTimezones = useMemo(
     () => Array.from(new Set([userLocalization.timezone, ...(general?.timezone ? [general.timezone] : []), ...timezones])).filter(Boolean),
@@ -572,10 +682,16 @@ export default function SettingsPage() {
 
     if (generalResult.status === "fulfilled" && generalResult.value) {
       setGeneral(generalResult.value);
-      setTheme(generalResult.value.theme);
-      syncLegacyThemeStorage(generalResult.value.theme);
+      setGeneralBase(generalResult.value);
+      if (!isDeviceFollowingSystemTheme()) {
+        setTheme(generalResult.value.theme);
+        syncLegacyThemeStorage(generalResult.value.theme);
+      }
     }
-    if (companyResult.status === "fulfilled" && companyResult.value) setCompany(companyResult.value);
+    if (companyResult.status === "fulfilled" && companyResult.value) {
+      setCompany(companyResult.value);
+      setCompanyBase(companyResult.value);
+    }
     if (billingResult.status === "fulfilled" && billingResult.value) setBilling(billingResult.value);
     if (billingInvoicesResult.status === "fulfilled" && billingInvoicesResult.value) setBillingInvoices(billingInvoicesResult.value);
     if (emailResult.status === "fulfilled" && emailResult.value) {
@@ -625,8 +741,11 @@ export default function SettingsPage() {
     try {
       const next = await updateGeneralSettings(general);
       setGeneral(next);
-      setTheme(next.theme);
-      syncLegacyThemeStorage(next.theme);
+      setGeneralBase(next);
+      if (!isDeviceFollowingSystemTheme()) {
+        setTheme(next.theme);
+        syncLegacyThemeStorage(next.theme);
+      }
       toast({ title: "General settings updated", description: "Workspace preferences saved successfully." });
     } catch (error) {
       toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
@@ -654,6 +773,7 @@ export default function SettingsPage() {
         invoiceDefaultFooter: company.invoiceDefaultFooter,
       });
       setCompany(next);
+      setCompanyBase(next);
       updateBranding(next);
       if (general) {
         setGeneral({ ...general, organizationName: next.companyName || general.organizationName });
@@ -699,28 +819,29 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSaveBilling = async () => {
-    if (!requireActionPermission(canUpdateSettings, "update billing settings")) return;
-    if (!billingDraft) return;
+  const handleSaveBilling = async (override?: BillingDraftState): Promise<boolean> => {
+    if (!requireActionPermission(canManageSubscription, "update billing settings")) return false;
+    const draft = override ?? billingDraft;
+    if (!draft) return false;
     setSavingSection("billing");
     try {
-      const next = await updateBillingSettings(billingDraft);
+      const next = await updateBillingSettings(draft);
       setBilling(next);
       await refreshBillingData();
       toast({ title: "Billing updated", description: "Your workspace plan and billing cycle were saved." });
+      return true;
     } catch (error) {
       toast({ title: "Billing update failed", description: getErrorMessage(error), variant: "destructive" });
+      return false;
     } finally {
       setSavingSection(null);
     }
   };
 
   const handleCancelBilling = async () => {
-    if (!requireActionPermission(canUpdateSettings, "cancel subscription renewal")) return;
+    if (!requireActionPermission(canManageSubscription, "cancel subscription renewal")) return;
     if (!billing) return;
-    const confirmed = window.confirm("Cancel future subscription renewals for this workspace?");
-    if (!confirmed) return;
-
+    setCancelConfirmOpen(false);
     setSavingSection("billing-cancel");
     try {
       const next = await cancelBillingSubscription();
@@ -735,7 +856,7 @@ export default function SettingsPage() {
   };
 
   const handleReactivateBilling = async () => {
-    if (!requireActionPermission(canUpdateSettings, "reactivate the subscription")) return;
+    if (!requireActionPermission(canManageSubscription, "reactivate the subscription")) return;
     setSavingSection("billing-reactivate");
     try {
       const next = await reactivateBillingSubscription();
@@ -799,6 +920,55 @@ export default function SettingsPage() {
       setSavingSection(null);
     }
   };
+
+  /* The top bar's "Save Changes" action saves the open tab with that tab's own save handler.
+     Tabs without a single form save (appearance, billing, email, team) hide the top-bar button. */
+  useEffect(() => {
+    const deny = (action: string) =>
+      toast({ title: "Access denied", description: `You do not have permission to ${action}.`, variant: "destructive" });
+    const notReady = () => toast({ title: "Still loading", description: "These settings are still loading. Try again in a moment." });
+    const onSave = () => {
+      if (savingSection) return;
+      switch (activeTab) {
+        case "profile":
+          if (!myProfile) return notReady();
+          if (!profileNameOk || !profileEmailOk) {
+            toast({ title: "Check your profile", description: "A first name and a valid email are required.", variant: "destructive" });
+            return;
+          }
+          if (!profileDirty) {
+            toast({ title: "No changes to save", description: "Your profile is already up to date." });
+            return;
+          }
+          void handleSaveProfile();
+          return;
+        case "general":
+          if (!canUpdateSettings) return deny("update general settings");
+          if (!general) return notReady();
+          void handleSaveGeneral();
+          return;
+        case "company":
+          if (!canUpdateSettings) return deny("update the company profile");
+          if (!company) return notReady();
+          void handleSaveCompany();
+          return;
+        case "security":
+          if (!canUpdateSettings) return deny("update the security policy");
+          if (!security) return notReady();
+          void handleSaveSecurity();
+          return;
+        case "notifications":
+          if (!canManageNotifications) return deny("update notification preferences");
+          if (!notifications) return notReady();
+          void handleSaveNotifications();
+          return;
+        default:
+          toast({ title: "Nothing to save here", description: "Changes on this tab are saved by the actions on the page." });
+      }
+    };
+    window.addEventListener("zodo:settings-save", onSave);
+    return () => window.removeEventListener("zodo:settings-save", onSave);
+  });
 
   const handleSaveSmtp = async () => {
     if (!requireActionPermission(canManageEmailSettings, "update SMTP configuration")) return;
@@ -940,6 +1110,7 @@ export default function SettingsPage() {
         roleId: inviteForm.roleId,
       });
       setTeamMembers((current) => [result.user, ...current]);
+      setInviteOpen(false);
       setInviteForm({
         email: "",
         firstName: "",
@@ -1008,1195 +1179,1435 @@ export default function SettingsPage() {
     }
   };
 
-  if (isLoading) {
+  // The nav highlight slides to the active tab, written to the DOM like the template.
+  const tabList = useRef<HTMLDivElement | null>(null);
+  const tabIndicator = useRef<HTMLSpanElement | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const button = tabList.current?.querySelector<HTMLElement>(`[data-tab="${activeTab}"]`);
+      if (!button || !tabIndicator.current) return;
+      tabIndicator.current.style.opacity = "1";
+      tabIndicator.current.style.height = `${button.offsetHeight}px`;
+      tabIndicator.current.style.transform = `translateY(${button.offsetTop}px)`;
+    };
+    place();
+    if (typeof ResizeObserver === "undefined" || !tabList.current) return;
+    const observer = new ResizeObserver(place);
+    observer.observe(tabList.current);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  const generalDirty = Boolean(general && generalBase && JSON.stringify(general) !== JSON.stringify(generalBase));
+  const companyDirty = Boolean(
+    company && companyBase && JSON.stringify({ ...company, logoUrl: null }) !== JSON.stringify({ ...companyBase, logoUrl: null }),
+  );
+  const billingCycleValue: BillingCycle = billingDraft?.billingCycle ?? billing?.billingCycle ?? "MONTHLY";
+  const currentPlanOption = billing?.availablePlans.find((plan) => plan.key === billing.key) ?? null;
+  const billingActive = billingStatus === "ACTIVE";
+  const yearlySaving = currentPlanOption && currentPlanOption.monthlyRate > 0
+    ? Math.round((1 - currentPlanOption.yearlyRate / (currentPlanOption.monthlyRate * 12)) * 100)
+    : 0;
+  const pendingMembers = teamMembers.filter((member) => member.membershipStatus === "invited");
+  const notificationItems = notificationGroups.flatMap((group) => group.items);
+  const notificationsOn = notifications ? notificationItems.filter((item) => notifications[item.key]).length : 0;
+  const roleOptions = roles.map((role) => ({ value: role.id, label: role.name }));
+  const setCycle = (cycle: BillingCycle) => {
+    if (!billing || !canManageSubscription) return;
+    setBillingDraft((current) => ({ planType: current?.planType ?? billing.key, billingCycle: cycle }));
+  };
+
+  const toggleNotification = async (key: keyof WorkspaceNotificationSettings, next: boolean) => {
+    if (!canManageNotifications || !notifications) return;
+    if (
+      key === "desktopNotifications"
+      && next
+      && typeof window !== "undefined"
+      && "Notification" in window
+      && Notification.permission === "default"
+    ) {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        toast({
+          title: "Desktop notifications blocked",
+          description: "Allow browser notifications to enable this setting.",
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+    setNotifications({ ...notifications, [key]: next });
+  };
+
+  const updateTemplate = (patch: Partial<EmailSettings["templates"][number]>) => {
+    if (!emailSettings || !selectedTemplate) return;
+    setEmailSettings({
+      ...emailSettings,
+      templates: emailSettings.templates.map((template) => (template.id === selectedTemplate.id ? { ...template, ...patch } : template)),
+    });
+  };
+
+  /* ---------------- Profile (template ProfilePanel) ---------------- */
+  const renderProfile = () => {
+    if (profileLoading) {
+      return (
+        <Card className="st-card" d={120}>
+          <Empty icon="user" title="Loading your profile…" />
+        </Card>
+      );
+    }
+    if (!myProfile) {
+      return (
+        <Card className="st-card" d={120}>
+          <Empty
+            icon="user"
+            title="Your profile could not be loaded"
+            body="Open your employee profile to try again."
+            action={
+              <button type="button" className="btn sm accent" onClick={() => navigate("/profile")}>
+                Open employee profile
+              </button>
+            }
+          />
+        </Card>
+      );
+    }
+    const fullName = `${profileForm.firstName} ${profileForm.lastName}`.trim() || profileForm.email || "You";
+    const setField = (key: keyof ProfileForm) => (event: React.ChangeEvent<HTMLInputElement>) =>
+      setProfileForm((current) => ({ ...current, [key]: event.target.value }));
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Loader2 size={34} className="animate-spin text-primary" />
-          <p className="text-sm text-muted-foreground">Loading workspace settings...</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-        <div className="w-full">
-          <div className="crm-toolbar-row">
-            <CrmPageHeaderMeta
-              page="/settings"
-              title="Workspace Settings"
-              description={activeTabItem?.description || "Manage workspace preferences, billing, email, security, and team operations."}
-            />
-            {activeTabItem ? <span className="crm-toolbar-status-chip hidden sm:inline-flex">{activeTabItem.label}</span> : null}
-          </div>
-        </div>
-      </header>
-      <div className="page-shell xl:flex-row">
-        {isMobile ? (
-          showMobileSettingsIndex ? (
-            <div className="space-y-5">
-              {mobileSettingsGroups.map((group) => (
-                <div key={group.label} className="rounded-card border border-border bg-card p-4 shadow-sm">
-                  <h2 className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-muted-foreground">{group.label}</h2>
-                  <div className="space-y-2">
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const path = "path" in item ? item.path : reverseRouteMap[item.id];
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => navigate(path)}
-                          className="flex w-full items-center gap-3 rounded-md border border-border bg-background px-4 py-4 text-left transition hover:border-primary hover:bg-card"
-                        >
-                          <div className="rounded-md bg-card p-2.5 shadow-sm">
-                            <Icon size={18} className="text-primary" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-foreground">{item.label}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
-                          </div>
-                          <ChevronRight size={16} className="text-muted-foreground" />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+      <>
+        <Card className="st-card" d={120}>
+          <CardHead title="Profile" sub="How you appear to teammates and customers" />
+          <form
+            className="st-profile"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleSaveProfile();
+            }}
+          >
+            <div className="st-avatar rv" style={{ "--i": 1 }}>
+              {myProfile.user?.avatar ? (
+                <span className="avatar st-photo" style={{ width: 104, height: 104 }}>
+                  <img src={myProfile.user.avatar} alt={fullName} />
+                </span>
+              ) : (
+                <Avatar name={fullName} hue={hueFrom(fullName)} size={104} />
+              )}
+              <span className="st-avatar-label">{myProfile.role?.name || "Team member"}</span>
+              {myProfile.employeeNumber ? <small className="st-logo-hint">{myProfile.employeeNumber}</small> : null}
+              <button type="button" className="btn soft sm" onClick={() => navigate("/profile")}>
+                <Icon name="arrowUpRight" size={14} /> Full employee profile
+              </button>
             </div>
-          ) : null
-        ) : null}
-
-        {!isMobile && (
-        <aside className="xl:sticky xl:top-6 xl:h-[calc(100vh-3rem)] xl:w-[320px] xl:flex-shrink-0">
-          <div className="overflow-hidden rounded-card border border-border bg-card/90 p-5 shadow-sm backdrop-blur">
-            <div className="mb-6 rounded-md bg-[linear-gradient(135deg,hsl(var(--primary))_0%,hsl(var(--brand-active))_55%,#0F172A_100%)] p-5 text-white">
-              <div className="flex items-center gap-3">
-                <div className="rounded-md bg-white/15 p-3">
-                  <Settings size={22} />
-                </div>
-                <div>
-                  <h1 className="crm-toolbar-title">Workspace Settings</h1>
-                  <p className="mt-1 text-sm text-white/75">Production controls for billing, email, security, and team operations.</p>
-                </div>
+            <div className="form st-fields rv" style={{ "--i": 2 }}>
+              <div className="field-row">
+                <Field label="First name">
+                  <input className={cx("input", !profileNameOk && "invalid")} value={profileForm.firstName} onChange={setField("firstName")} />
+                </Field>
+                <Field label="Last name">
+                  <input className="input" value={profileForm.lastName} onChange={setField("lastName")} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Email" hint={!profileEmailOk ? "Enter a valid email address" : null}>
+                  <input className={cx("input", !profileEmailOk && "invalid")} type="email" value={profileForm.email} onChange={setField("email")} />
+                </Field>
+                <Field label="Job title">
+                  <input className="input" value={profileForm.position} onChange={setField("position")} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Phone">
+                  <input className="input" value={profileForm.phone} onChange={setField("phone")} />
+                </Field>
+                <Field label="Location">
+                  <input className="input" value={profileForm.city} onChange={setField("city")} placeholder="City" />
+                </Field>
+              </div>
+              <div className="st-actions">
+                <button type="button" className="btn ghost" disabled={!profileDirty} onClick={() => setProfileForm(profileBase)}>
+                  Reset
+                </button>
+                <button type="submit" className="btn accent" disabled={!profileDirty || !profileEmailOk || !profileNameOk || savingSection === "profile"}>
+                  <Icon name={savingSection === "profile" ? "refresh" : "check"} size={16} stroke={2.4} className={savingSection === "profile" ? "spin" : undefined} />
+                  {savingSection === "profile" ? "Saving…" : "Save changes"}
+                </button>
               </div>
             </div>
+          </form>
+        </Card>
 
-            <div className="space-y-2">
-              {settingsTabs.map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
+        <Card className="st-card st-danger" d={200}>
+          <CardHead title="Session & account" sub="Signed in on this browser" />
+          <div className="st-row rv" style={{ "--i": 1 }}>
+            <span className="st-row-ic">
+              <Icon name="logout" size={18} />
+            </span>
+            <div>
+              <strong>Log out</strong>
+              <small>End your session on this device.</small>
+            </div>
+            <button type="button" className="btn soft" onClick={() => setLogoutOpen(true)}>
+              Log out
+            </button>
+          </div>
+        </Card>
+      </>
+    );
+  };
+
+  /* ---------------- Appearance (template AppearancePanel) ---------------- */
+  const renderAppearance = () => {
+    const currentTheme = followSystem ? "system" : general?.theme;
+    return (
+      <>
+        <Card className="st-card" d={120}>
+          <CardHead title="Theme" sub="Light and Dark set the workspace theme; System follows this device" />
+          <div className="st-themes">
+            {THEMES.map((t, i) => (
+              <button
+                key={t.value}
+                type="button"
+                className={cx("st-theme", currentTheme === t.value && "on")}
+                onClick={() => void handleThemeChange(t.value)}
+                style={{ "--i": i }}
+                aria-pressed={currentTheme === t.value}
+                disabled={t.value !== "system" && (!general || !canUpdateSettings || savingSection === "appearance")}
+              >
+                <ThemePreview kind={t.value} />
+                <span className="st-theme-label">
+                  <Icon name={t.icon} size={16} /> {t.label}
+                  <span className="st-tick">
+                    <Icon name="check" size={12} stroke={3} />
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Card>
+
+        <Card className="st-card" d={200}>
+          <CardHead title="Accent colour" sub="Used for buttons, charts, the side band and highlights on this device" />
+          <div className="st-accents rv" style={{ "--i": 1 }}>
+            {ACCENTS.map((a) => (
+              <button key={a.id} type="button" className={cx("st-swatch", prefs.accent === a.id && "on")} style={{ "--sw": a.hex }} onClick={() => updatePrefs({ accent: a.id })} aria-pressed={prefs.accent === a.id}>
+                <span>
+                  <Icon name="check" size={16} stroke={3} />
+                </span>
+                {a.label}
+              </button>
+            ))}
+          </div>
+          <div className="st-preview rv" style={{ "--i": 2 }}>
+            <span className="eyebrow">Live preview</span>
+            <div className="st-preview-row">
+              <button type="button" className="btn accent sm">
+                <Icon name="plus" size={14} stroke={2.6} /> Primary
+              </button>
+              <Chip tone="accent" dot>
+                Proposal
+              </Chip>
+              <Toggle on={previewOn} onChange={setPreviewOn} size="sm" label="Preview toggle" />
+              <span className="st-preview-prog">
+                <Progress value={64} />
+              </span>
+              <Ring value={0.72} size={42} stroke={5}>
+                <small className="st-ring-txt">72%</small>
+              </Ring>
+            </div>
+          </div>
+        </Card>
+
+        <Card className="st-card" d={280}>
+          <CardHead title="Motion & data" sub="Fine-tune how lively Zodo feels on this device" />
+          {MOTION_ROWS.map((r, i) => (
+            <div key={r.key} className="st-row rv" style={{ "--i": i + 1 }}>
+              <span className="st-row-ic">
+                <Icon name={r.icon} size={18} />
+              </span>
+              <div>
+                <strong>{r.title}</strong>
+                <small>{r.body}</small>
+              </div>
+              <Toggle
+                on={!!prefs[r.key]}
+                label={r.title}
+                onChange={(on: boolean) => {
+                  updatePrefs({ [r.key]: on });
+                  toast({ title: `${r.title} ${on ? "on" : "off"}` });
+                }}
+              />
+            </div>
+          ))}
+          <div className="st-row rv" style={{ "--i": 4 }}>
+            <span className="st-row-ic">
+              <Icon name="replay" size={18} />
+            </span>
+            <div>
+              <strong>Intro animation</strong>
+              <small>Watch the dashboard assemble itself again.</small>
+            </div>
+            <button type="button" className="btn soft" onClick={() => navigate("/dashboard")}>
+              <Icon name="play" size={14} /> Replay intro
+            </button>
+          </div>
+        </Card>
+      </>
+    );
+  };
+
+  /* ---------------- General ---------------- */
+  const renderGeneral = () =>
+    general ? (
+      <>
+        <Card className="st-card" d={200}>
+          <CardHead title="General preferences" sub="Define the workspace language, time and currency defaults." />
+          <fieldset className="st-fieldset" disabled={!canUpdateSettings}>
+            <div className="form st-fields rv" style={{ "--i": 1 }}>
+              <div className="field-row">
+                <Field label="Organization name">
+                  <input className="input" value={general.organizationName} onChange={(event) => setGeneral({ ...general, organizationName: event.target.value })} />
+                </Field>
+                <Field label="Language">
+                  <Select block label="Language" value={general.language} options={languages} onChange={(value: string) => setGeneral({ ...general, language: value })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Currency">
+                  <Select block label="Currency" value={general.currency} options={strOptions(currencies)} onChange={(value: string) => setGeneral({ ...general, currency: value })} />
+                </Field>
+                <Field label="Date format">
+                  <Select block label="Date format" value={general.dateFormat} options={strOptions(dateFormats)} onChange={(value: DateFormatValue) => setGeneral({ ...general, dateFormat: value })} />
+                </Field>
+              </div>
+              <Field
+                label="Timezone"
+                hint="Shared schedules and automations use this workspace timezone. Each signed-in user now sees app timestamps in their own local timezone automatically."
+              >
+                <Select block label="Timezone" value={general.timezone} options={strOptions(availableTimezones)} onChange={(value: string) => setGeneral({ ...general, timezone: value })} />
+              </Field>
+              <div className="st-actions">
+                <button type="button" className="btn ghost" disabled={!generalDirty} onClick={() => generalBase && setGeneral(generalBase)}>
+                  Reset
+                </button>
+                <SaveButton onClick={handleSaveGeneral} loading={savingSection === "general"} />
+              </div>
+            </div>
+          </fieldset>
+        </Card>
+      </>
+    ) : (
+      <AccessDeniedCard label="general workspace preferences" />
+    );
+
+  /* ---------------- Company ---------------- */
+  const renderCompany = () =>
+    company ? (
+      <Card className="st-card" d={120}>
+        <CardHead title="Company profile" sub="Control how your workspace looks and how customers can contact you." />
+        <fieldset className="st-fieldset" disabled={!canUpdateSettings}>
+          <div className="st-profile">
+            <div className="st-avatar rv" style={{ "--i": 1 }}>
+              <span className="st-logo">
+                {logoPreviewUrl || company.logoUrl ? (
+                  <img src={logoPreviewUrl || company.logoUrl || ""} alt="Company logo" />
+                ) : (
+                  <Icon name="building" size={34} />
+                )}
+              </span>
+              <span className="st-avatar-label">Company logo</span>
+              <small className="st-logo-hint">PNG, JPG, WEBP, or SVG. Maximum 2MB.</small>
+              <input
+                ref={logoInputRef}
+                type="file"
+                hidden
+                accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void handleUploadLogo(file);
+                }}
+              />
+              <button type="button" className="btn soft sm" onClick={() => logoInputRef.current?.click()} disabled={savingSection === "logo"}>
+                <Icon name={savingSection === "logo" ? "refresh" : "upload"} size={14} className={savingSection === "logo" ? "spin" : undefined} />
+                {savingSection === "logo" ? "Uploading…" : "Upload logo"}
+              </button>
+            </div>
+            <div className="form st-fields rv" style={{ "--i": 2 }}>
+              <div className="field-row">
+                <Field label="Company name">
+                  <input className="input" value={company.companyName} onChange={(event) => setCompany({ ...company, companyName: event.target.value })} />
+                </Field>
+                <Field label="Primary domain">
+                  <input className="input" value={company.domain} onChange={(event) => setCompany({ ...company, domain: event.target.value })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Company email">
+                  <input className="input" type="email" value={company.email} onChange={(event) => setCompany({ ...company, email: event.target.value })} />
+                </Field>
+                <Field label="Phone">
+                  <input className="input" value={company.phone} onChange={(event) => setCompany({ ...company, phone: event.target.value })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Tax ID">
+                  <input className="input" value={company.taxId} onChange={(event) => setCompany({ ...company, taxId: event.target.value })} />
+                </Field>
+                <Field label="Address">
+                  <AddressAutocompleteInput
+                    value={company.address}
+                    onValueChange={(value) => setCompany({ ...company, address: value })}
+                    onSelectAddress={(details) => setCompany({
+                      ...company,
+                      address: details.addressLine1 || details.formattedAddress || company.address,
+                      city: details.city || "",
+                      province: details.state || "",
+                      postalCode: details.postalCode || "",
+                      country: details.country || "Canada",
+                    })}
+                    className="input"
+                    containerClassName="st-address"
+                    iconClassName="st-address-ic"
+                  />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="City">
+                  <input className="input" value={company.city || ""} onChange={(event) => setCompany({ ...company, city: event.target.value })} />
+                </Field>
+                <Field label="Province / State">
+                  <input className="input" value={company.province || ""} onChange={(event) => setCompany({ ...company, province: event.target.value })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Postal code">
+                  <input className="input" value={company.postalCode || ""} onChange={(event) => setCompany({ ...company, postalCode: event.target.value })} />
+                </Field>
+                <Field label="Country">
+                  <input className="input" value={company.country || ""} onChange={(event) => setCompany({ ...company, country: event.target.value })} />
+                </Field>
+              </div>
+              <Field
+                label="Default invoice footer / payment instructions"
+                hint="Saved per tenant and prefilled on every new invoice. Use this for bank details, e-transfer instructions, late fees, conditions, or any footer note."
+              >
+                <textarea
+                  className="input st-tall"
+                  value={company.invoiceDefaultFooter || ""}
+                  onChange={(event) => setCompany({ ...company, invoiceDefaultFooter: event.target.value })}
+                  placeholder="Example: Please send e-transfer payments to billing@example.com. Bank transfer details: Transit, institution, and account number. Late payments may be subject to fees."
+                />
+              </Field>
+              <div className="st-actions">
+                <button
+                  type="button"
+                  className="btn ghost"
+                  disabled={!companyDirty}
+                  onClick={() => companyBase && setCompany({ ...companyBase, logoUrl: company.logoUrl })}
+                >
+                  Reset
+                </button>
+                <SaveButton onClick={handleSaveCompany} loading={savingSection === "company"} />
+              </div>
+            </div>
+          </div>
+        </fieldset>
+      </Card>
+    ) : (
+      <AccessDeniedCard label="company profile settings" />
+    );
+
+  /* ---------------- Billing ---------------- */
+  const renderBilling = () => {
+    if (!billing) return <AccessDeniedCard label="billing and plan details" />;
+    const meters = [
+      { label: "Users", icon: "users", used: billing.usage.users.used, max: billing.usage.users.limit, percent: billing.usage.users.percent, format: (value: number) => value.toLocaleString("en-US") },
+      { label: "Contacts", icon: "user", used: billing.usage.contacts.used, max: billing.usage.contacts.limit, percent: billing.usage.contacts.percent, format: (value: number) => value.toLocaleString("en-US") },
+      { label: "Storage", icon: "layers", used: billing.usage.storage.usedBytes, max: billing.usage.storage.limitBytes, percent: billing.usage.storage.percent, format: formatBytes },
+      { label: "API calls", icon: "bolt", used: billing.usage.apiCalls.used, max: billing.usage.apiCalls.limit, percent: billing.usage.apiCalls.percent, format: (value: number) => value.toLocaleString("en-US") },
+    ];
+    const selectedPrice = billingCycleValue === "YEARLY"
+      ? selectedBillingPlan?.yearlyRate ?? billing.yearlyRate
+      : selectedBillingPlan?.monthlyRate ?? billing.monthlyRate;
+    return (
+      <>
+        <div className="st-two st-billing-top">
+          <Card className={cx("st-card st-plan", billingActive && "pro")} d={120}>
+            <span className="st-plan-glow" aria-hidden="true" />
+            <div className="st-plan-head rv" style={{ "--i": 0 }}>
+              <span className="eyebrow">Current plan · {formatBillingStatus(billing.status)}</span>
+              <Segmented
+                size="sm"
+                className="round"
+                label="Billing cycle"
+                items={[
+                  { value: "MONTHLY", label: "Monthly" },
+                  { value: "YEARLY", label: "Yearly" },
+                ]}
+                value={billingCycleValue}
+                onChange={setCycle}
+              />
+            </div>
+            <h3 className="rv" style={{ "--i": 1 }}>
+              {billing.name}
+              {billingActive ? <Icon name="crown" size={20} /> : null}
+            </h3>
+            <p className="st-plan-price rv" style={{ "--i": 2 }}>
+              <strong>{formatMoney(billing.currentRate)}</strong>
+              <span>{billing.billingCycle === "YEARLY" ? "billed yearly" : "billed monthly"}</span>
+            </p>
+            <ul className="st-plan-feat rv" style={{ "--i": 3 }}>
+              {(currentPlanOption?.features ?? billing.features).slice(0, 4).map((feature) => (
+                <li key={feature}>
+                  <Icon name="check" size={14} stroke={2.6} /> {feature}
+                </li>
+              ))}
+            </ul>
+            <div className="st-plan-foot rv" style={{ "--i": 4 }}>
+              <button type="button" className={cx("btn", billingActive ? "on-accent" : "accent")} onClick={() => setPlanModalOpen(true)}>
+                <Icon name={billingActive ? "sliders" : "crown"} size={16} /> Change plan
+              </button>
+              <small>
+                {billingIsDirty && selectedBillingPlan
+                  ? `${selectedBillingPlan.name} ${billingCycleValue === "YEARLY" ? "yearly" : "monthly"} selected · ${formatMoney(selectedPrice)}`
+                  : billingIsCancelled
+                    ? "This workspace will not renew until you reactivate it."
+                    : billing.nextBillingDate
+                      ? `Renews on ${formatDateTime(billing.nextBillingDate)}`
+                      : "No renewal is scheduled yet."}
+              </small>
+            </div>
+          </Card>
+
+          <Card className="st-card" d={200}>
+            <CardHead title="Subscription" sub="Payments and renewal for this workspace" />
+            <SettingRow icon="dollar" title={formatMoney(billing.totalPaid)} body="Total paid · lifetime subscription payments" />
+            <SettingRow
+              icon="calendar"
+              i={2}
+              title={billingIsCancelled ? formatDateTime(billing.cancelledAt) : billing.nextBillingDate ? formatDateTime(billing.nextBillingDate) : "Not scheduled"}
+              body={billingIsCancelled ? "Cancelled on" : "Next billing date"}
+            />
+            <SettingRow icon="clock" i={3} title={billing.subscribedSince ? formatDateTime(billing.subscribedSince) : "Not started"} body="Subscribed since" />
+            <div className="st-actions rv" style={{ "--i": 4 }}>
+              {billingIsCancelled ? (
+                <button type="button" className="btn soft sm" onClick={handleReactivateBilling} disabled={!canManageSubscription || savingSection === "billing-reactivate"}>
+                  <Icon name="refresh" size={14} className={savingSection === "billing-reactivate" ? "spin" : undefined} />
+                  {savingSection === "billing-reactivate" ? "Reactivating…" : "Reactivate"}
+                </button>
+              ) : (
+                <button type="button" className="btn danger sm" onClick={() => setCancelConfirmOpen(true)} disabled={!canManageSubscription || savingSection === "billing-cancel"}>
+                  <Icon name="close" size={14} />
+                  {savingSection === "billing-cancel" ? "Cancelling…" : "Cancel renewal"}
+                </button>
+              )}
+              {billingIsDirty ? (
+                <SaveButton onClick={() => void handleSaveBilling()} loading={savingSection === "billing"} label="Save billing" disabled={!canManageSubscription} />
+              ) : null}
+            </div>
+          </Card>
+        </div>
+
+        <Card className="st-card" d={280}>
+          <CardHead title="Usage" sub="Current workspace usage against your plan allowances" />
+          <div className="st-meters">
+            {meters.map((meter, index) => {
+              const over = meter.max !== null && meter.used > meter.max;
+              const percent = meter.max === null ? Math.min(meter.percent, 100) : Math.min(100, meter.percent);
+              return (
+                <div key={meter.label} className={cx("st-meter rv", over && "over")} style={{ "--i": index + 1 }}>
+                  <div className="st-meter-top">
+                    <span className="st-row-ic">
+                      <Icon name={meter.icon} size={16} />
+                    </span>
+                    <strong>{meter.label}</strong>
+                    <span className="st-meter-val">
+                      {meter.format(meter.used)} / {meter.max === null ? "∞" : meter.format(meter.max)}
+                    </span>
+                  </div>
+                  <Progress value={percent} color={over || percent > 90 ? "var(--red)" : percent > 70 ? "var(--amber)" : "var(--accent)"} />
+                  {over ? (
+                    <button type="button" className="st-over" onClick={() => setPlanModalOpen(true)}>
+                      Over your plan limit — change plan <Icon name="arrowRight" size={13} />
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="st-card" d={360}>
+          <CardHead title="Invoices" sub="Recent subscription billing records for this workspace" />
+          {billingInvoices.length ? (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Invoice</th>
+                    <th>Date</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {billingInvoices.map((invoice, index) => (
+                    <tr key={invoice.id} style={{ "--i": index }}>
+                      <td>
+                        <span className="st-inv">
+                          <span className="st-row-ic">
+                            <Icon name="receipt" size={16} />
+                          </span>
+                          <b>{invoice.label}</b>
+                        </span>
+                      </td>
+                      <td>{invoice.status === "PAID" ? `Paid on ${formatDateTime(invoice.billedAt)}` : `Due ${formatDateTime(invoice.dueAt)}`}</td>
+                      <td>
+                        <b>{formatMoney(invoice.amount)}</b>
+                      </td>
+                      <td>
+                        <Chip tone={invoice.status === "PAID" ? "green" : "amber"} dot className="sm">
+                          {invoice.status === "PAID" ? "Paid" : "Upcoming"}
+                        </Chip>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted st-none">No billing invoices are available yet for this workspace.</p>
+          )}
+        </Card>
+      </>
+    );
+  };
+
+  /* ---------------- Email ---------------- */
+  const renderEmail = () => {
+    if (!emailSettings) return <AccessDeniedCard label="email configuration" />;
+    const signatureAssets = [
+      { kind: "logo" as const, label: "Logo", description: "Brand mark shown above your signature.", url: emailSettings.smtp.signatureLogoUrl, inputRef: signatureLogoInputRef, icon: "image" },
+      { kind: "signature" as const, label: "Signature", description: "Uploaded handwritten or designed sign-off.", url: emailSettings.smtp.signatureImageUrl, inputRef: signatureImageInputRef, icon: "pencil" },
+    ];
+    const smtp = emailSettings.smtp;
+    const imap = emailSettings.imap;
+    return (
+      <>
+        <Card className="st-card" d={120}>
+          <CardHead
+            title="Personal mailbox"
+            sub="The SMTP and IMAP settings below are tied to your user account. Zodo Mail, lead/client quick-send, and test email all use this same mailbox."
+          />
+          <SettingRow
+            icon="mail"
+            title={emailSettings.mailboxAddress || "No personal mailbox is connected yet"}
+            body={emailSettings.mailboxAddress ? "Your personal mailbox powers all email actions" : "Add your SMTP and IMAP details below to connect one."}
+          >
+            <span className="st-chips">
+              <StatusLine ok={smtp.configured} okText="SMTP ready" badText="SMTP incomplete" />
+              <StatusLine ok={imap.configured} okText="IMAP ready" badText="IMAP incomplete" />
+            </span>
+          </SettingRow>
+        </Card>
+
+        <Card className="st-card" d={200}>
+          <CardHead title="Personal SMTP configuration" sub="Use your own mailbox for Zodo Mail sends, lead/client quick-send, and test email delivery.">
+            <StatusLine ok={smtp.configured} okText="SMTP configured for your account" badText="SMTP incomplete for your account" />
+          </CardHead>
+          <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
+            <div className="form st-fields rv" style={{ "--i": 1 }}>
+              <div className="field-row">
+                <Field label="SMTP host">
+                  <input className="input" value={smtp.host} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, host: event.target.value } })} />
+                </Field>
+                <Field label="Port">
+                  <input
+                    className="input"
+                    type="number"
+                    value={smtp.port}
+                    onChange={(event) => {
+                      const port = Number(event.target.value || 0);
+                      setEmailSettings({ ...emailSettings, smtp: { ...smtp, port, encryption: normalizeSmtpEncryptionForPort(port, smtp.encryption) } });
+                    }}
+                  />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Username">
+                  <input className="input" value={smtp.username} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, username: event.target.value } })} />
+                </Field>
+                <Field label="Password">
+                  <input className="input" type="password" value={smtp.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, passwordMasked: event.target.value } })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Encryption">
+                  <Select
+                    block
+                    label="SMTP encryption"
+                    value={smtp.encryption}
+                    options={strOptions(emailEncryptions)}
+                    onChange={(encryption: EmailSettings["smtp"]["encryption"]) =>
+                      setEmailSettings({ ...emailSettings, smtp: { ...smtp, encryption, port: getSmtpPortForEncryption(encryption, smtp.port) } })
+                    }
+                  />
+                </Field>
+                <Field label="Sender name">
+                  <input className="input" value={smtp.senderName} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, senderName: event.target.value } })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Sender email">
+                  <input className="input" type="email" value={smtp.senderEmail} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, senderEmail: event.target.value } })} />
+                </Field>
+                <span />
+              </div>
+              <Field label="Signature text" hint="Stored with your mailbox profile for future personal email defaults.">
+                <textarea className="input" value={smtp.signature} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, signature: event.target.value } })} />
+              </Field>
+              <div className="field">
+                <span className="field-label">Signature images</span>
+                <small className="field-hint">Add a logo and handwritten signature. SVG, PNG, JPG, and JPEG files up to 2MB are supported.</small>
+                <div className="st-sig">
+                  {signatureAssets.map((asset) => {
+                    const isUploading = savingSection === `signature-${asset.kind}`;
+                    return (
+                      <div key={asset.kind} className="st-sig-card">
+                        <span className="st-sig-prev">
+                          {asset.url ? <img src={asset.url} alt={`${asset.label} preview`} /> : <Icon name={asset.icon} size={26} />}
+                        </span>
+                        <span className="st-sig-txt">
+                          <strong>{asset.label}</strong>
+                          <small>{asset.description}</small>
+                          <span className="st-sig-actions">
+                            <button type="button" className="btn soft sm" disabled={isUploading} onClick={() => asset.inputRef.current?.click()}>
+                              <Icon name={isUploading ? "refresh" : "upload"} size={14} className={isUploading ? "spin" : undefined} />
+                              {asset.url ? "Replace" : "Upload"}
+                            </button>
+                            {asset.url ? (
+                              <button type="button" className="btn ghost sm" disabled={isUploading} onClick={() => void handleRemoveSignatureAsset(asset.kind)}>
+                                <Icon name="trash" size={14} /> Remove
+                              </button>
+                            ) : null}
+                          </span>
+                        </span>
+                        <input
+                          ref={asset.inputRef}
+                          type="file"
+                          hidden
+                          accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
+                          onChange={(event) => {
+                            const file = event.target.files?.[0];
+                            if (file) void handleUploadSignatureAsset(asset.kind, file);
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <p className="st-note blue">
+                <Icon name="info" size={15} />
+                Use port 465 with SSL/TLS, or port 587 with STARTTLS. Gmail needs an App Password, Microsoft 365 needs SMTP AUTH enabled, and some providers block SMTP from VPS servers until the server IP is allowed.
+              </p>
+              <p className="st-note amber">
+                <Icon name="shield" size={15} />
+                For reliable inbox delivery, the authenticated SMTP username is used as the From address. A different Sender email is used as Reply-To. Configure SPF, DKIM, and DMARC for your sending domain to reduce spam placement.
+              </p>
+              <div className="st-actions">
+                <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} />
+              </div>
+            </div>
+          </fieldset>
+        </Card>
+
+        <Card className="st-card" d={280}>
+          <CardHead title="Personal IMAP configuration" sub="Connect your mailbox for Zodo Mail inbox sync. Each user must connect their own mailbox.">
+            <StatusLine ok={imap.configured} okText="IMAP configured for your account" badText="IMAP incomplete for your account" />
+          </CardHead>
+          <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
+            <div className="form st-fields rv" style={{ "--i": 1 }}>
+              <div className="field-row">
+                <Field label="IMAP host">
+                  <input className="input" value={imap.host} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, host: event.target.value } })} />
+                </Field>
+                <Field label="Port">
+                  <input
+                    className="input"
+                    type="number"
+                    value={imap.port}
+                    onChange={(event) => {
+                      const port = Number(event.target.value || 0);
+                      setEmailSettings({ ...emailSettings, imap: { ...imap, port, encryption: normalizeImapEncryptionForPort(port, imap.encryption) } });
+                    }}
+                  />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Username">
+                  <input className="input" value={imap.username} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, username: event.target.value } })} />
+                </Field>
+                <Field label="Password">
+                  <input className="input" type="password" value={imap.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, passwordMasked: event.target.value } })} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Encryption">
+                  <Select
+                    block
+                    label="IMAP encryption"
+                    value={imap.encryption}
+                    options={strOptions(emailEncryptions)}
+                    onChange={(encryption: EmailSettings["imap"]["encryption"]) =>
+                      setEmailSettings({ ...emailSettings, imap: { ...imap, encryption, port: getImapPortForEncryption(encryption, imap.port) } })
+                    }
+                  />
+                </Field>
+                <span />
+              </div>
+              <div className="st-actions">
+                <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} />
+              </div>
+            </div>
+          </fieldset>
+        </Card>
+
+        <Card className="st-card" d={360}>
+          <CardHead title="Test email & templates" sub="Verify your own mailbox delivery and manage workspace email templates." />
+          <div className="st-mail-split">
+            <div className="st-mail-side rv" style={{ "--i": 1 }}>
+              <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
+                <div className="form">
+                  <Field label="Send a test email">
+                    <input className="input" type="email" value={testEmailAddress} onChange={(event) => setTestEmailAddress(event.target.value)} />
+                  </Field>
+                  <button type="button" className="btn soft block" onClick={handleSendTestEmail} disabled={savingSection === "test-email"}>
+                    <Icon name={savingSection === "test-email" ? "refresh" : "send"} size={15} className={savingSection === "test-email" ? "spin" : undefined} />
+                    {savingSection === "test-email" ? "Sending…" : "Send test email"}
+                  </button>
+                </div>
+              </fieldset>
+              <span className="field-label st-tpl-label">Templates</span>
+              <div className="st-tpl-list">
+                {emailSettings.templates.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className={cx("st-tpl-item", selectedTemplateId === template.id && "on")}
+                    onClick={() => setSelectedTemplateId(template.id)}
+                  >
+                    <strong>{template.name}</strong>
+                    <small>{template.subject}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+            {selectedTemplate ? (
+              <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
+                <div className="form rv" style={{ "--i": 2 }}>
+                  <Field label="Subject">
+                    <input className="input" value={selectedTemplate.subject} onChange={(event) => updateTemplate({ subject: event.target.value })} />
+                  </Field>
+                  <Field label="HTML body">
+                    <textarea className="input st-tall" value={selectedTemplate.bodyHtml} onChange={(event) => updateTemplate({ bodyHtml: event.target.value })} />
+                  </Field>
+                  <Field label="Plain text body">
+                    <textarea className="input st-tall" value={selectedTemplate.bodyText} onChange={(event) => updateTemplate({ bodyText: event.target.value })} />
+                  </Field>
+                  <div className="st-actions">
+                    <SaveButton onClick={handleSaveTemplate} loading={savingSection === "template"} label="Save template" />
+                  </div>
+                </div>
+              </fieldset>
+            ) : (
+              <p className="muted st-none">Pick a template to edit it.</p>
+            )}
+          </div>
+        </Card>
+      </>
+    );
+  };
+
+  /* ---------------- Security ---------------- */
+  const renderSecurity = () =>
+    security ? (
+      <>
+        <Card className="st-card" d={120}>
+          <CardHead title="Security policy" sub="Set the authentication requirements and access guardrails for this workspace." />
+          <fieldset className="st-fieldset" disabled={!canUpdateSettings}>
+            <SettingRow icon="shield" title="Require two-factor authentication" body="Owners and admins can require 2FA for every member.">
+              <Toggle on={security.enforce2FA} label="Require two-factor authentication" onChange={(next: boolean) => setSecurity({ ...security, enforce2FA: next })} />
+            </SettingRow>
+            <div className="form st-fields rv" style={{ "--i": 2 }}>
+              <div className="field-row">
+                <Field label="Password minimum length">
+                  <input className="input" type="number" value={security.passwordMinLength} onChange={(event) => setSecurity({ ...security, passwordMinLength: Number(event.target.value || 8) })} />
+                </Field>
+                <Field label="Session timeout (minutes)">
+                  <input className="input" type="number" value={security.sessionTimeoutMinutes} onChange={(event) => setSecurity({ ...security, sessionTimeoutMinutes: Number(event.target.value || 30) })} />
+                </Field>
+              </div>
+              <Field label="IP whitelist" hint="One IP address per line. Leave empty to allow all.">
+                <textarea
+                  className="input"
+                  value={security.ipWhitelist.join("\n")}
+                  onChange={(event) =>
+                    setSecurity({ ...security, ipWhitelist: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean) })
+                  }
+                />
+              </Field>
+              <div className="st-actions">
+                <SaveButton onClick={handleSaveSecurity} loading={savingSection === "security"} />
+              </div>
+            </div>
+          </fieldset>
+        </Card>
+
+        <Card className="st-card" d={200}>
+          <CardHead title="Active sessions" sub="Current active sessions for your account." />
+          {sessions.length ? (
+            sessions.map((session, index) => (
+              <SettingRow
+                key={session.id}
+                icon="monitor"
+                i={index + 1}
+                title={
+                  <>
+                    {session.device}
+                    {session.current ? <em className="st-you">Current</em> : null}
+                  </>
+                }
+                body={`${session.browser} · ${session.ip} · ${session.location} · Last active ${formatDateTime(session.lastActive)}`}
+              >
+                <button type="button" className="btn soft sm" disabled={session.current || !canUpdateSettings} onClick={() => void handleRevokeSession(session.id)}>
+                  Revoke
+                </button>
+              </SettingRow>
+            ))
+          ) : (
+            <p className="muted st-none">No active sessions were found.</p>
+          )}
+        </Card>
+
+        {canViewAudit ? (
+          <Card className="st-card" d={280}>
+            <CardHead title="Audit log" sub="Recent profile, security, export, and access events for this workspace.">
+              {canExportAudit ? (
+                <button type="button" className="btn outline sm" onClick={handleExportAudit}>
+                  <Icon name="download" size={14} /> Export CSV
+                </button>
+              ) : null}
+            </CardHead>
+            {auditLogs.length ? (
+              <div className="table-wrap">
+                <table className="table st-audit">
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>User</th>
+                      <th>IP</th>
+                      <th>When</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs.map((log, index) => (
+                      <tr key={log.id} style={{ "--i": index }}>
+                        <td>
+                          <span className="st-audit-ev">
+                            <b>{log.description}</b>
+                            <small>
+                              {log.module} · {log.action}
+                            </small>
+                          </span>
+                        </td>
+                        <td>{log.user ? `${log.user.firstName} ${log.user.lastName}` : "System"}</td>
+                        <td>{log.ipAddress || "Unknown"}</td>
+                        <td>{formatDateTime(log.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="muted st-none">No audit events have been recorded yet.</p>
+            )}
+          </Card>
+        ) : (
+          <AccessDeniedCard label="audit logs" />
+        )}
+      </>
+    ) : (
+      <AccessDeniedCard label="security settings" />
+    );
+
+  /* ---------------- Notifications ---------------- */
+  const renderNotifications = () =>
+    notifications ? (
+      <>
+      <Card className="st-card" d={120}>
+        <CardHead title="Notifications" sub={`${notificationsOn} of ${notificationItems.length} alerts on`}>
+          {canManageNotifications ? (
+            <button type="button" className="btn outline sm" onClick={handleSaveNotifications} disabled={savingSection === "notifications"}>
+              <Icon name={savingSection === "notifications" ? "refresh" : "check"} size={14} className={savingSection === "notifications" ? "spin" : undefined} />
+              {savingSection === "notifications" ? "Saving…" : "Save"}
+            </button>
+          ) : null}
+        </CardHead>
+        <fieldset className="st-fieldset" disabled={!canManageNotifications}>
+          <div className="st-groups">
+            {notificationGroups.map((group, groupIndex) => (
+              <section key={group.id} className="st-group rv" style={{ "--i": groupIndex + 1 }}>
+                <h5>
+                  <Icon name={group.icon} size={16} /> {group.title}
+                </h5>
+                {group.items.map((item) => (
+                  <SettingRow key={item.key} slim title={item.label} body={item.description}>
+                    <Toggle on={Boolean(notifications[item.key])} label={item.label} onChange={(next: boolean) => void toggleNotification(item.key, next)} />
+                  </SettingRow>
+                ))}
+              </section>
+            ))}
+          </div>
+        </fieldset>
+      </Card>
+      <Card className="st-card" d={200}>
+        <CardHead title="Quiet hours" sub="Hold back desktop notifications on this device while you’re off the clock" />
+        <div className="st-row rv" style={{ "--i": 1 }}>
+          <span className="st-row-ic">
+            <Icon name="moon" size={18} />
+          </span>
+          <div>
+            <strong>Do not disturb</strong>
+            <small>{prefs.quiet === "off" ? "Notifications arrive any time." : "Alerts still land in the bell; they just don’t pop up."}</small>
+          </div>
+          <Select value={prefs.quiet} onChange={(quiet: AppearancePrefs["quiet"]) => updatePrefs({ quiet })} align="end" label="Quiet hours" options={QUIET_HOURS} />
+        </div>
+      </Card>
+      </>
+    ) : (
+      <AccessDeniedCard label="notification settings" />
+    );
+
+  /* ---------------- Team ---------------- */
+  const renderTeam = () => {
+    if (!canViewUsers && !canInviteUsers) return <AccessDeniedCard label="team management" />;
+    const seats = billing?.usage.users;
+    return (
+      <>
+        <Card className="st-card" d={120}>
+          <CardHead title="Team members" sub={canViewUsers ? `${teamMembers.length} ${teamMembers.length === 1 ? "person" : "people"} in your workspace` : "Invite new members and assign their role"}>
+            {canInviteUsers ? (
+              <button type="button" className="btn accent sm" onClick={() => setInviteOpen(true)}>
+                <Icon name="userPlus" size={15} /> Invite
+              </button>
+            ) : null}
+          </CardHead>
+          {!canViewUsers ? (
+            <p className="muted st-none">Your role can invite members but cannot view the team directory.</p>
+          ) : teamMembers.length === 0 ? (
+            <p className="muted st-none">No workspace members were found.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="table st-team">
+                <thead>
+                  <tr>
+                    <th>Member</th>
+                    <th>Role</th>
+                    <th>Last login</th>
+                    <th>Status</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {teamMembers.map((member, index) => {
+                    const name = member.fullName || member.email;
+                    const status = member.membershipStatus;
+                    return (
+                      <tr key={member.id} style={{ "--i": index }}>
+                        <td>
+                          <span className="person">
+                            <Avatar name={name} hue={hueFrom(name)} size={36} />
+                            <span>
+                              <strong>
+                                {name}
+                                {myProfile?.user?.email && member.email.toLowerCase() === myProfile.user.email.toLowerCase() ? <em className="st-you">You</em> : null}
+                              </strong>
+                              <small>{member.email}</small>
+                            </span>
+                          </span>
+                        </td>
+                        <td>
+                          {canChangeUserRoles ? (
+                            <Select
+                              className="st-role"
+                              label={`Role for ${name}`}
+                              value={member.role?.id || ""}
+                              options={member.role ? roleOptions : [{ value: "", label: "Unassigned" }, ...roleOptions]}
+                              onChange={(roleId: string) => {
+                                if (roleId && roleId !== member.role?.id) void handleRoleChange(member.id, roleId);
+                              }}
+                            />
+                          ) : (
+                            <Chip tone="accent">
+                              <Icon name="shield" size={12} /> {member.role?.name || "Unassigned"}
+                            </Chip>
+                          )}
+                        </td>
+                        <td>{formatDateTime(member.lastLoginAt)}</td>
+                        <td>
+                          <Chip tone={status === "active" ? "green" : status === "invited" ? "amber" : "red"} dot className="sm">
+                            {status.charAt(0).toUpperCase() + status.slice(1)}
+                          </Chip>
+                        </td>
+                        <td className="st-td-act">
+                          {canDeleteUsers ? (
+                            <button type="button" className="icon-btn sm st-del" onClick={() => setRemoveTarget({ id: member.id, name, invite: false })} aria-label={`Remove ${name}`} data-tip="Remove">
+                              <Icon name="trash" size={16} />
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+
+        {canViewUsers ? (
+          <div className="st-two">
+            {seats ? (
+              <Card className="st-card" d={200}>
+                <CardHead title="Seats" sub={`Users included in your ${billing?.name ?? ""} plan`} />
+                <div className="st-seats rv" style={{ "--i": 1 }}>
+                  <Ring value={seats.limit ? Math.min(1, seats.used / seats.limit) : 0} size={86} stroke={9}>
+                    <strong>
+                      <CountUp value={seats.used} />
+                      <small>/{seats.limit === null ? "∞" : seats.limit}</small>
+                    </strong>
+                  </Ring>
+                  <p>
+                    {seats.limit === null ? (
+                      <>
+                        <b>Unlimited seats</b> on your plan.
+                      </>
+                    ) : (
+                      <>
+                        <b>
+                          {Math.max(0, seats.limit - seats.used)} seat{seats.limit - seats.used === 1 ? "" : "s"}
+                        </b>{" "}
+                        left on your plan. Invited members count once they join.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </Card>
+            ) : null}
+            <Card className="st-card" d={280}>
+              <CardHead title="Pending invites" sub={pendingMembers.length ? `${pendingMembers.length} waiting to join` : "Everyone has joined"} />
+              {pendingMembers.length ? (
+                <ul className="st-invites">
+                  {pendingMembers.map((member, index) => (
+                    <li key={member.id} className="rv" style={{ "--i": index + 1 }}>
+                      <span className="st-row-ic">
+                        <Icon name="mail" size={16} />
+                      </span>
+                      <span>
+                        <strong>{member.email}</strong>
+                        <small>{member.role?.name || "No role"}</small>
+                      </span>
+                      {canDeleteUsers ? (
+                        <button type="button" className="link-btn st-revoke" onClick={() => setRemoveTarget({ id: member.id, name: member.email, invite: true })}>
+                          Revoke
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted st-none">No pending invites.</p>
+              )}
+            </Card>
+          </div>
+        ) : null}
+      </>
+    );
+  };
+
+  const panels: Record<SettingsTab, () => ReactNode> = {
+    profile: renderProfile,
+    appearance: renderAppearance,
+    general: renderGeneral,
+    company: renderCompany,
+    billing: renderBilling,
+    email: renderEmail,
+    security: renderSecurity,
+    notifications: renderNotifications,
+    team: renderTeam,
+  };
+
+  const navItems = [
+    ...settingsTabs.filter((tab) => tabAllowed[tab.id]).map((tab) => ({ ...tab, path: reverseRouteMap[tab.id] })),
+    ...(canViewSettings || canManageEmailSettings ? externalTabs : []),
+  ];
+
+  return (
+    <div className="pl-tpl">
+      <div className="st-page">
+        <PageHead eyebrow="Workspace" title="Settings" sub="Manage workspace preferences, billing, email, security, and team operations." />
+
+        <div className="st-mobile-tabs rv" style={{ "--i": 0 }}>
+          <Segmented
+            size="sm"
+            label="Settings section"
+            items={navItems.map((tab) => ({ value: tab.id, label: tab.label, icon: tab.icon }))}
+            value={activeTab}
+            onChange={(id: string) => {
+              const item = navItems.find((tab) => tab.id === id);
+              if (item && item.id !== activeTab) navigate(item.path);
+            }}
+          />
+        </div>
+
+        <div className="st-layout">
+          <Card as="nav" className="st-nav" d={60} aria-label="Settings sections">
+            <div className="st-tabs" ref={tabList}>
+              <span className="st-ind" ref={tabIndicator} />
+              {navItems.map((tab, index) => {
+                const internal = tab.id in reverseRouteMap;
+                const on = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => navigateToTab(tab.id)}
-                    className={cn(
-                      "flex w-full items-start gap-3 rounded-md px-4 py-3 text-left transition",
-                      active ? "bg-primary/5 text-primary" : "hover:bg-background text-muted-foreground"
-                    )}
+                    type="button"
+                    data-tab={tab.id}
+                    className={cx("st-tab rv", on && "on")}
+                    style={{ "--i": index }}
+                    onClick={() => (internal ? navigateToTab(tab.id as SettingsTab) : navigate(tab.path))}
+                    aria-current={on ? "page" : undefined}
                   >
-                    <div className={cn("rounded-md p-2.5", active ? "bg-primary/10" : "bg-subtle")}>
-                      <Icon size={18} />
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold">{tab.label}</div>
-                      <div className={cn("mt-0.5 text-xs", active ? "text-primary/80" : "text-muted-foreground")}>{tab.description}</div>
-                    </div>
+                    <span className="st-tab-ic">
+                      <Icon name={tab.icon} size={18} />
+                    </span>
+                    <span className="st-tab-txt">
+                      <strong>{tab.label}</strong>
+                      <small>{tab.description}</small>
+                    </span>
+                    {tab.id === "billing" && billing && !billingActive ? <em className="st-tab-badge">{formatBillingStatus(billing.status)}</em> : null}
+                    {!internal ? <Icon name="arrowUpRight" size={15} className="st-tab-out" /> : null}
                   </button>
                 );
               })}
             </div>
+            <button type="button" className="st-help rv" style={{ "--i": navItems.length }} onClick={() => navigate("/help")}>
+              <Icon name="help" size={18} />
+              <span>
+                <strong>Need a hand?</strong>
+                <small>Open the help center</small>
+              </span>
+            </button>
+          </Card>
+
+          <div key={activeTab} className="st-panel">
+            {isLoading && activeTab !== "profile" ? (
+              <Card className="st-card" d={120}>
+                <Empty icon="refresh" title="Loading workspace settings…" body={activeTabItem?.description} />
+              </Card>
+            ) : (
+              panels[activeTab]()
+            )}
           </div>
-        </aside>
-        )}
-
-        {(!isMobile || !showMobileSettingsIndex) && (
-        <main className="flex-1 space-y-6">
-          {isMobile && activeTabItem ? (
-            <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-background/95 px-4 pb-4 pt-1 backdrop-blur sm:hidden">
-              <button
-                type="button"
-                onClick={() => navigate("/settings")}
-                className="mb-3 inline-flex items-center gap-2 text-sm font-medium text-primary"
-              >
-                <ChevronLeft size={16} />
-                Back to settings
-              </button>
-              <div className="rounded-card border border-border bg-card p-4 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-md bg-primary/10 p-2.5">
-                    <activeTabItem.icon size={18} className="text-primary" />
-                  </div>
-                  <div>
-                    <h1 className="text-lg font-semibold text-foreground">{activeTabItem.label}</h1>
-                    <p className="mt-1 text-xs text-muted-foreground">{activeTabItem.description}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-          {activeTab === "general" && (
-            <div className="space-y-6">
-              {general ? (
-                <div className={cardClass}>
-                  <SectionHeader title="General Preferences" description="Define the workspace language, time behavior, and visual defaults." />
-                  <fieldset disabled={!canUpdateSettings} className="contents">
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2">
-                    <Field label="Organization name">
-                      <input className={fieldClass} value={general.organizationName} onChange={(event) => setGeneral({ ...general, organizationName: event.target.value })} />
-                    </Field>
-                    <Field label="Language">
-                      <select className={fieldClass} value={general.language} onChange={(event) => setGeneral({ ...general, language: event.target.value })}>
-                        {languages.map((language) => (
-                          <option key={language.value} value={language.value}>
-                            {language.label}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Timezone" hint="Shared schedules and automations use this workspace timezone. Each signed-in user now sees app timestamps in their own local timezone automatically.">
-                      <select className={fieldClass} value={general.timezone} onChange={(event) => setGeneral({ ...general, timezone: event.target.value })}>
-                        {availableTimezones.map((timezone) => (
-                          <option key={timezone} value={timezone}>
-                            {timezone}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Currency">
-                      <select className={fieldClass} value={general.currency} onChange={(event) => setGeneral({ ...general, currency: event.target.value })}>
-                        {currencies.map((currency) => (
-                          <option key={currency} value={currency}>
-                            {currency}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Date format">
-                      <select className={fieldClass} value={general.dateFormat} onChange={(event) => setGeneral({ ...general, dateFormat: event.target.value as DateFormatValue })}>
-                        {dateFormats.map((format) => (
-                          <option key={format} value={format}>
-                            {format}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Workspace theme">
-                      <div className="flex gap-3">
-                        {(["light", "dark"] as WorkspaceTheme[]).map((theme) => (
-                          <button
-                            key={theme}
-                            type="button"
-                            onClick={() => setGeneral({ ...general, theme })}
-                            className={cn(
-                              "flex flex-1 items-center justify-center gap-2 rounded-md border px-4 py-3 text-sm font-medium transition",
-                              general.theme === theme
-                                ? "border-primary bg-primary/5 text-primary"
-                                : "border-border bg-background text-muted-foreground"
-                            )}
-                          >
-                            {theme === "light" ? "Light" : "Dark"}
-                          </button>
-                        ))}
-                      </div>
-                    </Field>
-                  </div>
-                  <div className="mt-6 flex justify-end">
-                    <SaveButton onClick={handleSaveGeneral} loading={savingSection === "general"} />
-                  </div>
-                  </fieldset>
-                </div>
-              ) : (
-                <AccessDeniedCard label="general workspace preferences" />
-              )}
-            </div>
-          )}
-
-          {activeTab === "company" && (
-            <div className="space-y-6">
-              {company ? (
-                <div className={cardClass}>
-                  <SectionHeader title="Company Profile" description="Control how your workspace looks and how customers can contact you." />
-                  <fieldset disabled={!canUpdateSettings} className="contents">
-                  <div className="mt-6 grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-                    <div className="rounded-md border border-dashed border-border bg-background p-5">
-                      <p className="text-sm font-medium text-foreground">Company logo</p>
-                      <p className="mt-1 text-xs text-muted-foreground">PNG, JPG, WEBP, or SVG. Maximum 2MB.</p>
-                      <div className="mt-5 flex aspect-square items-center justify-center overflow-hidden rounded-md bg-card">
-                        {logoPreviewUrl || company.logoUrl ? (
-                          <img src={logoPreviewUrl || company.logoUrl || ""} alt="Company logo" className="h-full w-full object-contain p-4" />
-                        ) : (
-                          <div className="text-center text-sm text-muted-foreground">
-                            <Building2 size={28} className="mx-auto mb-2 text-muted-foreground" />
-                            No logo uploaded
-                          </div>
-                        )}
-                      </div>
-                      <input
-                        ref={logoInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
-                        className="hidden"
-                        onChange={(event) => {
-                          const file = event.target.files?.[0];
-                          if (file) {
-                            void handleUploadLogo(file);
-                          }
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => logoInputRef.current?.click()}
-                        className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition hover:border-primary"
-                      >
-                        {savingSection === "logo" ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                        {savingSection === "logo" ? "Uploading..." : "Upload logo"}
-                      </button>
-                    </div>
-
-                    <div className="grid gap-5 lg:grid-cols-2">
-                      <Field label="Company name">
-                        <input className={fieldClass} value={company.companyName} onChange={(event) => setCompany({ ...company, companyName: event.target.value })} />
-                      </Field>
-                      <Field label="Primary domain">
-                        <input className={fieldClass} value={company.domain} onChange={(event) => setCompany({ ...company, domain: event.target.value })} />
-                      </Field>
-                      <Field label="Company email">
-                        <input className={fieldClass} type="email" value={company.email} onChange={(event) => setCompany({ ...company, email: event.target.value })} />
-                      </Field>
-                      <Field label="Phone">
-                        <input className={fieldClass} value={company.phone} onChange={(event) => setCompany({ ...company, phone: event.target.value })} />
-                      </Field>
-                      <Field label="Tax ID">
-                        <input className={fieldClass} value={company.taxId} onChange={(event) => setCompany({ ...company, taxId: event.target.value })} />
-                      </Field>
-                      <Field label="Address">
-                        <AddressAutocompleteInput
-                          value={company.address}
-                          onValueChange={(value) => setCompany({ ...company, address: value })}
-                          onSelectAddress={(details) => setCompany({
-                            ...company,
-                            address: details.addressLine1 || details.formattedAddress || company.address,
-                            city: details.city || "",
-                            province: details.state || "",
-                            postalCode: details.postalCode || "",
-                            country: details.country || "Canada",
-                          })}
-                          className={fieldClass}
-                          iconClassName="text-muted-foreground"
-                        />
-                      </Field>
-                      <Field label="City">
-                        <input className={fieldClass} value={company.city || ""} onChange={(event) => setCompany({ ...company, city: event.target.value })} />
-                      </Field>
-                      <Field label="Province / State">
-                        <input className={fieldClass} value={company.province || ""} onChange={(event) => setCompany({ ...company, province: event.target.value })} />
-                      </Field>
-                      <Field label="Postal code">
-                        <input className={fieldClass} value={company.postalCode || ""} onChange={(event) => setCompany({ ...company, postalCode: event.target.value })} />
-                      </Field>
-                      <Field label="Country">
-                        <input className={fieldClass} value={company.country || ""} onChange={(event) => setCompany({ ...company, country: event.target.value })} />
-                      </Field>
-                      <div className="lg:col-span-2">
-                        <Field
-                          label="Default invoice footer / payment instructions"
-                          hint="Saved per tenant and prefilled on every new invoice. Use this for bank details, e-transfer instructions, late fees, conditions, or any footer note."
-                        >
-                          <textarea
-                            className={`${fieldClass} min-h-[140px] resize-y leading-6`}
-                            value={company.invoiceDefaultFooter || ""}
-                            onChange={(event) => setCompany({ ...company, invoiceDefaultFooter: event.target.value })}
-                            placeholder="Example: Please send e-transfer payments to billing@example.com. Bank transfer details: Transit, institution, and account number. Late payments may be subject to fees."
-                          />
-                        </Field>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-6 flex justify-end">
-                    <SaveButton onClick={handleSaveCompany} loading={savingSection === "company"} />
-                  </div>
-                  </fieldset>
-                </div>
-              ) : (
-                <AccessDeniedCard label="company profile settings" />
-              )}
-            </div>
-          )}
-
-          {activeTab === "billing" && (
-            billing ? (
-              <div className="space-y-6">
-                <div className={cardClass}>
-                  <SectionHeader
-                    title={`${billing.name} Plan`}
-                    description="Manage your workspace subscription, switch billing cadence, and review usage against current plan limits."
-                    badge={
-                      <div className="rounded-full bg-primary/5 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-                        {formatBillingStatus(billing.status)}
-                      </div>
-                    }
-                  />
-                  <div className="mt-6 rounded-md border border-border bg-background p-5">
-                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">Billing cycle</p>
-                        <p className="mt-1 text-sm text-muted-foreground">Choose how this workspace should renew going forward.</p>
-                      </div>
-                      <div className="inline-flex rounded-card border border-border bg-card p-1">
-                        {(["MONTHLY", "YEARLY"] as BillingCycle[]).map((cycle) => (
-                          <button
-                            key={cycle}
-                            type="button"
-                            disabled={!canUpdateSettings}
-                            onClick={() => setBillingDraft((current) => current ? { ...current, billingCycle: cycle } : { planType: billing.key, billingCycle: cycle })}
-                            className={cn(
-                              "rounded-md px-4 py-2 text-sm font-medium transition",
-                              billingDraft?.billingCycle === cycle
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "text-muted-foreground hover:bg-background"
-                            )}
-                          >
-                            {cycle === "YEARLY" ? "Yearly" : "Monthly"}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="mt-5 grid grid-cols-2 gap-4 xl:grid-cols-3">
-                      {billing.availablePlans.map((plan: BillingPlanOption) => {
-                        const selected = billingDraft?.planType === plan.key;
-                        const isCurrentPlan = billing.key === plan.key && billing.billingCycle === billingDraft?.billingCycle;
-                        const displayPrice = billingDraft?.billingCycle === "YEARLY" ? plan.yearlyRate : plan.monthlyRate;
-                        const originalYearlyPrice = plan.monthlyRate * 12;
-
-                        return (
-                          <button
-                            key={plan.key}
-                            type="button"
-                            disabled={!canUpdateSettings}
-                            onClick={() => setBillingDraft((current) => ({ planType: plan.key, billingCycle: current?.billingCycle || billing.billingCycle }))}
-                            className={cn(
-                              "rounded-md border p-5 text-left transition",
-                              selected
-                                ? "border-primary bg-card shadow-md ring-4 ring-primary/20"
-                                : "border-border bg-card hover:border-primary"
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-4">
-                              <div>
-                                <p className="text-base font-semibold text-foreground">{plan.name}</p>
-                                <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
-                              </div>
-                              {isCurrentPlan ? (
-                                <span className="rounded-full bg-success/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-success">
-                                  Current
-                                </span>
-                              ) : null}
-                            </div>
-
-                            <div className="mt-5">
-                              {billingDraft?.billingCycle === "YEARLY" ? (
-                                <div className="space-y-2">
-                                  <div className="flex items-end gap-2">
-                                    <span className="text-lg font-medium text-muted-foreground line-through">{formatMoney(originalYearlyPrice)}</span>
-                                    <span className="rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-success">
-                                      10% off
-                                    </span>
-                                  </div>
-                                  <div className="flex items-end gap-2">
-                                    <span className="text-3xl font-semibold text-foreground">{formatMoney(displayPrice)}</span>
-                                    <span className="pb-1 text-sm text-muted-foreground">/year</span>
-                                  </div>
-                                </div>
-                              ) : (
-                                <div className="flex items-end gap-2">
-                                  <span className="text-3xl font-semibold text-foreground">{formatMoney(displayPrice)}</span>
-                                  <span className="pb-1 text-sm text-muted-foreground">/month</span>
-                                </div>
-                              )}
-                            </div>
-
-                            {billingDraft?.billingCycle === "YEARLY" ? (
-                              <p className="mt-2 text-xs font-medium text-primary">
-                                {formatMoney(plan.monthlyRate)} per month when billed yearly
-                              </p>
-                            ) : (
-                              <p className="mt-2 text-xs text-muted-foreground">
-                                {formatMoney(plan.yearlyRate)} if billed yearly
-                              </p>
-                            )}
-
-                            <div className="mt-4 grid grid-cols-2 gap-3 text-xs text-muted-foreground">
-                              <div className="rounded-md bg-background px-3 py-2">
-                                <p className="font-semibold text-foreground">Users</p>
-                                <p className="mt-1">{formatPlanLimit(plan.limits.users)}</p>
-                              </div>
-                              <div className="rounded-md bg-background px-3 py-2">
-                                <p className="font-semibold text-foreground">Contacts</p>
-                                <p className="mt-1">{formatPlanLimit(plan.limits.contacts)}</p>
-                              </div>
-                              <div className="rounded-md bg-background px-3 py-2">
-                                <p className="font-semibold text-foreground">Storage</p>
-                                <p className="mt-1">{formatPlanLimit(plan.limits.storageBytes, formatBytes)}</p>
-                              </div>
-                              <div className="rounded-md bg-background px-3 py-2">
-                                <p className="font-semibold text-foreground">API calls</p>
-                                <p className="mt-1">{formatPlanLimit(plan.limits.apiCalls)}</p>
-                              </div>
-                            </div>
-
-                            <div className="mt-4 space-y-2">
-                              {plan.features.map((feature) => (
-                                <div key={feature} className="flex items-start gap-2 text-sm text-muted-foreground">
-                                  <CheckCircle2 size={15} className="mt-0.5 text-primary" />
-                                  <span>{feature}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <div className="mt-5 flex flex-col gap-3 rounded-card border border-border bg-card p-4 lg:flex-row lg:items-center lg:justify-between">
-                      <div>
-                        <p className="text-sm font-semibold text-foreground">
-                          {selectedBillingPlan ? `${selectedBillingPlan.name} ${billingDraft?.billingCycle === "YEARLY" ? "yearly" : "monthly"} plan selected` : "Select a plan"}
-                        </p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {billingIsCancelled
-                            ? "This workspace will not renew until you reactivate it."
-                            : billing.nextBillingDate
-                              ? `Next renewal scheduled for ${formatDateTime(billing.nextBillingDate)}.`
-                              : "No renewal is scheduled yet for this workspace."}
-                        </p>
-                      </div>
-                      <div className="flex flex-col gap-3 sm:flex-row">
-                        {billingIsCancelled ? (
-                          <button
-                            type="button"
-                            onClick={handleReactivateBilling}
-                            disabled={!canUpdateSettings || savingSection === "billing-reactivate"}
-                            className="inline-flex items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-primary disabled:cursor-not-allowed disabled:opacity-70"
-                          >
-                            {savingSection === "billing-reactivate" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                            {savingSection === "billing-reactivate" ? "Reactivating..." : "Reactivate"}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={handleCancelBilling}
-                            disabled={!canUpdateSettings || savingSection === "billing-cancel"}
-                            className="inline-flex items-center justify-center gap-2 rounded-md border border-destructive/10 bg-destructive/10 px-4 py-2.5 text-sm font-medium text-destructive transition hover:bg-destructive/15 disabled:cursor-not-allowed disabled:opacity-70"
-                          >
-                            {savingSection === "billing-cancel" ? <Loader2 size={15} className="animate-spin" /> : <AlertTriangle size={15} />}
-                            {savingSection === "billing-cancel" ? "Cancelling..." : "Cancel renewal"}
-                          </button>
-                        )}
-                        <SaveButton
-                          onClick={handleSaveBilling}
-                          loading={savingSection === "billing"}
-                          label={billingIsDirty ? "Save billing" : "Confirm plan"}
-                          disabled={!canUpdateSettings}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-                    <div className="rounded-md bg-foreground p-5 text-background">
-                      <p className="text-xs uppercase tracking-[0.18em] text-white/65">Current rate</p>
-                      <p className="mt-3 text-3xl font-semibold">{formatMoney(billing.currentRate)}</p>
-                      <p className="mt-2 text-sm text-white/70">{billing.billingCycle === "YEARLY" ? "Billed yearly" : "Billed monthly"}</p>
-                    </div>
-                    <div className="rounded-md bg-background p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Total paid</p>
-                      <p className="mt-3 text-3xl font-semibold text-foreground">{formatMoney(billing.totalPaid)}</p>
-                      <p className="mt-2 text-sm text-muted-foreground">Lifetime subscription payments</p>
-                    </div>
-                    <div className="rounded-md bg-background p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Selected plan price</p>
-                      <p className="mt-3 text-3xl font-semibold text-foreground">
-                        {formatMoney(billingDraft?.billingCycle === "YEARLY" ? selectedBillingPlan?.yearlyRate || billing.yearlyRate : selectedBillingPlan?.monthlyRate || billing.monthlyRate)}
-                      </p>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        {billingDraft?.billingCycle === "YEARLY" ? "Yearly charge for the selected plan" : "Monthly charge for the selected plan"}
-                      </p>
-                    </div>
-                    <div className="rounded-md bg-background p-5">
-                      <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">{billingIsCancelled ? "Cancelled on" : "Next billing date"}</p>
-                      <p className="mt-3 text-lg font-semibold text-foreground">
-                        {billingIsCancelled ? formatDateTime(billing.cancelledAt) : billing.nextBillingDate ? formatDateTime(billing.nextBillingDate) : "Not scheduled"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Usage Tracking" description="Track current workspace usage against your plan allowances." />
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2">
-                    <UsageBar label="Users" used={billing.usage.users.used} limit={billing.usage.users.limit} percent={billing.usage.users.percent} />
-                    <UsageBar label="Contacts" used={billing.usage.contacts.used} limit={billing.usage.contacts.limit} percent={billing.usage.contacts.percent} />
-                    <UsageBar
-                      label="Storage"
-                      used={billing.usage.storage.usedBytes}
-                      limit={billing.usage.storage.limitBytes}
-                      percent={billing.usage.storage.percent}
-                      formatter={formatBytes}
-                    />
-                    <UsageBar label="API calls" used={billing.usage.apiCalls.used} limit={billing.usage.apiCalls.limit} percent={billing.usage.apiCalls.percent} />
-                  </div>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Billing Invoices" description="Recent subscription billing records for this workspace." />
-                  <div className="mt-6 space-y-3">
-                    {billingInvoices.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
-                        No billing invoices are available yet for this workspace.
-                      </div>
-                    ) : (
-                      billingInvoices.map((invoice) => (
-                        <div key={invoice.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <p className="font-medium text-foreground">{invoice.label}</p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              {invoice.status === "PAID" ? `Paid on ${formatDateTime(invoice.billedAt)}` : `Due ${formatDateTime(invoice.dueAt)}`}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <span className={cn("rounded-full px-3 py-1 text-xs font-semibold", invoice.status === "PAID" ? "bg-success/10 text-success" : "bg-warning/15 text-warning")}>
-                              {invoice.status}
-                            </span>
-                            <span className="text-sm font-semibold text-foreground">{formatMoney(invoice.amount)}</span>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <AccessDeniedCard label="billing and plan details" />
-            )
-          )}
-
-          {activeTab === "email" && (
-            emailSettings ? (
-              <div className="space-y-6">
-                <div className={cardClass}>
-                  <div className="flex items-start gap-3 rounded-md border border-border bg-background p-4">
-                    <Mail size={18} className="mt-0.5 text-primary" />
-                    <div className="space-y-1">
-                      <p className="font-medium text-foreground">Your personal mailbox powers all email actions</p>
-                      <p className="text-sm text-muted-foreground">
-                        The SMTP and IMAP settings below are tied to your user account. Zodo Mail, lead/client quick-send, and test email all use this same mailbox.
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {emailSettings.mailboxAddress
-                          ? `Currently connected as ${emailSettings.mailboxAddress}.`
-                          : "No personal mailbox is connected yet."}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Personal SMTP Configuration" description="Use your own mailbox for Zodo Mail sends, lead/client quick-send, and test email delivery." />
-                  <fieldset disabled={!canManageEmailSettings} className="contents">
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2">
-                    <Field label="SMTP host">
-                      <input className={fieldClass} value={emailSettings.smtp.host} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, host: event.target.value } })} />
-                    </Field>
-                    <Field label="Port">
-                      <input
-                        className={fieldClass}
-                        type="number"
-                        value={emailSettings.smtp.port}
-                        onChange={(event) => {
-                          const port = Number(event.target.value || 0);
-                          setEmailSettings({
-                            ...emailSettings,
-                            smtp: {
-                              ...emailSettings.smtp,
-                              port,
-                              encryption: normalizeSmtpEncryptionForPort(port, emailSettings.smtp.encryption),
-                            },
-                          });
-                        }}
-                      />
-                    </Field>
-                    <Field label="Username">
-                      <input className={fieldClass} value={emailSettings.smtp.username} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, username: event.target.value } })} />
-                    </Field>
-                    <Field label="Password">
-                      <input className={fieldClass} type="password" value={emailSettings.smtp.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, passwordMasked: event.target.value } })} />
-                    </Field>
-                    <Field label="Encryption">
-                      <select
-                        className={fieldClass}
-                        value={emailSettings.smtp.encryption}
-                        onChange={(event) => {
-                          const encryption = event.target.value as typeof emailSettings.smtp.encryption;
-                          setEmailSettings({
-                            ...emailSettings,
-                            smtp: {
-                              ...emailSettings.smtp,
-                              encryption,
-                              port: getSmtpPortForEncryption(encryption, emailSettings.smtp.port),
-                            },
-                          });
-                        }}
-                      >
-                        {emailEncryptions.map((encryption) => (
-                          <option key={encryption} value={encryption}>
-                            {encryption}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Sender name">
-                      <input className={fieldClass} value={emailSettings.smtp.senderName} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, senderName: event.target.value } })} />
-                    </Field>
-                    <Field label="Sender email">
-                      <input className={fieldClass} type="email" value={emailSettings.smtp.senderEmail} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, senderEmail: event.target.value } })} />
-                    </Field>
-                    <Field label="Signature text" hint="Stored with your mailbox profile for future personal email defaults.">
-                      <textarea className={cn(fieldClass, "min-h-[120px]")} value={emailSettings.smtp.signature} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...emailSettings.smtp, signature: event.target.value } })} />
-                    </Field>
-                    <div className="lg:col-span-2">
-                      <div className="mb-2">
-                        <p className="text-sm font-medium text-foreground">Signature images</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Add a logo and handwritten signature. SVG, PNG, JPG, and JPEG files up to 2MB are supported.
-                        </p>
-                      </div>
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        {([
-                          {
-                            kind: "logo" as const,
-                            label: "Logo",
-                            description: "Brand mark shown above your signature.",
-                            url: emailSettings.smtp.signatureLogoUrl,
-                            inputRef: signatureLogoInputRef,
-                            icon: ImageIcon,
-                          },
-                          {
-                            kind: "signature" as const,
-                            label: "Signature",
-                            description: "Uploaded handwritten or designed sign-off.",
-                            url: emailSettings.smtp.signatureImageUrl,
-                            inputRef: signatureImageInputRef,
-                            icon: PenLine,
-                          },
-                        ]).map((asset) => {
-                          const AssetIcon = asset.icon;
-                          const isUploading = savingSection === `signature-${asset.kind}`;
-                          return (
-                            <div key={asset.kind} className="rounded-md border border-border p-4">
-                              <div className="flex min-h-[92px] items-center gap-4">
-                                <div className="flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed border-border bg-background p-2">
-                                  {asset.url ? (
-                                    <img src={asset.url} alt={`${asset.label} preview`} className="max-h-full max-w-full object-contain" />
-                                  ) : (
-                                    <AssetIcon className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
-                                  )}
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="text-sm font-semibold text-foreground">{asset.label}</p>
-                                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{asset.description}</p>
-                                </div>
-                              </div>
-                              <input
-                                ref={asset.inputRef}
-                                type="file"
-                                className="hidden"
-                                accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg"
-                                onChange={(event) => {
-                                  const file = event.target.files?.[0];
-                                  if (file) void handleUploadSignatureAsset(asset.kind, file);
-                                }}
-                              />
-                              <div className="mt-3 flex flex-wrap gap-2">
-                                <button
-                                  type="button"
-                                  className={secondaryButtonClass}
-                                  disabled={isUploading}
-                                  onClick={() => asset.inputRef.current?.click()}
-                                >
-                                  {isUploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                                  {asset.url ? "Replace" : "Upload"}
-                                </button>
-                                {asset.url ? (
-                                  <button
-                                    type="button"
-                                    className={secondaryButtonClass}
-                                    disabled={isUploading}
-                                    onClick={() => void handleRemoveSignatureAsset(asset.kind)}
-                                  >
-                                    <Trash2 size={15} />
-                                    Remove
-                                  </button>
-                                ) : null}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-4 rounded-md border border-info/10 bg-info/10 p-3 text-xs leading-5 text-info">
-                    Use port 465 with SSL/TLS, or port 587 with STARTTLS. Gmail needs an App Password, Microsoft 365 needs SMTP AUTH enabled, and some providers block SMTP from VPS servers until the server IP is allowed.
-                  </div>
-                  <div className="mt-3 rounded-md border border-warning/10 bg-warning/10 p-3 text-xs leading-5 text-warning">
-                    For reliable inbox delivery, the authenticated SMTP username is used as the From address. A different Sender email is used as Reply-To. Configure SPF, DKIM, and DMARC for your sending domain to reduce spam placement.
-                  </div>
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-                      {emailSettings.smtp.configured ? <CheckCircle2 size={14} className="text-success" /> : <AlertTriangle size={14} className="text-warning" />}
-                      {emailSettings.smtp.configured ? "SMTP configured for your account" : "SMTP incomplete for your account"}
-                    </div>
-                    <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} />
-                  </div>
-                  </fieldset>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Personal IMAP Configuration" description="Connect your mailbox for Zodo Mail inbox sync. Each user must connect their own mailbox." />
-                  <fieldset disabled={!canManageEmailSettings} className="contents">
-                  <div className="mt-6 grid gap-5 lg:grid-cols-2">
-                    <Field label="IMAP host">
-                      <input className={fieldClass} value={emailSettings.imap.host} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...emailSettings.imap, host: event.target.value } })} />
-                    </Field>
-                    <Field label="Port">
-                      <input
-                        className={fieldClass}
-                        type="number"
-                        value={emailSettings.imap.port}
-                        onChange={(event) => {
-                          const port = Number(event.target.value || 0);
-                          setEmailSettings({
-                            ...emailSettings,
-                            imap: {
-                              ...emailSettings.imap,
-                              port,
-                              encryption: normalizeImapEncryptionForPort(port, emailSettings.imap.encryption),
-                            },
-                          });
-                        }}
-                      />
-                    </Field>
-                    <Field label="Username">
-                      <input className={fieldClass} value={emailSettings.imap.username} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...emailSettings.imap, username: event.target.value } })} />
-                    </Field>
-                    <Field label="Password">
-                      <input className={fieldClass} type="password" value={emailSettings.imap.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...emailSettings.imap, passwordMasked: event.target.value } })} />
-                    </Field>
-                    <Field label="Encryption">
-                      <select
-                        className={fieldClass}
-                        value={emailSettings.imap.encryption}
-                        onChange={(event) => {
-                          const encryption = event.target.value as typeof emailSettings.imap.encryption;
-                          setEmailSettings({
-                            ...emailSettings,
-                            imap: {
-                              ...emailSettings.imap,
-                              encryption,
-                              port: getImapPortForEncryption(encryption, emailSettings.imap.port),
-                            },
-                          });
-                        }}
-                      >
-                        {emailEncryptions.map((encryption) => (
-                          <option key={encryption} value={encryption}>
-                            {encryption}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-                      {emailSettings.imap.configured ? <CheckCircle2 size={14} className="text-success" /> : <AlertTriangle size={14} className="text-warning" />}
-                      {emailSettings.imap.configured ? "IMAP configured for your account" : "IMAP incomplete for your account"}
-                    </div>
-                    <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} />
-                  </div>
-                  </fieldset>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Test Email & Templates" description="Verify your own mailbox delivery and manage workspace email templates." />
-                  <div className="mt-6 grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
-                    <div className="space-y-4 rounded-md bg-background p-4">
-                      <fieldset disabled={!canManageEmailSettings} className="space-y-4">
-                      <Field label="Send a test email">
-                        <input className={fieldClass} type="email" value={testEmailAddress} onChange={(event) => setTestEmailAddress(event.target.value)} />
-                      </Field>
-                      <button
-                        onClick={handleSendTestEmail}
-                        disabled={savingSection === "test-email"}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-card border border-border bg-card px-4 py-3 text-sm font-medium text-foreground transition hover:border-primary disabled:opacity-70"
-                      >
-                        {savingSection === "test-email" ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                        {savingSection === "test-email" ? "Sending..." : "Send test email"}
-                      </button>
-                      </fieldset>
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium text-foreground">Templates</p>
-                        {emailSettings.templates.map((template) => (
-                          <button
-                            key={template.id}
-                            type="button"
-                            onClick={() => setSelectedTemplateId(template.id)}
-                            className={cn(
-                              "w-full rounded-md border px-4 py-3 text-left transition",
-                              selectedTemplateId === template.id
-                                ? "border-primary bg-primary/5"
-                                : "border-border bg-card hover:border-success/30"
-                            )}
-                          >
-                            <p className="text-sm font-semibold text-foreground">{template.name}</p>
-                            <p className="mt-1 text-xs text-muted-foreground">{template.subject}</p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {selectedTemplate ? (
-                      <fieldset disabled={!canManageEmailSettings} className="space-y-4">
-                        <Field label="Subject">
-                          <input
-                            className={fieldClass}
-                            value={selectedTemplate.subject}
-                            onChange={(event) =>
-                              setEmailSettings({
-                                ...emailSettings,
-                                templates: emailSettings.templates.map((template) =>
-                                  template.id === selectedTemplate.id ? { ...template, subject: event.target.value } : template
-                                ),
-                              })
-                            }
-                          />
-                        </Field>
-                        <Field label="HTML body">
-                          <textarea
-                            className={cn(fieldClass, "min-h-[200px]")}
-                            value={selectedTemplate.bodyHtml}
-                            onChange={(event) =>
-                              setEmailSettings({
-                                ...emailSettings,
-                                templates: emailSettings.templates.map((template) =>
-                                  template.id === selectedTemplate.id ? { ...template, bodyHtml: event.target.value } : template
-                                ),
-                              })
-                            }
-                          />
-                        </Field>
-                        <Field label="Plain text body">
-                          <textarea
-                            className={cn(fieldClass, "min-h-[160px]")}
-                            value={selectedTemplate.bodyText}
-                            onChange={(event) =>
-                              setEmailSettings({
-                                ...emailSettings,
-                                templates: emailSettings.templates.map((template) =>
-                                  template.id === selectedTemplate.id ? { ...template, bodyText: event.target.value } : template
-                                ),
-                              })
-                            }
-                          />
-                        </Field>
-                        <div className="flex justify-end">
-                          <SaveButton onClick={handleSaveTemplate} loading={savingSection === "template"} label="Save template" />
-                        </div>
-                      </fieldset>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <AccessDeniedCard label="email configuration" />
-            )
-          )}
-
-          {activeTab === "security" && (
-            security ? (
-              <div className="space-y-6">
-                <div className={cardClass}>
-                  <SectionHeader title="Security Policy" description="Set the authentication requirements and access guardrails for this workspace." />
-                  <fieldset disabled={!canUpdateSettings} className="contents">
-                  <div className="mt-6 grid gap-6 lg:grid-cols-2">
-                    <div className="rounded-md bg-background p-5">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <p className="font-medium text-foreground">Require two-factor authentication</p>
-                          <p className="mt-1 text-sm text-muted-foreground">Owners and admins can require 2FA for every member.</p>
-                        </div>
-                        <Toggle checked={security.enforce2FA} onChange={(next) => setSecurity({ ...security, enforce2FA: next })} />
-                      </div>
-                    </div>
-                    <Field label="Password minimum length">
-                      <input className={fieldClass} type="number" value={security.passwordMinLength} onChange={(event) => setSecurity({ ...security, passwordMinLength: Number(event.target.value || 8) })} />
-                    </Field>
-                    <Field label="Session timeout (minutes)">
-                      <input className={fieldClass} type="number" value={security.sessionTimeoutMinutes} onChange={(event) => setSecurity({ ...security, sessionTimeoutMinutes: Number(event.target.value || 30) })} />
-                    </Field>
-                    <Field label="IP whitelist" hint="One IP address per line. Leave empty to allow all.">
-                      <textarea
-                        className={cn(fieldClass, "min-h-[140px]")}
-                        value={security.ipWhitelist.join("\n")}
-                        onChange={(event) =>
-                          setSecurity({
-                            ...security,
-                            ipWhitelist: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean),
-                          })
-                        }
-                      />
-                    </Field>
-                  </div>
-                  <div className="mt-6 flex justify-end">
-                    <SaveButton onClick={handleSaveSecurity} loading={savingSection === "security"} />
-                  </div>
-                  </fieldset>
-                </div>
-
-                <div className={cardClass}>
-                  <SectionHeader title="Active Sessions" description="Current active sessions for your account." />
-                  <div className="mt-6 space-y-3">
-                    {sessions.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
-                        No active sessions were found.
-                      </div>
-                    ) : (
-                      sessions.map((session) => (
-                        <div key={session.id} className="flex flex-col gap-3 rounded-md border border-border bg-background p-4 lg:flex-row lg:items-center lg:justify-between">
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <p className="font-medium text-foreground">{session.device}</p>
-                              {session.current ? (
-                                <span className="rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-success">
-                                  Current
-                                </span>
-                              ) : null}
-                            </div>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              {session.browser} • {session.ip} • {session.location}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">Last active {formatDateTime(session.lastActive)}</p>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={session.current || !canUpdateSettings}
-                            onClick={() => void handleRevokeSession(session.id)}
-                            className="rounded-card border border-border bg-card px-4 py-2 text-sm font-medium text-foreground transition hover:border-destructive hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50"
-                          >
-                            Revoke
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                {canViewAudit ? <div className={cardClass}>
-                  <SectionHeader
-                    title="Audit Log"
-                    description="Recent profile, security, export, and access events for this workspace."
-                    badge={
-                      canExportAudit ? <button onClick={handleExportAudit} className="inline-flex items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm font-medium text-foreground transition hover:border-primary hover:text-primary">
-                        <Download size={15} />
-                        Export CSV
-                      </button> : null
-                    }
-                  />
-                  <div className="mt-6 space-y-3">
-                    {auditLogs.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
-                        No audit events have been recorded yet.
-                      </div>
-                    ) : (
-                      auditLogs.map((log) => (
-                        <div key={log.id} className="rounded-md border border-border bg-background p-4">
-                          <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                            <div>
-                              <p className="font-medium text-foreground">{log.description}</p>
-                              <p className="mt-1 text-sm text-muted-foreground">
-                                {log.module} • {log.action} {log.user ? `• ${log.user.firstName} ${log.user.lastName}` : ""}
-                              </p>
-                            </div>
-                            <div className="text-sm text-muted-foreground">{formatDateTime(log.createdAt)}</div>
-                          </div>
-                          <p className="mt-2 text-xs text-muted-foreground">IP: {log.ipAddress || "Unknown"}</p>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div> : <AccessDeniedCard label="audit logs" />}
-              </div>
-            ) : (
-              <AccessDeniedCard label="security settings" />
-            )
-          )}
-
-          {activeTab === "notifications" && (
-            notifications ? (
-              <div className={cardClass}>
-                <SectionHeader title="Notification Preferences" description="Choose which product and workflow notifications your workspace should receive." />
-                <fieldset disabled={!canManageNotifications} className="contents">
-                <div className="mt-6 space-y-4">
-                  {notificationPreferenceItems.map((item) => (
-                    <div key={item.key} className="flex items-center justify-between gap-4 rounded-md border border-border bg-background p-4">
-                      <div>
-                        <p className="font-medium text-foreground">{item.label}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">{item.description}</p>
-                      </div>
-                      <Toggle
-                        checked={notifications[item.key]}
-                        onChange={async (next) => {
-                          if (!canManageNotifications) return;
-                          if (
-                            item.key === "desktopNotifications"
-                            && next
-                            && typeof window !== "undefined"
-                            && "Notification" in window
-                            && Notification.permission === "default"
-                          ) {
-                            const permission = await Notification.requestPermission();
-
-                            if (permission !== "granted") {
-                              toast({
-                                title: "Desktop notifications blocked",
-                                description: "Allow browser notifications to enable this setting.",
-                                variant: "destructive",
-                              });
-                              return;
-                            }
-                          }
-
-                          setNotifications({
-                            ...notifications,
-                            [item.key]: next,
-                          });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-6 flex justify-end">
-                  <SaveButton onClick={handleSaveNotifications} loading={savingSection === "notifications"} />
-                </div>
-                </fieldset>
-              </div>
-            ) : (
-              <AccessDeniedCard label="notification settings" />
-            )
-          )}
-
-          {activeTab === "team" && (
-            canViewUsers || canInviteUsers ? (
-              <div className="space-y-6">
-                {canInviteUsers ? <div className={cardClass}>
-                  <SectionHeader title="Invite Team Members" description="Invite new members to this workspace and assign their role immediately." />
-                  <div className="mt-6 grid grid-cols-2 gap-5 lg:grid-cols-2 xl:grid-cols-5">
-                    <Field label="Email">
-                      <input className={fieldClass} type="email" value={inviteForm.email} onChange={(event) => setInviteForm({ ...inviteForm, email: event.target.value })} />
-                    </Field>
-                    <Field label="First name">
-                      <input className={fieldClass} value={inviteForm.firstName} onChange={(event) => setInviteForm({ ...inviteForm, firstName: event.target.value })} />
-                    </Field>
-                    <Field label="Last name">
-                      <input className={fieldClass} value={inviteForm.lastName} onChange={(event) => setInviteForm({ ...inviteForm, lastName: event.target.value })} />
-                    </Field>
-                    <Field label="Phone">
-                      <input className={fieldClass} value={inviteForm.phone} onChange={(event) => setInviteForm({ ...inviteForm, phone: event.target.value })} />
-                    </Field>
-                    <Field label="Role">
-                      <select className={fieldClass} value={inviteForm.roleId} onChange={(event) => setInviteForm({ ...inviteForm, roleId: event.target.value })}>
-                        {roles.map((role) => (
-                          <option key={role.id} value={role.id}>
-                            {role.name}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  <div className="mt-6 flex justify-end">
-                    <button
-                      onClick={handleInviteUser}
-                      disabled={savingSection === "invite"}
-                      className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition hover:bg-brand-active disabled:opacity-70"
-                    >
-                      {savingSection === "invite" ? <Loader2 size={15} className="animate-spin" /> : <UserPlus size={15} />}
-                      {savingSection === "invite" ? "Inviting..." : "Invite member"}
-                    </button>
-                  </div>
-                </div> : null}
-
-                {canViewUsers ? <div className={cardClass}>
-                  <SectionHeader title="Team Directory" description="Review active workspace members, their roles, and access state." />
-                  <div className="mt-6 space-y-3">
-                    {teamMembers.length === 0 ? (
-                      <div className="rounded-md border border-dashed border-border p-6 text-sm text-muted-foreground">
-                        No workspace members were found.
-                      </div>
-                    ) : teamMembers.map((member) => (
-                      <div key={member.id} className="flex flex-col gap-4 rounded-md border border-border bg-background p-4 xl:flex-row xl:items-center xl:justify-between">
-                        <div>
-                          <div className="flex items-center gap-3">
-                            <div className="flex h-11 w-11 items-center justify-center rounded-md bg-primary/10 text-sm font-semibold text-primary">
-                              {(member.fullName || member.email).slice(0, 2).toUpperCase()}
-                            </div>
-                            <div>
-                              <p className="font-medium text-foreground">{member.fullName || member.email}</p>
-                              <p className="text-sm text-muted-foreground">{member.email}</p>
-                            </div>
-                          </div>
-                          <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                            <span className="rounded-full bg-card px-3 py-1 font-medium text-muted-foreground">Status: {member.membershipStatus}</span>
-                            <span className="rounded-full bg-card px-3 py-1 font-medium text-muted-foreground">Last login: {formatDateTime(member.lastLoginAt)}</span>
-                          </div>
-                        </div>
-                        {canChangeUserRoles || canDeleteUsers ? <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                          {canChangeUserRoles ? <select
-                            className={cn(fieldClass, "min-w-[180px] py-2.5")}
-                            value={member.role?.id || ""}
-                            onChange={(event) => void handleRoleChange(member.id, event.target.value)}
-                          >
-                            {roles.map((role) => (
-                              <option key={role.id} value={role.id}>
-                                {role.name}
-                              </option>
-                            ))}
-                          </select> : null}
-                          {canDeleteUsers ? <button
-                            type="button"
-                            onClick={() => void handleRemoveUser(member.id)}
-                            className="rounded-card border border-border bg-card px-4 py-2.5 text-sm font-medium text-foreground transition hover:border-destructive hover:text-destructive"
-                          >
-                            Remove
-                          </button> : null}
-                        </div> : (
-                          <span className="rounded-full bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-                            Role: {member.role?.name || "Unassigned"}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div> : null}
-              </div>
-            ) : (
-              <AccessDeniedCard label="team management" />
-            )
-          )}
-        </main>
-        )}
+        </div>
       </div>
+
+      <Modal
+        open={logoutOpen}
+        onClose={() => setLogoutOpen(false)}
+        title="Log out?"
+        sub="You’ll need to sign in again to get back to your workspace."
+        icon="logout"
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setLogoutOpen(false)}>
+              Stay signed in
+            </button>
+            <button type="button" className="btn accent" onClick={() => void handleLogout()} disabled={loggingOut}>
+              <Icon name={loggingOut ? "refresh" : "logout"} size={15} className={loggingOut ? "spin" : undefined} /> Log out
+            </button>
+          </>
+        }
+      />
+
+      {billing ? (
+        <Modal
+          open={planModalOpen}
+          onClose={() => setPlanModalOpen(false)}
+          title="Your plan"
+          sub="Pick the plan that fits your team. Changes apply to this workspace."
+          icon="crown"
+          width={860}
+          className="upgrade"
+        >
+          <div className="up-cycle">
+            <Segmented
+              className="round"
+              label="Billing cycle"
+              items={[
+                { value: "MONTHLY", label: "Monthly" },
+                { value: "YEARLY", label: "Yearly" },
+              ]}
+              value={billingCycleValue}
+              onChange={setCycle}
+            />
+            {yearlySaving > 0 ? <span className="chip green">Save {yearlySaving}% yearly</span> : null}
+          </div>
+          <div className="plans">
+            {billing.availablePlans.map((plan, index) => {
+              const price = billingCycleValue === "YEARLY" ? plan.yearlyRate : plan.monthlyRate;
+              const isCurrent = billing.key === plan.key && billing.billingCycle === billingCycleValue;
+              const selected = (billingDraft?.planType ?? billing.key) === plan.key;
+              return (
+                <article key={plan.key} className={cx("plan", selected && "best")} style={{ "--i": index }}>
+                  {billing.key === plan.key ? <span className="plan-flag">Current</span> : null}
+                  <h4>{plan.name}</h4>
+                  <p className="plan-blurb">{plan.description}</p>
+                  <div className="plan-price">
+                    <strong>{formatMoney(price)}</strong>
+                    <span>{billingCycleValue === "YEARLY" ? "/ year" : "/ month"}</span>
+                  </div>
+                  <ul>
+                    <li>
+                      <Icon name="check" size={15} stroke={2.6} />
+                      {formatPlanLimit(plan.limits.users)} users
+                    </li>
+                    <li>
+                      <Icon name="check" size={15} stroke={2.6} />
+                      {formatPlanLimit(plan.limits.contacts)} contacts
+                    </li>
+                    <li>
+                      <Icon name="check" size={15} stroke={2.6} />
+                      {formatPlanLimit(plan.limits.storageBytes, formatBytes)} storage
+                    </li>
+                    <li>
+                      <Icon name="check" size={15} stroke={2.6} />
+                      {formatPlanLimit(plan.limits.apiCalls)} API calls
+                    </li>
+                    {plan.features.map((feature) => (
+                      <li key={feature}>
+                        <Icon name="check" size={15} stroke={2.6} />
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                  <button
+                    type="button"
+                    className={cx("btn block", selected ? "accent" : "soft")}
+                    disabled={!canManageSubscription || isCurrent || savingSection === "billing"}
+                    onClick={async () => {
+                      const draft = { planType: plan.key, billingCycle: billingCycleValue };
+                      setBillingDraft(draft);
+                      if (await handleSaveBilling(draft)) setPlanModalOpen(false);
+                    }}
+                  >
+                    {savingSection === "billing" && selected ? <Icon name="refresh" size={16} className="spin" /> : null}
+                    {isCurrent ? "Current plan" : `Choose ${plan.name}`}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </Modal>
+      ) : null}
+
+      <Modal
+        open={cancelConfirmOpen}
+        onClose={() => setCancelConfirmOpen(false)}
+        title="Cancel renewal?"
+        sub="Future subscription renewals for this workspace will stop."
+        icon="close"
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setCancelConfirmOpen(false)}>
+              Keep renewing
+            </button>
+            <button type="button" className="btn danger" onClick={() => void handleCancelBilling()}>
+              Cancel renewal
+            </button>
+          </>
+        }
+      >
+        <p className="muted">You can reactivate the subscription from Billing &amp; Plans at any time.</p>
+      </Modal>
+
+      <Modal
+        open={Boolean(removeTarget)}
+        onClose={() => setRemoveTarget(null)}
+        title={removeTarget?.invite ? "Revoke invite?" : "Remove team member?"}
+        sub={removeTarget ? `${removeTarget.name} will lose access to this workspace.` : undefined}
+        icon="trash"
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setRemoveTarget(null)}>
+              Keep
+            </button>
+            <button
+              type="button"
+              className="btn danger"
+              onClick={() => {
+                const target = removeTarget;
+                setRemoveTarget(null);
+                if (target) void handleRemoveUser(target.id);
+              }}
+            >
+              {removeTarget?.invite ? "Revoke invite" : "Remove member"}
+            </button>
+          </>
+        }
+      />
+
+      <Modal
+        open={inviteOpen}
+        onClose={() => setInviteOpen(false)}
+        title="Invite team member"
+        sub="Invite a new member to this workspace and assign their role immediately."
+        icon="userPlus"
+        width={560}
+        footer={
+          <>
+            <button type="button" className="btn ghost" onClick={() => setInviteOpen(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn accent" onClick={handleInviteUser} disabled={savingSection === "invite" || !inviteForm.email.trim() || !inviteForm.roleId}>
+              <Icon name={savingSection === "invite" ? "refresh" : "userPlus"} size={15} className={savingSection === "invite" ? "spin" : undefined} />
+              {savingSection === "invite" ? "Inviting…" : "Invite member"}
+            </button>
+          </>
+        }
+      >
+        <div className="form">
+          <div className="field-row">
+            <Field label="Email">
+              <input className="input" type="email" value={inviteForm.email} onChange={(event) => setInviteForm({ ...inviteForm, email: event.target.value })} />
+            </Field>
+            <Field label="Role">
+              <Select block label="Role" value={inviteForm.roleId} options={roleOptions.length ? roleOptions : [{ value: "", label: "No roles available" }]} onChange={(roleId: string) => setInviteForm({ ...inviteForm, roleId })} />
+            </Field>
+          </div>
+          <div className="field-row">
+            <Field label="First name">
+              <input className="input" value={inviteForm.firstName} onChange={(event) => setInviteForm({ ...inviteForm, firstName: event.target.value })} />
+            </Field>
+            <Field label="Last name">
+              <input className="input" value={inviteForm.lastName} onChange={(event) => setInviteForm({ ...inviteForm, lastName: event.target.value })} />
+            </Field>
+          </div>
+          <Field label="Phone">
+            <input className="input" value={inviteForm.phone} onChange={(event) => setInviteForm({ ...inviteForm, phone: event.target.value })} />
+          </Field>
+        </div>
+      </Modal>
     </div>
   );
 }

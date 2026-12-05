@@ -1,40 +1,15 @@
 import React from 'react';
 import { format } from 'date-fns';
-import { 
-  MoreHorizontal, 
-  Eye, 
-  Edit, 
-  Trash2, 
-  Mail, 
-  Phone,
-  ArrowUpDown
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Card, Checkbox, Chip, Menu } from '@/components/planora/tpl/ui';
+import { cx } from '@/components/planora/tpl/format';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { Employee } from './types';
-import { 
-  getEmployeeStatusConfig, 
-  getEmploymentTypeConfig, 
-  getInitials,
-  formatCurrency 
-} from './utils';
+import { getEmployeeStatusConfig, getEmploymentTypeConfig } from './utils';
+import { EMPLOYEE_STATUS_TONE } from './tpl-tones';
+import { TplPhotoAvatar } from './TplPhotoAvatar';
+
+// Employee list in the Planora template's Contacts table (`.table` inside a
+// flush card, `th-check` selection, `th-sort` headers, person cell, menu).
 
 interface EmployeeTableProps {
   employees: Employee[];
@@ -64,151 +39,90 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
   const allSelected = employees.length > 0 && selectedIds.length === employees.length;
   const someSelected = selectedIds.length > 0 && selectedIds.length < employees.length;
 
-  const SortableHeader = ({ field, children }: { field: string; children: React.ReactNode }) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-ml-3 h-8 hover:bg-transparent"
-      onClick={() => onSort?.(field)}
-    >
-      {children}
-      <ArrowUpDown className="ml-2 h-4 w-4" />
-    </Button>
-  );
+  const SortTh = ({ field, children, className }: { field: string; children: React.ReactNode; className?: string }) => {
+    const on = sortField === field;
+    return (
+      <th className={className} aria-sort={on ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined}>
+        <button type="button" className={cx('th-sort', on && 'on')} onClick={() => onSort?.(field)}>
+          {children}
+          <Icon name={on && sortDirection === 'asc' ? 'chevUp' : 'chevDown'} size={13} stroke={2.2} />
+        </button>
+      </th>
+    );
+  };
 
   return (
-    <div className="bg-card rounded-card border border-border overflow-hidden">
-      <Table>
-        <TableHeader>
-          <TableRow className="bg-subtle/50">
-            <TableHead className="w-12">
-              <Checkbox 
-                checked={allSelected}
-                onCheckedChange={onSelectAll}
-                ref={(ref) => {
-                  if (ref) {
-                    (ref as HTMLButtonElement).dataset.indeterminate = someSelected ? 'true' : 'false';
-                  }
-                }}
-              />
-            </TableHead>
-            <TableHead>
-              <SortableHeader field="name">Employee</SortableHeader>
-            </TableHead>
-            <TableHead>
-              <SortableHeader field="department">Department</SortableHeader>
-            </TableHead>
-            <TableHead>
-              <SortableHeader field="status">Status</SortableHeader>
-            </TableHead>
-            <TableHead>
-              <SortableHeader field="type">Type</SortableHeader>
-            </TableHead>
-            <TableHead>
-              <SortableHeader field="joinDate">Join Date</SortableHeader>
-            </TableHead>
-            <TableHead>Contact</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {employees.map((employee) => {
-            const statusConfig = getEmployeeStatusConfig(employee.status);
-            const employmentConfig = getEmploymentTypeConfig(employee.employmentType);
-            const isSelected = selectedIds.includes(employee.id);
-
-            return (
-              <TableRow 
-                key={employee.id}
-                className={isSelected ? 'bg-primary/5' : ''}
-              >
-                <TableCell>
-                  <Checkbox 
-                    checked={isSelected}
-                    onCheckedChange={(checked) => onSelectOne(employee.id, checked as boolean)}
-                  />
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-3">
-                    <Avatar className="h-10 w-10">
-                      <AvatarImage src={employee.avatar} />
-                      <AvatarFallback className="bg-primary/10 text-primary">
-                        {getInitials(employee.firstName, employee.lastName)}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div>
-                      <p className="font-medium text-foreground">
-                        {employee.firstName} {employee.lastName}
-                      </p>
-                      <p className="text-sm text-muted-foreground">{employee.position}</p>
+    <Card className="wtp-table-card" d={300}>
+      <div className="table-wrap">
+        <table className="table">
+          <thead>
+            <tr>
+              <th className="th-check">
+                <Checkbox checked={allSelected} mixed={someSelected} onChange={onSelectAll} label="Select all employees" />
+              </th>
+              <SortTh field="name">Employee</SortTh>
+              <SortTh field="department" className="hide-sm">Department</SortTh>
+              <SortTh field="status">Status</SortTh>
+              <SortTh field="type" className="hide-md">Type</SortTh>
+              <SortTh field="joinDate" className="hide-md">Join Date</SortTh>
+              <th className="hide-sm">Contact</th>
+              <th aria-label="Actions" />
+            </tr>
+          </thead>
+          <tbody>
+            {employees.map((employee, i) => {
+              const statusConfig = getEmployeeStatusConfig(employee.status);
+              const employmentConfig = getEmploymentTypeConfig(employee.employmentType);
+              const isSelected = selectedIds.includes(employee.id);
+              const name = `${employee.firstName} ${employee.lastName}`.trim();
+              const items: any[] = [{ label: 'View Profile', icon: 'eye', run: () => onView?.(employee) }];
+              if (onEdit) items.push({ label: 'Edit', icon: 'pencil', run: () => onEdit(employee) });
+              if (onDelete) items.push('divider', { label: 'Delete', icon: 'trash', tone: 'danger', run: () => onDelete(employee) });
+              return (
+                <tr key={employee.id} className={cx('click', isSelected && 'sel')} style={{ '--i': i } as React.CSSProperties} onClick={() => onView?.(employee)}>
+                  <td className="th-check" onClick={(event) => event.stopPropagation()}>
+                    <Checkbox checked={isSelected} onChange={(on: boolean) => onSelectOne(employee.id, on)} label={`Select ${name}`} />
+                  </td>
+                  <td className="td-person">
+                    <div className="person">
+                      <TplPhotoAvatar name={name || '?'} src={employee.avatar} size={38} />
+                      <div>
+                        <strong>{name}</strong>
+                        <small>{employee.position}</small>
+                      </div>
                     </div>
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <span className="text-border">{employee.departmentName}</span>
-                </TableCell>
-                <TableCell>
-                  <Badge className={`${statusConfig.color} border-0`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot} mr-1.5`} />
-                    {statusConfig.label}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <Badge variant="outline" className={employmentConfig.color}>
-                    {employmentConfig.label}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  {format(employee.joinDate, 'MMM d, yyyy')}
-                </TableCell>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <Mail className="h-4 w-4 text-muted-foreground" />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8">
-                      <Phone className="h-4 w-4 text-muted-foreground" />
-                    </Button>
-                  </div>
-                </TableCell>
-                <TableCell className="text-right">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onView?.(employee)}>
-                        <Eye className="mr-2 h-4 w-4" />
-                        View Profile
-                      </DropdownMenuItem>
-                      {onEdit ? (
-                        <DropdownMenuItem onClick={() => onEdit(employee)}>
-                          <Edit className="mr-2 h-4 w-4" />
-                          Edit
-                        </DropdownMenuItem>
+                  </td>
+                  <td className="hide-sm">{employee.departmentName}</td>
+                  <td>
+                    <Chip tone={EMPLOYEE_STATUS_TONE[employee.status] ?? 'muted'} dot>{statusConfig.label}</Chip>
+                  </td>
+                  <td className="hide-md">
+                    <Chip tone="muted">{employmentConfig.label}</Chip>
+                  </td>
+                  <td className="hide-md wtp-muted">{format(employee.joinDate, 'MMM d, yyyy')}</td>
+                  <td className="hide-sm" onClick={(event) => event.stopPropagation()}>
+                    <div className="wtp-row" style={{ flexWrap: 'nowrap', gap: 4 }}>
+                      {employee.email ? (
+                        <a className="icon-btn sm" href={`mailto:${employee.email}`} aria-label={`Email ${name}`} data-tip={employee.email}>
+                          <Icon name="mail" size={16} />
+                        </a>
                       ) : null}
-                      {onDelete ? (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            onClick={() => onDelete(employee)}
-                            className="text-destructive"
-                          >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </>
+                      {employee.phone ? (
+                        <a className="icon-btn sm" href={`tel:${employee.phone}`} aria-label={`Call ${name}`} data-tip={employee.phone}>
+                          <Icon name="phone" size={16} />
+                        </a>
                       ) : null}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-    </div>
+                    </div>
+                  </td>
+                  <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                    <Menu items={items} label={`${name} actions`} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
   );
 };

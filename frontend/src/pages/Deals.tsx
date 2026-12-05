@@ -1,41 +1,37 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent as ReactDragEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import {
-  Building2,
-  CalendarDays,
-  CheckCircle2,
-  CircleDollarSign,
-  Clock,
-  FileText,
-  GitBranch,
-  Kanban,
-  List,
-  Mail,
-  MessageSquare,
-  MoreHorizontal,
-  Pencil,
-  Phone,
-  Plus,
-  Search,
-  Sparkles,
-  StickyNote,
-  Target,
-  Trash2,
-  User,
-  X,
-} from "lucide-react";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
-import { WorkspaceMetric } from "@/components/crm/WorkspaceUi";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
-import { Badge } from "@/components/ui/badge";
+import { pageWindow } from "@/components/planora/utils";
+import Icon from "@/components/planora/tpl/Icon";
+import { MiniBars, Sparkline } from "@/components/planora/tpl/Charts";
+import {
+  Avatar,
+  Card,
+  Checkbox,
+  Chip,
+  CountUp,
+  Drawer,
+  Empty,
+  Field,
+  Logo,
+  Menu,
+  Modal,
+  PageHead,
+  Popover,
+  Progress,
+  Ring,
+  SearchInput,
+  Segmented,
+  Select as TplSelect,
+} from "@/components/planora/tpl/ui";
+import { DAY, ago, compact, cx, dateLong, dateShort, hueOf, startOfDay, sum, until } from "@/components/planora/tpl/format";
+import { downloadCsv } from "@/components/planora/tpl/files";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
@@ -58,23 +54,55 @@ import {
 } from "@/features/projects/services/projects-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import api from "@/lib/axios";
-import { cn } from "@/lib/utils";
 import { isValidEmailAddress } from "@contracts/contact";
 import { buildLinkedDealDraft, type LinkedDealContact } from "./deal-create-context";
 import { loadAllDeals } from "./deal-list";
 import { getDealMeetings } from "./deal-meetings";
+import "./Deals.css";
 
+/*
+ * Deals — a same-to-same copy of the Planora template Deals page
+ * (template-reference/src/pages/Deals.jsx + modals/Drawers.jsx DealDrawer),
+ * fed with CRM deals. Template markup and class names are kept verbatim;
+ * CRM-only features (group view, extra filters, linked records, quick actions)
+ * sit in template parts: a Segmented option, a filter Popover, drawer sections.
+ */
+
+// Stage colours follow the Planora pipeline: cool to warm as a deal advances.
 const DEAL_STATUSES = [
-  { name: "Qualification", type: "Open", probability: 25, color: "hsl(var(--info))" },
-  { name: "Demo Scheduled", type: "Open", probability: 40, color: "hsl(var(--primary))" },
-  { name: "Demo Completed", type: "Open", probability: 45, color: "hsl(var(--primary))" },
-  { name: "Proposal Sent", type: "Open", probability: 50, color: "hsl(var(--primary))" },
-  { name: "Negotiation", type: "Open", probability: 60, color: "hsl(var(--warning))" },
-  { name: "Won", type: "Won", probability: 100, color: "hsl(var(--success))" },
-  { name: "Lost", type: "Lost", probability: 0, color: "hsl(var(--destructive))" },
+  { name: "Qualification", type: "Open", probability: 25, color: "var(--pl-blue)", tone: "blue" },
+  { name: "Demo Scheduled", type: "Open", probability: 40, color: "var(--pl-teal)", tone: "teal" },
+  { name: "Demo Completed", type: "Open", probability: 45, color: "var(--pl-accent)", tone: "accent" },
+  { name: "Proposal Sent", type: "Open", probability: 50, color: "var(--pl-pink)", tone: "pink" },
+  { name: "Negotiation", type: "Open", probability: 60, color: "var(--pl-amber)", tone: "amber" },
+  { name: "Won", type: "Won", probability: 100, color: "var(--pl-green)", tone: "green" },
+  { name: "Lost", type: "Lost", probability: 0, color: "var(--pl-muted)", tone: "muted" },
 ];
+const OPEN_STAGES = DEAL_STATUSES.filter((stage) => stage.type === "Open");
+/** The drawer stepper: every open stage, then Won (Lost is the link under it). */
+const PIPELINE = [...OPEN_STAGES.map((stage) => stage.name), "Won"];
+const LIST_PAGE_SIZE = 25;
 
 const EMPLOYEE_OPTIONS = ["1-10", "11-50", "51-200", "201-500", "501-1000", "1000+"];
+
+const VIEWS = [
+  { value: "pipeline", label: "Board", icon: "board" },
+  { value: "list", label: "List", icon: "list" },
+  { value: "group", label: "Group by stage", icon: "layers" },
+];
+type SortKey = { by: "at" | "close" | "value" | "name" | "stage"; dir: "asc" | "desc"; label?: string };
+const PRESETS: Record<string, SortKey> = {
+  recent: { by: "at", dir: "desc", label: "Last activity" },
+  close: { by: "close", dir: "asc", label: "Closing soonest" },
+  high: { by: "value", dir: "desc", label: "Highest value" },
+  low: { by: "value", dir: "asc", label: "Lowest value" },
+};
+const STATE_ITEMS = [
+  { value: "all", label: "All" },
+  { value: "open", label: "Open" },
+  { value: "won", label: "Won" },
+  { value: "lost", label: "Lost" },
+];
 
 type DealFormState = {
   id?: string;
@@ -207,6 +235,9 @@ const dateLabel = (value?: string | null) => {
   return date.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 };
 
+/** Timestamp of an ISO date, or NaN. */
+const ts = (value?: string | null) => (value ? Date.parse(String(value)) : NaN);
+
 const normalizeStage = (stage?: string | null) => {
   const value = String(stage || "Qualification").trim();
   return DEAL_STATUSES.some((item) => item.name === value) ? value : "Qualification";
@@ -218,6 +249,15 @@ const accountName = (deal: ProjectEntity) => deal.client?.clientName || deal.org
 const contactName = (deal: ProjectEntity) =>
   String((deal.contacts as any[])?.find((item) => item.isPrimary)?.contact?.contactName || [deal.firstName, deal.lastName].filter(Boolean).join(" ") || deal.leadName || "No contact");
 const dealValue = (deal: ProjectEntity) => toNumber(deal.dealValue ?? deal.contractValue ?? deal.expectedDealValue ?? deal.budget ?? deal.total);
+const dealTitle = (deal: ProjectEntity) => String(deal.name || deal.organizationName || "Deal");
+const closeOf = (deal: ProjectEntity) => (deal.expectedClosureDate || deal.estimatedEndDate || null) as string | null;
+const closedAtOf = (deal: ProjectEntity) => ts((deal.closedDate || deal.actualEndDate || (deal as any).updatedAt) as string);
+const activityAtOf = (deal: ProjectEntity) => ts(((deal as any).updatedAt || (deal as any).createdAt) as string);
+const probabilityOf = (deal: ProjectEntity) => toNumber(deal.probability ?? statusMeta(deal.dealStatus).probability);
+const isOpenDeal = (deal: ProjectEntity) => statusMeta(deal.dealStatus).type === "Open";
+const currencyOf = (deal: ProjectEntity) => String(deal.currency || "CAD");
+/** Template letter-mark for an account: colour from a stable hue of its name. */
+const logoOf = (name: string) => ({ name, color: `hsl(${hueOf(name)} 62% 58%)` });
 
 function readDealForm(deal: ProjectEntity): DealFormState {
   return {
@@ -314,11 +354,50 @@ function linkedCount(deal: ProjectEntity, key: string) {
   return deal._count?.[key] || 0;
 }
 
-function EmptyLinkedSection({ label, action, onClick }: { label: string; action?: string; onClick?: () => void }) {
+const isOverdue = (deal: ProjectEntity) => {
+  const close = closeOf(deal);
+  if (!close || !isOpenDeal(deal)) return false;
+  const date = new Date(close);
+  return !Number.isNaN(date.getTime()) && date.getTime() < new Date().setHours(0, 0, 0, 0);
+};
+
+/** Keeps the last value mounted for the exit animation after it is cleared. */
+function usePresence<T>(value: T | null, ms = 300): [T | null, boolean] {
+  const [shown, setShown] = useState<T | null>(value);
+  useEffect(() => {
+    if (value) {
+      setShown(value);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setShown(null), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return [value ?? shown, Boolean(value)];
+}
+
+/** Money per month over the last `count` months (oldest first), from real deal dates. */
+function monthlySeries(deals: ProjectEntity[], at: (deal: ProjectEntity) => number, value: (deal: ProjectEntity) => number, count = 12) {
+  const now = new Date();
+  const out = Array.from({ length: count }, () => 0);
+  deals.forEach((deal) => {
+    const time = at(deal);
+    if (!Number.isFinite(time)) return;
+    const date = new Date(time);
+    const back = (now.getFullYear() - date.getFullYear()) * 12 + now.getMonth() - date.getMonth();
+    if (back >= 0 && back < count) out[count - 1 - back] += value(deal);
+  });
+  return out;
+}
+/** A graph is drawn only when at least two months carry real data. */
+const hasTrend = (values: number[]) => values.filter((value) => value > 0).length >= 2;
+
+/** Template-style inline notice (errors, permission and link problems). */
+function Banner({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-border bg-background p-5 text-center">
-      <p className="text-sm font-medium text-foreground">{label}</p>
-      {action && onClick ? <Button variant="outline" size="sm" onClick={onClick} className="mt-3">{action}</Button> : null}
+    <div className="dl-notice" role="alert">
+      <Icon name="info" size={17} />
+      <span>{children}</span>
+      {action}
     </div>
   );
 }
@@ -568,7 +647,7 @@ export function DealModal({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           {canSave ? (
-            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-brand-active hover:bg-success">
+            <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
               {saveMutation.isPending ? "Saving..." : "Save Deal"}
             </Button>
           ) : null}
@@ -578,6 +657,10 @@ export function DealModal({
   );
 }
 
+/* ============================================================
+   Deal drawer — template DealDrawer: value, stage stepper,
+   quick actions, details grid, then the CRM's linked records.
+   ============================================================ */
 export function DealDetailDialog({
   deal,
   open,
@@ -585,6 +668,9 @@ export function DealDetailDialog({
   onEdit,
   onStageAction,
   onCreateTask,
+  onDelete,
+  ownerName,
+  sourceName,
   permissions,
 }: {
   deal: ProjectEntity | null;
@@ -593,6 +679,9 @@ export function DealDetailDialog({
   onEdit: (deal: ProjectEntity) => void;
   onStageAction: (deal: ProjectEntity, stage: string) => void;
   onCreateTask: (deal: ProjectEntity) => void;
+  onDelete?: (deal: ProjectEntity) => void;
+  ownerName?: (deal: ProjectEntity) => string;
+  sourceName?: (id: string) => string;
   permissions: DealActionPermissions;
 }) {
   const detailQuery = useQuery({
@@ -610,25 +699,42 @@ export function DealDetailDialog({
     queryFn: () => getQuotes({ dealId: deal!.id, limit: 100 }),
     enabled: open && Boolean(deal?.id) && permissions.viewProposal,
   });
+  const close = useCallback(() => onOpenChange(false), [onOpenChange]);
 
   const current = detailQuery.data || deal;
   if (!current) return null;
   if (detailQuery.isPending || detailQuery.isError) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Deal details</DialogTitle>
-            <DialogDescription>
-              {detailQuery.isPending ? "Loading the latest deal details..." : "Deal details could not be loaded. Related records are unavailable."}
-            </DialogDescription>
-          </DialogHeader>
-          {detailQuery.isError ? <Button variant="outline" onClick={() => void detailQuery.refetch()}>Retry</Button> : null}
-        </DialogContent>
-      </Dialog>
+      <Drawer
+        open={open}
+        onClose={close}
+        title="Deal details"
+        width={480}
+        head={
+          <div className="dr-head">
+            <Logo item={logoOf(accountName(current))} size={48} />
+            <div>
+              <small>Deal</small>
+              <h3>{dealTitle(current)}</h3>
+            </div>
+          </div>
+        }
+      >
+        <Empty
+          icon={detailQuery.isError ? "info" : "clock"}
+          title={detailQuery.isPending ? "Loading the latest deal details..." : "Deal details could not be loaded. Related records are unavailable."}
+          action={detailQuery.isError ? (
+            <button type="button" className="btn outline sm" onClick={() => void detailQuery.refetch()}>
+              <Icon name="refresh" size={15} /> Retry
+            </button>
+          ) : undefined}
+        />
+      </Drawer>
     );
   }
+
   const stage = statusMeta(current.dealStatus);
+  const k = PIPELINE.indexOf(stage.name);
   const contacts = ((current.contacts as any[]) || []).map((item) => item.contact || item);
   const tasks = Array.from(new Map(
     [...(((current as any).tasks || []) as any[]), ...(((current as any).projectTasks || []) as any[])]
@@ -638,155 +744,597 @@ export function DealDetailDialog({
   const invoices = ((current as any).invoices || []) as any[];
   const subscriptions = ((current as any).customerSubscriptions || []) as any[];
   const meetings = meetingsQuery.data || [];
+  const close_ = closeOf(current);
+  const closeTime = ts(close_);
+  const lastActivity = activityAtOf(current);
+  const owner = ownerName?.(current) || "Unassigned";
+  const source = current.sourceId ? sourceName?.(String(current.sourceId)) || "Linked source" : "No source";
+  const go = (path: string) => window.location.assign(path);
+  const quickActions = [
+    permissions.viewSalesAssistant ? { label: "Ask AI", icon: "sparkle", run: () => go(`/ai/sales-assistant?dealId=${current.id}`) } : null,
+    permissions.viewDealInsights ? { label: "AI Insight", icon: "target", run: () => go(`/ai/deal-insights?dealId=${current.id}`) } : null,
+    permissions.viewEmailGenerator ? { label: "Generate Email", icon: "mail", run: () => go(`/ai/email-generator?dealId=${current.id}`) } : null,
+    permissions.updateDeal ? { label: "Move to Demo Scheduled", icon: "calendar", run: () => onStageAction(current, "Demo Scheduled") } : null,
+    permissions.createProposal ? { label: "Create Proposal", icon: "file", run: () => go(`/proposals?dealId=${current.id}&create=1`) } : null,
+    permissions.createContract ? { label: "Create Contract", icon: "file", run: () => go(`/contracts/new?dealId=${encodeURIComponent(current.id)}`) } : null,
+    permissions.createInvoice ? { label: "Create Invoice", icon: "receipt", run: () => go(`/invoice/create?dealId=${current.id}`) } : null,
+    permissions.uploadDocument ? { label: "Upload Document", icon: "upload", run: () => go(`/documents?linkedEntityType=Deal&linkedEntityId=${current.id}&upload=1`) } : null,
+    permissions.updateDeal ? { label: "Add Note", icon: "note", run: () => go(`/notes?dealId=${current.id}&create=1`) } : null,
+    permissions.startSequence ? { label: "Start Sequence", icon: "workflow", run: () => go(`/sequences?targetType=Deal&targetId=${current.id}`) } : null,
+  ].filter(Boolean) as Array<{ label: string; icon: string; run: () => void }>;
+
+  const footer = onDelete || (permissions.updateDeal && stage.name !== "Won") ? (
+    <>
+      {onDelete ? (
+        <button type="button" className="btn soft" onClick={() => onDelete(current)}>
+          <Icon name="trash" size={17} /> Delete
+        </button>
+      ) : null}
+      {permissions.updateDeal && stage.name !== "Won" ? (
+        <button type="button" className="btn accent" onClick={() => onStageAction(current, "Won")}>
+          <Icon name="trophy" size={17} /> Mark as won
+        </button>
+      ) : null}
+    </>
+  ) : undefined;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle className="flex flex-wrap items-center gap-2">
-            {accountName(current)}
-            <Badge style={{ backgroundColor: `${stage.color}18`, color: stage.color }}>{stage.name}</Badge>
-          </DialogTitle>
-          <DialogDescription>{current.nextStep || "No next action yet"}</DialogDescription>
-        </DialogHeader>
-
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Deal Value</p><p className="font-semibold text-foreground">{money(dealValue(current), String(current.currency || "CAD"))}</p></div>
-          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Probability</p><p className="font-semibold text-foreground">{toNumber(current.probability ?? stage.probability)}%</p></div>
-          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Expected Close</p><p className="font-semibold text-foreground">{dateLabel(current.expectedClosureDate || current.estimatedEndDate)}</p></div>
-          <div className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">Primary Contact</p><p className="font-semibold text-foreground">{contactName(current)}</p></div>
+    <Drawer
+      open={open}
+      onClose={close}
+      title={dealTitle(current)}
+      width={480}
+      head={
+        <div className="dr-head">
+          <Logo item={logoOf(accountName(current))} size={48} />
+          <div>
+            <small>
+              {accountName(current)} · {current.nextStep || "No next action yet"}
+            </small>
+            <h3>{dealTitle(current)}</h3>
+          </div>
         </div>
+      }
+      footer={footer}
+    >
+      <div className="dr-value">
+        <strong>
+          <CountUp value={dealValue(current)} format={(n: number) => money(Math.round(n), currencyOf(current))} duration={900} />
+        </strong>
+        <Chip tone={stage.name === "Won" ? "green" : stage.name === "Lost" ? "red" : "accent"} dot>
+          {stage.name}
+        </Chip>
+      </div>
 
-        <div className="flex flex-wrap gap-2">
-          {permissions.viewSalesAssistant ? <Button size="sm" onClick={() => window.location.assign(`/ai/sales-assistant?dealId=${current.id}`)} variant="outline"><Sparkles size={14} className="mr-2" />Ask AI</Button> : null}
-          {permissions.viewDealInsights ? <Button size="sm" onClick={() => window.location.assign(`/ai/deal-insights?dealId=${current.id}`)} variant="outline"><Target size={14} className="mr-2" />AI Insight</Button> : null}
-          {permissions.viewEmailGenerator ? <Button size="sm" onClick={() => window.location.assign(`/ai/email-generator?dealId=${current.id}`)} variant="outline"><Mail size={14} className="mr-2" />Generate Email</Button> : null}
-          {permissions.sendEmail ? <Button size="sm" onClick={() => window.location.assign("/mail")} variant="outline"><Mail size={14} className="mr-2" />Open Mail</Button> : null}
-          {permissions.logCall ? <Button size="sm" onClick={() => window.location.assign(`/calls?dealId=${current.id}`)} variant="outline"><Phone size={14} className="mr-2" />Log Call</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Demo Scheduled")} variant="outline"><CalendarDays size={14} className="mr-2" />Move to Demo Scheduled</Button> : null}
-          {permissions.createProposal ? <Button size="sm" onClick={() => window.location.assign(`/proposals?dealId=${current.id}&create=1`)} variant="outline"><FileText size={14} className="mr-2" />Create Proposal</Button> : null}
-          {permissions.createContract ? <Button size="sm" onClick={() => window.location.assign(`/contracts/new?dealId=${encodeURIComponent(current.id)}`)} variant="outline"><FileText size={14} className="mr-2" />Create Contract</Button> : null}
-          {permissions.createInvoice ? <Button size="sm" onClick={() => window.location.assign(`/invoice/create?dealId=${current.id}`)} variant="outline"><CircleDollarSign size={14} className="mr-2" />Create Invoice</Button> : null}
-          {permissions.uploadDocument ? <Button size="sm" onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${current.id}&upload=1`)} variant="outline"><FileText size={14} className="mr-2" />Upload Document</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => window.location.assign(`/notes?dealId=${current.id}&create=1`)} variant="outline"><StickyNote size={14} className="mr-2" />Add Note</Button> : null}
-          {permissions.startSequence ? <Button size="sm" onClick={() => window.location.assign(`/sequences?targetType=Deal&targetId=${current.id}`)} variant="outline"><GitBranch size={14} className="mr-2" />Start Sequence</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Won")} className="bg-brand-active hover:bg-success"><CheckCircle2 size={14} className="mr-2" />Mark Won</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => onStageAction(current, "Lost")} variant="outline">Mark Lost</Button> : null}
-          {permissions.updateDeal ? <Button size="sm" onClick={() => onEdit(current)} variant="outline"><Pencil size={14} className="mr-2" />Edit</Button> : null}
+      <div className="stepper" role="group" aria-label="Move to stage">
+        {PIPELINE.map((name, i) => (
+          <button
+            key={name}
+            type="button"
+            className={cx("step", stage.name !== "Lost" && i <= k && "done", name === stage.name && "cur")}
+            disabled={!permissions.updateDeal}
+            onClick={() => name !== stage.name && onStageAction(current, name)}
+            style={{ "--i": i }}
+          >
+            <i />
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+      {permissions.updateDeal && stage.type === "Open" ? (
+        <button type="button" className="link-btn lose" onClick={() => onStageAction(current, "Lost")}>
+          <Icon name="close" size={14} /> Mark as lost
+        </button>
+      ) : null}
+
+      <dl className="dr-grid">
+        <div>
+          <dt>Contact</dt>
+          <dd>
+            <span className="dr-person">
+              <Avatar name={contactName(current)} hue={hueOf(contactName(current))} size={26} /> {contactName(current)}
+            </span>
+          </dd>
         </div>
-
-        <Tabs defaultValue="overview" className="mt-2">
-          <TabsList className="flex w-full justify-start overflow-x-auto">
-            {["Overview", "Contacts", "Tasks", ...(permissions.viewMeetings ? ["Meetings"] : []), ...(permissions.viewEmails ? ["Emails"] : []), ...(permissions.viewProposal ? ["Proposal"] : []), ...(permissions.viewInvoices || permissions.viewSubscriptions ? ["Billing"] : []), "Activity Timeline"].map((tab) => (
-              <TabsTrigger key={tab} value={tab.toLowerCase().replace(/\s+/g, "-")}>{tab}</TabsTrigger>
-            ))}
-          </TabsList>
-
-          <TabsContent value="overview" className="space-y-4 pt-4">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="rounded-lg border border-border p-4">
-                <h3 className="font-semibold text-foreground">Account</h3>
-                <p className="mt-2 text-sm text-muted-foreground">{current.client?.clientName || current.organizationName || "No account linked"}</p>
-                <p className="text-sm text-muted-foreground">{current.client?.primaryEmail || current.email || "No email"}</p>
-                <p className="text-sm text-muted-foreground">{current.client?.primaryPhone || current.phone || current.mobileNo || "No phone"}</p>
-              </div>
-              <div className="rounded-lg border border-border p-4">
-                <h3 className="font-semibold text-foreground">Next Action</h3>
-                <p className="mt-2 text-sm text-muted-foreground">{current.nextStep || "Create a next action so the opportunity keeps moving."}</p>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="contacts" className="space-y-3 pt-4">
-            {contacts.length ? contacts.map((contact: any) => (
-              <div key={contact.id || contact.email} className="rounded-lg border border-border p-4">
-                <p className="font-medium text-foreground">{contact.contactName || [current.firstName, current.lastName].filter(Boolean).join(" ") || "Contact"}</p>
-                <p className="text-sm text-muted-foreground">{contact.email || current.email || "No email"}</p>
-                <p className="text-sm text-muted-foreground">{contact.mobilePhone || contact.officePhone || current.phone || current.mobileNo || "No phone"}</p>
-              </div>
-            )) : <EmptyLinkedSection label="No contacts linked" action={permissions.updateDeal ? "Edit deal" : undefined} onClick={permissions.updateDeal ? () => onEdit(current) : undefined} />}
-          </TabsContent>
-
-          <TabsContent value="tasks" className="space-y-3 pt-4">
-            {tasks.length ? tasks.map((task) => (
-              <div key={task.id} className="rounded-lg border border-border p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium text-foreground">{task.title}</p>
-                  <Badge variant="outline">{task.status || "TODO"}</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">{task.description || "No description"}</p>
-                <p className="mt-1 text-xs text-muted-foreground">Due {dateLabel(task.dueDate)}</p>
-              </div>
-            )) : <EmptyLinkedSection label="No tasks yet" action={permissions.updateDeal ? "Create Task" : undefined} onClick={permissions.updateDeal ? () => onCreateTask(current) : undefined} />}
-          </TabsContent>
-
-          {permissions.viewMeetings ? <TabsContent value="meetings" className="space-y-3 pt-4">
-            {meetingsQuery.isPending ? <p className="text-sm text-muted-foreground">Loading meetings...</p>
-              : meetingsQuery.isError ? <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not load meetings for this deal.<Button size="sm" variant="outline" onClick={() => void meetingsQuery.refetch()}>Retry</Button></div>
-              : meetings.length ? meetings.map((meeting: any) => (
-              <div key={meeting.id} className="rounded-lg border border-border p-4">
-                <p className="font-medium text-foreground">{String(meeting.title || "Meeting")}</p>
-                <p className="text-sm text-muted-foreground">{dateLabel(String(meeting.startTime || meeting.start))}</p>
-                <Button size="sm" variant="outline" className="mt-2" onClick={() => window.location.assign(`/meetings?event=${encodeURIComponent(String(meeting.id))}`)}>Open Meeting</Button>
-              </div>
-            )) : <EmptyLinkedSection label="No meetings linked" action="Open Meetings" onClick={() => window.location.assign("/meetings")} />}
-          </TabsContent> : null}
-
-          {permissions.viewEmails ? <TabsContent value="emails" className="space-y-3 pt-4">
-            {emails.length ? emails.map((email: any) => (
-              <div key={email.id} className="rounded-lg border border-border p-4">
-                <p className="font-medium text-foreground">{email.subject || "Email"}</p>
-                <p className="text-sm text-muted-foreground">{email.status || "DRAFT"} · {dateLabel(email.createdAt)}</p>
-              </div>
-            )) : <EmptyLinkedSection label="No emails linked" action={permissions.sendEmail ? "Open Mail" : undefined} onClick={permissions.sendEmail ? () => window.location.assign("/mail") : undefined} />}
-          </TabsContent> : null}
-
-          {permissions.viewProposal ? <TabsContent value="proposal" className="pt-4">
-            {proposalsQuery.isPending ? <p className="text-sm text-muted-foreground">Loading proposals...</p>
-              : proposalsQuery.isError ? <p className="text-sm text-destructive">Could not load proposals for this deal.</p>
-              : proposalsQuery.data?.data.length ? (
-                <div className="space-y-3">
-                  {proposalsQuery.data.data.map((proposal) => (
-                    <div key={proposal.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4">
-                      <div>
-                        <p className="font-medium text-foreground">{proposal.quoteNumber}{proposal.title && proposal.title !== proposal.quoteNumber ? ` · ${proposal.title}` : ""}</p>
-                        <p className="text-sm text-muted-foreground">{proposal.status} · {money(proposal.total, proposal.currency || String(current.currency || "CAD"))}</p>
-                      </div>
-                      <Button size="sm" variant="outline" onClick={() => window.location.assign(`/proposals?quoteId=${proposal.id}`)}>Open Proposal</Button>
-                    </div>
-                  ))}
-                </div>
-              ) : <EmptyLinkedSection label="No proposal created" action={permissions.createProposal ? "Create Proposal" : undefined} onClick={permissions.createProposal ? () => window.location.assign(`/proposals?dealId=${current.id}&create=1`) : undefined} />}
-          </TabsContent> : null}
-
-          {permissions.viewInvoices || permissions.viewSubscriptions ? <TabsContent value="billing" className="space-y-3 pt-4">
-            {(permissions.viewInvoices && invoices.length) || (permissions.viewSubscriptions && subscriptions.length) ? (
+        <div>
+          <dt>Owner</dt>
+          <dd>
+            <span className="dr-person">
+              <Avatar name={owner} hue={hueOf(owner)} size={26} /> {owner}
+            </span>
+          </dd>
+        </div>
+        <div>
+          <dt>Expected close</dt>
+          <dd>
+            {Number.isFinite(closeTime) ? (
               <>
-                {permissions.viewInvoices ? invoices.map((invoice: any) => (
-                  <div key={invoice.id} className="rounded-lg border border-border p-4">
-                    <p className="font-medium text-foreground">Invoice {invoice.invoiceNumber}</p>
-                    <p className="text-sm text-muted-foreground">{invoice.status} · {money(invoice.total, invoice.currency || current.currency || "CAD")}</p>
-                  </div>
-                )) : null}
-                {permissions.viewSubscriptions ? subscriptions.map((subscription: any) => (
-                  <div key={subscription.id} className="rounded-lg border border-border p-4">
-                    <p className="font-medium text-foreground">{subscription.planName || "Subscription"}</p>
-                    <p className="text-sm text-muted-foreground">{subscription.status} · Renewal {dateLabel(subscription.renewalDate)}</p>
-                  </div>
-                )) : null}
+                {dateLong(closeTime)} <em className={cx(isOverdue(current) && "late")}>{until(closeTime)}</em>
               </>
-            ) : <EmptyLinkedSection label="No billing records linked" action={permissions.updateDeal ? "Mark Won" : undefined} onClick={permissions.updateDeal ? () => onStageAction(current, "Won") : undefined} />}
-          </TabsContent> : null}
+            ) : "Not set"}
+          </dd>
+        </div>
+        <div>
+          <dt>Probability</dt>
+          <dd>{probabilityOf(current)}%</dd>
+        </div>
+        <div>
+          <dt>Source</dt>
+          <dd>{source}</dd>
+        </div>
+        <div>
+          <dt>Last activity</dt>
+          <dd>{Number.isFinite(lastActivity) ? ago(lastActivity) : "-"}</dd>
+        </div>
+        <div>
+          <dt>Account</dt>
+          <dd>{current.client?.clientName || current.organizationName || "No account linked"}</dd>
+        </div>
+        <div>
+          <dt>Phone</dt>
+          <dd>{current.client?.primaryPhone || current.phone || current.mobileNo || "No phone"}</dd>
+        </div>
+        <div className="wide">
+          <dt>Email</dt>
+          <dd>{current.client?.primaryEmail || current.email || "No email"}</dd>
+        </div>
+        <div className="wide">
+          <dt>Next action</dt>
+          <dd>{current.nextStep || "Create a next action so the opportunity keeps moving."}</dd>
+        </div>
+        {current.lostReason ? (
+          <div className="wide">
+            <dt>Lost reason</dt>
+            <dd>{String(current.lostReason)}</dd>
+          </div>
+        ) : null}
+      </dl>
 
-          <TabsContent value="activity-timeline" className="pt-4">
-            <ActivityTimeline entityType="Project" entityId={current.id} includeRelated />
-          </TabsContent>
-        </Tabs>
-      </DialogContent>
-    </Dialog>
+      {permissions.sendEmail || permissions.logCall || permissions.updateDeal ? (
+        <div className="dr-actions">
+          {permissions.sendEmail ? (
+            <button type="button" className="btn outline sm" onClick={() => go("/mail")}>
+              <Icon name="mail" size={16} /> Open Mail
+            </button>
+          ) : null}
+          {permissions.logCall ? (
+            <button type="button" className="btn outline sm" onClick={() => go(`/calls?dealId=${current.id}`)}>
+              <Icon name="phone" size={16} /> Log Call
+            </button>
+          ) : null}
+          {permissions.updateDeal ? (
+            <button type="button" className="btn outline sm" onClick={() => onEdit(current)}>
+              <Icon name="pencil" size={16} /> Edit
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {quickActions.length ? (
+        <>
+          <h4 className="dr-title">Quick actions</h4>
+          <div className="dr-actions">
+            {quickActions.map((action) => (
+              <button key={action.label} type="button" className="btn soft sm" onClick={action.run}>
+                <Icon name={action.icon} size={15} /> {action.label}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {current.description ? (
+        <>
+          <h4 className="dr-title">Notes</h4>
+          <ul className="notes">
+            <li>
+              <p>{String(current.description)}</p>
+            </li>
+          </ul>
+        </>
+      ) : null}
+
+      <h4 className="dr-title">Contacts ({contacts.length})</h4>
+      {contacts.length ? (
+        <ul className="dr-deals">
+          {contacts.map((contact: any) => {
+            const name = contact.contactName || [current.firstName, current.lastName].filter(Boolean).join(" ") || "Contact";
+            return (
+              <li key={contact.id || contact.email}>
+                <div className="dl-static">
+                  <Avatar name={name} hue={hueOf(name)} size={32} />
+                  <span>
+                    <strong>{name}</strong>
+                    <small>
+                      {contact.email || current.email || "No email"} · {contact.mobilePhone || contact.officePhone || current.phone || current.mobileNo || "No phone"}
+                    </small>
+                  </span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <LinkedEmpty label="No contacts linked" action={permissions.updateDeal ? "Edit deal" : undefined} onClick={() => onEdit(current)} />
+      )}
+
+      <h4 className="dr-title">Tasks ({tasks.length})</h4>
+      {tasks.length ? (
+        <ul className="dr-deals">
+          {tasks.map((task: any) => (
+            <li key={task.id}>
+              <div className="dl-static">
+                <span>
+                  <strong>{task.title}</strong>
+                  <small>
+                    {task.description || "No description"} · Due {dateLabel(task.dueDate)}
+                  </small>
+                </span>
+                <Chip tone={String(task.status).toUpperCase() === "DONE" || String(task.status).toUpperCase() === "COMPLETED" ? "green" : "muted"}>{task.status || "TODO"}</Chip>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <LinkedEmpty label="No tasks yet" action={permissions.updateDeal ? "Create Task" : undefined} onClick={() => onCreateTask(current)} />
+      )}
+
+      {permissions.viewMeetings ? (
+        <>
+          <h4 className="dr-title">Meetings{meetingsQuery.isSuccess ? ` (${meetings.length})` : ""}</h4>
+          {meetingsQuery.isPending ? (
+            <p className="notes-empty">Loading meetings...</p>
+          ) : meetingsQuery.isError ? (
+            <LinkedEmpty label="Could not load meetings for this deal." action="Retry" onClick={() => void meetingsQuery.refetch()} alert />
+          ) : meetings.length ? (
+            <ul className="dr-deals">
+              {meetings.map((meeting: any) => (
+                <li key={meeting.id}>
+                  <button type="button" onClick={() => go(`/meetings?event=${encodeURIComponent(String(meeting.id))}`)}>
+                    <span>
+                      <strong>{String(meeting.title || "Meeting")}</strong>
+                      <small>{dateLabel(String(meeting.startTime || meeting.start))}</small>
+                    </span>
+                    <Icon name="chevRight" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <LinkedEmpty label="No meetings linked" action="Open Meetings" onClick={() => go("/meetings")} />
+          )}
+        </>
+      ) : null}
+
+      {permissions.viewEmails ? (
+        <>
+          <h4 className="dr-title">Emails ({emails.length})</h4>
+          {emails.length ? (
+            <ul className="dr-deals">
+              {emails.map((email: any) => (
+                <li key={email.id}>
+                  <div className="dl-static">
+                    <span>
+                      <strong>{email.subject || "Email"}</strong>
+                      <small>
+                        {email.status || "DRAFT"} · {dateLabel(email.createdAt)}
+                      </small>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <LinkedEmpty label="No emails linked" action={permissions.sendEmail ? "Open Mail" : undefined} onClick={() => go("/mail")} />
+          )}
+        </>
+      ) : null}
+
+      {permissions.viewProposal ? (
+        <>
+          <h4 className="dr-title">Proposal</h4>
+          {proposalsQuery.isPending ? (
+            <p className="notes-empty">Loading proposals...</p>
+          ) : proposalsQuery.isError ? (
+            <LinkedEmpty label="Could not load proposals for this deal." alert />
+          ) : proposalsQuery.data?.data.length ? (
+            <ul className="dr-deals">
+              {proposalsQuery.data.data.map((proposal) => (
+                <li key={proposal.id}>
+                  <button type="button" onClick={() => go(`/proposals?quoteId=${proposal.id}`)}>
+                    <span>
+                      <strong>
+                        {proposal.quoteNumber}
+                        {proposal.title && proposal.title !== proposal.quoteNumber ? ` · ${proposal.title}` : ""}
+                      </strong>
+                      <small>{proposal.status}</small>
+                    </span>
+                    <b>{money(proposal.total, proposal.currency || currencyOf(current))}</b>
+                    <Icon name="chevRight" size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <LinkedEmpty label="No proposal created" action={permissions.createProposal ? "Create Proposal" : undefined} onClick={() => go(`/proposals?dealId=${current.id}&create=1`)} />
+          )}
+        </>
+      ) : null}
+
+      {permissions.viewInvoices || permissions.viewSubscriptions ? (
+        <>
+          <h4 className="dr-title">Billing</h4>
+          {(permissions.viewInvoices && invoices.length) || (permissions.viewSubscriptions && subscriptions.length) ? (
+            <ul className="dr-deals">
+              {permissions.viewInvoices ? invoices.map((invoice: any) => (
+                <li key={invoice.id}>
+                  <div className="dl-static">
+                    <span>
+                      <strong>Invoice {invoice.invoiceNumber}</strong>
+                      <small>{invoice.status}</small>
+                    </span>
+                    <b>{money(invoice.total, invoice.currency || currencyOf(current))}</b>
+                  </div>
+                </li>
+              )) : null}
+              {permissions.viewSubscriptions ? subscriptions.map((subscription: any) => (
+                <li key={subscription.id}>
+                  <div className="dl-static">
+                    <span>
+                      <strong>{subscription.planName || "Subscription"}</strong>
+                      <small>
+                        {subscription.status} · Renewal {dateLabel(subscription.renewalDate)}
+                      </small>
+                    </span>
+                  </div>
+                </li>
+              )) : null}
+            </ul>
+          ) : (
+            <LinkedEmpty label="No billing records linked" action={permissions.updateDeal ? "Mark Won" : undefined} onClick={() => onStageAction(current, "Won")} />
+          )}
+        </>
+      ) : null}
+
+      <h4 className="dr-title">Recent activity</h4>
+      <div className="dl-timeline">
+        <ActivityTimeline entityType="Project" entityId={current.id} includeRelated />
+      </div>
+    </Drawer>
   );
 }
 
+function LinkedEmpty({ label, action, onClick, alert }: { label: string; action?: string; onClick?: () => void; alert?: boolean }) {
+  return (
+    <p className={cx("notes-empty dl-linked-empty", alert && "is-alert")} role={alert ? "alert" : undefined}>
+      {label}
+      {action && onClick ? (
+        <button type="button" className="link-btn" onClick={onClick}>
+          {action}
+        </button>
+      ) : null}
+    </p>
+  );
+}
+
+/* ---------------- KPI strip (template `.dk-row`) ---------------- */
+function Kpis({ deals, ready }: { deals: ProjectEntity[]; ready: boolean }) {
+  const open = deals.filter(isOpenDeal);
+  const won = deals.filter((deal) => statusMeta(deal.dealStatus).name === "Won");
+  const pipeline = sum(open.map(dealValue));
+  const weighted = sum(open.map((deal) => (dealValue(deal) * probabilityOf(deal)) / 100));
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  const wonMonth = won.filter((deal) => closedAtOf(deal) >= monthStart);
+  const live = deals.filter((deal) => statusMeta(deal.dealStatus).name !== "Lost");
+  const avg = live.length ? sum(live.map(dealValue)) / live.length : 0;
+  const winRate = deals.length ? won.length / deals.length : 0;
+  const openShare = deals.length ? open.length / deals.length : 0;
+
+  // Real monthly history only: pipeline added (by created date), value won (by close date), average size.
+  const createdAt = (deal: ProjectEntity) => ts((deal as any).createdAt);
+  const openTrend = monthlySeries(open, createdAt, dealValue);
+  const wonTrend = monthlySeries(won, closedAtOf, dealValue);
+  const liveCount = monthlySeries(live, createdAt, () => 1);
+  const avgTrend = monthlySeries(live, createdAt, dealValue).map((total, i) => (liveCount[i] ? total / liveCount[i] : 0)).filter((value) => value > 0);
+
+  const ring = (value: number, color: string) => (
+    <Ring value={value} size={58} stroke={7} color={color}>
+      <small className="dk-ring">{Math.round(value * 100)}%</small>
+    </Ring>
+  );
+  const cards = [
+    {
+      id: "open",
+      label: "Open pipeline",
+      icon: "board",
+      value: pipeline,
+      note: `${open.length} open deal${open.length === 1 ? "" : "s"}`,
+      color: "var(--accent)",
+      graph: hasTrend(openTrend) ? <Sparkline values={openTrend} height={52} /> : ring(openShare, "var(--accent)"),
+    },
+    {
+      id: "weighted",
+      label: "Weighted forecast",
+      icon: "target",
+      value: weighted,
+      note: "by stage probability",
+      color: "var(--pink)",
+      graph: ring(pipeline ? weighted / pipeline : 0, "var(--pink)"),
+    },
+    {
+      id: "won",
+      label: "Won this month",
+      icon: "trophy",
+      value: sum(wonMonth.map(dealValue)),
+      note: `${wonMonth.length} deal${wonMonth.length === 1 ? "" : "s"} closed · ${Math.round(winRate * 100)}% win rate`,
+      color: "var(--green)",
+      graph: hasTrend(wonTrend) ? <MiniBars values={wonTrend} color="var(--green)" height={48} /> : ring(winRate, "var(--green)"),
+    },
+    {
+      id: "avg",
+      label: "Avg deal size",
+      icon: "dollar",
+      value: avg,
+      note: `${deals.length} deal${deals.length === 1 ? "" : "s"} · excluding lost`,
+      color: "var(--amber)",
+      graph: avgTrend.length >= 2 ? <Sparkline values={avgTrend} color="var(--amber)" height={52} /> : null,
+    },
+  ];
+  return (
+    <section className="dk-row">
+      {cards.map((card, i) => (
+        <Card key={card.id} className="dk" d={i * 70} style={{ "--kc": card.color }}>
+          <div className="dk-main">
+            <span className="dk-label rv" style={{ "--i": 0 }}>
+              <span className="dk-ic">
+                <Icon name={card.icon} size={16} stroke={2} />
+              </span>
+              {card.label}
+            </span>
+            <strong className="dk-val rv" style={{ "--i": 1 }}>
+              {ready ? <CountUp value={card.value} format={(n: number) => money(Math.round(n))} delay={i * 80} /> : "-"}
+            </strong>
+            <small className="dk-note rv" style={{ "--i": 2 }}>
+              {ready ? card.note : "Loading deals…"}
+            </small>
+          </div>
+          <div className="dk-graph">{ready ? card.graph : null}</div>
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+type MenuEntry = { label: string; icon: string; run: () => void; tone?: string } | "divider";
+
+/* ---------------- one deal on the board (template `.dcard`) ---------------- */
+function DealCard({
+  deal,
+  i,
+  isNew,
+  dragging,
+  draggable,
+  owner,
+  menu,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+}: {
+  deal: ProjectEntity;
+  i: number;
+  isNew: boolean;
+  dragging: boolean;
+  draggable: boolean;
+  owner: string;
+  menu: MenuEntry[];
+  onOpen: () => void;
+  onDragStart: (id: string) => void;
+  onDragEnd: () => void;
+}) {
+  const stage = statusMeta(deal.dealStatus);
+  const open = stage.type === "Open";
+  const probability = probabilityOf(deal);
+  const closeTime = ts(closeOf(deal));
+  const days = Number.isFinite(closeTime) ? Math.round((+startOfDay(new Date(closeTime)) - +startOfDay(new Date())) / DAY) : null;
+  const closeText = days === null
+    ? "No close date"
+    : open
+      ? days < 0 ? `${-days}d late` : days === 0 ? "Today" : `${days}d left`
+      : dateShort(closeTime);
+  return (
+    <article
+      className={cx("dcard", isNew && "is-new", dragging && "is-drag")}
+      style={{ "--i": i }}
+      draggable={draggable}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open ${dealTitle(deal)} details, ${money(dealValue(deal), currencyOf(deal))}, ${stage.name}`}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpen();
+      }}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", String(deal.id));
+        onDragStart(String(deal.id));
+      }}
+      onDragEnd={onDragEnd}
+    >
+      <div className="dcard-top">
+        <Logo item={logoOf(accountName(deal))} size={36} />
+        <span className="dcard-title">
+          <strong>{dealTitle(deal)}</strong>
+          <small>
+            {accountName(deal)} · {contactName(deal)}
+          </small>
+        </span>
+        <Menu icon="dotsV" size={18} label={`Actions for ${dealTitle(deal)}`} items={menu} />
+      </div>
+      <div className="dcard-mid">
+        <b>{money(dealValue(deal), currencyOf(deal))}</b>
+        <span className="dcard-prob">{probability}%</span>
+      </div>
+      <Progress value={probability} color={stage.color} thin />
+      <span className={cx("dl-next", !deal.nextStep && "is-empty")}>
+        <Icon name="target" size={13} />
+        <span>{deal.nextStep || "Set next action"}</span>
+      </span>
+      <div className="dcard-foot">
+        <span className={cx("dcard-close", open && days !== null && days < 0 && "late", open && days !== null && days >= 0 && days <= 7 && "soon")}>
+          <Icon name={open ? "clock" : stage.name === "Won" ? "checkCircle" : "close"} size={13} />
+          {closeText}
+        </span>
+        <OwnerMark name={owner} />
+      </div>
+    </article>
+  );
+}
+
+function OwnerMark({ name, size = 26 }: { name: string; size?: number }) {
+  if (name === "Unassigned") {
+    return (
+      <span className="avatar dl-unassigned" style={{ width: size, height: size }} title="Unassigned">
+        <Icon name="user" size={size * 0.52} />
+      </span>
+    );
+  }
+  return <Avatar name={name} hue={hueOf(name)} size={size} />;
+}
+
+/* ---------------- list header cell with sort ---------------- */
+function SortTh({ by, sort, onSort, children, className }: { by: SortKey["by"]; sort: SortKey; onSort: (by: SortKey["by"]) => void; children: ReactNode; className?: string }) {
+  const on = sort.by === by;
+  return (
+    <th className={className} aria-sort={on ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+      <button type="button" className={cx("th-sort", on && "on")} onClick={() => onSort(by)}>
+        {children}
+        <Icon name={on && sort.dir === "asc" ? "chevUp" : "chevDown"} size={13} stroke={2.2} />
+      </button>
+    </th>
+  );
+}
+
+const CSV_COLUMNS = (ownerName: (deal: ProjectEntity) => string, sourceName: (id: string) => string) => [
+  { label: "ID", get: (deal: ProjectEntity) => deal.id },
+  { label: "Deal", get: dealTitle },
+  { label: "Account", get: accountName },
+  { label: "Contact", get: contactName },
+  { label: "Stage", get: (deal: ProjectEntity) => statusMeta(deal.dealStatus).name },
+  { label: "Value", get: dealValue },
+  { label: "Currency", get: currencyOf },
+  { label: "Probability (%)", get: probabilityOf },
+  { label: "Owner", get: ownerName },
+  { label: "Expected close", get: (deal: ProjectEntity) => String(closeOf(deal) || "").slice(0, 10) },
+  { label: "Next step", get: (deal: ProjectEntity) => deal.nextStep || "" },
+  { label: "Source", get: (deal: ProjectEntity) => (deal.sourceId ? sourceName(String(deal.sourceId)) : "") },
+];
+
+/* ============================================================
+   Page
+   ============================================================ */
 export default function DealsPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -825,11 +1373,23 @@ export default function DealsPage() {
   const [view, setView] = useState<"pipeline" | "list" | "group">("pipeline");
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<PipelineFilters>(defaultFilters);
+  const [sort, setSort] = useState<SortKey>(PRESETS.recent);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersAnchor = useRef<HTMLButtonElement>(null);
+  const closeFilters = useCallback(() => setFiltersOpen(false), []);
   const [editingDeal, setEditingDeal] = useState<ProjectEntity | null>(null);
   const [detailDeal, setDetailDeal] = useState<ProjectEntity | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [confirm, setConfirm] = useState<{ deal: ProjectEntity; stage: string; value: string; lostReason: string } | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<ProjectEntity | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<ProjectEntity[] | null>(null);
+  const [page, setPage] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const initialIds = useRef<Set<string> | null>(null);
+  const [drawerDeal, drawerOpen] = usePresence(detailDeal);
+  const [confirmShown, confirmOpen] = usePresence(confirm);
+  const [deleteShown, deleteOpen] = usePresence(deleteConfirm);
   const actionPermissions: DealActionPermissions = {
     updateDeal: canUpdateDeals,
     viewMeetings: canViewMeetings,
@@ -926,12 +1486,16 @@ export default function DealsPage() {
     queryClient.invalidateQueries({ queryKey: ["deal-meetings"] });
   };
 
+  const sendStage = (deal: ProjectEntity, stage: string, data?: Record<string, any>) => {
+    if (stage === "Won") return markDealWon(deal.id, { stage, dealStatus: stage, ...data } as any);
+    if (stage === "Lost") return markDealLost(deal.id, { stage, dealStatus: stage, ...data } as any);
+    return moveDealStage(deal.id, { stage, dealStatus: stage, ...data } as any);
+  };
+
   const stageMutation = useMutation({
     mutationFn: async ({ deal, stage, data }: { deal: ProjectEntity; stage: string; data?: Record<string, any> }) => {
       if (!canUpdateDeals) throw new Error("You do not have permission to update deal stages.");
-      if (stage === "Won") return markDealWon(deal.id, { stage, dealStatus: stage, ...data } as any);
-      if (stage === "Lost") return markDealLost(deal.id, { stage, dealStatus: stage, ...data } as any);
-      return moveDealStage(deal.id, { stage, dealStatus: stage, ...data } as any);
+      return sendStage(deal, stage, data);
     },
     onSuccess: () => {
       refreshDeals();
@@ -942,15 +1506,23 @@ export default function DealsPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (dealId: string) => {
+    mutationFn: async (dealIds: string[]) => {
       if (!canDeleteDeals) throw new Error("You do not have permission to delete deals.");
-      return deleteProjectById(dealId);
+      const results = await Promise.allSettled(dealIds.map((id) => deleteProjectById(id)));
+      const failed = results.filter((result) => result.status === "rejected").length;
+      if (failed === dealIds.length) throw (results[0] as PromiseRejectedResult).reason;
+      return { deleted: dealIds.length - failed, failed };
     },
-    onSuccess: (_deleted, dealId) => {
+    onSuccess: ({ deleted, failed }, dealIds) => {
       refreshDeals();
-      setDetailDeal((current) => current?.id === dealId ? null : current);
+      setDetailDeal((current) => (current && dealIds.includes(current.id) ? null : current));
+      setSelected((current) => new Set([...current].filter((id) => !dealIds.includes(id))));
       setDeleteConfirm(null);
-      toast({ title: "Deal deleted" });
+      toast({
+        title: deleted === 1 ? "Deal deleted" : `${deleted} deals deleted`,
+        description: failed ? `${failed} could not be deleted.` : undefined,
+        variant: failed ? "destructive" : undefined,
+      });
     },
     onError: (error: any) => toast({ title: "Delete failed", description: error?.message, variant: "destructive" }),
   });
@@ -977,6 +1549,7 @@ export default function DealsPage() {
   });
 
   const allDeals = useMemo(() => dealsQuery.data || [], [dealsQuery.data]);
+  if (dealsQuery.data && !initialIds.current) initialIds.current = new Set(dealsQuery.data.map((deal) => String(deal.id)));
   const linkedDealId = searchParams.get("dealId");
 
   useEffect(() => {
@@ -1007,14 +1580,15 @@ export default function DealsPage() {
 
     return () => { cancelled = true; };
   }, [allDeals, dealsQuery.isLoading, detailDeal?.id, linkedDealId, searchParams, setSearchParams, toast]);
+
   const filteredDeals = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return allDeals.filter((deal) => {
+    const rows = allDeals.filter((deal) => {
       const stage = normalizeStage(deal.dealStatus);
       const value = dealValue(deal);
-      const close = String(deal.expectedClosureDate || deal.estimatedEndDate || "").slice(0, 10);
+      const close = String(closeOf(deal) || "").slice(0, 10);
       const state = stage === "Won" ? "won" : stage === "Lost" ? "lost" : "open";
-      const matchesText = !term || [accountName(deal), contactName(deal), deal.nextStep, deal.leadName, deal.email, deal.phone, stage].some((item) => String(item || "").toLowerCase().includes(term));
+      const matchesText = !term || [dealTitle(deal), accountName(deal), contactName(deal), deal.nextStep, deal.leadName, deal.email, deal.phone, stage].some((item) => String(item || "").toLowerCase().includes(term));
       return matchesText
         && (filters.owner === "all" || ownerId(deal) === filters.owner)
         && (filters.stage === "all" || stage === filters.stage)
@@ -1025,14 +1599,29 @@ export default function DealsPage() {
         && (!filters.minValue || value >= Number(filters.minValue))
         && (!filters.maxValue || value <= Number(filters.maxValue));
     });
-  }, [allDeals, query, filters]);
+    const order = DEAL_STATUSES.map((stage) => stage.name);
+    const sortValue = (deal: ProjectEntity): number | string => {
+      if (sort.by === "name") return dealTitle(deal).toLowerCase();
+      if (sort.by === "stage") return order.indexOf(normalizeStage(deal.dealStatus));
+      if (sort.by === "value") return dealValue(deal);
+      if (sort.by === "close") {
+        const time = ts(closeOf(deal));
+        return Number.isFinite(time) ? time : sort.dir === "asc" ? Infinity : -Infinity;
+      }
+      const time = activityAtOf(deal);
+      return Number.isFinite(time) ? time : 0;
+    };
+    return [...rows].sort((a, b) => {
+      const va = sortValue(a);
+      const vb = sortValue(b);
+      const c = typeof va === "string" ? va.localeCompare(String(vb)) : va === vb ? 0 : (va as number) < (vb as number) ? -1 : 1;
+      return sort.dir === "asc" ? c : -c;
+    });
+  }, [allDeals, query, filters, sort]);
 
-  const totals = useMemo(() => ({
-    total: filteredDeals.length,
-    open: filteredDeals.filter((deal) => !["Won", "Lost"].includes(normalizeStage(deal.dealStatus))).length,
-    won: filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === "Won").length,
-    value: filteredDeals.reduce((sum, deal) => sum + dealValue(deal), 0),
-  }), [filteredDeals]);
+  useEffect(() => {
+    setPage(0);
+  }, [query, filters, view, sort]);
 
   const openCreate = (status?: string) => {
     if (!canCreateDeals) {
@@ -1043,11 +1632,26 @@ export default function DealsPage() {
     setModalOpen(true);
   };
 
+  /* The top bar's "Create Deal" action. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateDeals) {
+        toast({ title: "Access denied", description: "You do not have permission to create deals.", variant: "destructive" });
+        return;
+      }
+      openCreate();
+    };
+    window.addEventListener("zodo:deals-create", onCreate);
+    return () => window.removeEventListener("zodo:deals-create", onCreate);
+  });
+
   const openEdit = (deal: ProjectEntity) => {
     if (!canUpdateDeals) {
       toast({ title: "Permission required", description: "You do not have permission to edit deals.", variant: "destructive" });
       return;
     }
+    // The edit dialog is a CRM dialog: close the template drawer so it sits on top.
+    setDetailDeal(null);
     setEditingDeal(deal);
     setModalOpen(true);
   };
@@ -1073,232 +1677,498 @@ export default function DealsPage() {
     stageMutation.mutate({ deal, stage });
   };
 
-  const ownerName = (deal: ProjectEntity) => ownersQuery.data?.find((item) => String(item.id) === ownerId(deal))?.name || "Unassigned";
-
-  const DealActions = ({ deal }: { deal: ProjectEntity }) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Actions for ${deal.name || deal.organizationName || "deal"}`}><MoreHorizontal size={16} /></Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => setDetailDeal(deal)}><Target size={14} className="mr-2" />Open Detail</DropdownMenuItem>
-        {canUpdateDeals ? <DropdownMenuItem onClick={() => openEdit(deal)}><Pencil size={14} className="mr-2" />Edit</DropdownMenuItem> : null}
-        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Demo Scheduled")}><CalendarDays size={14} className="mr-2" />Move to Demo Scheduled</DropdownMenuItem> : null}
-        {canCreateProposals ? <DropdownMenuItem onClick={() => window.location.assign(`/proposals?dealId=${deal.id}&create=1`)}><FileText size={14} className="mr-2" />Create Proposal</DropdownMenuItem> : null}
-        {canCreateInvoices ? <DropdownMenuItem onClick={() => window.location.assign(`/invoice/create?dealId=${deal.id}`)}><CircleDollarSign size={14} className="mr-2" />Create Invoice</DropdownMenuItem> : null}
-        {canUploadDocuments ? <DropdownMenuItem onClick={() => window.location.assign(`/documents?linkedEntityType=Deal&linkedEntityId=${deal.id}&upload=1`)}><FileText size={14} className="mr-2" />Upload Document</DropdownMenuItem> : null}
-        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Won")}><CheckCircle2 size={14} className="mr-2" />Mark Won</DropdownMenuItem> : null}
-        {canUpdateDeals ? <DropdownMenuItem onClick={() => requestStageMove(deal, "Lost")}>Mark Lost</DropdownMenuItem> : null}
-        {canUpdateDeals ? <DropdownMenuItem onClick={() => taskMutation.mutate(deal)}><StickyNote size={14} className="mr-2" />Create Task</DropdownMenuItem> : null}
-        {canDeleteDeals ? <DropdownMenuItem onClick={() => setDeleteConfirm(deal)} className="text-destructive"><Trash2 size={14} className="mr-2" />Delete</DropdownMenuItem> : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
-  const DealCard = ({ deal }: { deal: ProjectEntity }) => {
-    const meta = statusMeta(deal.dealStatus);
-    return (
-      <div
-        draggable={canUpdateDeals}
-        onDragStart={(event) => {
-          if (canUpdateDeals) event.dataTransfer.setData("text/plain", deal.id);
-        }}
-        className="rounded-card border border-border bg-card p-3 shadow-sm transition hover:border-primary/40"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <button onClick={() => setDetailDeal(deal)} className="min-w-0 text-left" aria-label={`Open ${deal.name || deal.organizationName || "deal"} details`}>
-            <p className="truncate font-medium text-foreground">{deal.name || deal.organizationName}</p>
-            <p className="truncate text-sm text-muted-foreground">{accountName(deal)}</p>
-          </button>
-          <DealActions deal={deal} />
-        </div>
-        <div className="mt-3 grid gap-2 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><User size={13} />{contactName(deal)}</span>
-          <span className="flex items-center gap-1.5"><CircleDollarSign size={13} />{money(dealValue(deal), String(deal.currency || "CAD"))} · {toNumber(deal.probability ?? meta.probability)}%</span>
-          <span className="flex items-center gap-1.5"><Clock size={13} />{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</span>
-          <span className="flex items-center gap-1.5"><Target size={13} />{ownerName(deal)}</span>
-        </div>
-        <div className="mt-3 rounded-md bg-background px-2 py-1.5 text-xs text-muted-foreground">Next Action: {deal.nextStep || "Set next action"}</div>
-      </div>
-    );
+  /** Bulk move from the list: deals that need an account, value or lost reason are skipped and reported. */
+  const moveSelected = async (stage: string) => {
+    if (!canUpdateDeals) {
+      toast({ title: "Permission required", description: "You do not have permission to move deal stages.", variant: "destructive" });
+      return;
+    }
+    const picked = allDeals.filter((deal) => selected.has(String(deal.id)) && normalizeStage(deal.dealStatus) !== stage);
+    const ready = picked.filter((deal) => (deal.clientId || deal.client) && !(stage === "Won" && !dealValue(deal)) && !(stage === "Lost" && !deal.lostReason));
+    const skipped = picked.length - ready.length;
+    const results = await Promise.allSettled(ready.map((deal) => sendStage(deal, stage)));
+    const failed = results.filter((result) => result.status === "rejected").length;
+    refreshDeals();
+    toast({
+      title: `${ready.length - failed} deal${ready.length - failed === 1 ? "" : "s"} moved to ${stage}`,
+      description: [
+        skipped ? `${skipped} skipped: open them to add an account${stage === "Won" ? ", value" : stage === "Lost" ? ", lost reason" : ""}.` : "",
+        failed ? `${failed} could not be updated.` : "",
+      ].filter(Boolean).join(" ") || undefined,
+      variant: failed ? "destructive" : undefined,
+    });
   };
 
+  const ownerName = (deal: ProjectEntity) => ownersQuery.data?.find((item) => String(item.id) === ownerId(deal))?.name || "Unassigned";
+  const ownerLabel = (id: string) => ownersQuery.data?.find((owner) => String(owner.id) === id)?.name || "Owner";
+  const sourceLabel = (id: string) => sourcesQuery.data?.find((source) => source.id === id)?.name || "Source";
+
+  const dealMenu = (deal: ProjectEntity): MenuEntry[] => {
+    const stage = normalizeStage(deal.dealStatus);
+    const go = (path: string) => window.location.assign(path);
+    const items: MenuEntry[] = [{ label: "Open deal", icon: "eye", run: () => setDetailDeal(deal) }];
+    if (canUpdateDeals) {
+      items.push({ label: "Edit deal", icon: "pencil", run: () => openEdit(deal) });
+      DEAL_STATUSES.filter((status) => status.name !== stage).forEach((status) => {
+        items.push({ label: `Move to ${status.name}`, icon: status.name === "Won" ? "trophy" : status.name === "Lost" ? "close" : "arrowRight", run: () => requestStageMove(deal, status.name) });
+      });
+    }
+    if (canCreateProposals) items.push({ label: "Create proposal", icon: "file", run: () => go(`/proposals?dealId=${deal.id}&create=1`) });
+    if (canCreateInvoices) items.push({ label: "Create invoice", icon: "receipt", run: () => go(`/invoice/create?dealId=${deal.id}`) });
+    if (canUploadDocuments) items.push({ label: "Upload document", icon: "upload", run: () => go(`/documents?linkedEntityType=Deal&linkedEntityId=${deal.id}&upload=1`) });
+    if (canUpdateDeals) items.push({ label: "Create task", icon: "checkCircle", run: () => taskMutation.mutate(deal) });
+    if (canDeleteDeals) items.push("divider", { label: "Delete", icon: "trash", tone: "danger", run: () => setDeleteConfirm([deal]) });
+    return items;
+  };
+
+  const ready = !dealsQuery.isError && !dealsQuery.isLoading;
+  const setFilter = (key: keyof PipelineFilters, value: string) => setFilters((current) => ({ ...current, [key]: value }));
+  const filterCount = [filters.stage !== "all", filters.source !== "all", filters.state !== "all", filters.closeFrom || filters.closeTo, filters.minValue || filters.maxValue].filter(Boolean).length;
+  const activeFilters = [
+    filters.owner !== "all" ? { key: "owner", label: ownerLabel(filters.owner), clear: () => setFilter("owner", "all") } : null,
+    filters.stage !== "all" ? { key: "stage", label: filters.stage, clear: () => setFilter("stage", "all") } : null,
+    filters.source !== "all" ? { key: "source", label: sourceLabel(filters.source), clear: () => setFilter("source", "all") } : null,
+    filters.state !== "all" ? { key: "state", label: filters.state[0].toUpperCase() + filters.state.slice(1), clear: () => setFilter("state", "all") } : null,
+    filters.closeFrom || filters.closeTo ? { key: "close", label: `Close ${filters.closeFrom ? dateLabel(filters.closeFrom) : "…"} – ${filters.closeTo ? dateLabel(filters.closeTo) : "…"}`, clear: () => setFilters((current) => ({ ...current, closeFrom: "", closeTo: "" })) } : null,
+    filters.minValue || filters.maxValue ? { key: "value", label: `Value ${filters.minValue ? money(filters.minValue) : "…"} – ${filters.maxValue ? money(filters.maxValue) : "…"}`, clear: () => setFilters((current) => ({ ...current, minValue: "", maxValue: "" })) } : null,
+  ].filter(Boolean) as Array<{ key: string; label: string; clear: () => void }>;
+
+  const presetKey = Object.keys(PRESETS).find((key) => PRESETS[key].by === sort.by && PRESETS[key].dir === sort.dir);
+  const sortOptions = [...Object.entries(PRESETS).map(([value, preset]) => ({ value, label: preset.label, icon: "sort" })), ...(presetKey ? [] : [{ value: "custom", label: "Custom order", icon: "sort" }])];
+  const onSort = (by: SortKey["by"]) => setSort((current) => (current.by === by ? { by, dir: current.dir === "asc" ? "desc" : "asc" } : { by, dir: by === "name" || by === "stage" || by === "close" ? "asc" : "desc" }));
+  const liveValue = sum(filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) !== "Lost").map(dealValue));
+
+  const exportRows = (rows: ProjectEntity[], name: string) => {
+    downloadCsv(name, rows, CSV_COLUMNS(ownerName, sourceLabel));
+    toast({ title: "Deals exported", description: `${rows.length} row${rows.length === 1 ? "" : "s"} saved as CSV` });
+  };
+
+  const listPages = Math.max(1, Math.ceil(filteredDeals.length / LIST_PAGE_SIZE));
+  const listPage = Math.min(page, listPages - 1);
+  const listRows = filteredDeals.slice(listPage * LIST_PAGE_SIZE, (listPage + 1) * LIST_PAGE_SIZE);
+  const liveSelected = [...selected].filter((id) => allDeals.some((deal) => String(deal.id) === id));
+  const allOn = listRows.length > 0 && listRows.every((deal) => selected.has(String(deal.id)));
+  const someOn = listRows.some((deal) => selected.has(String(deal.id)));
+  const toggleRow = (id: string, on: boolean) => setSelected((current) => {
+    const next = new Set(current);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+  const toggleAll = () => setSelected((current) => {
+    const next = new Set(current);
+    listRows.forEach((deal) => (allOn ? next.delete(String(deal.id)) : next.add(String(deal.id))));
+    return next;
+  });
+  const endDrag = () => {
+    setDrag(null);
+    setOver(null);
+  };
+  const noMatch = (
+    <Empty
+      icon="search"
+      title="No deals match"
+      body="Try another search, or clear the filters to see every deal."
+      action={(
+        <button type="button" className="btn soft sm" onClick={() => { setQuery(""); setFilters(defaultFilters); }}>
+          Clear filters
+        </button>
+      )}
+    />
+  );
+
   return (
-    <div className="min-h-full">
-      <main className="page-shell">
-        <CrmPageHeader
-          page="/deals"
-          actions={canCreateDeals ? <Button onClick={() => openCreate()} className="gap-2 bg-primary hover:bg-brand-active"><Plus size={16} />Create Deal</Button> : undefined}
-        />
-        {createRequested && !canCreateDeals ? <div role="alert" className="rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive">You do not have permission to create deals.</div> : null}
-        {linkedCreateState.error ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>{linkedCreateState.error} No deal draft was opened.</span><Button variant="outline" size="sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>Retry</Button></div> : null}
-        {dealsQuery.isError ? <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive bg-destructive px-4 py-3 text-sm text-destructive"><span>Deals could not be loaded. Pipeline totals and records are unavailable.</span><Button variant="outline" size="sm" onClick={() => void dealsQuery.refetch()}>Retry</Button></div> : null}
-        {dealsQuery.isLoading ? <div className="rounded-card border border-border bg-card px-4 py-3 text-sm text-muted-foreground">Loading deals...</div> : null}
-        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            { label: "Total Deals", value: totals.total, icon: Target, tone: "cyan" as const },
-            { label: "Open Deals", value: totals.open, icon: Clock, tone: "blue" as const },
-            { label: "Won Deals", value: totals.won, icon: CheckCircle2, tone: "green" as const },
-            { label: "Pipeline Value", value: money(totals.value), icon: CircleDollarSign, tone: "amber" as const },
-          ].map((item, index) => (
-            <WorkspaceMetric key={item.label} title={item.label} value={dealsQuery.isError || dealsQuery.isLoading ? "-" : item.value} icon={item.icon} tone={item.tone} delay={index * 0.04} />
-          ))}
-        </div>
+    <div className="pl-tpl">
+      <div className="deals-page">
+        <PageHead title="Sales pipeline" eyebrow="Deals" sub="Drag deals between stages, open any card for details and keep every close date in sight.">
+          <button type="button" className="btn outline" onClick={() => exportRows(filteredDeals, "zodo-deals")} disabled={!ready || !filteredDeals.length}>
+            <Icon name="download" size={17} /> Export CSV
+          </button>
+          {canCreateDeals ? (
+            <button type="button" className="btn accent" onClick={() => openCreate()}>
+              <Icon name="plus" size={17} stroke={2.4} /> New deal
+            </button>
+          ) : null}
+        </PageHead>
 
-        <div className="mb-4 rounded-card border border-border bg-card p-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="relative w-full lg:max-w-sm">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search deals, accounts, contacts" className="pl-9" />
+        {createRequested && !canCreateDeals ? <Banner>You do not have permission to create deals.</Banner> : null}
+        {linkedCreateState.error ? (
+          <Banner
+            action={(
+              <button type="button" className="btn outline sm" onClick={() => { if (requestedContactId) void linkedContactQuery.refetch(); if (linkedClientId) void linkedClientQuery.refetch(); }}>
+                Retry
+              </button>
+            )}
+          >
+            {linkedCreateState.error} No deal draft was opened.
+          </Banner>
+        ) : null}
+        {dealsQuery.isError ? (
+          <Banner action={<button type="button" className="btn outline sm" onClick={() => void dealsQuery.refetch()}>Retry</button>}>
+            Deals could not be loaded. Pipeline totals and records are unavailable.
+          </Banner>
+        ) : null}
+
+        <Kpis deals={allDeals} ready={ready} />
+
+        <div className="toolbar deals-toolbar rv" style={{ "--i": 6 }}>
+          <SearchInput value={query} onChange={setQuery} placeholder="Search deals, accounts, contacts…" />
+          <TplSelect
+            value={filters.owner}
+            onChange={(value: string) => setFilter("owner", value)}
+            icon="users"
+            label="Filter by owner"
+            options={[{ value: "all", label: "All owners", icon: "users" }, ...(ownersQuery.data || []).map((owner: ProjectUserOption) => ({ value: String(owner.id), label: owner.name, icon: "user" }))]}
+          />
+          <TplSelect value={presetKey ?? "custom"} onChange={(value: string) => PRESETS[value] && setSort(PRESETS[value])} icon="sort" label="Sort deals" options={sortOptions} />
+          <button
+            ref={filtersAnchor}
+            type="button"
+            className={cx("select", filtersOpen && "on")}
+            onClick={() => setFiltersOpen((open) => !open)}
+            aria-haspopup="dialog"
+            aria-expanded={filtersOpen}
+          >
+            <Icon name="sliders" size={16} />
+            <span>{filterCount ? `Filters · ${filterCount}` : "Filters"}</span>
+            <Icon name="chevDown" size={15} stroke={2.2} className="select-chev" />
+          </button>
+          <Popover open={filtersOpen} onClose={closeFilters} anchor={filtersAnchor} align="start" className="dl-filter-pop" width={340}>
+            <div className="form">
+              <div className="field-row">
+                <Field label="Stage">
+                  <select className="input" value={filters.stage} onChange={(event) => setFilter("stage", event.target.value)} aria-label="Stage">
+                    <option value="all">All stages</option>
+                    {DEAL_STATUSES.map((stage) => <option key={stage.name} value={stage.name}>{stage.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Source">
+                  <select className="input" value={filters.source} onChange={(event) => setFilter("source", event.target.value)} aria-label="Source">
+                    <option value="all">All sources</option>
+                    {(sourcesQuery.data || []).map((source) => <option key={source.id} value={source.id}>{source.name}</option>)}
+                  </select>
+                </Field>
+              </div>
+              <div className="field">
+                <span className="field-label">State</span>
+                <Segmented size="sm" items={STATE_ITEMS} value={filters.state} onChange={(value: string) => setFilter("state", value)} label="Deal state" />
+              </div>
+              <div className="field-row">
+                <Field label="Close from">
+                  <input className="input" type="date" value={filters.closeFrom} onChange={(event) => setFilter("closeFrom", event.target.value)} />
+                </Field>
+                <Field label="Close to">
+                  <input className="input" type="date" value={filters.closeTo} onChange={(event) => setFilter("closeTo", event.target.value)} />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Min value">
+                  <input className="input" type="number" min="0" placeholder="0" value={filters.minValue} onChange={(event) => setFilter("minValue", event.target.value)} />
+                </Field>
+                <Field label="Max value">
+                  <input className="input" type="number" min="0" placeholder="Any" value={filters.maxValue} onChange={(event) => setFilter("maxValue", event.target.value)} />
+                </Field>
+              </div>
+              <div className="dl-filter-foot">
+                <button type="button" className="btn ghost sm" onClick={() => setFilters((current) => ({ ...defaultFilters, owner: current.owner }))}>
+                  Reset
+                </button>
+                <button type="button" className="btn accent sm" onClick={closeFilters}>
+                  Done
+                </button>
+              </div>
             </div>
-            <Tabs value={view} onValueChange={(value) => setView(value as any)}>
-              <TabsList>
-                <TabsTrigger value="pipeline" className="gap-2"><Kanban size={14} />Pipeline</TabsTrigger>
-                <TabsTrigger value="list" className="gap-2"><List size={14} />List</TabsTrigger>
-                <TabsTrigger value="group" className="gap-2"><Building2 size={14} />Group</TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
-
-          <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-2 xl:grid-cols-9">
-            <Select value={filters.owner} onValueChange={(value) => setFilters((current) => ({ ...current, owner: value }))}>
-              <SelectTrigger><SelectValue placeholder="Owner" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All owners</SelectItem>{(ownersQuery.data || []).map((owner) => <SelectItem key={owner.id} value={String(owner.id)}>{owner.name}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={filters.stage} onValueChange={(value) => setFilters((current) => ({ ...current, stage: value }))}>
-              <SelectTrigger><SelectValue placeholder="Stage" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All stages</SelectItem>{DEAL_STATUSES.map((stage) => <SelectItem key={stage.name} value={stage.name}>{stage.name}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={filters.source} onValueChange={(value) => setFilters((current) => ({ ...current, source: value }))}>
-              <SelectTrigger><SelectValue placeholder="Source" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">All sources</SelectItem>{(sourcesQuery.data || []).map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}</SelectContent>
-            </Select>
-            <Select value={filters.state} onValueChange={(value) => setFilters((current) => ({ ...current, state: value }))}>
-              <SelectTrigger><SelectValue placeholder="State" /></SelectTrigger>
-              <SelectContent><SelectItem value="all">Open, Won, Lost</SelectItem><SelectItem value="open">Open</SelectItem><SelectItem value="won">Won</SelectItem><SelectItem value="lost">Lost</SelectItem></SelectContent>
-            </Select>
-            <Input type="date" value={filters.closeFrom} onChange={(event) => setFilters((current) => ({ ...current, closeFrom: event.target.value }))} />
-            <Input type="date" value={filters.closeTo} onChange={(event) => setFilters((current) => ({ ...current, closeTo: event.target.value }))} />
-            <Input type="number" min="0" placeholder="Min value" value={filters.minValue} onChange={(event) => setFilters((current) => ({ ...current, minValue: event.target.value }))} />
-            <Input type="number" min="0" placeholder="Max value" value={filters.maxValue} onChange={(event) => setFilters((current) => ({ ...current, maxValue: event.target.value }))} />
-            <Button variant="outline" onClick={() => setFilters(defaultFilters)} className="gap-2"><X size={14} />Reset</Button>
-          </div>
+          </Popover>
+          <span className="grow" />
+          <span className="deals-count">
+            <b>{filteredDeals.length}</b> deals · {compact(liveValue)}
+          </span>
+          <Segmented iconOnly items={VIEWS} value={view} onChange={(value: string) => setView(value as typeof view)} label="Pipeline view" />
         </div>
 
-        {!dealsQuery.isError && !dealsQuery.isLoading && view === "pipeline" && (
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-6">
-            {DEAL_STATUSES.map((status) => {
-              const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
-              return (
-                <section
-                  key={status.name}
-                  onDragOver={(event) => {
-                    if (canUpdateDeals) event.preventDefault();
-                  }}
-                  onDrop={(event) => {
-                    if (!canUpdateDeals) return;
-                    event.preventDefault();
-                    const id = event.dataTransfer.getData("text/plain");
-                    const deal = allDeals.find((item) => item.id === id);
-                    if (deal && normalizeStage(deal.dealStatus) !== status.name) requestStageMove(deal, status.name);
-                  }}
-                  className="min-h-[560px] rounded-card border border-border bg-card"
-                >
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} />
-                        <h2 className="truncate font-semibold text-foreground">{status.name}</h2>
-                        <Badge variant="secondary">{deals.length}</Badge>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">{money(deals.reduce((sum, deal) => sum + dealValue(deal), 0))}</p>
-                    </div>
-                    {canCreateDeals ? (
-                      <Button variant="ghost" size="icon" onClick={() => openCreate(status.name)} aria-label={`Create deal in ${status.name}`}><Plus size={16} /></Button>
-                    ) : null}
-                  </div>
-                  <div className="space-y-3 p-3">
-                    {deals.length ? deals.map((deal) => <DealCard key={deal.id} deal={deal} />) : (
-                      <div className="rounded-lg border border-dashed border-border bg-background p-4 text-center text-sm text-muted-foreground">
-                        {canUpdateDeals || canCreateDeals ? "No deals here. Drop a card or create a deal for this stage." : "No deals in this stage."}
-                      </div>
-                    )}
-                  </div>
-                </section>
-              );
-            })}
+        {activeFilters.length ? (
+          <div className="dl-filters rv" style={{ "--i": 7 }}>
+            {activeFilters.map((filter) => (
+              <button key={filter.key} type="button" className="filter-chip" onClick={filter.clear} aria-label={`Remove filter ${filter.label}`}>
+                {filter.label}
+                <Icon name="close" size={13} stroke={2.4} />
+              </button>
+            ))}
+            <button type="button" className="link-btn" onClick={() => setFilters(defaultFilters)}>
+              Reset
+            </button>
           </div>
-        )}
+        ) : null}
 
-        {!dealsQuery.isError && !dealsQuery.isLoading && view === "list" && (
-          <div className="overflow-hidden rounded-card border border-border bg-card">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-background">
-                  <TableHead>Deal</TableHead><TableHead>Stage</TableHead><TableHead>Owner</TableHead><TableHead>Value</TableHead><TableHead>Probability</TableHead><TableHead>Expected Close</TableHead><TableHead>Links</TableHead><TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredDeals.map((deal) => {
-                  const meta = statusMeta(deal.dealStatus);
-                  return (
-                    <TableRow key={deal.id} className="cursor-pointer" onClick={() => setDetailDeal(deal)}>
-                      <TableCell>
-                        <div className="font-medium text-foreground">{deal.name || deal.organizationName}</div>
-                        <div className="text-xs text-muted-foreground">{accountName(deal)} · {contactName(deal)}</div>
-                      </TableCell>
-                      <TableCell><Badge style={{ backgroundColor: `${meta.color}18`, color: meta.color }}>{meta.name}</Badge></TableCell>
-                      <TableCell>{ownerName(deal)}</TableCell>
-                      <TableCell>{money(dealValue(deal), String(deal.currency || "CAD"))}</TableCell>
-                      <TableCell>{toNumber(deal.probability ?? meta.probability)}%</TableCell>
-                      <TableCell>{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-3 text-muted-foreground">
-                          <span className="flex items-center gap-1"><Mail size={14} />{linkedCount(deal, "emails")}</span>
-                          <span className="flex items-center gap-1"><StickyNote size={14} />{linkedCount(deal, "projectTasks")}</span>
-                          <span className="flex items-center gap-1"><MessageSquare size={14} />{linkedCount(deal, "projectCommunications")}</span>
+        <div key={view} className="deals-view">
+          {dealsQuery.isLoading ? (
+            <Card className="deal-list" d={260}>
+              <Empty icon="clock" title="Loading deals..." />
+            </Card>
+          ) : null}
+
+          {ready && view === "pipeline" ? (
+            <div className="lanes">
+              {DEAL_STATUSES.map((status, laneIndex) => {
+                const items = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
+                return (
+                  <Card
+                    key={status.name}
+                    className={cx("lane", over === status.name && "over", drag && "armed")}
+                    d={260 + laneIndex * 70}
+                    style={{ "--sc": status.color }}
+                    onDragOver={(event: ReactDragEvent) => {
+                      if (!drag || !canUpdateDeals) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      if (over !== status.name) setOver(status.name);
+                    }}
+                    onDragLeave={(event: ReactDragEvent<HTMLElement>) => {
+                      if (!event.currentTarget.contains(event.relatedTarget as Node)) setOver((current) => (current === status.name ? null : current));
+                    }}
+                    onDrop={(event: ReactDragEvent) => {
+                      event.preventDefault();
+                      const id = event.dataTransfer.getData("text/plain") || drag;
+                      endDrag();
+                      const deal = allDeals.find((item) => String(item.id) === id);
+                      if (deal && canUpdateDeals && normalizeStage(deal.dealStatus) !== status.name) requestStageMove(deal, status.name);
+                    }}
+                  >
+                    <header className="lane-head rv" style={{ "--i": 0 }}>
+                      <span className="lane-name">
+                        <i />
+                        {status.name}
+                        <em>{items.length}</em>
+                      </span>
+                      <b>{compact(sum(items.map(dealValue)))}</b>
+                    </header>
+                    <div className="lane-body">
+                      {items.map((deal, i) => (
+                        <DealCard
+                          key={deal.id}
+                          deal={deal}
+                          i={i}
+                          isNew={Boolean(initialIds.current && !initialIds.current.has(String(deal.id)))}
+                          dragging={drag === String(deal.id)}
+                          draggable={canUpdateDeals}
+                          owner={ownerName(deal)}
+                          menu={dealMenu(deal)}
+                          onOpen={() => setDetailDeal(deal)}
+                          onDragStart={setDrag}
+                          onDragEnd={endDrag}
+                        />
+                      ))}
+                      {!items.length ? (
+                        <div className="lane-empty">
+                          <Icon name={status.name === "Won" ? "trophy" : "board"} size={18} />
+                          {drag ? "Drop here" : canUpdateDeals || canCreateDeals ? "No deals yet" : "No deals in this stage"}
                         </div>
-                      </TableCell>
-                      <TableCell className="text-right" onClick={(event) => event.stopPropagation()}><DealActions deal={deal} /></TableCell>
-                    </TableRow>
+                      ) : null}
+                      {drag && over === status.name && items.length ? <div className="lane-drop">Drop to move to {status.name}</div> : null}
+                    </div>
+                    {canCreateDeals && status.type === "Open" ? (
+                      <button type="button" className="lane-add" onClick={() => openCreate(status.name)}>
+                        <Icon name="plus" size={15} stroke={2.4} /> Add deal
+                      </button>
+                    ) : null}
+                  </Card>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {ready && view === "list" ? (
+            <Card className="deal-list" d={260}>
+              {liveSelected.length ? (
+                <div className="bulkbar">
+                  <Icon name="checkCircle" size={17} />
+                  <span>{liveSelected.length} selected</span>
+                  <span className="grow" />
+                  {canUpdateDeals ? (
+                    <TplSelect
+                      value=""
+                      label="Move selected deals"
+                      options={[{ value: "", label: "Move to…", icon: "arrowRight" }, ...DEAL_STATUSES.map((stage) => ({ value: stage.name, label: stage.name }))]}
+                      onChange={(value: string) => value && void moveSelected(value)}
+                      align="end"
+                    />
+                  ) : null}
+                  <button type="button" className="btn sm outline" onClick={() => exportRows(allDeals.filter((deal) => selected.has(String(deal.id))), "zodo-deals-selected")}>
+                    <Icon name="download" size={15} /> Export
+                  </button>
+                  {canDeleteDeals ? (
+                    <button type="button" className="btn sm soft danger-txt" onClick={() => setDeleteConfirm(allDeals.filter((deal) => selected.has(String(deal.id))))}>
+                      <Icon name="trash" size={15} /> Delete
+                    </button>
+                  ) : null}
+                  <button type="button" className="icon-btn sm" onClick={() => setSelected(new Set())} aria-label="Clear selection">
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+              ) : null}
+              {filteredDeals.length ? (
+                <>
+                  <div className="table-wrap">
+                    <table className="table deals-table">
+                      <thead>
+                        <tr>
+                          <th className="col-check">
+                            <Checkbox checked={allOn} mixed={!allOn && someOn} onChange={toggleAll} label="Select all deals on this page" />
+                          </th>
+                          <SortTh by="name" sort={sort} onSort={onSort}>Deal</SortTh>
+                          <th className="hide-md">Contact</th>
+                          <SortTh by="stage" sort={sort} onSort={onSort}>Stage</SortTh>
+                          <th className="hide-sm">Owner</th>
+                          <th className="hide-md">Probability</th>
+                          <SortTh by="close" sort={sort} onSort={onSort} className="hide-sm">Close date</SortTh>
+                          <th className="hide-md">Links</th>
+                          <SortTh by="value" sort={sort} onSort={onSort} className="num">Value</SortTh>
+                          <th className="col-check"><span className="sr-only">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {listRows.map((deal, i) => {
+                          const stage = statusMeta(deal.dealStatus);
+                          const owner = ownerName(deal);
+                          const late = isOverdue(deal);
+                          const closeTime = ts(closeOf(deal));
+                          const id = String(deal.id);
+                          return (
+                            <tr key={id} className={cx("click", selected.has(id) && "sel")} style={{ "--i": i }} onClick={() => setDetailDeal(deal)}>
+                              <td className="col-check" onClick={(event) => event.stopPropagation()}>
+                                <Checkbox checked={selected.has(id)} onChange={(on: boolean) => toggleRow(id, on)} label={`Select ${dealTitle(deal)}`} />
+                              </td>
+                              <td>
+                                <span className="person">
+                                  <Logo item={logoOf(accountName(deal))} size={34} />
+                                  <span>
+                                    <strong>{dealTitle(deal)}</strong>
+                                    <small>
+                                      {accountName(deal)} · {deal.nextStep || "No next action"}
+                                    </small>
+                                  </span>
+                                </span>
+                              </td>
+                              <td className="hide-md">{contactName(deal)}</td>
+                              <td>
+                                <Chip tone={stage.tone} dot>
+                                  {stage.name}
+                                </Chip>
+                              </td>
+                              <td className="hide-sm">
+                                <span className="owner-cell">
+                                  <OwnerMark name={owner} />
+                                  {owner}
+                                </span>
+                              </td>
+                              <td className="hide-md">
+                                <span className="dl-prob">
+                                  <Progress value={probabilityOf(deal)} color={stage.color} thin />
+                                  <b>{probabilityOf(deal)}%</b>
+                                </span>
+                              </td>
+                              <td className={cx("hide-sm", late && "late-cell")}>
+                                {Number.isFinite(closeTime) ? dateShort(closeTime) : "-"}
+                                {late ? <small>Overdue</small> : null}
+                              </td>
+                              <td className="hide-md">
+                                <span className="dl-links">
+                                  <span title="Emails"><Icon name="mail" size={14} />{linkedCount(deal, "emails")}</span>
+                                  <span title="Tasks"><Icon name="checkCircle" size={14} />{linkedCount(deal, "projectTasks")}</span>
+                                  <span title="Messages"><Icon name="chat" size={14} />{linkedCount(deal, "projectCommunications")}</span>
+                                </span>
+                              </td>
+                              <td className="num">
+                                <b>{money(dealValue(deal), currencyOf(deal))}</b>
+                              </td>
+                              <td className="col-check" onClick={(event) => event.stopPropagation()}>
+                                <Menu icon="dotsV" size={18} label={`Actions for ${dealTitle(deal)}`} items={dealMenu(deal)} />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="pager">
+                    <span>
+                      Showing {listPage * LIST_PAGE_SIZE + 1}–{Math.min(filteredDeals.length, (listPage + 1) * LIST_PAGE_SIZE)} of {filteredDeals.length} deals
+                    </span>
+                    <div className="pager-btns">
+                      <button type="button" className="icon-btn sm" disabled={listPage === 0} onClick={() => setPage(listPage - 1)} aria-label="Previous page">
+                        <Icon name="chevLeft" size={17} />
+                      </button>
+                      {pageWindow(listPage, listPages).map((p, i) =>
+                        p === null ? (
+                          <span key={`gap-${i}`} className="dl-gap" aria-hidden="true">…</span>
+                        ) : (
+                          <button key={p} type="button" className={cx("pg", p === listPage && "on")} onClick={() => setPage(p)} aria-label={`Page ${p + 1}`} aria-current={p === listPage ? "page" : undefined}>
+                            {p + 1}
+                          </button>
+                        ),
+                      )}
+                      <button type="button" className="icon-btn sm" disabled={listPage >= listPages - 1} onClick={() => setPage(listPage + 1)} aria-label="Next page">
+                        <Icon name="chevRight" size={17} />
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : noMatch}
+            </Card>
+          ) : null}
+
+          {ready && view === "group" ? (
+            filteredDeals.length ? (
+              <div className="dl-groups">
+                {DEAL_STATUSES.map((status, groupIndex) => {
+                  const items = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
+                  if (!items.length) return null;
+                  return (
+                    <Card key={status.name} className="dl-group" d={260 + groupIndex * 70} style={{ "--sc": status.color }}>
+                      <header className="lane-head rv" style={{ "--i": 0 }}>
+                        <span className="lane-name">
+                          <i />
+                          {status.name}
+                          <em>{items.length}</em>
+                        </span>
+                        <b>{money(sum(items.map(dealValue)))}</b>
+                      </header>
+                      <ul className="dr-deals">
+                        {items.map((deal) => (
+                          <li key={deal.id}>
+                            <button type="button" onClick={() => setDetailDeal(deal)}>
+                              <Logo item={logoOf(accountName(deal))} size={34} />
+                              <span>
+                                <strong>{dealTitle(deal)}</strong>
+                                <small>
+                                  {accountName(deal)} · {deal.nextStep || "No next action"}
+                                </small>
+                              </span>
+                              <span className="dl-group-val">
+                                <b>{money(dealValue(deal), currencyOf(deal))}</b>
+                                <small className={cx(isOverdue(deal) && "is-late")}>{dateLabel(closeOf(deal))}</small>
+                              </span>
+                              <Icon name="chevRight" size={16} />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </Card>
                   );
                 })}
-              </TableBody>
-            </Table>
-          </div>
-        )}
+              </div>
+            ) : (
+              <Card className="deal-list" d={260}>{noMatch}</Card>
+            )
+          ) : null}
 
-        {!dealsQuery.isError && !dealsQuery.isLoading && view === "group" && (
-          <div className="space-y-4">
-            {DEAL_STATUSES.map((status) => {
-              const deals = filteredDeals.filter((deal) => normalizeStage(deal.dealStatus) === status.name);
-              if (!deals.length) return null;
-              return (
-                <div key={status.name} className="rounded-card border border-border bg-card">
-                  <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: status.color }} />
-                    <h2 className="font-semibold text-foreground">{status.name}</h2>
-                    <Badge variant="secondary">{deals.length}</Badge>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {deals.map((deal) => (
-                      <button key={deal.id} onClick={() => setDetailDeal(deal)} className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-background">
-                        <div><div className="font-medium text-foreground">{deal.name || deal.organizationName}</div><div className="text-sm text-muted-foreground">{accountName(deal)} · {deal.nextStep || "No next action"}</div></div>
-                        <div className="text-right"><div className="font-semibold text-brand-active">{money(dealValue(deal), String(deal.currency || "CAD"))}</div><div className="text-sm text-muted-foreground">{dateLabel(deal.expectedClosureDate || deal.estimatedEndDate)}</div></div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
+        </div>
+      </div>
 
       <DealModal
         open={modalOpen}
         onOpenChange={closeDealModal}
-        initialDeal={editingDeal?.id ? editingDeal : editingDeal}
+        initialDeal={editingDeal}
         owners={ownersQuery.data || []}
         clients={(() => {
           const clients = clientsQuery.data || [];
@@ -1316,83 +2186,125 @@ export default function DealsPage() {
         canUpdate={canUpdateDeals}
       />
 
-      <DealDetailDialog
-        deal={detailDeal}
-        open={Boolean(detailDeal)}
-        onOpenChange={(open) => {
-          if (open) return;
-          setDetailDeal(null);
-          if (searchParams.has("dealId")) {
-            const next = new URLSearchParams(searchParams);
-            next.delete("dealId");
-            setSearchParams(next, { replace: true });
-          }
-        }}
-        onEdit={openEdit}
-        onStageAction={requestStageMove}
-        onCreateTask={(deal) => taskMutation.mutate(deal)}
-        permissions={actionPermissions}
-      />
+      {drawerDeal ? (
+        <DealDetailDialog
+          deal={drawerDeal}
+          open={drawerOpen}
+          onOpenChange={(open) => {
+            if (open) return;
+            setDetailDeal(null);
+            if (searchParams.has("dealId")) {
+              const next = new URLSearchParams(searchParams);
+              next.delete("dealId");
+              setSearchParams(next, { replace: true });
+            }
+          }}
+          onEdit={openEdit}
+          onStageAction={requestStageMove}
+          onCreateTask={(deal) => taskMutation.mutate(deal)}
+          onDelete={canDeleteDeals ? (deal) => setDeleteConfirm([deal]) : undefined}
+          ownerName={ownerName}
+          sourceName={sourceLabel}
+          permissions={actionPermissions}
+        />
+      ) : null}
 
-      <Dialog open={canDeleteDeals && Boolean(deleteConfirm)} onOpenChange={(open) => !open && setDeleteConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Delete Deal</DialogTitle>
-            <DialogDescription>Delete {deleteConfirm?.name || "this deal"}? This action cannot be undone.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteConfirm(null)}>Cancel</Button>
-            <Button variant="destructive" disabled={deleteMutation.isPending} onClick={() => {
-              if (deleteConfirm && canDeleteDeals) deleteMutation.mutate(deleteConfirm.id);
-            }}>{deleteMutation.isPending ? "Deleting..." : "Delete Deal"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={canUpdateDeals && Boolean(confirm)} onOpenChange={(open) => !open && setConfirm(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{confirm?.stage === "Won" ? "Confirm Won Deal" : "Confirm Lost Deal"}</DialogTitle>
-            <DialogDescription>
-              {confirm?.stage === "Won" ? "Won deals need a value before automation creates billing records." : "Lost deals need a reason for reporting and future follow-up."}
-            </DialogDescription>
-          </DialogHeader>
-          {confirm?.stage === "Won" ? (
-            <div className="space-y-2"><Label>Deal Value</Label><Input type="number" min="0" value={confirm.value} onChange={(event) => setConfirm((current) => current ? { ...current, value: event.target.value } : current)} /></div>
-          ) : (
-            <div className="space-y-2"><Label>Lost Reason</Label><Input value={confirm?.lostReason || ""} onChange={(event) => setConfirm((current) => current ? { ...current, lostReason: event.target.value } : current)} /></div>
+      {canDeleteDeals && deleteShown ? (
+        <Modal
+          open={deleteOpen}
+          onClose={() => setDeleteConfirm(null)}
+          icon="trash"
+          title={deleteShown.length === 1 ? "Delete deal" : `Delete ${deleteShown.length} deals`}
+          sub={`Delete ${deleteShown.length === 1 ? dealTitle(deleteShown[0]) : `${deleteShown.length} deals`}? This action cannot be undone.`}
+          footer={(
+            <>
+              <button type="button" className="btn ghost" onClick={() => setDeleteConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn soft danger-txt"
+                disabled={deleteMutation.isPending}
+                onClick={() => {
+                  if (deleteConfirm && canDeleteDeals) deleteMutation.mutate(deleteConfirm.map((deal) => String(deal.id)));
+                }}
+              >
+                <Icon name="trash" size={16} /> {deleteMutation.isPending ? "Deleting..." : deleteShown.length === 1 ? "Delete Deal" : "Delete Deals"}
+              </button>
+            </>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirm(null)}>Cancel</Button>
-            <Button
-              className={cn(confirm?.stage === "Won" && "bg-brand-active hover:bg-success")}
-              onClick={() => {
-                if (!confirm) return;
-                if (!canUpdateDeals) {
-                  setConfirm(null);
-                  toast({ title: "Permission required", description: "You do not have permission to update deal stages.", variant: "destructive" });
-                  return;
-                }
-                if (confirm.stage === "Won" && !toNumber(confirm.value)) {
-                  toast({ title: "Deal value required", variant: "destructive" });
-                  return;
-                }
-                if (confirm.stage === "Lost" && !confirm.lostReason.trim()) {
-                  toast({ title: "Lost reason required", variant: "destructive" });
-                  return;
-                }
-                stageMutation.mutate({
-                  deal: confirm.deal,
-                  stage: confirm.stage,
-                  data: confirm.stage === "Won" ? { dealValue: Number(confirm.value), contractValue: Number(confirm.value), total: Number(confirm.value), netTotal: Number(confirm.value) } : { lostReason: confirm.lostReason },
-                });
-              }}
-            >
-              Confirm
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+        />
+      ) : null}
+
+      {canUpdateDeals && confirmShown ? (
+        <Modal
+          open={confirmOpen}
+          onClose={() => setConfirm(null)}
+          icon={confirmShown.stage === "Won" ? "trophy" : "close"}
+          title={confirmShown.stage === "Won" ? "Confirm Won Deal" : "Confirm Lost Deal"}
+          sub={confirmShown.stage === "Won" ? "Won deals need a value before automation creates billing records." : "Lost deals need a reason for reporting and future follow-up."}
+          footer={(
+            <>
+              <button type="button" className="btn ghost" onClick={() => setConfirm(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn accent"
+                disabled={stageMutation.isPending}
+                onClick={() => {
+                  if (!confirm) return;
+                  if (!canUpdateDeals) {
+                    setConfirm(null);
+                    toast({ title: "Permission required", description: "You do not have permission to update deal stages.", variant: "destructive" });
+                    return;
+                  }
+                  if (confirm.stage === "Won" && !toNumber(confirm.value)) {
+                    toast({ title: "Deal value required", variant: "destructive" });
+                    return;
+                  }
+                  if (confirm.stage === "Lost" && !confirm.lostReason.trim()) {
+                    toast({ title: "Lost reason required", variant: "destructive" });
+                    return;
+                  }
+                  stageMutation.mutate({
+                    deal: confirm.deal,
+                    stage: confirm.stage,
+                    data: confirm.stage === "Won" ? { dealValue: Number(confirm.value), contractValue: Number(confirm.value), total: Number(confirm.value), netTotal: Number(confirm.value) } : { lostReason: confirm.lostReason },
+                  });
+                }}
+              >
+                Confirm
+              </button>
+            </>
+          )}
+        >
+          <div className="form">
+            {confirmShown.stage === "Won" ? (
+              <Field label="Deal value">
+                <input
+                  className="input"
+                  type="number"
+                  min="0"
+                  autoFocus
+                  value={confirm?.value ?? ""}
+                  onChange={(event) => setConfirm((current) => (current ? { ...current, value: event.target.value } : current))}
+                />
+              </Field>
+            ) : (
+              <Field label="Lost reason">
+                <input
+                  className="input"
+                  autoFocus
+                  placeholder="Price, timing, no fit..."
+                  value={confirm?.lostReason ?? ""}
+                  onChange={(event) => setConfirm((current) => (current ? { ...current, lostReason: event.target.value } : current))}
+                />
+              </Field>
+            )}
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

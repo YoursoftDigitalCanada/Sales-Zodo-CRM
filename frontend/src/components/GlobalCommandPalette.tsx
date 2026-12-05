@@ -54,7 +54,8 @@ interface GlobalCommandPaletteProps {
   onOpenHelp: () => void;
   onOpenAi: () => void;
   onOpenCalculator: () => void;
-  onToggleSidebar: () => void;
+  /** Omit when the shell has no collapsible sidebar; the command is then hidden. */
+  onToggleSidebar?: () => void;
 }
 
 export function GlobalCommandPalette({
@@ -222,15 +223,19 @@ export function GlobalCommandPalette({
         keywords: ["calculator commission discount tax quote emi margin"],
         action: onOpenCalculator,
       },
-      {
-        id: "action-sidebar",
-        label: "Toggle Sidebar",
-        icon: PanelLeft,
-        section: "Actions",
-        shortcut: "⌘B",
-        keywords: ["sidebar collapse expand navigation"],
-        action: onToggleSidebar,
-      },
+      ...(onToggleSidebar
+        ? [
+            {
+              id: "action-sidebar",
+              label: "Toggle Sidebar",
+              icon: PanelLeft,
+              section: "Actions",
+              shortcut: "⌘B",
+              keywords: ["sidebar collapse expand navigation"],
+              action: onToggleSidebar,
+            },
+          ]
+        : []),
     ],
     [navigate, onCreate, onExport, onImport, onOpenAi, onOpenCalculator, onOpenHelp, onToggleSidebar]
   );

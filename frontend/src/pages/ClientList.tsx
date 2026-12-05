@@ -2,7 +2,11 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import "./client-directory.css";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Avatar as TAvatar, Card, CardHead, Checkbox as TCheckbox, Chip, Empty, Menu, PageHead, SearchInput, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
+import { Donut } from "@/components/planora/tpl/Charts";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, TONE_COLOR, TplError, TplLoading, TplNotice, TplPage, TplPager } from "./Leads/tpl-kit";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getClientInsights } from "@/components/ai/AiInsightBadge";
 import { Button } from "@/components/ui/button";
@@ -308,87 +312,22 @@ const mapClientFromApi = (client: any): Client => ({
 });
 
 // ============================================
-// STAT CARD COMPONENT
+// TEMPLATE HELPERS (Planora Contacts.jsx table row / company card)
 // ============================================
 
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  trend,
-  icon: Icon,
-  color,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  trend?: number;
-  icon: React.ElementType;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "red";
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
-  };
+const CLIENT_STATUS_TONE: Record<string, string> = { Active: "green", Pending: "amber", Inactive: "muted" };
+const CATEGORY_TONE: Record<string, string> = { VIP: "amber", New: "accent", Regular: "muted" };
 
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="client-directory-stat relative min-w-[220px] flex-1 bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group md:min-w-0"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-            <Icon size={18} className={colors.text} />
-          </div>
-          {trend !== undefined && (
-            <div className={cn(
-              "flex items-center gap-1 text-xs font-medium",
-              trend >= 0 ? "text-success" : "text-destructive"
-            )}>
-              {trend >= 0 ? <ArrowUpRight size={12} /> : <ArrowDownRight size={12} />}
-              {Math.abs(trend)}%
-            </div>
-          )}
-        </div>
-      </div>
-    </motion.div>
+const ClientAvatar = ({ client, size }: { client: Client; size: number }) =>
+  client.profileImage ? (
+    <span className="avatar" style={{ width: size, height: size, overflow: "hidden" }}>
+      <img src={client.profileImage} alt={client.clientName} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+    </span>
+  ) : (
+    <TAvatar name={client.clientName} hue={hueOf(client.clientName)} size={size} />
   );
-};
 
-// ============================================
-// CLIENT ROW COMPONENT
-// ============================================
-
-const ClientRow = ({
-  client,
-  isSelected,
-  onSelect,
-  onView,
-  onEdit,
-  onDelete,
-  onToggleFavorite,
-  columns,
-  canUpdate,
-  canDelete,
-}: {
+type ClientActionProps = {
   client: Client;
   isSelected: boolean;
   onSelect: (checked: boolean) => void;
@@ -396,498 +335,239 @@ const ClientRow = ({
   onEdit: () => void;
   onDelete: () => void;
   onToggleFavorite: () => void;
-  columns: ColumnConfig[];
   canUpdate: boolean;
   canDelete: boolean;
-}) => {
+};
+
+const clientMenu = (p: ClientActionProps) =>
+  [
+    { label: "View details", icon: "eye", run: p.onView },
+    p.canUpdate ? { label: "Edit", icon: "edit", run: p.onEdit } : null,
+    { label: p.client.isFavorite ? "Remove favourite" : "Add to favourites", icon: "star", run: p.onToggleFavorite },
+    "divider",
+    p.client.primaryEmail ? { label: "Send Email", icon: "mail", run: () => { window.location.href = `mailto:${p.client.primaryEmail}`; } } : null,
+    p.client.phone ? { label: "Call Account", icon: "phone", run: () => { window.location.href = `tel:${p.client.phone}`; } } : null,
+    ...(p.canDelete ? ["divider", { label: "Delete", icon: "trash", tone: "danger", run: p.onDelete }] : []),
+  ].filter(Boolean);
+
+// ============================================
+// CLIENT ROW COMPONENT (template `.table.ct-table` row)
+// ============================================
+
+const ClientRow = ({ columns, index = 0, ...p }: ClientActionProps & { columns: ColumnConfig[]; index?: number }) => {
+  const { client } = p;
   const isOverdue = client.lastInteractionDate
     ? new Date().getTime() - new Date(client.lastInteractionDate).getTime() > 30 * 24 * 60 * 60 * 1000
     : false;
+  const tags = client.tags ? client.tags.split(",").map((tag) => tag.trim()).filter(Boolean) : [];
+
+  const cell = (key: string) => {
+    switch (key) {
+      case "clientName":
+        return (
+          <td key={key} className="td-person">
+            <div className="person">
+              <ClientAvatar client={client} size={38} />
+              <div>
+                <strong>{client.clientName}</strong>
+                <small>
+                  {[client.companyName && client.clientType === "Business" ? client.companyName : null, client.clientType].filter(Boolean).join(" · ")}
+                  {client.clientCategory ? ` · ${client.clientCategory}` : ""}
+                </small>
+              </div>
+            </div>
+          </td>
+        );
+      case "assignedOwner":
+        return (
+          <td key={key}>
+            {client.assignedOwner ? (
+              <span className="ct-owner" data-tip={client.assignedOwner}>
+                <TAvatar name={client.assignedOwner} hue={hueOf(client.assignedOwner)} size={28} />
+              </span>
+            ) : (
+              <span className="muted">Unassigned</span>
+            )}
+          </td>
+        );
+      case "outstandingBalance":
+        return (
+          <td key={key} className="num" style={{ color: (client.outstandingBalance || 0) > 0 ? "var(--red)" : "var(--green)" }}>
+            {formatCurrency(client.outstandingBalance)}
+          </td>
+        );
+      case "totalRevenue":
+        return (
+          <td key={key} className="num">
+            {formatCurrency(client.totalRevenue)}
+          </td>
+        );
+      case "lastInteractionDate":
+        return (
+          <td key={key} className="nowrap" style={{ color: isOverdue ? "var(--amber)" : undefined }}>
+            <span className="muted">{getRelativeTime(client.lastInteractionDate)}</span>
+          </td>
+        );
+      case "tags":
+        return (
+          <td key={key}>
+            {tags.length ? (
+              <span className="lp-chips" style={{ margin: 0, flexWrap: "nowrap" }}>
+                {tags.slice(0, 2).map((tag) => (
+                  <Chip key={tag} tone="muted">
+                    {tag}
+                  </Chip>
+                ))}
+                {tags.length > 2 ? <Chip tone="muted">+{tags.length - 2}</Chip> : null}
+              </span>
+            ) : (
+              <span className="muted">-</span>
+            )}
+          </td>
+        );
+      case "primaryContactName":
+        return (
+          <td key={key}>
+            <span className="ct-co">
+              <span>
+                <strong>{client.primaryContactName || "-"}</strong>
+                <small>{client.primaryEmail}</small>
+              </span>
+            </span>
+          </td>
+        );
+      case "phone":
+        return (
+          <td key={key} className="muted nowrap">
+            {client.phone || "-"}
+          </td>
+        );
+      case "status":
+        return (
+          <td key={key}>
+            <Chip tone={CLIENT_STATUS_TONE[client.status] || "muted"} dot>
+              {client.status}
+            </Chip>
+          </td>
+        );
+      default:
+        return <td key={key} />;
+    }
+  };
 
   return (
-    <motion.tr
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className={cn(
-        "group hover:bg-background/80 transition-colors cursor-pointer border-b border-border last:border-0",
-        isSelected && "bg-primary/5"
-      )}
-      onClick={onView}
-    >
-      {/* Checkbox */}
-      <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
-        <Checkbox
-          checked={isSelected}
-          onCheckedChange={onSelect}
-          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-        />
+    <tr className={cn("click", p.isSelected && "sel")} style={{ "--i": index } as React.CSSProperties} onClick={p.onView}>
+      <td className="th-check" onClick={(e) => e.stopPropagation()}>
+        <TCheckbox checked={p.isSelected} onChange={() => p.onSelect(!p.isSelected)} label={`Select ${client.clientName}`} />
       </td>
-
-      {/* Favorite */}
-      <td className="py-4 px-2" onClick={(e) => e.stopPropagation()}>
+      <td className="th-check" onClick={(e) => e.stopPropagation()}>
         <button
-          onClick={onToggleFavorite}
-          className="p-1 rounded-md hover:bg-brand-hover transition-colors"
+          type="button"
+          className="icon-btn sm"
+          onClick={p.onToggleFavorite}
+          aria-label={client.isFavorite ? `Unfavourite ${client.clientName}` : `Favourite ${client.clientName}`}
+          style={client.isFavorite ? { color: "var(--amber)" } : undefined}
         >
-          {client.isFavorite ? (
-            <Star size={16} className="text-warning fill-warning" />
-          ) : (
-            <StarOff size={16} className="text-muted-foreground group-hover:text-muted-foreground" />
-          )}
+          <TplIcon name="star" size={15} />
         </button>
       </td>
-
-      {/* Account Name & Info */}
-      {columns.find((c) => c.key === "clientName")?.visible && (
-        <td className="py-4 px-4">
-          <div className="flex items-center gap-3">
-            {/* Avatar */}
-            <div className="relative">
-              {client.profileImage ? (
-                <img
-                  src={client.profileImage}
-                  alt={client.clientName}
-                  className="w-10 h-10 rounded-md object-cover"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold text-sm">
-                  {getInitials(client.clientName)}
-                </div>
-              )}
-              {/* Status Dot */}
-              <div
-                className={cn(
-                  "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card",
-                  client.status === "Active" ? "bg-success" :
-                    client.status === "Pending" ? "bg-warning" : "bg-muted-foreground"
-                )}
-              />
-            </div>
-            <div>
-              <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
-                {client.clientName}
-              </div>
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                {client.companyName && client.clientType === "Business" && (
-                  <>
-                    <Building2 size={12} className="text-primary" />
-                    <span className="font-medium text-foreground">{client.companyName}</span>
-                    <span>•</span>
-                  </>
-                )}
-                <span>{client.clientType}</span>
-                {client.clientCategory && (
-                  <>
-                    <span>•</span>
-                    <span className={cn(
-                      "px-1.5 py-0.5 rounded-full font-medium",
-                      client.clientCategory === "VIP" ? "bg-warning/10 text-warning" :
-                        client.clientCategory === "New" ? "bg-primary/10 text-primary" :
-                          "bg-subtle text-muted-foreground"
-                    )}>
-                      {client.clientCategory}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </td>
-      )}
-
-      {/* Owner */}
-      {columns.find((c) => c.key === "assignedOwner")?.visible && (
-        <td className="py-4 px-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-md bg-subtle flex items-center justify-center">
-              <User size={12} className="text-muted-foreground" />
-            </div>
-            <span className="text-sm text-muted-foreground">
-              {client.assignedOwner || "Unassigned"}
-            </span>
-          </div>
-        </td>
-      )}
-
-      {/* Balance */}
-      {columns.find((c) => c.key === "outstandingBalance")?.visible && (
-        <td className="py-4 px-4">
-          <span className={cn(
-            "font-semibold",
-            (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success"
-          )}>
-            {formatCurrency(client.outstandingBalance)}
-          </span>
-        </td>
-      )}
-
-      {/* Revenue */}
-      {columns.find((c) => c.key === "totalRevenue")?.visible && (
-        <td className="py-4 px-4">
-          <span className="font-medium text-foreground">
-            {formatCurrency(client.totalRevenue)}
-          </span>
-        </td>
-      )}
-
-      {/* Last Interaction */}
-      {columns.find((c) => c.key === "lastInteractionDate")?.visible && (
-        <td className="py-4 px-4">
-          <div className={cn(
-            "flex items-center gap-2 text-sm",
-            isOverdue ? "text-destructive" : "text-muted-foreground"
-          )}>
-            <Clock size={14} className={isOverdue ? "text-destructive" : "text-muted-foreground"} />
-            <span>{getRelativeTime(client.lastInteractionDate)}</span>
-            {isOverdue && (
-              <span className="px-1.5 py-0.5 rounded bg-destructive text-destructive text-[10px] font-semibold">
-                OVERDUE
-              </span>
-            )}
-          </div>
-        </td>
-      )}
-
-      {/* Tags */}
-      {columns.find((c) => c.key === "tags")?.visible && (
-        <td className="py-4 px-4">
-          <div className="flex flex-wrap gap-1">
-            {client.tags ? (
-              client.tags.split(",").slice(0, 2).map((tag, i) => (
-                <span
-                  key={i}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary"
-                >
-                  {tag.trim()}
-                </span>
-              ))
-            ) : (
-              <span className="text-muted-foreground text-xs">-</span>
-            )}
-            {client.tags && client.tags.split(",").length > 2 && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-subtle text-muted-foreground">
-                +{client.tags.split(",").length - 2}
-              </span>
-            )}
-          </div>
-        </td>
-      )}
-
-      {/* Contact */}
-      {columns.find((c) => c.key === "primaryContactName")?.visible && (
-        <td className="py-4 px-4">
-          <div className="text-sm text-muted-foreground">
-            {client.primaryContactName || "-"}
-          </div>
-          <div className="text-xs text-muted-foreground">{client.primaryEmail}</div>
-        </td>
-      )}
-
-      {/* Phone */}
-      {columns.find((c) => c.key === "phone")?.visible && (
-        <td className="py-4 px-4">
-          <span className="text-sm text-muted-foreground">{client.phone || "-"}</span>
-        </td>
-      )}
-
-      {/* Status */}
-      {columns.find((c) => c.key === "status")?.visible && (
-        <td className="py-4 px-4">
-          <div className="flex items-center gap-2">
-            <span className={cn(
-              "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold",
-              client.status === "Active" ? "bg-success text-success" :
-                client.status === "Pending" ? "bg-warning/10 text-warning" :
-                  "bg-subtle text-muted-foreground"
-            )}>
-              <span className={cn(
-                "w-1.5 h-1.5 rounded-full",
-                client.status === "Active" ? "bg-success" :
-                  client.status === "Pending" ? "bg-warning" :
-                    "bg-muted-foreground"
-              )} />
-              {client.status}
-            </span>
-            {getClientInsights(client).map((type) => (
-              <AiInsightBadge key={type} type={type} size="sm" />
-            ))}
-          </div>
-        </td>
-      )}
-
-      {/* Actions */}
-      <td className="py-4 px-4" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onView}
-            className="p-2 rounded-md hover:bg-primary/10 text-primary transition-colors"
-            title="View"
-          >
-            <Eye size={16} />
-          </motion.button>
-          {canUpdate ? (
-            <motion.button
-              whileHover={{ scale: 1.1 }}
-              whileTap={{ scale: 0.9 }}
-              onClick={onEdit}
-              className="p-2 rounded-md hover:bg-warning/10 text-warning transition-colors"
-              title="Edit"
-            >
-              <Pencil size={16} />
-            </motion.button>
-          ) : null}
-
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors">
-                <MoreVertical size={16} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 rounded-md">
-              <DropdownMenuItem className="rounded-md">
-                <Mail size={14} className="mr-2" />
-                Send Email
-              </DropdownMenuItem>
-              <DropdownMenuItem className="rounded-md">
-                <Phone size={14} className="mr-2" />
-                Call Account
-              </DropdownMenuItem>
-              {canDelete ? (
-                <>
-                  <DropdownMenuItem className="rounded-md">
-                    <Copy size={14} className="mr-2" />
-                    Duplicate
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
-                    onClick={onDelete}
-                  >
-                    <Trash2 size={14} className="mr-2" />
-                    Delete
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </td>
-    </motion.tr>
-  );
-};
-
-// ============================================
-// CLIENT CARD COMPONENT (Grid View)
-// ============================================
-
-const ClientCard = ({
-  client,
-  isSelected,
-  onSelect,
-  onView,
-  onEdit,
-  onDelete,
-  onToggleFavorite,
-  canUpdate,
-  canDelete,
-}: {
-  client: Client;
-  isSelected: boolean;
-  onSelect: (checked: boolean) => void;
-  onView: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  onToggleFavorite: () => void;
-  canUpdate: boolean;
-  canDelete: boolean;
-}) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.9 }}
-      whileHover={{ y: -4 }}
-      className={cn(
-        "bg-card rounded-card border border-border p-5 cursor-pointer group",
-        "hover:border-primary/30 hover:shadow-lg  transition-all",
-        isSelected && "border-primary bg-primary/5"
-      )}
-      onClick={onView}
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-3">
-          <Checkbox
-            checked={isSelected}
-            onCheckedChange={onSelect}
-            onClick={(e) => e.stopPropagation()}
-            className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-          />
-          <div className="relative">
-            {client.profileImage ? (
-              <img
-                src={client.profileImage}
-                alt={client.clientName}
-                className="w-12 h-12 rounded-md object-cover"
-              />
-            ) : (
-              <div className="w-12 h-12 rounded-md bg-subtle/70 flex items-center justify-center text-foreground font-semibold">
-                {getInitials(client.clientName)}
-              </div>
-            )}
-            <div
-              className={cn(
-                "absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-card",
-                client.status === "Active" ? "bg-success" :
-                  client.status === "Pending" ? "bg-warning" : "bg-muted-foreground"
-              )}
-            />
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={onToggleFavorite}
-            className="p-1.5 rounded-md hover:bg-brand-hover transition-colors"
-          >
-            {client.isFavorite ? (
-              <Star size={16} className="text-warning fill-warning" />
-            ) : (
-              <StarOff size={16} className="text-muted-foreground" />
-            )}
+      {columns.filter((c) => c.visible).map((col) => cell(col.key))}
+      <td className="td-menu" onClick={(e) => e.stopPropagation()}>
+        <span className="lp-acts">
+          <button type="button" className="icon-btn sm" onClick={p.onView} aria-label={`View ${client.clientName}`} data-tip="View">
+            <TplIcon name="eye" size={16} />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="p-1.5 rounded-md hover:bg-brand-hover text-muted-foreground">
-                <MoreHorizontal size={16} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48 rounded-md">
-              <DropdownMenuItem className="rounded-md" onClick={onView}>
-                <Eye size={14} className="mr-2" />
-                View Details
-              </DropdownMenuItem>
-              {canUpdate ? (
-                <DropdownMenuItem className="rounded-md" onClick={onEdit}>
-                  <Pencil size={14} className="mr-2" />
-                  Edit
-                </DropdownMenuItem>
-              ) : null}
-              {canDelete ? (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="rounded-md text-destructive focus:text-destructive"
-                    onClick={onDelete}
-                  >
-                    <Trash2 size={14} className="mr-2" />
-                    Delete
-                  </DropdownMenuItem>
-                </>
-              ) : null}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-
-      {/* Account Info */}
-      <div className="mb-4">
-        <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors mb-1">
-          {client.clientName}
-        </h3>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          {client.companyName && client.clientType === "Business" && (
-            <>
-              <Building2 size={12} className="text-primary" />
-              <span className="font-medium text-foreground">{client.companyName}</span>
-              <span>•</span>
-            </>
-          )}
-          <span>{client.clientType}</span>
-          {client.clientCategory && (
-            <>
-              <span>•</span>
-              <span className={cn(
-                "px-1.5 py-0.5 rounded-full font-medium",
-                client.clientCategory === "VIP" ? "bg-warning/10 text-warning" :
-                  client.clientCategory === "New" ? "bg-primary/10 text-primary" :
-                    "bg-subtle text-muted-foreground"
-              )}>
-                {client.clientCategory}
-              </span>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Contact Info */}
-      <div className="space-y-2 mb-4">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Mail size={14} className="text-muted-foreground" />
-          <span className="truncate">{client.primaryEmail}</span>
-        </div>
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Phone size={14} className="text-muted-foreground" />
-          <span>{client.phone || "-"}</span>
-        </div>
-        {client.city && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <MapPin size={14} className="text-muted-foreground" />
-            <span>{client.city}{client.state ? `, ${client.state}` : ""}</span>
-          </div>
-        )}
-      </div>
-
-      {/* Tags */}
-      {client.tags && (
-        <div className="flex flex-wrap gap-1 mb-4">
-          {client.tags.split(",").slice(0, 3).map((tag, i) => (
-            <span
-              key={i}
-              className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary"
-            >
-              {tag.trim()}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* AI Insight Badges */}
-      {(() => {
-        const insights = getClientInsights(client);
-        return insights.length > 0 ? (
-          <div className="flex flex-wrap gap-1 mb-4">
-            {insights.map((type) => (
-              <AiInsightBadge key={type} type={type} />
-            ))}
-          </div>
-        ) : null;
-      })()}
-
-      {/* Footer Stats */}
-      <div className="flex items-center justify-between pt-4 border-t border-border">
-        <div>
-          <p className="text-xs text-muted-foreground">Revenue</p>
-          <p className="font-semibold text-foreground">
-            {formatCurrency(client.totalRevenue)}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs text-muted-foreground">Balance</p>
-          <p className={cn(
-            "font-semibold",
-            (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success"
-          )}>
-            {formatCurrency(client.outstandingBalance)}
-          </p>
-        </div>
-      </div>
-    </motion.div>
+          {p.canUpdate ? (
+            <button type="button" className="icon-btn sm" onClick={p.onEdit} aria-label={`Edit ${client.clientName}`} data-tip="Edit">
+              <TplIcon name="edit" size={16} />
+            </button>
+          ) : null}
+          <Menu label={`Actions for ${client.clientName}`} items={clientMenu(p)} />
+        </span>
+      </td>
+    </tr>
   );
 };
+
+// ============================================
+// CLIENT CARD COMPONENT (Grid View — template `.co-card`)
+// ============================================
+
+const ClientCard = ({ index = 0, ...p }: ClientActionProps & { index?: number }) => {
+  const { client } = p;
+  const tags = client.tags ? client.tags.split(",").map((tag) => tag.trim()).filter(Boolean) : [];
+  return (
+    <Card
+      as="article"
+      className={cn("co-card", p.isSelected && "hl")}
+      style={{ "--i": index, "--lc": TONE_COLOR[CLIENT_STATUS_TONE[client.status] || "muted"] }}
+      role="button"
+      tabIndex={0}
+      onClick={p.onView}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        p.onView();
+      }}
+    >
+      <span className="co-band" />
+      <div className="co-top">
+        <ClientAvatar client={client} size={46} />
+        <div className="co-name">
+          <h4>{client.clientName}</h4>
+          <small>{[client.companyName && client.clientType === "Business" ? client.companyName : null, client.clientType].filter(Boolean).join(" · ")}</small>
+        </div>
+        <span onClick={(e) => e.stopPropagation()}>
+          <TCheckbox checked={p.isSelected} onChange={() => p.onSelect(!p.isSelected)} label={`Select ${client.clientName}`} />
+        </span>
+        <span onClick={(e) => e.stopPropagation()}>
+          <Menu icon="dotsV" size={18} label={`Actions for ${client.clientName}`} items={clientMenu(p)} />
+        </span>
+      </div>
+      <div className="lp-chips" style={{ margin: "14px 0 0" }}>
+        <Chip tone={CLIENT_STATUS_TONE[client.status] || "muted"} dot>
+          {client.status}
+        </Chip>
+        {client.clientCategory ? <Chip tone={CATEGORY_TONE[client.clientCategory] || "muted"}>{client.clientCategory}</Chip> : null}
+        {client.isFavorite ? <Chip tone="amber">★ Favourite</Chip> : null}
+        {tags.slice(0, 3).map((tag) => (
+          <Chip key={tag} tone="muted">
+            {tag}
+          </Chip>
+        ))}
+      </div>
+      <dl className="co-stats">
+        <div>
+          <dt>Revenue</dt>
+          <dd>{formatCurrency(client.totalRevenue)}</dd>
+        </div>
+        <div>
+          <dt>Balance</dt>
+          <dd style={{ color: (client.outstandingBalance || 0) > 0 ? "var(--red)" : "var(--green)" }}>{formatCurrency(client.outstandingBalance)}</dd>
+        </div>
+        <div>
+          <dt>Phone</dt>
+          <dd>{client.phone || "-"}</dd>
+        </div>
+        <div>
+          <dt>City</dt>
+          <dd>{client.city ? `${client.city}${client.state ? `, ${client.state}` : ""}` : "-"}</dd>
+        </div>
+      </dl>
+      <div className="co-foot">
+        <span className="co-owner">
+          {client.assignedOwner ? <TAvatar name={client.assignedOwner} hue={hueOf(client.assignedOwner)} size={26} /> : null}
+          {client.assignedOwner || "Unassigned"}
+        </span>
+        <span className="muted">{getRelativeTime(client.lastInteractionDate)}</span>
+      </div>
+    </Card>
+  );
+};
+
+// ============================================
+// MOBILE CLIENT CARD
+// ============================================
 
 const MobileClientCard = ({
   client,
@@ -895,6 +575,7 @@ const MobileClientCard = ({
   onSelect,
   onView,
   onDelete,
+  onToggleFavorite,
   canDelete,
 }: {
   client: Client;
@@ -902,85 +583,31 @@ const MobileClientCard = ({
   onSelect: (checked: boolean) => void;
   onView: () => void;
   onDelete: () => void;
+  onToggleFavorite: () => void;
   canDelete: boolean;
 }) => {
-  const statusTone =
-    client.status === "Active"
-      ? "bg-success text-success"
-      : client.status === "Pending"
-        ? "bg-warning text-warning"
-        : "bg-sunken text-body-text";
-
   const content = (
-      <div
-        className={cn(
-          "rounded-2xl border border-border bg-card p-4",
-          isSelected && "border-primary bg-primary/5"
-        )}
-        onClick={onView}
-      >
-        <div className="flex items-start gap-3">
-          <div className="relative">
-            {client.profileImage ? (
-              <img
-                src={client.profileImage}
-                alt={client.clientName}
-                className="h-12 w-12 rounded-2xl object-cover"
-              />
-            ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-subtle font-semibold text-foreground">
-                {getInitials(client.clientName)}
-              </div>
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-foreground">{client.clientName}</p>
-                <p className="truncate text-sm text-muted-foreground">{client.companyName || client.clientType}</p>
-              </div>
-              <div className="flex items-center gap-2">
-                {isSelected ? (
-                  <div className="rounded-full bg-primary px-2 py-1 text-[10px] font-semibold text-primary-foreground">
-                    Selected
-                  </div>
-                ) : null}
-                <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", statusTone)}>
-                  {client.status}
-                </span>
-              </div>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-background px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Revenue</p>
-                <p className="mt-1 text-sm font-semibold text-foreground">{formatCurrency(client.totalRevenue)}</p>
-              </div>
-              <div className="rounded-xl bg-background px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Outstanding</p>
-                <p className={cn("mt-1 text-sm font-semibold", (client.outstandingBalance || 0) > 0 ? "text-destructive" : "text-success")}>
-                  {formatCurrency(client.outstandingBalance)}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+    <ClientCard
+      client={client}
+      isSelected={isSelected}
+      onSelect={onSelect}
+      onView={onView}
+      onEdit={onView}
+      onDelete={onDelete}
+      onToggleFavorite={onToggleFavorite}
+      canUpdate={false}
+      canDelete={canDelete}
+    />
   );
 
   return canDelete ? (
-    <SwipeActionCard
-      onView={onView}
-      onDelete={onDelete}
-      onLongPress={() => onSelect(!isSelected)}
-      className="shadow-sm"
-    >
+    <SwipeActionCard onView={onView} onDelete={onDelete} onLongPress={() => onSelect(!isSelected)}>
       {content}
     </SwipeActionCard>
   ) : (
     content
   );
 };
-
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -1333,841 +960,380 @@ const ClientListPage = () => {
   // RENDER
   // ============================================
 
+  const openDeleteClient = (client: Client) => {
+    setClientToDelete(client);
+    setDeleteDialogOpen(true);
+  };
+  const visibleColumns = responsiveColumns.filter((c) => c.visible);
+  const allOnPageSelected = paginatedClients.length > 0 && paginatedClients.every((c) => selectedClients.includes(c.id));
+  const someOnPageSelected = paginatedClients.some((c) => selectedClients.includes(c.id));
+  const statusCounts = ["Active", "Pending", "Inactive"].map((status) => ({ name: status, v: clients.filter((c) => c.status === status).length }));
+
   return (
-    <div
-      className="client-directory-page min-h-full"
+    <TplPage
+      root="lp-page clients-page"
+      testId="client-directory-page"
       onTouchStart={handlers.onTouchStart}
       onTouchMove={handlers.onTouchMove}
       onTouchEnd={handlers.onTouchEnd}
     >
-
-      <main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
-      >
         <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
-          <div className="crm-toolbar-row px-6">
-            {/* Left - Breadcrumb */}
-            <div className="crm-toolbar-breadcrumb">
-              <button
-                onClick={() => navigate("/dashboard")}
-                className="text-muted-foreground hover:text-primary transition-colors"
-              >
-                Dashboard
-              </button>
-              <ChevronRight size={14} className="text-muted-foreground" />
-              <span className="crm-toolbar-breadcrumb-current">Accounts</span>
-            </div>
+        <PageHead
+          eyebrow="Account management"
+          title="Account directory"
+          sub={`Manage your sales accounts. You have ${stats.total} accounts in your database.`}
+        >
+          <NotificationBell iconSize={18} />
+          <Menu
+            icon="download"
+            size={18}
+            label="Export accounts"
+            items={[
+              { label: "Export as CSV", icon: "file", run: () => handleExport("csv") },
+              { label: "Export as Excel", icon: "layers", run: () => handleExport("excel") },
+              { label: "Export as PDF", icon: "download", run: () => handleExport("pdf") },
+            ]}
+          />
+          <button type="button" className="btn outline" onClick={() => navigate("/data-import")}>
+            <TplIcon name="upload" size={16} /> Import
+          </button>
+          {canCreateClients && !isMobile ? (
+            <button type="button" className="btn accent" onClick={() => navigate("/client-list/add")}>
+              <TplIcon name="plus" size={17} stroke={2.4} /> Add Account
+            </button>
+          ) : null}
+        </PageHead>
 
-            {/* Right - Actions */}
-            <div className="crm-toolbar-actions">
-              {canCreateClients ? (
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => navigate("/client-list/add")}
-                  className="crm-toolbar-button crm-toolbar-button-primary"
-                >
-                  <Plus size={16} />
-                  <span>Add Account</span>
-                </motion.button>
-              ) : null}
+        {isOffline && clients.length > 0 ? <TplNotice>You&apos;re offline. Showing the latest loaded client data.</TplNotice> : null}
 
-              <NotificationBell
-                buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
-                iconSize={18}
-              />
+        <KpiRow
+          cards={[
+            { id: "total", label: "Total Accounts", icon: "users", value: stats.total, note: `${stats.newThisMonth} new this month`, color: "var(--accent)" },
+            {
+              id: "active",
+              label: "Active Accounts",
+              icon: "checkCircle",
+              value: stats.active,
+              note: `${stats.total ? Math.round((stats.active / stats.total) * 100) : 0}% of total`,
+              color: "var(--green)",
+              ring: stats.total ? stats.active / stats.total : 0,
+              onClick: () => { setFilters({ ...filters, status: "Active" }); setCurrentPage(1); },
+            },
+            { id: "revenue", label: "Total Revenue", icon: "dollar", value: stats.totalRevenue, fmt: (n) => formatCurrency(n), note: "Lifetime earnings", color: "var(--amber)" },
+            { id: "outstanding", label: "Outstanding", icon: "info", value: stats.totalOutstanding, fmt: (n) => formatCurrency(n), note: "Pending payments", color: "var(--red)" },
+          ]}
+        />
 
-              {/* User */}
-              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-border">
-                <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-foreground">
-                    {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Administrator</p>
-                </div>
-                <div className="h-11 w-11 rounded-md bg-primary flex items-center justify-center text-foreground font-bold shadow-card">
-                  {user ? (user.firstName[0] + user.lastName[0]).toUpperCase() : "GU"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* MAIN CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell">
-          {/* Page Header */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={cn(
-              "page-header client-directory-heading",
-              isMobile ? "p-4" : "p-8"
-            )}
-          >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-primary/10 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-warning/10 rounded-full blur-3xl" />
-
-            <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-              <div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="flex items-center gap-2 mb-3"
-                >
-                  <Sparkles size={20} className="text-warning" />
-                  <span className="text-warning text-sm font-medium">
-                    Account Management
-                  </span>
-                </motion.div>
-                <div className="flex items-center justify-between gap-3">
-                  <h1 className="crm-toolbar-title">
-                  Account <span className="text-primary">Directory</span>
-                  </h1>
-                  {isMobile ? (
-                    <button
-                      type="button"
-                      onClick={() => setIsHeroCollapsed((value) => !value)}
-                      className="rounded-full bg-card px-3 py-1 text-xs font-semibold text-foreground"
-                    >
-                      {isHeroCollapsed ? "Expand" : "Collapse"}
-                    </button>
-                  ) : null}
-                </div>
-                <p className={cn("max-w-xl text-muted-foreground", isMobile ? "text-sm" : "text-lg", isHeroCollapsed && isMobile && "hidden")}>
-                  Manage your sales accounts. You have{" "}
-                  <span className="text-primary font-semibold">
-                    {stats.total} accounts
-                  </span>{" "}
-                  in your database.
-                </p>
-              </div>
-
-              {/* Quick Actions */}
-              <div className={cn("flex gap-3", isHeroCollapsed && isMobile && "hidden")}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <motion.button
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-border text-foreground rounded-md hover:bg-white/20 transition-colors"
-                    >
-                      <Download size={16} />
-                      Export
-                      <ChevronDown size={14} />
-                    </motion.button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent className="rounded-md">
-                    <DropdownMenuItem onClick={() => handleExport("csv")} className="rounded-md">
-                      <FileText size={14} className="mr-2" />
-                      Export as CSV
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleExport("excel")} className="rounded-md">
-                      <FileSpreadsheet size={14} className="mr-2" />
-                      Export as Excel
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleExport("pdf")} className="rounded-md">
-                      <FileDown size={14} className="mr-2" />
-                      Export as PDF
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                <motion.button
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-white/10 backdrop-blur-sm border border-border text-foreground rounded-md hover:bg-white/20 transition-colors"
-                >
-                  <Upload size={16} />
-                  Import
-                </motion.button>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Stats Cards */}
-          <div className={cn("client-directory-stats gap-4", isMobile ? "flex overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none]" : "grid grid-cols-2 md:grid-cols-4")}>
-            <StatCard
-              title="Total Accounts"
-              value={stats.total}
-              subtitle="All registered accounts"
-              trend={12}
-              icon={Users}
-              color="teal"
-              delay={0}
-            />
-            <StatCard
-              title="Active Accounts"
-              value={stats.active}
-              subtitle={`${Math.round((stats.active / stats.total) * 100)}% of total`}
-              trend={8}
-              icon={UserCheck}
-              color="green"
-              delay={0.1}
-            />
-            <StatCard
-              title="Total Revenue"
-              value={formatCurrency(stats.totalRevenue)}
-              subtitle="Lifetime earnings"
-              trend={15}
-              icon={DollarSign}
-              color="gold"
-              delay={0.2}
-            />
-            <StatCard
-              title="Outstanding"
-              value={formatCurrency(stats.totalOutstanding)}
-              subtitle="Pending payments"
-              trend={-5}
-              icon={AlertCircle}
-              color="red"
-              delay={0.3}
-            />
-          </div>
-
-          {/* Toolbar */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-card rounded-card border border-border p-4"
-          >
-            {isMobile ? (
-              <div className="space-y-3">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    placeholder="Search clients..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="h-11 rounded-xl border-border pl-10 focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => setIsFilterDrawerOpen(true)}
-                    className="h-10 flex-1 rounded-xl border-border"
+        <div className="lp-split">
+          <aside className="lp-rail">
+            <Card d={180}>
+              <CardHead title="Quick filters" sub="Narrow the directory" />
+              <div className="lp-quick">
+                {statusOptions.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    className={cn(filters.status === opt.value && "on")}
+                    onClick={() => { setFilters({ ...filters, status: opt.value }); setCurrentPage(1); }}
                   >
-                    <Filter size={14} className="mr-2" />
-                    Filters
-                    {activeFiltersCount > 0 ? (
-                      <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
-                        {activeFiltersCount}
+                    <TplIcon name={opt.value === "all" ? "users" : opt.value === "Active" ? "checkCircle" : opt.value === "Pending" ? "clock" : "minus"} size={16} />
+                    <span>{opt.label}</span>
+                    <b>{opt.value === "all" ? clients.length : clients.filter((c) => c.status === opt.value).length}</b>
+                  </button>
+                ))}
+              </div>
+            </Card>
+            <Card className="src-card" d={240}>
+              <CardHead title="Accounts by status" sub="Across the whole directory" />
+              {clients.length ? (
+                <>
+                  <div style={{ display: "grid", placeItems: "center", margin: "6px 0 14px" }}>
+                    <Donut data={statusCounts} colors={["var(--green)", "var(--amber)", "var(--faint)"]} size={150} stroke={20}>
+                      <span className="donut-txt">
+                        <small>Total</small>
+                        <strong>{clients.length}</strong>
+                        <em>accounts</em>
                       </span>
-                    ) : null}
-                  </Button>
-                  <div className="flex items-center rounded-xl bg-background p-1">
-                    <button
-                      onClick={() => setViewMode("table")}
-                      className={cn(
-                        "rounded-lg p-2 transition-colors",
-                        viewMode === "table" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
-                      )}
-                    >
-                      <List size={16} />
-                    </button>
-                    <button
-                      onClick={() => setViewMode("grid")}
-                      className={cn(
-                        "rounded-lg p-2 transition-colors",
-                        viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground"
-                      )}
-                    >
-                      <LayoutGrid size={16} />
-                    </button>
+                    </Donut>
                   </div>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={fetchClients}
-                    disabled={isLoading}
-                    className="h-10 w-10 rounded-xl border-border"
-                  >
-                    <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
-                  </Button>
-                </div>
-                {selectedClients.length > 0 ? (
-                  <div className="flex items-center justify-between rounded-2xl bg-primary/10 px-3 py-2">
-                    <span className="text-sm font-medium text-primary">{selectedClients.length} selected</span>
-                    <div className="flex items-center gap-2">
-                      {canDeleteClients ? (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setBulkDeleteDialogOpen(true)}
-                          className="h-8 text-destructive hover:bg-destructive"
-                        >
-                          <Trash2 size={14} className="mr-1" />
-                          Delete
-                        </Button>
-                      ) : null}
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedClients([])} className="h-8">
-                        <X size={14} />
-                      </Button>
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="Search clients..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="w-64 h-10 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-                    />
-                  </div>
-                  <Select
+                  <ul className="src-legend">
+                    {statusCounts.map((item, index) => (
+                      <li key={item.name} style={{ "--i": index } as React.CSSProperties}>
+                        <i className="sw" style={{ background: ["var(--green)", "var(--amber)", "var(--faint)"][index] }} />
+                        <span>{item.name}</span>
+                        <b>{item.v}</b>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="lp-muted">Statuses appear as accounts are added.</p>
+              )}
+            </Card>
+          </aside>
+
+          <Card className="ct-table-card" d={200}>
+            <div className="toolbar">
+              <SearchInput value={searchTerm} onChange={(value: string) => { setSearchTerm(value); setCurrentPage(1); }} placeholder="Search clients..." />
+              <span className="grow" />
+              {isMobile ? (
+                <button type="button" className="btn outline" onClick={() => setIsFilterDrawerOpen(true)}>
+                  <TplIcon name="filter" size={16} /> Filters
+                  {activeFiltersCount > 0 ? <Chip tone="accent">{activeFiltersCount}</Chip> : null}
+                </button>
+              ) : (
+                <>
+                  <TSelect
                     value={filters.status}
-                    onValueChange={(val) => setFilters({ ...filters, status: val })}
-                  >
-                    <SelectTrigger className="w-36 h-10 rounded-md border-border">
-                      <SelectValue placeholder="Status" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-md">
-                      {statusOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value} className="rounded-md">
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select
+                    onChange={(val: string) => { setFilters({ ...filters, status: val }); setCurrentPage(1); }}
+                    label="Status"
+                    options={statusOptions}
+                  />
+                  <TSelect
                     value={filters.category}
-                    onValueChange={(val) => setFilters({ ...filters, category: val })}
-                  >
-                    <SelectTrigger className="w-36 h-10 rounded-md border-border">
-                      <SelectValue placeholder="Category" />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-md">
-                      {categoryOptions.map((opt) => (
-                        <SelectItem key={opt.value} value={opt.value} className="rounded-md">
-                          {opt.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setShowFilters(!showFilters)}
-                    className={cn(
-                      "h-10 rounded-md border-border",
-                      showFilters && "border-primary bg-primary/5"
-                    )}
-                  >
-                    <SlidersHorizontal size={14} className="mr-2" />
-                    Filters
-                    {activeFiltersCount > 0 && (
-                      <span className="ml-2 px-1.5 py-0.5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold">
-                        {activeFiltersCount}
-                      </span>
-                    )}
-                  </Button>
-                  {(activeFiltersCount > 0 || searchTerm) && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearFilters}
-                      className="h-10 text-muted-foreground hover:text-destructive"
-                    >
-                      <X size={14} className="mr-1" />
-                      Clear
-                    </Button>
-                  )}
-                </div>
-                <div className="flex items-center gap-3">
-                  <AnimatePresence>
-                    {selectedClients.length > 0 && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-md"
-                      >
-                        <span className="text-sm font-medium text-primary">
-                          {selectedClients.length} selected
-                        </span>
-                        {canDeleteClients ? (
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setBulkDeleteDialogOpen(true)}
-                            className="h-7 text-destructive hover:bg-destructive"
-                          >
-                            <Trash2 size={14} className="mr-1" />
-                            Delete
-                          </Button>
-                        ) : null}
-                        <Button size="sm" variant="ghost" onClick={() => setSelectedClients([])} className="h-7">
-                          <X size={14} />
-                        </Button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-10 rounded-md border-border">
-                        <Columns size={14} className="mr-2" />
-                        Columns
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-48 rounded-md">
-                      <DropdownMenuLabel>Toggle Columns</DropdownMenuLabel>
-                      {columns.map((col) => (
-                        <DropdownMenuCheckboxItem
-                          key={col.key}
-                          checked={col.visible}
-                          onCheckedChange={(checked) => {
-                            setColumns((prev) =>
-                              prev.map((c) => (c.key === col.key ? { ...c, visible: checked } : c))
-                            );
-                          }}
-                          className="rounded-md"
-                        >
-                          {col.label}
-                        </DropdownMenuCheckboxItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <div className="flex items-center bg-subtle rounded-md p-1">
-                    <button
-                      onClick={() => setViewMode("table")}
-                      className={cn(
-                        "p-2 rounded-md transition-colors",
-                        viewMode === "table" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
-                      )}
-                    >
-                      <List size={16} />
-                    </button>
-                    <button
-                      onClick={() => setViewMode("grid")}
-                      className={cn(
-                        "p-2 rounded-md transition-colors",
-                        viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground"
-                      )}
-                    >
-                      <LayoutGrid size={16} />
-                    </button>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={fetchClients}
-                    disabled={isLoading}
-                    className="h-10 w-10 rounded-md border-border"
-                  >
-                    <RefreshCw size={16} className={isLoading ? "animate-spin" : ""} />
-                  </Button>
-                </div>
-              </div>
-            )}
+                    onChange={(val: string) => { setFilters({ ...filters, category: val }); setCurrentPage(1); }}
+                    label="Category"
+                    icon="tag"
+                    options={categoryOptions}
+                  />
+                  <TSelect
+                    value={filters.owner}
+                    onChange={(val: string) => { setFilters({ ...filters, owner: val }); setCurrentPage(1); }}
+                    label="Owner"
+                    icon="user"
+                    options={[{ value: "all", label: "All Owners" }, ...uniqueOwners.map((owner) => ({ value: String(owner), label: String(owner) }))]}
+                  />
+                  <Menu
+                    icon="sliders"
+                    size={18}
+                    label="Toggle columns"
+                    align="end"
+                    items={columns.map((col) => ({
+                      label: `${col.visible ? "Hide" : "Show"} ${col.label}`,
+                      icon: col.visible ? "check" : "plus",
+                      run: () => setColumns((prev) => prev.map((c) => (c.key === col.key ? { ...c, visible: !c.visible } : c))),
+                    }))}
+                  />
+                </>
+              )}
+              <Segmented
+                size="sm"
+                iconOnly
+                label="View"
+                value={viewMode}
+                onChange={(value: "table" | "grid") => setViewMode(value)}
+                items={[
+                  { value: "table", label: "List", icon: "list" },
+                  { value: "grid", label: "Cards", icon: "grid" },
+                ]}
+              />
+              <button type="button" className="icon-btn" onClick={fetchClients} disabled={isLoading} aria-label="Refresh accounts" data-tip="Refresh">
+                <TplIcon name="refresh" size={17} className={isLoading ? "spin" : undefined} />
+              </button>
+            </div>
 
             {/* Active Filter Chips */}
-            <AnimatePresence>
-              {(activeFiltersCount > 0 || searchTerm) && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  className="flex flex-wrap gap-2 pt-4 mt-4 border-t border-border"
-                >
-                  {searchTerm && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
-                      Search: "{searchTerm}"
-                      <button onClick={() => setSearchTerm("")}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {filters.status !== "all" && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
-                      Status: {filters.status}
-                      <button onClick={() => setFilters({ ...filters, status: "all" })}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                  {filters.category !== "all" && (
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm">
-                      Category: {filters.category}
-                      <button onClick={() => setFilters({ ...filters, category: "all" })}>
-                        <X size={12} />
-                      </button>
-                    </span>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
+            {(activeFiltersCount > 0 || searchTerm) && (
+              <div className="lp-chips">
+                {searchTerm && (
+                  <button type="button" className="filter-chip" onClick={() => setSearchTerm("")}>
+                    Search: "{searchTerm}" <TplIcon name="close" size={12} />
+                  </button>
+                )}
+                {filters.status !== "all" && (
+                  <button type="button" className="filter-chip" onClick={() => setFilters({ ...filters, status: "all" })}>
+                    Status: {filters.status} <TplIcon name="close" size={12} />
+                  </button>
+                )}
+                {filters.category !== "all" && (
+                  <button type="button" className="filter-chip" onClick={() => setFilters({ ...filters, category: "all" })}>
+                    Category: {filters.category} <TplIcon name="close" size={12} />
+                  </button>
+                )}
+                {filters.owner !== "all" && (
+                  <button type="button" className="filter-chip" onClick={() => setFilters({ ...filters, owner: "all" })}>
+                    Owner: {filters.owner} <TplIcon name="close" size={12} />
+                  </button>
+                )}
+                <button type="button" className="link-btn" onClick={clearFilters}>
+                  Clear
+                </button>
+              </div>
+            )}
 
-          {isOffline && clients.length > 0 ? (
-            <div className="rounded-2xl border border-warning bg-warning px-4 py-3 text-sm text-warning">
-              You&apos;re offline. Showing the latest loaded client data.
-            </div>
-          ) : null}
+            {selectedClients.length > 0 ? (
+              <div className="bulkbar">
+                <span>
+                  <b>{selectedClients.length}</b> selected
+                </span>
+                <span className="grow" />
+                {canDeleteClients ? (
+                  <button type="button" className="btn sm soft" style={{ color: "var(--red)" }} onClick={() => setBulkDeleteDialogOpen(true)}>
+                    <TplIcon name="trash" size={15} /> Delete
+                  </button>
+                ) : null}
+                <button type="button" className="icon-btn sm" onClick={() => setSelectedClients([])} aria-label="Clear selection">
+                  <TplIcon name="close" size={15} />
+                </button>
+              </div>
+            ) : null}
 
-          {/* Content */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-            className="client-directory-results bg-card rounded-card border border-border overflow-hidden"
-          >
             {isLoading ? (
-              <div className="p-5">
-                <ListCardSkeleton rows={isMobile ? 4 : 3} />
-              </div>
+              <TplLoading rows={isMobile ? 4 : 5} />
             ) : loadError ? (
-              <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-destructive">
-                  <AlertCircle className="h-8 w-8 text-destructive" />
-                </div>
-                <h3 className="text-lg font-semibold text-foreground">Couldn&apos;t load clients</h3>
-                <p className="mt-2 max-w-md text-sm text-muted-foreground">{loadError}</p>
-                <Button onClick={fetchClients} className="mt-5 rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
-                  Retry
-                </Button>
-              </div>
+              <TplError title="Couldn't load clients" body={loadError} onRetry={fetchClients} />
             ) : isOffline && clients.length === 0 ? (
-              <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-warning">
-                  <RefreshCw className="h-8 w-8 text-warning" />
-                </div>
-                <h3 className="text-lg font-semibold text-foreground">You&apos;re offline</h3>
-                <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                  Reconnect to the internet to load your latest client records.
-                </p>
-              </div>
+              <Empty icon="refresh" title="You're offline" body="Reconnect to the internet to load your latest client records." />
             ) : filteredClients.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-20">
-                <div className="w-20 h-20 rounded-md bg-subtle flex items-center justify-center mb-4">
-                  <Users size={32} className="text-muted-foreground" />
-                </div>
-                <h3 className="text-lg font-semibold text-foreground mb-2">
-                  No accounts found
-                </h3>
-                <p className="text-muted-foreground mb-4">
-                  {searchTerm || activeFiltersCount > 0
-                    ? "Try adjusting your filters"
-                    : "Get started by adding your first client"}
-                </p>
-                <Button
-                  onClick={() =>
-                    searchTerm || activeFiltersCount > 0
-                      ? clearFilters()
-                      : canCreateClients
-                        ? navigate("/client-list/add")
-                        : showPermissionDenied("You no longer have permission to create clients.")
-                  }
-                  className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
-                >
-                  {searchTerm || activeFiltersCount > 0 ? (
-                    <>
-                      <X size={16} className="mr-2" />
-                      Clear Filters
-                    </>
-                  ) : (
-                    <>
-                      <Plus size={16} className="mr-2" />
-                      Add Account
-                    </>
-                  )}
-                </Button>
-              </div>
+              <Empty
+                icon="users"
+                title="No accounts found"
+                body={searchTerm || activeFiltersCount > 0 ? "Try adjusting your filters" : "Get started by adding your first client"}
+                action={
+                  <button
+                    type="button"
+                    className="btn accent sm"
+                    onClick={() =>
+                      searchTerm || activeFiltersCount > 0
+                        ? clearFilters()
+                        : canCreateClients
+                          ? navigate("/client-list/add")
+                          : showPermissionDenied("You no longer have permission to create clients.")
+                    }
+                  >
+                    {searchTerm || activeFiltersCount > 0 ? (
+                      <>
+                        <TplIcon name="close" size={15} /> Clear Filters
+                      </>
+                    ) : (
+                      <>
+                        <TplIcon name="plus" size={15} /> Add Account
+                      </>
+                    )}
+                  </button>
+                }
+              />
             ) : isMobile ? (
-              <div className="space-y-3 p-3">
-                <AnimatePresence mode="popLayout">
-                  {paginatedClients.map((client) => (
-                    <MobileClientCard
-                      key={client.id}
-                      client={client}
-                      isSelected={selectedClients.includes(client.id)}
-                      onSelect={(checked) => handleSelectClient(client.id, checked)}
-                      onView={() => navigate(`/client-list/${client.id}`)}
-                      onDelete={() => {
-                        setClientToDelete(client);
-                        setDeleteDialogOpen(true);
-                      }}
-                      canDelete={canDeleteClients}
-                    />
-                  ))}
-                </AnimatePresence>
+              <div className="lp-stack" style={{ gap: 12 }}>
+                {paginatedClients.map((client) => (
+                  <MobileClientCard
+                    key={client.id}
+                    client={client}
+                    isSelected={selectedClients.includes(client.id)}
+                    onSelect={(checked) => handleSelectClient(client.id, checked)}
+                    onView={() => navigate(`/client-list/${client.id}`)}
+                    onDelete={() => openDeleteClient(client)}
+                    onToggleFavorite={() => handleToggleFavorite(client.id)}
+                    canDelete={canDeleteClients}
+                  />
+                ))}
               </div>
             ) : viewMode === "table" ? (
-              /* Table View */
-              <div className="responsive-table">
-                <table className="w-full">
+              <div className="table-wrap">
+                <table className="table ct-table">
                   <thead>
-                    <tr className="bg-background/80 border-b border-border">
-                      {/* Checkbox Header */}
-                      <th className="py-4 px-4 text-left">
-                        <Checkbox
-                          checked={
-                            paginatedClients.length > 0 &&
-                            selectedClients.length === paginatedClients.length
-                          }
-                          onCheckedChange={handleSelectAll}
-                          className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                    <tr>
+                      <th className="th-check">
+                        <TCheckbox
+                          checked={allOnPageSelected}
+                          mixed={someOnPageSelected && !allOnPageSelected}
+                          onChange={() => handleSelectAll(!allOnPageSelected)}
+                          label="Select all accounts on this page"
                         />
                       </th>
-
-                      {/* Favorite Header */}
-                      <th className="py-4 px-2 text-left">
-                        <Star size={14} className="text-muted-foreground" />
+                      <th className="th-check" aria-label="Favourite">
+                        <TplIcon name="star" size={14} />
                       </th>
-
-                      {/* Dynamic Column Headers */}
-                      {responsiveColumns.filter((c) => c.visible).map((col) => (
-                        <th
-                          key={col.key}
-                          className="py-4 px-4 text-left"
-                        >
+                      {visibleColumns.map((col) => (
+                        <th key={col.key} className={["outstandingBalance", "totalRevenue"].includes(col.key) ? "num" : undefined}>
                           {col.sortable ? (
-                            <button
-                              onClick={() => handleSort(col.key)}
-                              className="flex items-center gap-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider hover:text-primary transition-colors group"
-                            >
+                            <button type="button" className="th-sort" onClick={() => handleSort(col.key)} style={{ display: "inline-flex", alignItems: "center", gap: 6, font: "inherit", color: sortConfig?.key === col.key ? "var(--accent)" : "inherit" }}>
                               {col.label}
-                              <ArrowUpDown
-                                size={12}
-                                className={cn(
-                                  "transition-colors",
-                                  sortConfig?.key === col.key
-                                    ? "text-primary"
-                                    : "text-muted-foreground group-hover:text-muted-foreground"
-                                )}
-                              />
+                              <TplIcon name={sortConfig?.key === col.key ? (sortConfig.direction === "asc" ? "arrowUp" : "arrowDown") : "sort"} size={12} />
                             </button>
                           ) : (
-                            <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                              {col.label}
-                            </span>
+                            col.label
                           )}
                         </th>
                       ))}
-
-                      {/* Actions Header */}
-                      <th className="py-4 px-4 text-right">
-                        <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                          Actions
-                        </span>
-                      </th>
+                      <th className="td-menu" aria-label="Actions" />
                     </tr>
                   </thead>
-
                   <tbody>
-                    <AnimatePresence mode="popLayout">
-                      {paginatedClients.map((client) => (
-                        <ClientRow
-                          key={client.id}
-                          client={client}
-                          isSelected={selectedClients.includes(client.id)}
-                          onSelect={(checked) => handleSelectClient(client.id, checked)}
-                          onView={() => navigate(`/client-list/${client.id}`)}
-                          onEdit={() => navigate(`/client-list/${client.id}/edit`)}
-                          onDelete={() => {
-                            setClientToDelete(client);
-                            setDeleteDialogOpen(true);
-                          }}
-                          onToggleFavorite={() => handleToggleFavorite(client.id)}
-                          columns={responsiveColumns}
-                          canUpdate={canUpdateClients}
-                          canDelete={canDeleteClients}
-                        />
-                      ))}
-                    </AnimatePresence>
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              /* Grid View */
-              <div className="p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  <AnimatePresence mode="popLayout">
                     {paginatedClients.map((client, index) => (
-                      <ClientCard
+                      <ClientRow
                         key={client.id}
+                        index={index}
                         client={client}
                         isSelected={selectedClients.includes(client.id)}
                         onSelect={(checked) => handleSelectClient(client.id, checked)}
                         onView={() => navigate(`/client-list/${client.id}`)}
                         onEdit={() => navigate(`/client-list/${client.id}/edit`)}
-                        onDelete={() => {
-                          setClientToDelete(client);
-                          setDeleteDialogOpen(true);
-                        }}
+                        onDelete={() => openDeleteClient(client)}
                         onToggleFavorite={() => handleToggleFavorite(client.id)}
+                        columns={responsiveColumns}
                         canUpdate={canUpdateClients}
                         canDelete={canDeleteClients}
                       />
                     ))}
-                  </AnimatePresence>
-                </div>
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="co-grid lp-grid">
+                {paginatedClients.map((client, index) => (
+                  <ClientCard
+                    key={client.id}
+                    index={index}
+                    client={client}
+                    isSelected={selectedClients.includes(client.id)}
+                    onSelect={(checked) => handleSelectClient(client.id, checked)}
+                    onView={() => navigate(`/client-list/${client.id}`)}
+                    onEdit={() => navigate(`/client-list/${client.id}/edit`)}
+                    onDelete={() => openDeleteClient(client)}
+                    onToggleFavorite={() => handleToggleFavorite(client.id)}
+                    canUpdate={canUpdateClients}
+                    canDelete={canDeleteClients}
+                  />
+                ))}
               </div>
             )}
 
             {/* Pagination */}
             {filteredClients.length > 0 && (
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-t border-border bg-background/50">
-                {/* Results Info */}
-                <div className="flex items-center gap-4">
-                  <p className="text-sm text-muted-foreground">
-                    Showing{" "}
-                    <span className="font-semibold text-foreground">
-                      {(currentPage - 1) * pageSize + 1}
-                    </span>{" "}
-                    to{" "}
-                    <span className="font-semibold text-foreground">
-                      {Math.min(currentPage * pageSize, filteredClients.length)}
-                    </span>{" "}
-                    of{" "}
-                    <span className="font-semibold text-foreground">
-                      {filteredClients.length}
-                    </span>{" "}
-                    results
-                  </p>
-
-                  {/* Page Size Selector */}
-                  {!isMobile ? (
-                    <Select
-                      value={String(pageSize)}
-                      onValueChange={(val) => {
-                        setPageSize(Number(val));
-                        setCurrentPage(1);
-                      }}
-                    >
-                      <SelectTrigger className="w-20 h-8 rounded-md border-border text-sm">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-md">
-                        {[10, 25, 50, 100].map((size) => (
-                          <SelectItem key={size} value={String(size)} className="rounded-md">
-                            {size}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : null}
-                </div>
-
-                {/* Pagination Controls */}
-                <div className="flex items-center gap-1">
-                  {/* First Page */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage(1)}
-                    disabled={currentPage === 1}
-                    className="h-8 w-8 rounded-md border-border"
-                  >
-                    <ChevronsLeft size={14} />
-                  </Button>
-
-                  {/* Previous Page */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    disabled={currentPage === 1}
-                    className="h-8 w-8 rounded-md border-border"
-                  >
-                    <ChevronLeft size={14} />
-                  </Button>
-
-                  {/* Page Numbers */}
-                  <div className="flex items-center gap-1 mx-2">
-                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                      let pageNum;
-                      if (totalPages <= 5) {
-                        pageNum = i + 1;
-                      } else if (currentPage <= 3) {
-                        pageNum = i + 1;
-                      } else if (currentPage >= totalPages - 2) {
-                        pageNum = totalPages - 4 + i;
-                      } else {
-                        pageNum = currentPage - 2 + i;
-                      }
-
-                      return (
-                        <button
-                          key={pageNum}
-                          onClick={() => setCurrentPage(pageNum)}
-                          className={cn(
-                            "h-8 w-8 rounded-md text-sm font-medium transition-colors",
-                            currentPage === pageNum
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground hover:bg-brand-hover"
-                          )}
-                        >
-                          {pageNum}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Next Page */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={currentPage === totalPages}
-                    className="h-8 w-8 rounded-md border-border"
-                  >
-                    <ChevronRight size={14} />
-                  </Button>
-
-                  {/* Last Page */}
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    onClick={() => setCurrentPage(totalPages)}
-                    disabled={currentPage === totalPages}
-                    className="h-8 w-8 rounded-md border-border"
-                  >
-                    <ChevronsRight size={14} />
-                  </Button>
-                </div>
-              </div>
+              <TplPager
+                page={currentPage}
+                pages={Math.max(1, totalPages)}
+                onPage={setCurrentPage}
+                summary={
+                  <>
+                    Showing <b>{(currentPage - 1) * pageSize + 1}</b> to <b>{Math.min(currentPage * pageSize, filteredClients.length)}</b> of <b>{filteredClients.length}</b> results
+                    {!isMobile ? (
+                      <span style={{ display: "inline-block", marginLeft: 12, verticalAlign: "middle" }}>
+                        <TSelect
+                          value={String(pageSize)}
+                          label="Rows per page"
+                          onChange={(val: string) => {
+                            setPageSize(Number(val));
+                            setCurrentPage(1);
+                          }}
+                          options={[10, 25, 50, 100].map((size) => ({ value: String(size), label: `${size} / page` }))}
+                        />
+                      </span>
+                    ) : null}
+                  </>
+                }
+              />
             )}
-          </motion.div>
+          </Card>
         </div>
 
-        {/* Footer */}
-        <footer className="px-6 py-4 border-t border-border bg-card">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span>© {new Date().getFullYear()}</span>
-              <span className="font-semibold text-foreground">Yoursoft</span>
-              <span className="text-primary font-semibold">Digital</span>
-              <span>• All rights reserved</span>
-            </div>
-            <div className="flex items-center gap-4">
-              <a href="/privacy-policy" className="hover:text-primary transition-colors">
-                Privacy
-              </a>
-              <a href="/terms-of-service" className="hover:text-primary transition-colors">
-                Terms
-              </a>
-              <a href="/help" className="hover:text-primary transition-colors">
-                Support
-              </a>
-            </div>
-          </div>
-        </footer>
-
+        <p className="lp-muted" style={{ textAlign: "center" }}>
+          © {new Date().getFullYear()} Yoursoft Digital · All rights reserved ·{" "}
+          <a href="/privacy-policy" className="lp-link">Privacy</a> ·{" "}
+          <a href="/terms-of-service" className="lp-link">Terms</a> ·{" "}
+          <a href="/help" className="lp-link">Support</a>
+        </p>
         {isMobile ? (
           <>
             {canCreateClients ? (
@@ -2268,7 +1434,6 @@ const ClientListPage = () => {
             </Drawer>
           </>
         ) : null}
-      </main>
 
       {/* ============================================ */}
       {/* DELETE CONFIRMATION DIALOG */}
@@ -2572,7 +1737,7 @@ const ClientListPage = () => {
           background: hsl(var(--primary) / 0.5);
         }
       `}</style>
-    </div>
+    </TplPage>
   );
 };
 

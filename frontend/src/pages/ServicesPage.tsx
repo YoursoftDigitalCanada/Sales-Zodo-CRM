@@ -2,12 +2,11 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { motion, AnimatePresence } from "framer-motion";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Button } from "@/components/ui/button";
+import { AnimatePresence } from "framer-motion";
+import { Card, Segmented } from "@/components/planora/tpl/ui";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, FinToolbar, Icon } from "./finance-tpl/kit";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -69,26 +68,14 @@ import {
 } from "@/features/services";
 import type { CreateServicePayload, UpdateServicePayload, ServiceSummary } from "@/features/services";
 import {
-  Bell,
-  Search,
-  Plus,
-  Filter,
-  Download,
   MoreVertical,
   MoreHorizontal,
-  LayoutGrid,
-  List,
   Eye,
   Pencil,
   Trash2,
-  X,
-  Check,
-  CheckCircle2,
   Clock,
   DollarSign,
   TrendingUp,
-  ArrowUpRight,
-  ArrowDownRight,
   RefreshCw,
   Layers,
   Zap,
@@ -98,10 +85,6 @@ import {
   Activity,
   Power,
   PowerOff,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Loader2,
   type LucideIcon,
 } from "lucide-react";
@@ -115,8 +98,8 @@ interface ServiceItem {
   name: string;
   description?: string;
   category: string;
-  basePrice: number;
-  durationMinutes: number;
+  basePrice?: number;
+  durationMinutes?: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -162,6 +145,13 @@ const formatCurrency = (amount?: number): string => {
   }).format(amount);
 };
 
+const apiErrorMessage = (error: unknown, fallback: string): string => {
+  const responseMessage = (error as { response?: { data?: { message?: unknown; error?: { message?: unknown } } } })?.response?.data;
+  const message = responseMessage?.message ?? responseMessage?.error?.message;
+  if (typeof message === "string" && message.trim()) return message;
+  return error instanceof Error && error.message ? error.message : fallback;
+};
+
 const formatDuration = (minutes?: number): string => {
   if (!minutes) return "—";
   if (minutes < 60) return `${minutes}min`;
@@ -180,63 +170,6 @@ const formatDate = (dateString: string): string => {
 
 const getCategoryInfo = (categoryId?: string): ServiceCategory => {
   return serviceCategories.find((c) => c.id === categoryId) || serviceCategories[7];
-};
-
-// ============================================
-// STAT CARD COMPONENT
-// ============================================
-
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle?: string;
-  icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "blue";
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-foreground", light: "bg-foreground/10", text: "text-foreground" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    blue: { bg: "bg-info", light: "bg-info/10", text: "text-info" },
-  };
-
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <p className="text-xl sm:text-2xl font-bold text-foreground">
-            {typeof value === "number" ? value.toLocaleString() : value}
-          </p>
-          {subtitle && (
-            <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-          )}
-        </div>
-        <div className={cn("w-12 h-12 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={22} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
 };
 
 // ============================================
@@ -270,7 +203,7 @@ const ServiceRow = ({
   const CategoryIcon = categoryInfo.icon;
 
   return (
-    <TableRow className="group hover:bg-background">
+    <TableRow className="group">
       <TableCell>
         <Checkbox
           checked={isSelected}
@@ -279,57 +212,36 @@ const ServiceRow = ({
         />
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-3 cursor-pointer" onClick={onView}>
-          <div
-            className="w-10 h-10 rounded-md flex items-center justify-center"
-            style={{ backgroundColor: `${categoryInfo.color}15` }}
-          >
-            <CategoryIcon size={18} style={{ color: categoryInfo.color }} />
-          </div>
-          <div>
-            <p className="font-medium text-foreground group-hover:text-primary transition-colors">
-              {service.name}
-            </p>
-            {service.description && (
-              <p className="text-sm text-muted-foreground truncate max-w-[250px]">
-                {service.description}
-              </p>
-            )}
+        <div className="person fin-click" onClick={onView}>
+          <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": categoryInfo.color } as React.CSSProperties}>
+            <CategoryIcon size={18} />
+          </span>
+          <div className="person-text">
+            <strong>{service.name}</strong>
+            {service.description && <small className="fin-clip">{service.description}</small>}
           </div>
         </div>
       </TableCell>
       <TableCell>
-        <span
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium"
-          style={{ backgroundColor: `${categoryInfo.color}15`, color: categoryInfo.color }}
-        >
+        <span className="chip fin-cat-chip" style={{ "--cc": categoryInfo.color } as React.CSSProperties}>
+          <span className="chip-dot" />
           {categoryInfo.name}
         </span>
       </TableCell>
       <TableCell>
-        <span className="font-semibold text-foreground">
-          {formatCurrency(service.basePrice)}
-        </span>
+        <strong className="fin-num">{formatCurrency(service.basePrice)}</strong>
       </TableCell>
       <TableCell>
         <span className="text-sm text-muted-foreground">{formatDuration(service.durationMinutes)}</span>
       </TableCell>
       <TableCell>
-        <span className={cn(
-          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium capitalize",
-          service.isActive
-            ? "bg-green-50 text-green-600"
-            : "bg-red-50 text-red-600"
-        )}>
-          <span className={cn("w-1.5 h-1.5 rounded-full", service.isActive ? "bg-green-500" : "bg-red-500")} />
-          {service.isActive ? "Active" : "Inactive"}
-        </span>
+        <FinChip tone={service.isActive ? "green" : "red"}>{service.isActive ? "Active" : "Inactive"}</FinChip>
       </TableCell>
       <TableCell>
         <span className="text-sm text-muted-foreground">{formatDate(service.createdAt)}</span>
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="fin-row-actions">
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -428,43 +340,26 @@ const ServiceCard = ({
   const CategoryIcon = categoryInfo.icon;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className={cn(
-        "relative bg-card rounded-md border overflow-hidden transition-all group cursor-pointer",
-        isSelected
-          ? "border-primary ring-2 ring-primary/20"
-          : "border-border hover:border-primary/30 hover:shadow-lg"
-      )}
+    <Card
+      as="article"
+      className={cn("co-card fin-svc-card", isSelected && "hl")}
+      d={Math.round(delay * 1000) + 240}
+      style={{ "--lc": categoryInfo.color } as React.CSSProperties}
       onClick={onView}
     >
-      {/* Selection Checkbox */}
-      <div
-        className="absolute top-4 left-4 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Checkbox
-          checked={isSelected}
-          onCheckedChange={onSelect}
-          className="data-[state=checked]:bg-primary data-[state=checked]:border-primary bg-card"
-        />
-      </div>
-
-      {/* Actions Menu */}
-      <div
-        className="absolute top-4 right-4 z-10 opacity-0 group-hover:opacity-100 transition-opacity"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <span className="co-band" aria-hidden="true" />
+      <div className="co-top rv" style={{ "--i": 0 } as React.CSSProperties}>
+        <span className="ct-kpi-ic fin-svc-ic" style={{ "--kc": categoryInfo.color } as React.CSSProperties}>
+          <CategoryIcon size={22} />
+        </span>
+        <div className="co-name">
+          <h4>{service.name}</h4>
+          <small>{service.description || categoryInfo.name}</small>
+        </div>
+        <div className="fin-svc-menu" onClick={(e) => e.stopPropagation()}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 rounded-md bg-card/80 backdrop-blur-sm hover:bg-card"
-            >
+            <Button variant="ghost" size="icon" aria-label={`Actions for ${service.name}`}>
               <MoreHorizontal size={16} />
             </Button>
           </DropdownMenuTrigger>
@@ -501,67 +396,40 @@ const ServiceCard = ({
             )}
           </DropdownMenuContent>
         </DropdownMenu>
-      </div>
-
-      {/* Card Content */}
-      <div className="p-5">
-        {/* Header */}
-        <div className="flex items-start gap-4 mb-4">
-          <div
-            className="w-12 h-12 rounded-md flex items-center justify-center flex-shrink-0"
-            style={{ backgroundColor: `${categoryInfo.color}15` }}
-          >
-            <CategoryIcon size={24} style={{ color: categoryInfo.color }} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-semibold text-foreground truncate group-hover:text-primary transition-colors">
-              {service.name}
-            </h3>
-            {service.description && (
-              <p className="text-sm text-muted-foreground truncate">{service.description}</p>
-            )}
-          </div>
-        </div>
-
-        {/* Price */}
-        <div className="mb-4">
-          <span className="text-xl sm:text-2xl font-bold text-foreground">
-            {formatCurrency(service.basePrice)}
-          </span>
-          {service.durationMinutes > 0 && (
-            <span className="text-sm text-muted-foreground ml-2">/ {formatDuration(service.durationMinutes)}</span>
-          )}
-        </div>
-
-        {/* Meta Info */}
-        <div className="flex items-center gap-3 mb-4">
-          <span className={cn(
-            "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs font-medium capitalize",
-            service.isActive
-              ? "bg-green-50 text-green-600"
-              : "bg-red-50 text-red-600"
-          )}>
-            <span className={cn("w-1.5 h-1.5 rounded-full", service.isActive ? "bg-green-500" : "bg-red-500")} />
-            {service.isActive ? "Active" : "Inactive"}
-          </span>
-          <span className="text-xs text-muted-foreground flex items-center gap-1">
-            <Clock size={12} />
-            {formatDuration(service.durationMinutes)}
-          </span>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-border">
-          <span
-            className="text-xs font-medium px-2 py-1 rounded-md"
-            style={{ backgroundColor: `${categoryInfo.color}10`, color: categoryInfo.color }}
-          >
-            {categoryInfo.name}
-          </span>
-          <span className="text-xs text-muted-foreground">{formatDate(service.createdAt)}</span>
         </div>
       </div>
-    </motion.div>
+      <p className="fin-svc-price rv" style={{ "--i": 1 } as React.CSSProperties}>
+        <strong>{formatCurrency(service.basePrice)}</strong>
+        {(service.durationMinutes ?? 0) > 0 && <span> / {formatDuration(service.durationMinutes)}</span>}
+      </p>
+      <dl className="co-stats rv" style={{ "--i": 2 } as React.CSSProperties}>
+        <div>
+          <dt>Status</dt>
+          <dd><FinChip tone={service.isActive ? "green" : "red"}>{service.isActive ? "Active" : "Inactive"}</FinChip></dd>
+        </div>
+        <div>
+          <dt>Duration</dt>
+          <dd>{formatDuration(service.durationMinutes)}</dd>
+        </div>
+        <div>
+          <dt>Category</dt>
+          <dd>{categoryInfo.name}</dd>
+        </div>
+        <div>
+          <dt>Created</dt>
+          <dd>{formatDate(service.createdAt)}</dd>
+        </div>
+      </dl>
+      <div className="co-foot rv" style={{ "--i": 3 } as React.CSSProperties}>
+        <span className="co-owner" onClick={(e) => e.stopPropagation()}>
+          <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${service.name}`} />
+          {isSelected ? "Selected" : "Select"}
+        </span>
+        <span className="co-go">
+          View details <Icon name="arrowRight" size={14} stroke={2.2} />
+        </span>
+      </div>
+    </Card>
   );
 };
 
@@ -625,7 +493,7 @@ const ServiceFormDialog = ({
       });
       onClose();
     } catch (error) {
-      const description = error instanceof Error ? error.message : "Please check the service details and try again.";
+      const description = apiErrorMessage(error, "Please check the service details and try again.");
       toast({ title: "Unable to save service", description, variant: "destructive" });
     } finally {
       setSaving(false);
@@ -893,6 +761,8 @@ export default function ServicesPage() {
   const [editService, setEditService] = useState<ServiceItem | null>(null);
   const [viewService, setViewService] = useState<ServiceItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ServiceItem | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // ── Fetch services ──
 
@@ -921,8 +791,8 @@ export default function ServicesPage() {
           name: s.name || "",
           description: (s.description as string) || undefined,
           category: (s.category as string) || "other",
-          basePrice: Number(s.basePrice) || 0,
-          durationMinutes: Number(s.durationMinutes) || 0,
+          basePrice: s.basePrice === null || s.basePrice === undefined || (s.basePrice as unknown) === "" ? undefined : Number(s.basePrice),
+          durationMinutes: s.durationMinutes === null || s.durationMinutes === undefined ? undefined : Number(s.durationMinutes),
           isActive: Boolean(s.isActive),
           createdAt: String(s.createdAt || new Date().toISOString()),
           updatedAt: String(s.updatedAt || new Date().toISOString()),
@@ -967,6 +837,15 @@ export default function ServicesPage() {
     setPage(1);
   }, [searchQuery, statusFilter, categoryFilter]);
 
+  // Selection only applies to the rows currently on screen.
+  useEffect(() => {
+    setSelectedIds((prev) => {
+      const visible = new Set(services.map((s) => s.id));
+      const next = new Set([...prev].filter((id) => visible.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [services]);
+
   // ── Selection ──
 
   const toggleSelect = (id: string) => {
@@ -985,6 +864,19 @@ export default function ServicesPage() {
       setSelectedIds(new Set(paginatedServices.map((s) => s.id)));
     }
   };
+
+  /* Shell top bar "Add Service" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast({ title: "Access denied", description: "You do not have permission to create services.", variant: "destructive" });
+        return;
+      }
+      setShowCreateDialog(true);
+    };
+    window.addEventListener("zodo:services-create", onCreate);
+    return () => window.removeEventListener("zodo:services-create", onCreate);
+  }, [canCreate, toast]);
 
   // ── Handlers ──
 
@@ -1017,7 +909,7 @@ export default function ServicesPage() {
       void fetchServices();
       void fetchSummary();
     } catch (err) {
-      toast({ title: "Error", description: "Failed to update service status", variant: "destructive" });
+      toast({ title: "Error", description: apiErrorMessage(err, "Failed to update service status"), variant: "destructive" });
     }
   };
 
@@ -1030,67 +922,99 @@ export default function ServicesPage() {
       void fetchServices();
       void fetchSummary();
     } catch (err) {
-      toast({ title: "Error", description: "Failed to delete service", variant: "destructive" });
+      toast({ title: "Error", description: apiErrorMessage(err, "Failed to delete service"), variant: "destructive" });
     }
+  };
+
+  const selectedServices = services.filter((s) => selectedIds.has(s.id));
+
+  const runBulk = async (
+    targets: ServiceItem[],
+    action: (service: ServiceItem) => Promise<unknown>,
+    verb: string,
+  ) => {
+    if (!canDelete || targets.length === 0) return;
+    setBulkBusy(true);
+    const results = await Promise.allSettled(targets.map((service) => action(service)));
+    setBulkBusy(false);
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    const succeeded = results.length - failed.length;
+    if (succeeded > 0) {
+      toast({ title: `Services ${verb}`, description: `${succeeded} service${succeeded === 1 ? "" : "s"} ${verb}.` });
+    }
+    if (failed.length > 0) {
+      toast({
+        title: `Some services were not ${verb}`,
+        description: `${failed.length} failed: ${apiErrorMessage(failed[0].reason, "Please try again.")}`,
+        variant: "destructive",
+      });
+    }
+    setSelectedIds(new Set());
+    void fetchServices();
+    void fetchSummary();
+  };
+
+  const handleBulkDeactivate = () =>
+    runBulk(selectedServices.filter((s) => s.isActive), (s) => deactivateService(s.id), "deactivated");
+
+  const handleBulkDelete = async () => {
+    setBulkDeleteOpen(false);
+    await runBulk(selectedServices, (s) => deleteService(s.id), "deleted");
   };
 
   // ============================================
   // RENDER
   // ============================================
 
-  return (
-    <div className="min-h-screen bg-background">
-      <main className="flex-1">
-        <div className="page-shell">
-
-          {/* ── HEADER ── */}
-          <div className="crm-page-header flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <CrmPageHeaderMeta page="/services" />
-            <div className="flex items-center gap-3">
-              <Button variant="outline" className="rounded-md border-border text-muted-foreground" onClick={() => { void fetchServices(); void fetchSummary(); }}>
-                <RefreshCw size={16} className="mr-2" /> Refresh
-              </Button>
-              {canCreate && (
-                <Button
-                  className="bg-primary hover:bg-primary/90 text-white rounded-md"
-                  onClick={() => setShowCreateDialog(true)}
-                >
-                  <Plus size={16} className="mr-2" /> Add Service
+  const pager = (
+totalResults > pageSize ? (
+            <div className="pager">
+              <span>
+                Showing <b>{(page - 1) * pageSize + 1}</b>–<b>{Math.min(page * pageSize, totalResults)}</b> of <b>{totalResults}</b>
+              </span>
+              <div className="pager-btns">
+                <Button variant="ghost" size="icon" className="sm" disabled={page <= 1} onClick={() => setPage(1)}>
+                  <Icon name="chevLeft" size={15} /><Icon name="chevLeft" size={15} className="fin-dbl" />
                 </Button>
-              )}
-            </div>
-          </div>
-
-          {/* ── STATS ── */}
-          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <StatCard title="Total Services" value={stats?.total ?? "—"} icon={Package} color="teal" delay={0} subtitle="All services" />
-            <StatCard title="Active" value={stats?.active ?? "—"} icon={CheckCircle2} color="green" delay={0.05} subtitle="Currently available" />
-            <StatCard title="Inactive" value={stats?.inactive ?? "—"} icon={PowerOff} color="navy" delay={0.1} subtitle="Deactivated" />
-            <StatCard title="Avg. Price" value={stats ? formatCurrency(stats.avgPrice) : "—"} icon={DollarSign} color="gold" delay={0.15} subtitle="Across all services" />
-          </div>
-
-          {/* ── TOOLBAR ── */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-card rounded-card border border-border p-4">
-            <div className="flex items-center gap-3 flex-1">
-              {/* Search */}
-              <div className="relative flex-1 max-w-sm">
-                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search services..."
-                  className="h-10 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-                />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-muted-foreground"
-                  >
-                    <X size={14} />
-                  </button>
-                )}
+                <Button variant="ghost" size="icon" className="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                  <Icon name="chevLeft" size={17} />
+                </Button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1)
+                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
+                  .map((p, i, arr) => (
+                    <React.Fragment key={p}>
+                      {i > 0 && arr[i - 1] !== p - 1 && <span className="pg-gap">…</span>}
+                      <button type="button" className={cn("pg", p === page && "on")} onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined}>
+                        {p}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                <Button variant="ghost" size="icon" className="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                  <Icon name="chevRight" size={17} />
+                </Button>
+                <Button variant="ghost" size="icon" className="sm" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
+                  <Icon name="chevRight" size={15} /><Icon name="chevRight" size={15} className="fin-dbl" />
+                </Button>
               </div>
-
+            </div>
+          ) : null
+  );
+  const viewToggle = (
+    <Segmented
+      size="sm"
+      iconOnly
+      label="View"
+      value={viewMode}
+      onChange={(value: "list" | "grid") => setViewMode(value)}
+      items={[
+        { value: "list", label: "List view", icon: "list" },
+        { value: "grid", label: "Grid view", icon: "grid" },
+      ]}
+    />
+  );
+  const toolbar = (
+    <FinToolbar>
+      <FinSearch value={searchQuery} onChange={setSearchQuery} placeholder="Search services..." />
               {/* Status Filter */}
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger className="h-10 w-[140px] rounded-md border-border">
@@ -1122,72 +1046,81 @@ export default function ServicesPage() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+      <span className="grow" />
+      {selectedServices.length > 0 ? (
+        <>
+          <span className="muted fin-count">{selectedServices.length} selected</span>
+          {canDelete && selectedServices.some((s) => s.isActive) ? (
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => { void handleBulkDeactivate(); }}>
+              <PowerOff size={14} /> Deactivate
+            </Button>
+          ) : null}
+          {canDelete ? (
+            <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => setBulkDeleteOpen(true)}>
+              <Trash2 size={14} /> Delete
+            </Button>
+          ) : null}
+          <Button variant="ghost" size="sm" disabled={bulkBusy} onClick={() => setSelectedIds(new Set())}>
+            Clear
+          </Button>
+        </>
+      ) : null}
+      <span className="muted fin-count">{totalResults} services</span>
+      {viewToggle}
+    </FinToolbar>
+  );
 
-            {/* View Toggle */}
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">{totalResults} services</span>
-              <div className="flex bg-subtle rounded-md p-1">
-                <button
-                  onClick={() => setViewMode("list")}
-                  className={cn(
-                    "p-2 rounded-md transition-all",
-                    viewMode === "list" ? "bg-card shadow-sm text-primary" : "text-muted-foreground hover:text-muted-foreground"
-                  )}
-                >
-                  <List size={16} />
-                </button>
-                <button
-                  onClick={() => setViewMode("grid")}
-                  className={cn(
-                    "p-2 rounded-md transition-all",
-                    viewMode === "grid" ? "bg-card shadow-sm text-primary" : "text-muted-foreground hover:text-muted-foreground"
-                  )}
-                >
-                  <LayoutGrid size={16} />
-                </button>
-              </div>
-            </div>
-          </div>
+  return (
+    <>
+    <FinPage>
+          <FinHead page="/services">
+            <Button variant="outline" onClick={() => { void fetchServices(); void fetchSummary(); }}>
+              <Icon name="refresh" size={17} /> Refresh
+            </Button>
+            {canCreate && (
+              <Button onClick={() => setShowCreateDialog(true)}>
+                <Icon name="plus" size={17} /> Add Service
+              </Button>
+            )}
+          </FinHead>
+
+          <FinKpis
+            tiles={[
+              { id: "total", label: "Total Services", value: stats?.total ?? "—", icon: "layers", note: "All services" },
+              { id: "active", label: "Active", value: stats?.active ?? "—", icon: "checkCircle", tone: "var(--green)", note: "Currently available" },
+              { id: "inactive", label: "Inactive", value: stats?.inactive ?? "—", icon: "pause", tone: "var(--red)", note: "Deactivated" },
+              { id: "avg", label: "Avg. Price", value: stats ? formatCurrency(stats.avgPrice) : "—", icon: "dollar", tone: "var(--amber)", note: "Across all services" },
+            ]}
+          />
 
           {/* ── CONTENT ── */}
           {loading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 size={32} className="animate-spin text-primary" />
-            </div>
+            <FinCard className="ct-table-card">{toolbar}<FinLoading label="Loading services..." /></FinCard>
           ) : loadError ? (
-            <div className="flex flex-col items-center gap-3 py-20 bg-card rounded-card border border-border">
-              <p className="text-sm text-muted-foreground">Services could not be loaded.</p>
-              <Button variant="outline" onClick={() => { void fetchServices(); }}>Retry</Button>
-            </div>
+            <FinCard className="ct-table-card">
+              {toolbar}
+              <FinEmpty icon="info" title="Services could not be loaded." action={<Button variant="outline" size="sm" onClick={() => { void fetchServices(); }}>Retry</Button>} />
+            </FinCard>
           ) : paginatedServices.length === 0 ? (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center justify-center py-20 bg-card rounded-card border border-border"
-            >
-              <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mb-4">
-                <Package size={32} className="text-primary" />
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">No services found</h3>
-              <p className="text-sm text-muted-foreground mt-1 mb-4">
-                {searchQuery || statusFilter !== "all" || categoryFilter !== "all"
-                  ? "Try adjusting your filters"
-                  : "Get started by creating your first service"}
-              </p>
-              {canCreate && !searchQuery && statusFilter === "all" && categoryFilter === "all" && (
-                <Button
-                  className="bg-primary hover:bg-primary/90 text-white rounded-md"
-                  onClick={() => setShowCreateDialog(true)}
-                >
-                  <Plus size={16} className="mr-2" /> Create Service
-                </Button>
-              )}
-            </motion.div>
+            <FinCard className="ct-table-card">
+              {toolbar}
+              <FinEmpty
+                icon="layers"
+                title="No services found"
+                body={searchQuery || statusFilter !== "all" || categoryFilter !== "all" ? "Try adjusting your filters" : "Get started by creating your first service"}
+                action={canCreate && !searchQuery && statusFilter === "all" && categoryFilter === "all" ? (
+                  <Button size="sm" onClick={() => setShowCreateDialog(true)}>
+                    <Icon name="plus" size={15} /> Create Service
+                  </Button>
+                ) : null}
+              />
+            </FinCard>
           ) : viewMode === "list" ? (
             /* LIST VIEW */
-            <div className="bg-card rounded-card border border-border overflow-x-auto">
-              <Table className="min-w-[760px]">
+            <FinCard className="ct-table-card">
+              {toolbar}
+              <div className="table-wrap">
+              <Table className="table min-w-[760px]">
                 <TableHeader>
                   <TableRow className="bg-background">
                     <TableHead className="w-12">
@@ -1226,10 +1159,14 @@ export default function ServicesPage() {
                   </AnimatePresence>
                 </TableBody>
               </Table>
-            </div>
+              </div>
+              {pager}
+            </FinCard>
           ) : (
             /* GRID VIEW */
-            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            <>
+            <FinCard className="fin-toolbar-card">{toolbar}</FinCard>
+            <div className="co-grid">
               <AnimatePresence mode="popLayout">
                 {paginatedServices.map((service, i) => (
                   <ServiceCard
@@ -1249,50 +1186,11 @@ export default function ServicesPage() {
                 ))}
               </AnimatePresence>
             </div>
+            {pager}
+            </>
           )}
 
-          {/* ── PAGINATION ── */}
-          {totalResults > pageSize && (
-            <div className="flex items-center justify-between bg-card rounded-card border border-border p-4">
-              <p className="text-sm text-muted-foreground">
-                Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, totalResults)} of {totalResults}
-              </p>
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="icon" className="h-8 w-8 rounded-md" disabled={page <= 1} onClick={() => setPage(1)}>
-                  <ChevronsLeft size={14} />
-                </Button>
-                <Button variant="outline" size="icon" className="h-8 w-8 rounded-md" disabled={page <= 1} onClick={() => setPage(page - 1)}>
-                  <ChevronLeft size={14} />
-                </Button>
-                {Array.from({ length: totalPages }, (_, i) => i + 1)
-                  .filter((p) => p === 1 || p === totalPages || Math.abs(p - page) <= 1)
-                  .map((p, i, arr) => (
-                    <React.Fragment key={p}>
-                      {i > 0 && arr[i - 1] !== p - 1 && <span className="text-muted-foreground px-1">…</span>}
-                      <Button
-                        variant={p === page ? "default" : "outline"}
-                        size="icon"
-                        className={cn(
-                          "h-8 w-8 rounded-md text-xs",
-                          p === page && "bg-primary hover:bg-primary/90 text-white"
-                        )}
-                        onClick={() => setPage(p)}
-                      >
-                        {p}
-                      </Button>
-                    </React.Fragment>
-                  ))}
-                <Button variant="outline" size="icon" className="h-8 w-8 rounded-md" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-                  <ChevronRight size={14} />
-                </Button>
-                <Button variant="outline" size="icon" className="h-8 w-8 rounded-md" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
-                  <ChevronsRight size={14} />
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
-      </main>
+        </FinPage>
 
       {/* ── DIALOGS ── */}
       <ServiceFormDialog
@@ -1315,6 +1213,26 @@ export default function ServicesPage() {
         service={viewService}
       />
 
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-foreground">Delete {selectedServices.length} service{selectedServices.length === 1 ? "" : "s"}</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              Are you sure you want to delete the selected services? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md border-border">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => { void handleBulkDelete(); }}
+              className="bg-red-600 hover:bg-red-700 text-white rounded-md"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <AlertDialog open={!!deleteTarget} onOpenChange={() => setDeleteTarget(null)}>
         <AlertDialogContent className="rounded-md">
           <AlertDialogHeader>
@@ -1334,6 +1252,6 @@ export default function ServicesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 }

@@ -2,13 +2,14 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
+// Planora `.input` (Dashboard 26 ui.css): soft fill, accent border + glow on focus.
 const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
   ({ className, type, ...props }, ref) => {
     return (
       <input
         type={type}
         className={cn(
-          "flex h-9 w-full rounded-[10px] border border-input bg-card px-3 py-2 text-[13px] text-foreground ring-offset-background file:border-0 file:bg-transparent file:text-[13px] file:font-medium file:text-foreground placeholder:text-muted-foreground transition-[border-color,box-shadow] focus-visible:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]",
+          "flex h-[var(--pl-h-field)] px-[calc(15px*var(--pl-z))] py-0 w-full rounded-[var(--pl-rz-btn)] border-[1.5px] border-transparent bg-pl-soft text-[length:var(--pl-fs)] text-pl-ink transition-[border-color,background-color,box-shadow] duration-200 placeholder:text-pl-muted hover:bg-pl-soft-2 focus-visible:border-pl-accent focus-visible:bg-pl-card focus-visible:outline-none focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--pl-accent)_14%,transparent)] disabled:cursor-not-allowed disabled:opacity-50 aria-[invalid=true]:border-pl-red file:border-0 file:bg-transparent file:text-[length:var(--pl-fs)] file:font-semibold file:text-pl-ink",
           className,
         )}
         ref={ref}

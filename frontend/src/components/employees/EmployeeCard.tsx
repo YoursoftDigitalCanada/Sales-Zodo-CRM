@@ -1,40 +1,15 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { 
-  Mail, 
-  Phone, 
-  MapPin, 
-  Calendar, 
-  MoreVertical,
-  Star,
-  Briefcase
-} from 'lucide-react';
 import { format } from 'date-fns';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet';
-import { useIsMobile } from '@/hooks/useIsMobile';
+import { Card, Chip, Menu } from '@/components/planora/tpl/ui';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import { Employee } from './types';
-import { 
-  getEmployeeStatusConfig, 
-  getEmploymentTypeConfig, 
-  getInitials,
-  formatCurrency 
-} from './utils';
+import { getEmployeeStatusConfig, getEmploymentTypeConfig } from './utils';
+import { EMPLOYEE_STATUS_TONE } from './tpl-tones';
+import { TplPhotoAvatar } from './TplPhotoAvatar';
+
+// Employee tile, copied from the Planora template's company card
+// (Companies.jsx › `.co-card`): band, avatar + name, menu, status tag,
+// stat strip (department, contact, join date, rating) and footer.
 
 interface EmployeeCardProps {
   employee: Employee;
@@ -44,229 +19,80 @@ interface EmployeeCardProps {
   index?: number;
 }
 
-export const EmployeeCard: React.FC<EmployeeCardProps> = ({
-  employee,
-  onView,
-  onEdit,
-  onDelete,
-  index = 0,
-}) => {
-  const { isMobile } = useIsMobile();
-  const [isActionsOpen, setIsActionsOpen] = React.useState(false);
+export const EmployeeCard: React.FC<EmployeeCardProps> = ({ employee, onView, onEdit, onDelete, index = 0 }) => {
   const statusConfig = getEmployeeStatusConfig(employee.status);
   const employmentConfig = getEmploymentTypeConfig(employee.employmentType);
-  const actionMenu = (
-    <>
-      <Button
-        variant="ghost"
-        className="w-full justify-start rounded-md"
-        onClick={() => {
-          onView?.(employee);
-          setIsActionsOpen(false);
-        }}
-      >
-        View Profile
-      </Button>
-      {onEdit ? (
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-md"
-          onClick={() => {
-            onEdit(employee);
-            setIsActionsOpen(false);
-          }}
-        >
-          Edit Employee
-        </Button>
-      ) : null}
-      {onDelete ? (
-        <Button
-          variant="ghost"
-          className="w-full justify-start rounded-md text-destructive hover:bg-destructive hover:text-destructive"
-          onClick={() => {
-            onDelete(employee);
-            setIsActionsOpen(false);
-          }}
-        >
-          Delete Employee
-        </Button>
-      ) : null}
-    </>
-  );
+  const name = `${employee.firstName} ${employee.lastName}`.trim();
+  const items: any[] = [{ label: 'View Profile', icon: 'eye', run: () => onView?.(employee) }];
+  if (onEdit) items.push({ label: 'Edit Employee', icon: 'pencil', run: () => onEdit(employee) });
+  if (onDelete) items.push('divider', { label: 'Delete Employee', icon: 'trash', tone: 'danger', run: () => onDelete(employee) });
+  const tone = EMPLOYEE_STATUS_TONE[employee.status] ?? 'muted';
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.05 }}
-      whileHover={isMobile ? undefined : { y: -4 }}
-      className="group flex h-full flex-col overflow-hidden rounded-card border border-border bg-card shadow-sm"
+    <Card
+      as="article"
+      className="co-card"
+      d={240 + index * 50}
+      style={{ '--i': index, cursor: 'pointer' }}
+      onClick={() => onView?.(employee)}
+      aria-label={`${name}: open profile`}
     >
-      {/* Header with gradient */}
-      <div 
-        className="h-20 relative"
-        style={{ 
-          background: `linear-gradient(135deg, hsl(var(--primary)) 0%, hsl(var(--primary))/70 100%)` 
-        }}
-      >
-        <div className="absolute top-3 right-3">
-          {isMobile ? (
+      <span className="co-band" aria-hidden="true" />
+      <div className="co-top rv" style={{ '--i': 0 }}>
+        <TplPhotoAvatar name={name || '?'} src={employee.avatar} size={50} />
+        <div className="co-name">
+          <h4>{name}</h4>
+          <small>{[employee.position, employee.employeeId].filter(Boolean).join(' · ')}</small>
+        </div>
+        <span onClick={(event) => event.stopPropagation()}>
+          <Menu items={items} icon="dotsV" label={`${name} actions`} />
+        </span>
+      </div>
+      <div className="wtp-row rv" style={{ '--i': 1 } as React.CSSProperties}>
+        <Chip tone={tone} dot>{statusConfig.label}</Chip>
+        <Chip tone="muted">{employmentConfig.label}</Chip>
+      </div>
+      <dl className="co-stats rv" style={{ '--i': 2 }}>
+        <div>
+          <dt>Department</dt>
+          <dd>{employee.departmentName || '—'}</dd>
+        </div>
+        <div>
+          <dt>Joined</dt>
+          <dd>{format(employee.joinDate, 'MMM d, yyyy')}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{employee.email || '—'}</dd>
+        </div>
+        <div>
+          <dt>Phone</dt>
+          <dd>{employee.phone || '—'}</dd>
+        </div>
+      </dl>
+      {employee.skills.length ? (
+        <div className="wtp-row rv" style={{ '--i': 3 } as React.CSSProperties}>
+          {employee.skills.slice(0, 3).map((skill) => (
+            <Chip key={skill} tone="muted">{skill}</Chip>
+          ))}
+          {employee.skills.length > 3 ? <Chip tone="muted">+{employee.skills.length - 3}</Chip> : null}
+        </div>
+      ) : null}
+      <div className="co-foot rv" style={{ '--i': 4 }}>
+        <span className="co-owner">
+          {employee.performance.rating > 0 ? (
             <>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 bg-white/30 hover:bg-card/40 text-foreground"
-                onClick={() => setIsActionsOpen(true)}
-              >
-                <MoreVertical className="w-4 h-4" />
-              </Button>
-              <Sheet open={isActionsOpen} onOpenChange={setIsActionsOpen}>
-                <SheetContent
-                  side="bottom"
-                  className="rounded-t-3xl border-border px-5 pb-8 pt-10"
-                >
-                  <SheetHeader className="mb-4 text-left">
-                    <SheetTitle>
-                      {employee.firstName} {employee.lastName}
-                    </SheetTitle>
-                    <SheetDescription>Employee actions</SheetDescription>
-                  </SheetHeader>
-                  <div className="space-y-2">
-                    {actionMenu}
-                  </div>
-                </SheetContent>
-              </Sheet>
+              <Icon name="star" size={14} stroke={2} style={{ color: 'var(--amber)', fill: 'currentColor' }} />
+              {employee.performance.rating.toFixed(1)} performance
             </>
           ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button 
-                  variant="ghost" 
-                  size="icon" 
-                  className="h-8 w-8 bg-white/20 hover:bg-white/30 text-foreground"
-                >
-                  <MoreVertical className="w-4 h-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => onView?.(employee)}>
-                  View Profile
-                </DropdownMenuItem>
-                {onEdit ? (
-                  <DropdownMenuItem onClick={() => onEdit(employee)}>
-                    Edit Employee
-                  </DropdownMenuItem>
-                ) : null}
-                {onDelete ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      onClick={() => onDelete(employee)}
-                      className="text-destructive"
-                    >
-                      Delete
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <span className="wtp-muted">No rating yet</span>
           )}
-        </div>
+        </span>
+        <span className="co-go">
+          View Profile <Icon name="arrowRight" size={14} stroke={2.2} />
+        </span>
       </div>
-
-      {/* Profile Info */}
-      <div className="relative -mt-10 flex flex-1 flex-col px-6 pb-6">
-        <div className="flex flex-col items-center">
-          <Avatar className="w-20 h-20 border-4 border-card shadow-card">
-            <AvatarImage src={employee.avatar} alt={`${employee.firstName} ${employee.lastName}`} />
-            <AvatarFallback className="text-lg bg-primary text-primary-foreground">
-              {getInitials(employee.firstName, employee.lastName)}
-            </AvatarFallback>
-          </Avatar>
-          
-          <div className="mt-3 text-center">
-            <h3 className="font-semibold text-foreground">
-              {employee.firstName} {employee.lastName}
-            </h3>
-            <p className="text-sm text-muted-foreground">{employee.position}</p>
-            <p className="text-xs text-muted-foreground mt-1">{employee.employeeId}</p>
-          </div>
-
-          {/* Status & Type Badges */}
-          <div className="flex gap-2 mt-3">
-            <Badge className={`${statusConfig.color} border-0`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${statusConfig.dot} mr-1.5`} />
-              {statusConfig.label}
-            </Badge>
-            <Badge className={`${employmentConfig.color} border-0`}>
-              {employmentConfig.label}
-            </Badge>
-          </div>
-        </div>
-
-        {/* Info Grid */}
-        <div className="mt-4 space-y-2">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Briefcase className="w-4 h-4 text-muted-foreground" />
-            <span>{employee.departmentName}</span>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Mail className="w-4 h-4 text-muted-foreground" />
-            <span className="truncate">{employee.email}</span>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Phone className="w-4 h-4 text-muted-foreground" />
-            <span>{employee.phone}</span>
-          </div>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Calendar className="w-4 h-4 text-muted-foreground" />
-            <span>Joined {format(employee.joinDate, 'MMM d, yyyy')}</span>
-          </div>
-        </div>
-
-        {/* Performance Rating */}
-        {employee.performance.rating > 0 && (
-          <div className="mt-4 pt-4 border-t border-border">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">Performance</span>
-              <div className="flex items-center gap-1">
-                <Star className="w-4 h-4 text-warning fill-warning" />
-                <span className="font-medium text-foreground">
-                  {employee.performance.rating.toFixed(1)}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Skills */}
-        <div className="mt-4 flex flex-wrap gap-1">
-          {employee.skills.slice(0, 3).map((skill) => (
-            <span 
-              key={skill}
-              className="px-2 py-0.5 text-xs bg-subtle text-muted-foreground rounded-full"
-            >
-              {skill}
-            </span>
-          ))}
-          {employee.skills.length > 3 && (
-            <span className="px-2 py-0.5 text-xs bg-subtle text-muted-foreground rounded-full">
-              +{employee.skills.length - 3}
-            </span>
-          )}
-        </div>
-
-        {/* Action Button */}
-        <div className="mt-auto pt-4">
-        <Button 
-          variant="outline" 
-          className="w-full transition-colors group-hover:border-primary group-hover:bg-primary group-hover:text-foreground"
-          onClick={() => onView?.(employee)}
-        >
-          View Profile
-        </Button>
-        </div>
-      </div>
-    </motion.div>
+    </Card>
   );
 };

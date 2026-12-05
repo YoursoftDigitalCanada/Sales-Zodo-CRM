@@ -1,158 +1,230 @@
-import { Plus, Download, MoreVertical, Edit, Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useToast } from "@/components/ui/use-toast";
 import { getInvoices, deleteInvoice, downloadInvoicePdf } from "@/services/invoiceService";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar } from "@/components/planora/tpl/ui";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinLoading, FinPage, Icon, statusTone } from "@/pages/finance-tpl/kit";
+import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
 
 interface Invoice {
   id: string; // This is the GUID from backend
   invoiceNumber: string;
   clientName: string;
-  invoiceDate: string;
+  issueDate: string | null;
   status: string;
   total: number;
-  items: any[];
+  currency: string;
 }
+
+const formatMoney = (value: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat('en-CA', { style: 'currency', currency: currency || 'CAD' }).format(value);
+  } catch {
+    return `${currency || 'CAD'} ${value.toFixed(2)}`;
+  }
+};
+
+const asText = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : '');
+
+// Map the backend invoice record (issueDate, clientBusinessName, client.clientName, Decimal totals)
+// to the row shape used by this table.
+const toInvoiceRow = (raw: Record<string, any>): Invoice => ({
+  id: String(raw.id),
+  invoiceNumber: asText(raw.invoiceNumber) || String(raw.id).slice(0, 8),
+  clientName:
+    asText(raw.clientBusinessName)
+    || asText(raw.client?.companyName)
+    || asText(raw.client?.clientName)
+    || asText(raw.contact?.contactName)
+    || asText(raw.clientEmail),
+  issueDate: asText(raw.issueDate) || asText(raw.invoiceDate) || asText(raw.createdAt) || null,
+  status: asText(raw.status),
+  total: Number(raw.total ?? 0) || 0,
+  currency: asText(raw.currency) || 'CAD',
+});
+
+const LIST_FILTER_KEYS = ['clientId', 'contactId', 'projectId', 'quoteId', 'contractId'] as const;
 
 export default function InvoiceList() {
   const navigate = useNavigate();
+  const { toast } = useToast();
+  useInvoiceCreateShortcut(); // shell top bar "Create Invoice"
+  const [searchParams] = useSearchParams();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
-  // State to track which dropdown is open (by Invoice ID)
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const filterQuery = searchParams.toString();
+
+  const fetchInvoices = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      // Honour deep-link filters such as /invoice/list?contactId=... (used by the contact drawer).
+      const params = new URLSearchParams(filterQuery);
+      const filters: Record<string, string> = {};
+      LIST_FILTER_KEYS.forEach((key) => {
+        const value = params.get(key);
+        if (value) filters[key] = value;
+      });
+      const data = await getInvoices(filters);
+      setInvoices((Array.isArray(data) ? data : []).map((row) => toInvoiceRow(row as Record<string, any>)));
+    } catch (err: any) {
+      console.error("Failed to load invoices", err);
+      setLoadError(err?.response?.data?.message || "Could not load invoices.");
+    } finally {
+      setLoading(false);
+    }
+  }, [filterQuery]);
 
   useEffect(() => {
-    fetchInvoices();
-  }, []);
-
-  const fetchInvoices = async () => {
-    try {
-      const data = await getInvoices() as any;
-      setInvoices(data || []);
-    } catch (err) {
-      console.error("Failed to load invoices", err);
-    }
-  };
+    void fetchInvoices();
+  }, [fetchInvoices]);
 
   // --- ACTIONS ---
 
   const handleDownload = (invoice: Invoice) => {
-    downloadInvoicePdf(invoice.id).catch((error) => {
+    downloadInvoicePdf(invoice.id, `${invoice.invoiceNumber}.pdf`).catch((error: any) => {
       console.error("Download error", error);
+      toast({
+        title: "Download failed",
+        description: error?.response?.data?.message || "Could not download the invoice PDF.",
+        variant: "destructive",
+      });
     });
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this invoice?")) return;
+  const handleDelete = async (invoice: Invoice) => {
+    if (!window.confirm(`Delete invoice ${invoice.invoiceNumber}? This cannot be undone.`)) return;
 
     try {
-      await deleteInvoice(id);
+      await deleteInvoice(invoice.id);
       // Remove from UI immediately
-      setInvoices(prev => prev.filter(inv => inv.id !== id));
-      setOpenMenuId(null); // Close menu
-    } catch (error) {
+      setInvoices(prev => prev.filter(inv => inv.id !== invoice.id));
+      toast({ title: "Invoice deleted", description: `${invoice.invoiceNumber} was deleted.` });
+    } catch (error: any) {
       console.error("Delete error", error);
+      toast({
+        title: "Delete failed",
+        description: error?.response?.data?.message || "Could not delete the invoice.",
+        variant: "destructive",
+      });
     }
   };
 
   const handleEdit = (id: string) => {
-    // Navigate to the edit page (You need to create this route next!)
     navigate(`/invoice/${id}/edit`);
   };
 
   return (
-    <div className="page-shell" onClick={() => setOpenMenuId(null)}>
-      {/* ^^^ clicking anywhere else closes the menu */}
+    <FinPage>
+      <FinHead page="/invoice" title="Invoices" sub="Manage your billing and payments">
+        <Button onClick={() => navigate('/invoice/create')}>
+          <Icon name="plus" size={16} stroke={2.4} /> Create New Invoice
+        </Button>
+      </FinHead>
 
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="page-title">Invoices</h1>
-          <p className="page-subtitle">Manage your billing and payments</p>
-        </div>
-        <button
-          onClick={(e) => { e.stopPropagation(); navigate('/invoice/create'); }}
-          className="inline-flex h-9 items-center gap-2 rounded-control bg-primary px-3 text-[13px] font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-brand-active"
-        >
-          <Plus size={20} /> Create New Invoice
-        </button>
-      </div>
-
-      <div className="surface-card overflow-visible">
-        {/* overflow-visible is important for dropdowns to show! */}
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-subtle/50 text-muted-foreground text-sm border-b border-border">
-              <th className="p-4 font-semibold">Invoice #</th>
-              <th className="p-4 font-semibold">Client</th>
-              <th className="p-4 font-semibold">Date</th>
-              <th className="p-4 font-semibold">Status</th>
-              <th className="p-4 font-semibold text-right">Amount (CAD)</th>
-              <th className="p-4 font-semibold text-right">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {invoices.map((inv) => (
-              <tr key={inv.id} className="border-b border-border hover:bg-subtle transition-colors">
-                <td className="p-4 font-medium text-primary">{inv.invoiceNumber}</td>
-                <td className="p-4 text-foreground">{inv.clientName}</td>
-                <td className="p-4 text-muted-foreground text-sm">{new Date(inv.invoiceDate).toLocaleDateString()}</td>
-                <td className="p-4">
-                  <span className="px-3 py-1 rounded-full text-xs font-medium bg-info text-info border border-info">
-                    {inv.status || 'Saved'}
-                  </span>
-                </td>
-                <td className="p-4 text-right font-semibold text-foreground">
-                  {new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(inv.total)}
-                </td>
-
-                {/* --- ACTION COLUMN --- */}
-                <td className="p-4 text-right relative">
-                  <div className="flex items-center justify-end gap-2">
-                    {/* Download Icon */}
-                    <button
-                      onClick={(e) => { e.stopPropagation(); handleDownload(inv); }}
-                      className="p-2 text-primary hover:bg-primary/10 rounded transition-colors"
-                    >
-                      <Download size={18} />
-                    </button>
-
-                    {/* 3-Dot Menu Button */}
-                    <div className="relative">
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation(); // Prevent closing immediately
-                          setOpenMenuId(openMenuId === inv.id ? null : inv.id);
-                        }}
-                        className="p-2 text-muted-foreground hover:text-muted-foreground hover:bg-brand-hover rounded transition-colors"
-                      >
-                        <MoreVertical size={18} />
-                      </button>
-
-                      {/* --- THE DROPDOWN MENU --- */}
-                      {openMenuId === inv.id && (
-                        <div className="absolute right-0 mt-2 w-48 bg-card rounded-md shadow-card z-50 border border-border animate-in fade-in zoom-in-95 duration-100 origin-top-right">
-                          <div className="py-1">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleEdit(inv.id); }}
-                              className="w-full text-left px-4 py-2 text-sm text-border hover:bg-subtle flex items-center"
-                            >
-                              <Edit size={16} className="mr-2 text-info" /> Update
+      <FinCard className="ct-table-card">
+        {loading ? (
+          <FinLoading label="Loading invoices..." />
+        ) : loadError ? (
+          <FinEmpty
+            icon="receipt"
+            title="Could not load invoices"
+            body={loadError}
+            action={<Button variant="secondary" onClick={() => void fetchInvoices()}>Retry</Button>}
+          />
+        ) : invoices.length === 0 ? (
+          <FinEmpty
+            icon="receipt"
+            title="No invoices yet"
+            body="Invoices you create will be listed here."
+            action={
+              <Button onClick={() => navigate('/invoice/create')}>
+                <Icon name="plus" size={16} stroke={2.4} /> Create New Invoice
+              </Button>
+            }
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Invoice #</th>
+                  <th>Client</th>
+                  <th>Date</th>
+                  <th>Status</th>
+                  <th className="num">Amount</th>
+                  <th className="num">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td>
+                      <div className="person">
+                        <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": "var(--accent)" } as CSSProperties}>
+                          <Icon name="receipt" size={18} />
+                        </span>
+                        <div className="person-text">
+                          <strong>
+                            <button type="button" onClick={() => navigate(`/invoice/${inv.id}`)} style={{ all: "unset", cursor: "pointer" }} title="View invoice">
+                              {inv.invoiceNumber}
                             </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleDelete(inv.id); }}
-                              className="w-full text-left px-4 py-2 text-sm text-destructive hover:bg-destructive flex items-center"
-                            >
-                              <Trash2 size={16} className="mr-2" /> Delete
-                            </button>
-                          </div>
+                          </strong>
                         </div>
-                      )}
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="person">
+                        <Avatar name={inv.clientName || "?"} size={30} />
+                        <div className="person-text">
+                          <strong>{inv.clientName || "No client"}</strong>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="nowrap muted">{inv.issueDate ? new Date(inv.issueDate).toLocaleDateString() : "—"}</td>
+                    <td>
+                      <FinChip tone={inv.status ? statusTone(inv.status) : "blue"}>{inv.status || 'DRAFT'}</FinChip>
+                    </td>
+                    <td className="num"><strong>{formatMoney(inv.total, inv.currency)}</strong></td>
+                    <td className="td-menu">
+                      <div className="fin-row-actions">
+                        <Button variant="ghost" size="icon" onClick={() => handleDownload(inv)} aria-label={`Download ${inv.invoiceNumber}`} title="Download PDF">
+                          <Icon name="download" size={16} />
+                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" aria-label={`Actions for ${inv.invoiceNumber}`}>
+                              <Icon name="dotsV" size={16} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48 rounded-md">
+                            <DropdownMenuItem onClick={() => navigate(`/invoice/${inv.id}`)} className="rounded-md">
+                              <Icon name="eye" size={15} className="mr-2" /> View
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleEdit(inv.id)} className="rounded-md">
+                              <Icon name="pencil" size={15} className="mr-2" /> Update
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDelete(inv)} className="rounded-md text-destructive focus:text-destructive">
+                              <Icon name="trash" size={15} className="mr-2" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </FinCard>
+    </FinPage>
   );
 }

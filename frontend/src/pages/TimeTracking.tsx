@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
-import { AlertCircle, BarChart3, Calendar as CalendarIcon, Download, List, Loader2, Pencil, Plus, RefreshCw } from "lucide-react";
+import { Pencil } from "lucide-react";
+import { Segmented } from "@/components/planora/tpl/ui";
+import { Icon, TplCard, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/use-toast";
 import {
   ActiveTimer,
   AddTimeEntryDialog,
   defaultTimerState,
   ProjectBreakdown,
-  StatsCards,
   TimeEntriesTable,
   WeeklyOverview,
   type Project,
@@ -21,8 +20,7 @@ import {
   type ViewMode,
   type WeeklyData,
 } from "@/components/time-tracking";
-import { formatDuration, localDateKey } from "@/components/time-tracking/utils";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { formatCurrency, formatDuration, formatHoursMinutes, localDateKey } from "@/components/time-tracking/utils";
 import {
   clockIn,
   clockOut,
@@ -144,6 +142,7 @@ export default function TimeTrackingPage() {
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>("list");
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isMutating, setIsMutating] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -199,6 +198,20 @@ export default function TimeTrackingPage() {
   }, [canViewProjects, canViewTasks]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+
+  /* The top bar's "Add Time Entry" action. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateEntry) {
+        toast({ title: "Access denied", description: "You do not have permission to add time entries.", variant: "destructive" });
+        return;
+      }
+      setEditingEntry(null);
+      setShowAddDialog(true);
+    };
+    window.addEventListener("zodo:time-tracking-create", onCreate);
+    return () => window.removeEventListener("zodo:time-tracking-create", onCreate);
+  }, [canCreateEntry, toast]);
 
   const completedEntries = useMemo(
     () => apiEntries.filter((entry) => entry.status !== "CLOCKED_IN").map(mapEntry),
@@ -362,33 +375,57 @@ export default function TimeTrackingPage() {
     URL.revokeObjectURL(url);
   };
 
-  const table = <TimeEntriesTable entries={completedEntries} projects={projects} tasks={tasks} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} onDelete={(id) => void handleDeleteEntry(id)} onDuplicate={(entry) => void handleDuplicateEntry(entry)} onContinue={handleContinueEntry} canCreate={canCreateEntry} canEdit={canUpdateEntry} canDelete={canDeleteEntry} />;
+  const tableEntries = projectFilter ? completedEntries.filter((entry) => entry.projectId === projectFilter) : completedEntries;
+  const filteredProject = projectFilter ? projects.find((project) => project.id === projectFilter) : undefined;
+  const showProjectEntries = (projectId: string) => {
+    setProjectFilter(projectId);
+    setViewMode("list");
+  };
+  const showAllEntries = () => {
+    setProjectFilter(null);
+    setViewMode("list");
+  };
+  const openDeal = (projectId: string) => {
+    if (projectId !== UNASSIGNED_PROJECT_ID) navigate(`/deals?dealId=${encodeURIComponent(projectId)}`);
+  };
+  const breakdown = <ProjectBreakdown projects={projects} onViewProject={showProjectEntries} onOpenDeal={openDeal} onViewAll={showAllEntries} />;
+
+  const table = <TimeEntriesTable entries={tableEntries} projects={projects} tasks={tasks} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} onDelete={(id) => void handleDeleteEntry(id)} onDuplicate={(entry) => void handleDuplicateEntry(entry)} onContinue={handleContinueEntry} canCreate={canCreateEntry} canEdit={canUpdateEntry} canDelete={canDeleteEntry} />;
 
   return (
-    <div className="min-h-full">
-      <header className="crm-page-header mx-4 mt-4 md:mx-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <CrmPageHeaderMeta page="/time-tracking" />
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <Tabs value={viewMode} onValueChange={(value) => setViewMode(value as ViewMode)}><TabsList className="bg-background"><TabsTrigger value="list" aria-label="List view"><List size={16} /><span className="hidden sm:inline">List</span></TabsTrigger><TabsTrigger value="weekly" aria-label="Weekly view"><BarChart3 size={16} /><span className="hidden sm:inline">Weekly</span></TabsTrigger><TabsTrigger value="calendar" aria-label="Calendar view"><CalendarIcon size={16} /><span className="hidden sm:inline">Calendar</span></TabsTrigger></TabsList></Tabs>
-            <Button variant="outline" size="icon" onClick={() => void loadData()} aria-label="Refresh time entries"><RefreshCw size={16} /></Button>
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="outline" className="gap-2" disabled={isLoading || Boolean(loadError) || completedEntries.length === 0}><Download size={16} /><span className="hidden sm:inline">Export</span></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={exportCsv}>Export CSV</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
-            {canCreateEntry && <motion.button whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={() => { setEditingEntry(null); setShowAddDialog(true); }} className="flex h-10 items-center gap-2 rounded-md bg-primary px-3 font-medium text-primary-foreground sm:px-4"><Plus size={18} />Add Entry</motion.button>}
-          </div>
-        </div>
-      </header>
-
-      <main className="space-y-6 p-4 sm:p-6">
-        {loadError && <div className="flex items-center justify-between gap-3 rounded-md border border-destructive bg-destructive p-4 text-sm text-destructive"><span className="flex items-center gap-2"><AlertCircle size={18} />{loadError}</span><Button variant="outline" size="sm" onClick={() => void loadData()}>Retry</Button></div>}
-        {lookupWarning && <div className="rounded-md border border-warning bg-warning p-4 text-sm text-warning">{lookupWarning}</div>}
-        {isLoading ? <div className="flex min-h-[360px] items-center justify-center text-muted-foreground"><Loader2 className="mr-2 animate-spin" size={20} />Loading time entries...</div> : loadError ? null : <>
-          <StatsCards todaySeconds={todaySeconds} weekSeconds={weekSeconds} monthSeconds={monthSeconds} billableSeconds={billableSeconds} earnings={earnings} />
-          {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <div className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={projects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></div> : <div className="rounded-card border border-border bg-card p-4 text-sm text-muted-foreground">You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
-          {viewMode === "weekly" ? <div className="grid gap-6 lg:grid-cols-2"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="grid grid-cols-2 gap-6 lg:grid-cols-3"><div className="space-y-6 lg:col-span-1"><WeeklyOverview data={weeklyData} /><ProjectBreakdown projects={projects} onViewProject={(id) => id !== UNASSIGNED_PROJECT_ID && navigate(`/deals?dealId=${encodeURIComponent(id)}`)} /></div><div className="lg:col-span-2">{table}</div></div>}
+    <>
+      <TplPage
+        page="/time-tracking"
+        actions={<>
+          <Segmented
+            items={[{ value: "list", label: "List", icon: "list" }, { value: "weekly", label: "Weekly", icon: "chart" }, { value: "calendar", label: "Calendar", icon: "calendar" }]}
+            value={viewMode}
+            onChange={(value: string) => setViewMode(value as ViewMode)}
+            label="Time view"
+          />
+          <button type="button" className="btn outline" onClick={() => void loadData()} aria-label="Refresh time entries"><Icon name="refresh" size={17} /></button>
+          <DropdownMenu><DropdownMenuTrigger asChild><button type="button" className="btn outline" disabled={isLoading || Boolean(loadError) || completedEntries.length === 0}><Icon name="download" size={17} />Export</button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onClick={exportCsv}>Export CSV</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+          {canCreateEntry && <button type="button" className="btn accent" onClick={() => { setEditingEntry(null); setShowAddDialog(true); }}><Icon name="plus" size={17} />Add Entry</button>}
         </>}
-      </main>
+      >
+        {loadError && <div className="fw-notice red" role="alert"><Icon name="info" size={18} /><span className="grow">{loadError}</span><button type="button" className="btn outline sm" onClick={() => void loadData()}>Retry</button></div>}
+        {lookupWarning && <div className="fw-notice"><Icon name="info" size={18} />{lookupWarning}</div>}
+        {isLoading ? <TplCard><TplLoading label="Loading time entries..." /></TplCard> : loadError ? null : <>
+          <TplKpis cols={5} tiles={[
+            { id: "today", label: "Today", value: formatHoursMinutes(todaySeconds), icon: "clock", note: "Hours tracked" },
+            { id: "week", label: "This Week", value: formatHoursMinutes(weekSeconds), icon: "calendar", tone: "var(--blue)", ring: weekSeconds / 3600 / 40, note: "of 40h target" },
+            { id: "month", label: "This Month", value: formatHoursMinutes(monthSeconds), icon: "layers", tone: "var(--accent)", note: "Total hours" },
+            { id: "billable", label: "Billable", value: formatHoursMinutes(billableSeconds), icon: "dollar", tone: "var(--green)", note: `${((billableSeconds / weekSeconds) * 100 || 0).toFixed(0)}% of week` },
+            { id: "earnings", label: "Earnings", value: formatCurrency(earnings), icon: "trend", tone: "var(--amber)", note: "from billable time" },
+          ]} />
+          <div className="fw-legacy fw-stack">
+            {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <TplCard className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={projects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></TplCard> : <div className="fw-notice blue"><Icon name="lock" size={18} />You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
+            {viewMode === "weekly" ? <div className="fw-split" style={{ gridTemplateColumns: "1fr 1fr" }}><WeeklyOverview data={weeklyData} />{breakdown}</div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="fw-split" style={{ gridTemplateColumns: "minmax(280px, 380px) minmax(0, 1fr)" }}><div className="fw-stack"><WeeklyOverview data={weeklyData} />{breakdown}</div><div className="fw-stack">{filteredProject && <div className="fw-notice blue"><Icon name="filter" size={18} /><span className="grow">Showing time entries for {filteredProject.name}</span><button type="button" className="btn outline sm" onClick={() => setProjectFilter(null)}>Show all</button></div>}{table}</div></div>}
+          </div>
+        </>}
+      </TplPage>
 
       <AddTimeEntryDialog open={showAddDialog} onOpenChange={setShowAddDialog} projects={projects} tasks={tasks} editingEntry={editingEntry} onSave={handleSaveEntry} />
-    </div>
+    </>
   );
 }

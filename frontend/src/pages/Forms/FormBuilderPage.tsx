@@ -1,13 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useLocation } from "react-router-dom";
-import { ArrowLeft, BarChart3, Copy, Download, Eye, FileText, GripVertical, Plus, Save, Send, Trash2, Upload, Users } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/use-toast";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
@@ -27,7 +19,11 @@ import {
   updateForm,
 } from "@/features/forms/services/forms-service";
 import { getLeadSources, LeadSourceEntity } from "@/features/leads/services/lead-sources-service";
-import { CrmPageHeader } from "@/components/crm/CrmPageHeader";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Avatar as TAvatar, Card, CardHead, Chip, Empty, Field, PageHead, Progress as TProgress, Select as TSelect, Toggle } from "@/components/planora/tpl/ui";
+import { Donut } from "@/components/planora/tpl/Charts";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, SRC_COLORS, TplLoading, TplPage } from "../Leads/tpl-kit";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -192,6 +188,20 @@ export default function FormBuilderPage() {
     void load();
   }, [load]);
 
+  /* The top bar's "Create Form" action goes where the page's own New Form link goes. */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate) {
+        toast({ title: "Access denied", description: "You do not have permission to create forms.", variant: "destructive" });
+        return;
+      }
+      if (isNew) return;
+      navigate("/leads/sources/forms/new");
+    };
+    window.addEventListener("zodo:forms-create", onCreate);
+    return () => window.removeEventListener("zodo:forms-create", onCreate);
+  }, [canCreate, isNew, navigate, toast]);
+
   useEffect(() => {
     if (!id && !isNew) return;
     void getLeadSources({ isActive: true, limit: 100 })
@@ -247,11 +257,8 @@ export default function FormBuilderPage() {
     });
   }
 
-  async function save() {
-    if (!form || !canEditForm) return;
-    setSaving(true);
-    try {
-      const payload = {
+  function buildPayload(form: FormBuilderForm) {
+    return {
         name: form.name,
         description: form.description || null,
         leadSourceId: form.leadSourceId || null,
@@ -265,6 +272,13 @@ export default function FormBuilderPage() {
         duplicateHandling: form.duplicateHandling,
         submissionLimit: form.submissionLimit || null,
       };
+  }
+
+  async function save() {
+    if (!form || !canEditForm) return;
+    setSaving(true);
+    try {
+      const payload = buildPayload(form);
       const saved = form.id ? await updateForm(form.id, payload) : await createForm(payload);
       setForm(saved);
       toast({ title: "Form saved", description: "Your form builder changes are saved." });
@@ -279,6 +293,8 @@ export default function FormBuilderPage() {
   async function publish() {
     if (!form?.id || !canPublish) return;
     try {
+      // Publish what is on screen: save pending builder edits first, then publish.
+      if (canEditForm) await updateForm(form.id, buildPayload(form));
       const saved = await publishForm(form.id);
       setForm(saved);
       toast({ title: "Form published", description: "The hosted form and embed codes are active." });
@@ -313,6 +329,7 @@ export default function FormBuilderPage() {
     if (!form?.id || !canViewSubmissions) return;
     try {
       await downloadFormSubmissions(form.id, `${form.slug || "form"}-submissions.csv`);
+      toast({ title: "Export ready", description: "Submissions downloaded as CSV." });
     } catch (error: any) {
       toast({ title: "Export failed", description: error?.response?.data?.message || "Could not export submissions.", variant: "destructive" });
     }
@@ -331,276 +348,630 @@ export default function FormBuilderPage() {
     }
   }
 
-  function copy(value: string) {
-    void navigator.clipboard.writeText(value);
-    toast({ title: "Copied" });
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast({ title: "Copied" });
+    } catch {
+      toast({ title: "Copy blocked", description: "Your browser blocked clipboard access. Select the text and copy it manually.", variant: "destructive" });
+    }
   }
 
-  if (loading) return <div className="p-6 text-sm text-muted-foreground">Loading forms...</div>;
+  const statusTone = (status?: string) => (status === "PUBLISHED" ? "green" : status === "ARCHIVED" ? "muted" : "amber");
+
+  if (loading) {
+    return (
+      <TplPage root="lp-page forms-page">
+        <PageHead eyebrow="Lead sources" title="Form Builder" sub="Loading forms..." />
+        <Card>
+          <TplLoading rows={4} />
+        </Card>
+      </TplPage>
+    );
+  }
 
   if (!id && !isNew) {
+    const topForm = summary?.topForms?.[0]?.name;
     return (
-      <main className="space-y-6 p-4 sm:p-6">
-        <CrmPageHeader
-          page="/leads/sources/forms"
-          title="Form Builder"
-          actions={canCreate && (
-            <Button asChild className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
-              <Link to="/leads/sources/forms/new"><Plus className="mr-2 h-4 w-4" />New Form</Link>
-            </Button>
-          )}
+      <TplPage root="lp-page forms-page" testId="forms-list-page">
+        <PageHead eyebrow="Lead sources" title="Form Builder" sub="Hosted and embeddable lead capture forms that create leads automatically.">
+          <Link to="/leads/sources" className="btn outline">
+            <TplIcon name="arrowLeft" size={16} /> Lead sources
+          </Link>
+          {canCreate ? (
+            <Link to="/leads/sources/forms/new" className="btn accent">
+              <TplIcon name="plus" size={17} stroke={2.4} /> New Form
+            </Link>
+          ) : null}
+        </PageHead>
+
+        <KpiRow
+          cards={[
+            {
+              id: "forms",
+              label: "Forms",
+              icon: "file",
+              value: summary?.forms || forms.length,
+              note: `${forms.filter((item) => item.status === "PUBLISHED").length} published`,
+              color: "var(--accent)",
+              bars: forms.slice(0, 10).map((item) => Number(item.submissionCount || 0)),
+            },
+            ...(canViewAnalytics
+              ? [
+                  {
+                    id: "submissions",
+                    label: "Submissions",
+                    icon: "send",
+                    value: Number(summary?.submissions || 0),
+                    note: "All forms",
+                    color: "var(--blue)",
+                    bars: forms.slice(0, 10).map((item) => Number(item.viewCount || 0)),
+                  },
+                  {
+                    id: "top",
+                    label: "Top Form",
+                    icon: "trophy",
+                    value: 0,
+                    display: topForm || "None yet",
+                    note: "Most submissions",
+                    color: "var(--green)",
+                  },
+                ]
+              : []),
+          ]}
         />
 
-        <div className={`grid grid-cols-2 gap-3 ${canViewAnalytics ? "sm:grid-cols-3" : "sm:grid-cols-1"}`}>
-          <Metric label="Forms" value={summary?.forms || forms.length} icon={FileText} />
-          {canViewAnalytics && <Metric label="Submissions" value={summary?.submissions || 0} icon={Users} />}
-          {canViewAnalytics && <Metric label="Top Form" value={summary?.topForms?.[0]?.name || "None yet"} icon={BarChart3} />}
-        </div>
-
-        <div className="overflow-x-auto rounded-2xl border bg-card">
-          <table className="w-full min-w-[760px] text-sm">
-            <thead className="bg-background text-left text-xs uppercase text-muted-foreground">
-              <tr><th className="p-4">Form</th><th>Status</th><th>Views</th><th>Submissions</th><th>Conversion</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {forms.map((item) => (
-                <tr key={item.id} className="border-t">
-                  <td className="p-4"><p className="font-semibold text-foreground">{item.name}</p><p className="text-xs text-muted-foreground">{item.description}</p></td>
-                  <td><Badge variant={item.status === "PUBLISHED" ? "default" : "secondary"}>{item.status}</Badge></td>
-                  <td>{item.viewCount}</td>
-                  <td>{item.submissionCount}</td>
-                  <td>{Number(item.conversionRate || 0).toFixed(1)}%</td>
-                  <td className="space-x-2">
-                    <Button asChild size="sm" variant="outline"><Link to={canUpdate ? `/leads/sources/forms/${item.id}/edit` : `/leads/sources/forms/${item.id}`}>{canUpdate ? "Edit" : "View"}</Link></Button>
-                    {canViewSubmissions && <Button asChild size="sm" variant="outline"><Link to={`/leads/sources/forms/${item.id}/submissions`}>Submissions</Link></Button>}
-                    {canCreate && <Button size="sm" variant="ghost" onClick={() => void duplicate(item.id)}>Duplicate</Button>}
-                  </td>
+        <Card className="ct-table-card" d={240}>
+          <CardHead title={`All forms · ${forms.length}`} sub="Views, submissions and conversion for every form" />
+          <div className="table-wrap">
+            <table className="table ct-table">
+              <thead>
+                <tr>
+                  <th>Form</th>
+                  <th>Status</th>
+                  <th className="num hide-sm">Views</th>
+                  <th className="num">Submissions</th>
+                  <th className="hide-md">Conversion</th>
+                  <th className="td-menu" aria-label="Actions" />
                 </tr>
-              ))}
-              {!forms.length && <tr><td colSpan={6} className="p-8 text-center text-muted-foreground">No forms yet. Create your first lead capture form.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </main>
+              </thead>
+              <tbody>
+                {forms.map((item, index) => {
+                  const rate = Number(item.conversionRate || 0);
+                  return (
+                    <tr
+                      key={item.id}
+                      className="click"
+                      style={{ "--i": index } as React.CSSProperties}
+                      onClick={() => navigate(canUpdate ? `/leads/sources/forms/${item.id}/edit` : `/leads/sources/forms/${item.id}`)}
+                    >
+                      <td className="td-person">
+                        <div className="person">
+                          <span className="lp-ic">
+                            <TplIcon name="file" size={16} />
+                          </span>
+                          <div>
+                            <strong>{item.name}</strong>
+                            <small>{item.description || "—"}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <Chip tone={statusTone(item.status)} dot>
+                          {item.status}
+                        </Chip>
+                      </td>
+                      <td className="num hide-sm">{item.viewCount}</td>
+                      <td className="num">{item.submissionCount}</td>
+                      <td className="hide-md">
+                        <span className="lp-score">
+                          <TProgress value={Math.min(100, rate)} color="var(--accent)" thin />
+                          <b>{rate.toFixed(1)}%</b>
+                        </span>
+                      </td>
+                      <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                        <span className="lp-acts">
+                          <Link className="btn outline sm" to={canUpdate ? `/leads/sources/forms/${item.id}/edit` : `/leads/sources/forms/${item.id}`}>
+                            {canUpdate ? "Edit" : "View"}
+                          </Link>
+                          {canViewSubmissions ? (
+                            <Link className="btn ghost sm" to={`/leads/sources/forms/${item.id}/submissions`}>
+                              Submissions
+                            </Link>
+                          ) : null}
+                          {canCreate ? (
+                            <button type="button" className="btn ghost sm" onClick={() => void duplicate(item.id)}>
+                              Duplicate
+                            </button>
+                          ) : null}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {!forms.length && (
+                  <tr>
+                    <td colSpan={6}>
+                      <Empty icon="file" title="No forms yet." body="Create your first lead capture form." />
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </TplPage>
     );
   }
 
   if (isSubmissions && form) {
     return (
-      <main className="space-y-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <Header title={`${form.name} Submissions`} back={`/leads/sources/forms/${form.id}/edit`} />
-          <Button variant="outline" onClick={() => void exportSubmissions()}><Download className="mr-2 h-4 w-4" />Export CSV</Button>
-        </div>
-        <div className="overflow-x-auto rounded-2xl border bg-card">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead className="bg-background text-left text-xs uppercase text-muted-foreground">
-              <tr><th className="p-4">Submitted</th><th>Status</th><th>Name</th><th>Email</th><th>Phone</th><th>Lead</th><th>Actions</th></tr>
-            </thead>
-            <tbody>
-              {submissions.map((item) => (
-                <Fragment key={item.id}>
-                  <tr className="border-t">
-                    <td className="p-4">{new Date(item.submittedAt).toLocaleString()}</td>
-                    <td><Badge variant="secondary">{item.status}</Badge></td>
-                    <td>{item.lead ? `${item.lead.firstName} ${item.lead.lastName}` : String(item.mappedLeadData?.fullName || "")}</td>
-                    <td>{item.lead?.email || String(item.mappedLeadData?.email || "")}</td>
-                    <td>{item.lead?.phone || String(item.mappedLeadData?.phone || "")}</td>
-                    <td>{item.leadId ? <Link className="text-primary" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
-                    <td className="space-x-2 whitespace-nowrap">
-                      <Button size="sm" variant="ghost" onClick={() => setSelectedSubmission((current: any) => current?.id === item.id ? null : item)}>View</Button>
-                      {canDelete && <Button size="sm" variant="ghost" className="text-destructive" onClick={() => void removeSubmission(item.id)}>Delete</Button>}
+      <TplPage root="lp-page forms-page" testId="form-submissions-page">
+        <Header title={`${form.name} Submissions`} back={canUpdate ? `/leads/sources/forms/${form.id}/edit` : `/leads/sources/forms/${form.id}`}>
+          <button type="button" className="btn outline" onClick={() => void exportSubmissions()}>
+            <TplIcon name="download" size={16} /> Export CSV
+          </button>
+        </Header>
+        <Card className="ct-table-card" d={200}>
+          <CardHead title={`Submissions · ${submissions.length}`} sub="Every response to this form" />
+          <div className="table-wrap">
+            <table className="table ct-table">
+              <thead>
+                <tr>
+                  <th>Submitted</th>
+                  <th>Status</th>
+                  <th>Name</th>
+                  <th className="hide-sm">Email</th>
+                  <th className="hide-md">Phone</th>
+                  <th>Lead</th>
+                  <th className="td-menu" aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {submissions.map((item, index) => {
+                  const name = item.lead ? `${item.lead.firstName} ${item.lead.lastName}` : String(item.mappedLeadData?.fullName || "");
+                  return (
+                    <Fragment key={item.id}>
+                      <tr style={{ "--i": index } as React.CSSProperties}>
+                        <td className="muted nowrap">{new Date(item.submittedAt).toLocaleString()}</td>
+                        <td>
+                          <Chip tone="muted" dot>
+                            {item.status}
+                          </Chip>
+                        </td>
+                        <td>
+                          <span className="person">
+                            {name ? <TAvatar name={name} hue={hueOf(name)} size={30} /> : null}
+                            <strong>{name || "—"}</strong>
+                          </span>
+                        </td>
+                        <td className="hide-sm muted">{item.lead?.email || String(item.mappedLeadData?.email || "")}</td>
+                        <td className="hide-md muted">{item.lead?.phone || String(item.mappedLeadData?.phone || "")}</td>
+                        <td>{item.leadId ? <Link className="lp-link" to={`/leads/${item.leadId}`}>Open lead</Link> : "-"}</td>
+                        <td className="td-menu">
+                          <span className="lp-acts">
+                            <button type="button" className="btn ghost sm" onClick={() => setSelectedSubmission((current: any) => current?.id === item.id ? null : item)}>
+                              View
+                            </button>
+                            {canDelete ? (
+                              <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} onClick={() => void removeSubmission(item.id)}>
+                                Delete
+                              </button>
+                            ) : null}
+                          </span>
+                        </td>
+                      </tr>
+                      {selectedSubmission?.id === item.id && (
+                        <tr>
+                          <td colSpan={7}>
+                            <pre className="lp-quote" style={{ margin: 0, maxHeight: 320, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12 }}>
+                              {JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}
+                            </pre>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+                {!submissions.length && (
+                  <tr>
+                    <td colSpan={7}>
+                      <Empty icon="inbox" title="No submissions yet." />
                     </td>
                   </tr>
-                  {selectedSubmission?.id === item.id && (
-                    <tr className="border-t bg-background"><td colSpan={7} className="p-4"><pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-xl border bg-card p-4 text-xs">{JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}</pre></td></tr>
-                  )}
-                </Fragment>
-              ))}
-              {!submissions.length && <tr><td colSpan={7} className="p-8 text-center text-muted-foreground">No submissions yet.</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </main>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </TplPage>
     );
   }
 
   if (isAnalytics && form) {
+    const byStatus: Array<{ status: string; count: number }> = analytics?.byStatus || [];
+    const statusTotal = byStatus.reduce((acc, item) => acc + Number(item.count || 0), 0);
     return (
-      <main className="space-y-5 p-4 sm:p-6">
-        <Header title={`${form.name} Analytics`} back={`/leads/sources/forms/${form.id}/edit`} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Metric label="Views" value={form.viewCount} icon={Eye} />
-          <Metric label="Submissions" value={form.submissionCount} icon={Send} />
-          <Metric label="Conversion" value={`${Number(form.conversionRate || 0).toFixed(1)}%`} icon={BarChart3} />
-        </div>
-        <div className="rounded-2xl border bg-card p-5">
-          <h2 className="font-semibold">Status breakdown</h2>
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(analytics?.byStatus || []).map((item: any) => <Metric key={item.status} label={item.status} value={item.count} icon={FileText} />)}
-          </div>
-        </div>
-      </main>
+      <TplPage root="lp-page forms-page" testId="form-analytics-page">
+        <Header title={`${form.name} Analytics`} back={canUpdate ? `/leads/sources/forms/${form.id}/edit` : `/leads/sources/forms/${form.id}`} />
+        <KpiRow
+          cards={[
+            { id: "views", label: "Views", icon: "eye", value: Number(form.viewCount || 0), color: "var(--blue)" },
+            { id: "subs", label: "Submissions", icon: "send", value: Number(form.submissionCount || 0), color: "var(--accent)" },
+            {
+              id: "conv",
+              label: "Conversion",
+              icon: "chart",
+              value: Number(form.conversionRate || 0),
+              fmt: () => `${Number(form.conversionRate || 0).toFixed(1)}%`,
+              color: "var(--green)",
+              ring: Math.min(1, Number(form.conversionRate || 0) / 100),
+            },
+          ]}
+        />
+        <Card className="src-card" d={240}>
+          <CardHead title="Status breakdown" sub="Submissions by processing status" />
+          {byStatus.length ? (
+            <div className="src-body" style={{ display: "flex", alignItems: "center", gap: 24, flexWrap: "wrap" }}>
+              <Donut data={byStatus.map((item) => ({ name: item.status, v: Number(item.count || 0) }))} colors={SRC_COLORS} size={150} stroke={20}>
+                <span className="donut-txt">
+                  <small>Total</small>
+                  <strong>{statusTotal}</strong>
+                </span>
+              </Donut>
+              <ul className="src-legend">
+                {byStatus.map((item, index) => (
+                  <li key={item.status} style={{ "--i": index } as React.CSSProperties}>
+                    <i className="sw" style={{ background: SRC_COLORS[index % SRC_COLORS.length] }} />
+                    <span>{item.status}</span>
+                    <b>{item.count}</b>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="lp-muted">No submissions to break down yet.</p>
+          )}
+        </Card>
+      </TplPage>
     );
   }
 
   if (!form) return null;
 
   return (
-    <main className="space-y-5 p-4 sm:p-6">
-      <Header title={isNew ? "New Form" : form.name} back="/leads/sources/forms" />
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="space-y-4">
-          <div className="rounded-2xl border bg-card p-5">
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2"><Label>Name</Label><Input disabled={!canEditForm} value={form.name} onChange={(e) => updateLocal({ name: e.target.value })} /></div>
-              <div className="space-y-2"><Label>Duplicate handling</Label><Select disabled={!canEditForm} value={form.duplicateHandling} onValueChange={(value: any) => updateLocal({ duplicateHandling: value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="FLAG_DUPLICATE">Flag duplicate</SelectItem><SelectItem value="IGNORE">Ignore duplicate</SelectItem><SelectItem value="UPDATE_EXISTING">Update existing</SelectItem><SelectItem value="CREATE_NEW">Create new</SelectItem></SelectContent></Select></div>
-              <div className="space-y-2"><Label>Lead source</Label><Select disabled={!canEditForm} value={form.leadSourceId || "none"} onValueChange={(value) => updateLocal({ leadSourceId: value === "none" ? null : value })}><SelectTrigger><SelectValue placeholder="Select lead source" /></SelectTrigger><SelectContent><SelectItem value="none">No linked source</SelectItem>{leadSources.map((source) => <SelectItem key={String(source.id)} value={String(source.id)}>{source.name || "Unnamed source"}</SelectItem>)}</SelectContent></Select></div>
-              <div className="space-y-2"><Label>Redirect URL (optional)</Label><Input disabled={!canEditForm} type="url" value={form.redirectUrl || ""} onChange={(e) => updateLocal({ redirectUrl: e.target.value || null })} placeholder="https://example.com/thank-you" /></div>
-              <div className="space-y-2 md:col-span-2"><Label>Description</Label><Textarea disabled={!canEditForm} value={form.description || ""} onChange={(e) => updateLocal({ description: e.target.value })} /></div>
-              <div className="space-y-2 md:col-span-2"><Label>Thank you message</Label><Textarea disabled={!canEditForm} value={form.thankYouMessage} onChange={(e) => updateLocal({ thankYouMessage: e.target.value })} /></div>
-              <div className="space-y-2 md:col-span-2"><Label>Submission notification emails</Label><Input disabled={!canEditForm} value={(form.notificationEmails || []).join(", ")} onChange={(e) => updateLocal({ notificationEmails: e.target.value.split(",").map((email) => email.trim()).filter(Boolean) })} placeholder="sales@example.com, manager@example.com" /></div>
+    <TplPage root="lp-page forms-page" testId="form-builder-page">
+      <Header title={isNew ? "New Form" : form.name} back="/leads/sources/forms">
+        <Chip tone={statusTone(form.status)} dot>
+          {form.status}
+        </Chip>
+        {canEditForm ? (
+          <button type="button" className="btn accent" onClick={save} disabled={saving}>
+            <TplIcon name={saving ? "refresh" : "check"} size={16} stroke={2.4} className={saving ? "spin" : undefined} /> Save
+          </button>
+        ) : null}
+      </Header>
+      <div className="lp-split rev">
+        <section className="lp-stack">
+          <Card className="st-card" d={160}>
+            <CardHead title="Form details" sub="Name, routing and what happens after submit" />
+            <div className="form">
+              <div className="field-row">
+                <Field label="Name">
+                  <input className="input" disabled={!canEditForm} value={form.name} onChange={(e) => updateLocal({ name: e.target.value })} />
+                </Field>
+                <Field label="Duplicate handling">
+                  <Pick
+                    disabled={!canEditForm}
+                    label="Duplicate handling"
+                    value={form.duplicateHandling}
+                    onChange={(value: any) => updateLocal({ duplicateHandling: value })}
+                    options={[
+                      { value: "FLAG_DUPLICATE", label: "Flag duplicate" },
+                      { value: "IGNORE", label: "Ignore duplicate" },
+                      { value: "UPDATE_EXISTING", label: "Update existing" },
+                      { value: "CREATE_NEW", label: "Create new" },
+                    ]}
+                  />
+                </Field>
+              </div>
+              <div className="field-row">
+                <Field label="Lead source">
+                  <Pick
+                    disabled={!canEditForm}
+                    label="Lead source"
+                    value={form.leadSourceId || "none"}
+                    onChange={(value: string) => updateLocal({ leadSourceId: value === "none" ? null : value })}
+                    options={[{ value: "none", label: "No linked source" }, ...leadSources.map((source) => ({ value: String(source.id), label: source.name || "Unnamed source" }))]}
+                  />
+                </Field>
+                <Field label="Redirect URL (optional)">
+                  <input className="input" disabled={!canEditForm} type="url" value={form.redirectUrl || ""} onChange={(e) => updateLocal({ redirectUrl: e.target.value || null })} placeholder="https://example.com/thank-you" />
+                </Field>
+              </div>
+              <Field label="Description">
+                <textarea className="input" rows={3} disabled={!canEditForm} value={form.description || ""} onChange={(e) => updateLocal({ description: e.target.value })} />
+              </Field>
+              <Field label="Thank you message">
+                <textarea className="input" rows={3} disabled={!canEditForm} value={form.thankYouMessage} onChange={(e) => updateLocal({ thankYouMessage: e.target.value })} />
+              </Field>
+              <Field label="Submission notification emails">
+                <input
+                  className="input"
+                  disabled={!canEditForm}
+                  value={(form.notificationEmails || []).join(", ")}
+                  onChange={(e) => updateLocal({ notificationEmails: e.target.value.split(",").map((email) => email.trim()).filter(Boolean) })}
+                  placeholder="sales@example.com, manager@example.com"
+                />
+              </Field>
             </div>
-          </div>
+          </Card>
 
-          <div className="rounded-2xl border bg-card p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold text-foreground">Fields</h2>
-              <Select disabled={!canEditForm} onValueChange={(value: FormBuilderField["type"]) => addField(value)}>
-                <SelectTrigger className="w-[220px]"><SelectValue placeholder="Add field" /></SelectTrigger>
-                <SelectContent>{FIELD_TYPES.map((type) => <SelectItem key={type} value={type}>{type.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
+          <Card d={220}>
+            <CardHead title="Fields" sub={`${form.fields.length} fields · click one to edit it`}>
+              {canEditForm ? (
+                <TSelect
+                  value=""
+                  label="Add field"
+                  icon="plus"
+                  align="right"
+                  onChange={(value: FormBuilderField["type"]) => value && addField(value)}
+                  options={[{ value: "", label: "Add field" }, ...FIELD_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") }))]}
+                />
+              ) : null}
+            </CardHead>
+            <ul className="lp-rows">
               {form.fields.map((field, index) => (
-                <button key={field.id} type="button" onClick={() => setSelectedFieldId(field.id)} className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left ${selectedField?.id === field.id ? "border-primary bg-primary/5" : "bg-card"}`}>
-                  <GripVertical className="h-4 w-4 text-muted-foreground" />
-                  <div className="min-w-0 flex-1"><p className="font-medium">{field.label}</p><p className="text-xs text-muted-foreground">{field.type} · {field.crmMapping || "unmapped"}</p></div>
-                  {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, -1); }} disabled={index === 0}>Up</Button>}
-                  {canEditForm && <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); moveField(field.id, 1); }} disabled={index === form.fields.length - 1}>Down</Button>}
-                </button>
+                <li key={field.id}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    className="lp-row"
+                    style={selectedField?.id === field.id ? { background: "var(--accent-soft)" } : undefined}
+                    onClick={() => setSelectedFieldId(field.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setSelectedFieldId(field.id);
+                      }
+                    }}
+                  >
+                    <span className="lp-ic" style={{ width: 28, height: 28, borderRadius: 9 }}>
+                      <TplIcon name="dots4" size={14} />
+                    </span>
+                    <span>
+                      <strong>{field.label}</strong>
+                      <small>
+                        {field.type} · {field.crmMapping || "unmapped"}
+                        {field.required ? " · required" : ""}
+                      </small>
+                    </span>
+                    {canEditForm ? (
+                      <>
+                        <button type="button" className="icon-btn sm" aria-label={`Move ${field.label} up`} onClick={(e) => { e.stopPropagation(); moveField(field.id, -1); }} disabled={index === 0}>
+                          <TplIcon name="arrowUp" size={15} />
+                        </button>
+                        <button type="button" className="icon-btn sm" aria-label={`Move ${field.label} down`} onClick={(e) => { e.stopPropagation(); moveField(field.id, 1); }} disabled={index === form.fields.length - 1}>
+                          <TplIcon name="arrowDown" size={15} />
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </li>
               ))}
-            </div>
-          </div>
+            </ul>
+          </Card>
 
           <Preview form={form} />
         </section>
 
-        <aside className="space-y-4">
-          <div className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-4 font-semibold">Field Settings</h2>
+        <aside className="lp-stack">
+          <Card className="st-card" d={200}>
+            <CardHead title="Field settings" sub={selectedField ? selectedField.label : "Select a field"} />
             {selectedField ? (
-              <div className="space-y-3">
-                <div className="space-y-2"><Label>Label</Label><Input disabled={!canEditForm} value={selectedField.label} onChange={(e) => updateField(selectedField.id, { label: e.target.value })} /></div>
-                <div className="space-y-2">
-                  <Label>Field type</Label>
-                  <Select disabled={!canEditForm} value={selectedField.type} onValueChange={(value: FormBuilderField["type"]) => updateFieldType(selectedField, value)}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>{FIELD_TYPES.map((type) => <SelectItem key={type} value={type}>{type.replaceAll("_", " ")}</SelectItem>)}</SelectContent>
-                  </Select>
+              <div className="form">
+                <Field label="Label">
+                  <input className="input" disabled={!canEditForm} value={selectedField.label} onChange={(e) => updateField(selectedField.id, { label: e.target.value })} />
+                </Field>
+                <Field label="Field type">
+                  <Pick
+                    disabled={!canEditForm}
+                    label="Field type"
+                    value={selectedField.type}
+                    onChange={(value: FormBuilderField["type"]) => updateFieldType(selectedField, value)}
+                    options={FIELD_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") }))}
+                  />
+                </Field>
+                <Field label="Internal name">
+                  <input className="input" disabled={!canEditForm} value={selectedField.internalName} onChange={(e) => updateField(selectedField.id, { internalName: e.target.value })} />
+                </Field>
+                <Field label="Placeholder">
+                  <input className="input" disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} />
+                </Field>
+                <Field label="CRM mapping">
+                  <Pick
+                    disabled={!canEditForm}
+                    label="CRM mapping"
+                    value={selectedField.crmMapping || "none"}
+                    onChange={(value: any) => updateField(selectedField.id, { crmMapping: value === "none" ? null : value })}
+                    options={CRM_MAPPINGS.map(([value, label]) => ({ value, label }))}
+                  />
+                </Field>
+                <div className="st-row slim">
+                  <div>
+                    <strong>Required</strong>
+                    <small>Visitors must fill this in</small>
+                  </div>
+                  <span style={canEditForm ? undefined : { opacity: 0.5, pointerEvents: "none" }}>
+                    <Toggle on={Boolean(selectedField.required)} onChange={(on: boolean) => updateField(selectedField.id, { required: on })} label="Required" />
+                  </span>
                 </div>
-                <div className="space-y-2"><Label>Internal name</Label><Input disabled={!canEditForm} value={selectedField.internalName} onChange={(e) => updateField(selectedField.id, { internalName: e.target.value })} /></div>
-                <div className="space-y-2"><Label>Placeholder</Label><Input disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} /></div>
-                <div className="space-y-2"><Label>CRM mapping</Label><Select disabled={!canEditForm} value={selectedField.crmMapping || "none"} onValueChange={(value: any) => updateField(selectedField.id, { crmMapping: value === "none" ? null : value })}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{CRM_MAPPINGS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent></Select></div>
-                <label className="flex items-center gap-2 text-sm"><Checkbox disabled={!canEditForm} checked={Boolean(selectedField.required)} onCheckedChange={(checked) => updateField(selectedField.id, { required: Boolean(checked) })} />Required</label>
                 {isChoiceField(selectedField.type) ? (
-                  <div className="space-y-2">
-                    <Label>Choices</Label>
-                    <Textarea
+                  <Field label="Choices" hint="Add one choice per line. Example: Technology, Retail, Healthcare.">
+                    <textarea
+                      className="input"
                       value={(selectedField.options || []).map((option) => option.label).join("\n")}
                       disabled={!canEditForm}
                       onChange={(e) => updateField(selectedField.id, { options: labelsToOptions(e.target.value) })}
                       placeholder="One option per line"
                       rows={5}
                     />
-                    <p className="text-xs text-muted-foreground">Add one choice per line. Example: Technology, Retail, Healthcare.</p>
+                  </Field>
+                ) : null}
+                {canEditForm ? (
+                  <div className="st-actions">
+                    <button type="button" className="btn danger" onClick={() => updateLocal({ fields: form.fields.filter((field) => field.id !== selectedField.id) })}>
+                      <TplIcon name="trash" size={16} /> Delete field
+                    </button>
                   </div>
                 ) : null}
-                {canEditForm && <Button variant="destructive" onClick={() => updateLocal({ fields: form.fields.filter((field) => field.id !== selectedField.id) })}><Trash2 className="mr-2 h-4 w-4" />Delete field</Button>}
               </div>
-            ) : <p className="text-sm text-muted-foreground">Select a field to edit it.</p>}
-          </div>
+            ) : (
+              <p className="lp-muted">Select a field to edit it.</p>
+            )}
+          </Card>
 
-          <div className="rounded-2xl border bg-card p-5">
-            <h2 className="mb-4 font-semibold">Publish</h2>
-            <div className="space-y-3">
-              {canEditForm && <Button onClick={save} disabled={saving} className="w-full rounded-xl bg-primary text-primary-foreground hover:bg-brand-active"><Save className="mr-2 h-4 w-4" />Save</Button>}
-              {canPublish && <Button onClick={publish} disabled={!form.id || form.status === "PUBLISHED"} variant="outline" className="w-full rounded-xl"><Upload className="mr-2 h-4 w-4" />Publish</Button>}
-              {form.publicId && (
-                <div className="space-y-2 text-xs">
-                  <Label>Hosted URL</Label>
-                  <CodeCopy value={publicFormUrl(form.publicId)} onCopy={copy} />
-                  <Label>Iframe embed</Label>
-                  <CodeCopy value={`<iframe src="${publicFormUrl(form.publicId)}" style="width:100%;min-height:620px;border:0;" loading="lazy"></iframe>`} onCopy={copy} />
-                  <Label>JavaScript embed</Label>
-                  <CodeCopy value={`<script src="${apiEmbedUrl(form.publicId)}"></script>`} onCopy={copy} />
-                </div>
-              )}
-              {form.id && canViewSubmissions && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/submissions`}>View submissions</Link></Button>}
-              {form.id && canViewAnalytics && <Button asChild variant="ghost" className="w-full"><Link to={`/leads/sources/forms/${form.id}/analytics`}>View analytics</Link></Button>}
-              {form.id && canUpdate && <Button variant="ghost" className="w-full text-destructive" onClick={() => void archive()}>Archive</Button>}
+          <Card className="st-card" d={260}>
+            <CardHead title="Publish" sub={form.publicId ? "Hosted page and embed codes" : "Save, then publish to get embed codes"} />
+            <div className="form">
+              {canEditForm ? (
+                <button type="button" className="btn accent" onClick={save} disabled={saving}>
+                  <TplIcon name="check" size={16} stroke={2.4} /> Save
+                </button>
+              ) : null}
+              {canPublish ? (
+                <button type="button" className="btn outline" onClick={publish} disabled={!form.id || form.status === "PUBLISHED"}>
+                  <TplIcon name="upload" size={16} /> Publish
+                </button>
+              ) : null}
+              {form.publicId ? (
+                <>
+                  <Field label="Hosted URL">
+                    <CodeCopy value={publicFormUrl(form.publicId)} onCopy={copy} />
+                  </Field>
+                  <Field label="Iframe embed">
+                    <CodeCopy value={`<iframe src="${publicFormUrl(form.publicId)}" style="width:100%;min-height:620px;border:0;" loading="lazy"></iframe>`} onCopy={copy} />
+                  </Field>
+                  <Field label="JavaScript embed">
+                    <CodeCopy value={`<script src="${apiEmbedUrl(form.publicId)}"></script>`} onCopy={copy} />
+                  </Field>
+                </>
+              ) : null}
+              {form.id && canViewSubmissions ? (
+                <Link className="btn ghost" to={`/leads/sources/forms/${form.id}/submissions`}>
+                  <TplIcon name="inbox" size={16} /> View submissions
+                </Link>
+              ) : null}
+              {form.id && canViewAnalytics ? (
+                <Link className="btn ghost" to={`/leads/sources/forms/${form.id}/analytics`}>
+                  <TplIcon name="chart" size={16} /> View analytics
+                </Link>
+              ) : null}
+              {form.id && canUpdate ? (
+                <button type="button" className="btn ghost" style={{ color: "var(--red)" }} onClick={() => void archive()}>
+                  <TplIcon name="archive" size={16} /> Archive
+                </button>
+              ) : null}
             </div>
-          </div>
+          </Card>
         </aside>
       </div>
-    </main>
+    </TplPage>
   );
 }
 
-function Header({ title, back }: { title: string; back: string }) {
-  return <div className="flex items-center gap-3"><Button asChild variant="ghost" size="icon"><Link to={back}><ArrowLeft className="h-4 w-4" /></Link></Button><div><p className="text-sm font-semibold text-primary">Form Builder</p><h1 className="crm-toolbar-title">{title}</h1></div></div>;
+function Header({ title, back, children }: { title: string; back: string; children?: React.ReactNode }) {
+  return (
+    <>
+      <div>
+        <Link to={back} className="link-btn">
+          <TplIcon name="arrowLeft" size={14} /> Back
+        </Link>
+      </div>
+      <PageHead eyebrow="Form Builder" title={title}>
+        {children}
+      </PageHead>
+    </>
+  );
 }
 
-function Metric({ label, value, icon: Icon }: { label: string; value: any; icon: any }) {
-  return <div className="rounded-2xl border bg-card p-4"><div className="mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-4 w-4" /></div><p className="text-xs uppercase text-muted-foreground">{label}</p><p className="mt-1 truncate text-xl font-bold text-foreground">{value}</p></div>;
+/** Template Select, or a read-only input when the user cannot edit. */
+function Pick({ value, options, onChange, label, disabled }: { value: string; options: Array<{ value: string; label: string }>; onChange: (value: any) => void; label: string; disabled?: boolean }) {
+  if (disabled) {
+    return <input className="input" readOnly disabled value={options.find((option) => option.value === value)?.label ?? value} aria-label={label} />;
+  }
+  return <TSelect block value={value} options={options} onChange={onChange} label={label} />;
 }
 
 function CodeCopy({ value, onCopy }: { value: string; onCopy: (value: string) => void }) {
-  return <div className="flex items-center gap-2"><Input readOnly value={value} className="font-mono text-[11px]" /><Button size="icon" variant="outline" onClick={() => onCopy(value)}><Copy className="h-4 w-4" /></Button></div>;
+  return (
+    <span style={{ display: "flex", gap: 8 }}>
+      <input className="input" readOnly value={value} style={{ fontFamily: "var(--mono, monospace)", fontSize: 11 }} />
+      <button type="button" className="icon-btn" aria-label="Copy" onClick={() => onCopy(value)}>
+        <TplIcon name="copy" size={16} />
+      </button>
+    </span>
+  );
 }
 
 function Preview({ form }: { form: FormBuilderForm }) {
   return (
-    <div className="rounded-2xl border bg-card p-5">
-      <h2 className="mb-4 font-semibold">Live Preview</h2>
-      <div className="mx-auto max-w-2xl rounded-2xl border bg-background p-5">
-        <h3 className="text-xl font-bold">{form.name}</h3>
-        {form.description && <p className="mt-1 text-sm text-muted-foreground">{form.description}</p>}
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+    <Card d={280}>
+      <CardHead title="Live preview" sub="How visitors see this form" />
+      <div className="lp-quote" style={{ maxWidth: 680, margin: "0 auto", background: "var(--soft)" }}>
+        <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>{form.name}</h3>
+        {form.description && <p className="lp-muted">{form.description}</p>}
+        <div className="form" style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
           {form.fields.map((field) => <PreviewField key={field.id} field={field} />)}
         </div>
-        <Button className="mt-5 rounded-xl bg-primary text-primary-foreground">Submit</Button>
+        <button type="button" className="btn accent" style={{ marginTop: 16 }} title="Preview only. Visitors submit from the hosted form." aria-disabled="true">
+          Submit
+        </button>
       </div>
-    </div>
+    </Card>
   );
 }
 
 function PreviewField({ field }: { field: FormBuilderField }) {
-  const className = field.width === "HALF" ? "" : "sm:col-span-2";
-  if (field.type === "section_heading") return <h4 className={`${className} font-semibold`}>{field.label}</h4>;
-  if (field.type === "divider") return <hr className={className} />;
+  const span = field.width === "HALF" ? undefined : { gridColumn: "1 / -1" };
+  if (field.type === "section_heading") return <h4 style={{ ...span, margin: 0, fontWeight: 700 }}>{field.label}</h4>;
+  if (field.type === "divider") return <hr style={{ ...span, width: "100%", border: 0, borderTop: "1px solid var(--line)" }} />;
   if (field.type === "hidden") return null;
 
+  const label = (
+    <>
+      {field.label}
+      {field.required && <span style={{ color: "var(--red)" }}> *</span>}
+    </>
+  );
   return (
-    <div className={className}>
-      <Label>{field.label}{field.required && <span className="text-destructive"> *</span>}</Label>
-      {field.type === "textarea" ? (
-        <Textarea placeholder={field.placeholder || ""} />
-      ) : ["dropdown", "radio"].includes(field.type) ? (
-        <Select>
-          <SelectTrigger><SelectValue placeholder={field.placeholder || "Select an option"} /></SelectTrigger>
-          <SelectContent>{(field.options || []).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
-        </Select>
-      ) : ["checkbox_group", "multi_select"].includes(field.type) ? (
-        <div className="mt-2 space-y-2 rounded-xl border bg-card p-3">
-          {(field.options || []).map((option) => (
-            <label key={option.value} className="flex items-center gap-2 text-sm"><Checkbox />{option.label}</label>
-          ))}
-        </div>
-      ) : (
-        <Input placeholder={field.placeholder || ""} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} />
-      )}
-      {field.helpText && <p className="mt-1 text-xs text-muted-foreground">{field.helpText}</p>}
+    <div style={span}>
+      <Field label={label} hint={field.helpText || null}>
+        {field.type === "textarea" ? (
+          <textarea className="input" rows={3} placeholder={field.placeholder || ""} />
+        ) : ["dropdown", "radio"].includes(field.type) ? (
+          <select className="input" defaultValue="">
+            <option value="" disabled>
+              {field.placeholder || "Select an option"}
+            </option>
+            {(field.options || []).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : ["checkbox_group", "multi_select"].includes(field.type) ? (
+          <span className="lp-chips" style={{ margin: 0 }}>
+            {(field.options || []).map((option) => (
+              <span key={option.value} className="filter-chip" style={{ gap: 6 }}>
+                <input type="checkbox" aria-label={option.label} /> {option.label}
+              </span>
+            ))}
+          </span>
+        ) : (
+          <input className="input" placeholder={field.placeholder || ""} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} />
+        )}
+      </Field>
     </div>
   );
 }

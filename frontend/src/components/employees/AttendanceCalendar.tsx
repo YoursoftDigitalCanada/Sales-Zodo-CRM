@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import { 
   format, 
   startOfMonth, 
@@ -13,8 +12,8 @@ import {
   endOfWeek,
   isToday
 } from 'date-fns';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { cx } from '@/components/planora/tpl/format';
+import { Icon } from '@/pages/workspace-tpl/parts';
 import {
   Tooltip,
   TooltipContent,
@@ -89,65 +88,33 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
 
   const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-  const getStatusColor = (status: AttendanceStatus): string => {
-    const colors = {
-      present: 'bg-success',
-      absent: 'bg-destructive',
-      late: 'bg-warning',
-      'half-day': 'bg-warning',
-      'on-leave': 'bg-info',
-      holiday: 'bg-info',
-      weekend: 'bg-border',
-    };
-    return colors[status];
-  };
+  const statusVar = (status: AttendanceStatus) => `var(--${({ present: 'green', absent: 'red', late: 'amber', 'half-day': 'amber', 'on-leave': 'blue', holiday: 'teal', weekend: 'muted' } as Record<string, string>)[status] || 'muted'})`;
 
+  // Template Calendar month view (pages/Calendar.jsx › .cl-bar + .cl-month).
   return (
-    <div className="bg-card rounded-card border border-border p-6">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-foreground">
-          {format(currentMonth, 'MMMM yyyy')}
-        </h3>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setCurrentMonth(new Date())}
-          >
-            Today
-          </Button>
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-          >
-            <ChevronRight className="w-4 h-4" />
-          </Button>
+    <section className="card cl-main wtp-att-cal">
+      <div className="cl-bar">
+        <div className="cl-nav">
+          <button type="button" className="cl-arrow" onClick={() => setCurrentMonth(subMonths(currentMonth, 1))} aria-label="Previous month">
+            <Icon name="chevLeft" size={17} stroke={2.2} />
+          </button>
+          <button type="button" className="cl-arrow" onClick={() => setCurrentMonth(addMonths(currentMonth, 1))} aria-label="Next month">
+            <Icon name="chevRight" size={17} stroke={2.2} />
+          </button>
+          <h2 className="cl-label">{format(currentMonth, 'MMMM yyyy')}</h2>
         </div>
+        <button type="button" className="btn sm outline" onClick={() => setCurrentMonth(new Date())}>
+          Today
+        </button>
       </div>
 
-      {/* Week Days Header */}
-      <div className="grid grid-cols-7 gap-1 mb-2">
-        {weekDays.map((day) => (
-          <div
-            key={day}
-            className="text-center text-sm font-medium text-muted-foreground py-2"
-          >
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Grid */}
-      <div className="grid grid-cols-7 gap-1">
+      <div className="cl-month">
+        <div className="cl-mhead">
+          {weekDays.map((day) => (
+            <span key={day}>{day}</span>
+          ))}
+        </div>
+        <div className="cl-mgrid">
         {days.map((day, index) => {
           const record = getRecordForDate(day);
           const dayRecords = getRecordsForDate(day);
@@ -161,30 +128,22 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
             <TooltipProvider key={index}>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <motion.button
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
+                  <button
+                    type="button"
                     onClick={() => onDateClick?.(day, record)}
-                    className={`
-                      relative aspect-square p-1 rounded-md text-sm
-                      ${!isCurrentMonth ? 'text-border' : 'text-foreground'}
-                      ${isCurrentDay ? 'ring-2 ring-primary ring-offset-2' : ''}
-                      hover:bg-subtle transition-colors
-                    `}
+                    className={cx('cl-mc', !isCurrentMonth && 'out', isCurrentDay && 'today', (day.getDay() === 0 || day.getDay() === 6) && 'wkend')}
+                    style={{ '--j': index }}
                   >
-                    <span className={`${isCurrentDay ? 'font-bold text-primary' : ''}`}>
-                      {format(day, 'd')}
-                    </span>
-                    
+                    <span className="cl-num">{format(day, 'd')}</span>
                     {record && isCurrentMonth && (
-                      <span
-                        className={`
-                          absolute bottom-1 left-1/2 -translate-x-1/2
-                          w-2 h-2 rounded-full ${getStatusColor(record.status)}
-                        `}
-                      />
+                      <span className="cl-chips">
+                        <span className="cl-chip" style={{ '--tc': statusVar(record.status) }}>
+                          <i />
+                          <span>{employeeId || dayRecords.length === 1 ? getAttendanceStatusConfig(record.status).label : `${dayRecords.length} records`}</span>
+                        </span>
+                      </span>
                     )}
-                  </motion.button>
+                  </button>
                 </TooltipTrigger>
                 {record && isCurrentMonth && (
                   <TooltipContent>
@@ -260,20 +219,17 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
             </TooltipProvider>
           );
         })}
+        </div>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap gap-4 mt-6 pt-4 border-t border-border">
-        {(['present', 'absent', 'late', 'half-day', 'on-leave', 'holiday'] as AttendanceStatus[]).map((status) => {
-          const config = getAttendanceStatusConfig(status);
-          return (
-            <div key={status} className="flex items-center gap-2">
-              <span className={`w-3 h-3 rounded-full ${getStatusColor(status)}`} />
-              <span className="text-sm text-muted-foreground">{config.label}</span>
-            </div>
-          );
-        })}
+      <div className="wtp-legend" style={{ marginTop: 14 }}>
+        {(['present', 'absent', 'late', 'half-day', 'on-leave', 'holiday'] as AttendanceStatus[]).map((status) => (
+          <span key={status}>
+            <i style={{ background: statusVar(status) }} />
+            {getAttendanceStatusConfig(status).label}
+          </span>
+        ))}
       </div>
-    </div>
+    </section>
   );
 };

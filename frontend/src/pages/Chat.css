@@ -1,0 +1,278 @@
+/* Chats page — only the CRM parts the template Messages page has no style
+   for. Everything else comes from the template
+   (src/styles/planora/tpl/pages-messages.css). Template tokens only. */
+
+/* loading / no-permission state */
+.pl-tpl .ch-state {
+  min-height: 360px;
+  display: grid;
+  place-items: center;
+}
+
+/* page-head view menu sits beside "New message" */
+.pl-tpl .ch-page-menu {
+  width: 42px;
+  height: 42px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+
+/* new-message popover: scrollable teammate list + search */
+.pl-tpl .ch-pick-list {
+  max-height: 320px;
+  overflow-y: auto;
+}
+.pl-tpl .ch-pick-search {
+  margin: 2px 4px 6px;
+}
+.pl-tpl .ch-pick-empty,
+.pl-tpl .ch-none {
+  margin: 4px 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* archived / starred view banner at the top of the list */
+.pl-tpl .ch-mode {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.pl-tpl .ch-mode span {
+  flex: 1;
+}
+.pl-tpl .ch-mode button {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+/* All / Unread / Groups filter under the search */
+.pl-tpl .ch-filter {
+  margin: 0 6px 10px;
+  align-self: flex-start;
+}
+
+/* pinned / muted flags next to a conversation name */
+.pl-tpl .ch-flag {
+  display: inline-block;
+  margin-left: 5px;
+  vertical-align: -1px;
+  color: var(--accent);
+}
+.pl-tpl .ch-flag.muted {
+  color: var(--faint);
+}
+
+/* per-conversation menu, shown on hover in place of the time */
+.pl-tpl .ch-conv-li {
+  position: relative;
+}
+.pl-tpl .ch-conv-menu {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pl-tpl .ch-conv-li:hover .ch-conv-menu,
+.pl-tpl .ch-conv-li:focus-within .ch-conv-menu {
+  opacity: 1;
+}
+.pl-tpl .ch-conv-li:hover .ms-conv-top time,
+.pl-tpl .ch-conv-li:focus-within .ms-conv-top time {
+  visibility: hidden;
+}
+.pl-tpl .ch-conv-menu .dots-btn {
+  width: 28px;
+  height: 28px;
+  background: var(--card);
+}
+
+/* search / starred filter bar at the top of the thread */
+.pl-tpl .ch-filterbar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding: 7px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.pl-tpl .ch-filterbar span {
+  flex: 1;
+}
+.pl-tpl .ch-filterbar button {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+/* sender name above a run of bubbles in group chats */
+.pl-tpl .ch-sender {
+  margin: 0 6px 2px;
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+/* message attachments inside a bubble */
+.pl-tpl .ch-atts {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+.pl-tpl .ms-b > .ch-atts:first-child {
+  margin-top: 0;
+}
+.pl-tpl .ch-att-img {
+  display: block;
+  max-width: 240px;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.pl-tpl .ch-att-img img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+}
+.pl-tpl .ch-att-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 200px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  text-align: left;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.pl-tpl .ch-att-file span {
+  flex: 1;
+  min-width: 0;
+}
+.pl-tpl .ch-att-file strong {
+  display: block;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-tpl .ch-att-file small {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+/* edited / starred marker */
+.pl-tpl .ch-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 8px;
+  font-size: 10.5px;
+  opacity: 0.7;
+  vertical-align: 1px;
+}
+.pl-tpl .ch-star {
+  fill: currentColor;
+}
+.pl-tpl .ch-pending {
+  opacity: 0.65;
+}
+
+/* reply / more buttons in the hover reaction bar */
+.pl-tpl .ms-rbar {
+  color: var(--ink-2);
+}
+.pl-tpl .ms-rbar > button:not(:has(svg)) {
+  color: inherit;
+}
+.pl-tpl .ms-rbar > button:has(svg),
+.pl-tpl .ms-rbar .ch-rmenu {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-2);
+}
+
+/* reply banner above the composer */
+.pl-tpl .ch-reply {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 14px;
+  border-left: 3px solid var(--accent);
+  background: var(--soft);
+  color: var(--accent);
+}
+.pl-tpl .ch-reply span {
+  flex: 1;
+  min-width: 0;
+}
+.pl-tpl .ch-reply strong {
+  display: block;
+  font-size: 12px;
+}
+.pl-tpl .ch-reply small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* attach menu button in the composer matches the icon buttons */
+.pl-tpl .ms-composer .ch-attach {
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+}
+
+/* info panel: group members, "show all" and chat settings */
+.pl-tpl .ch-members li > .avatar {
+  flex-shrink: 0;
+}
+.pl-tpl .ms-files li.ch-more {
+  padding: 2px 8px;
+}
+.pl-tpl .ms-files li.ch-more:hover {
+  background: none;
+}
+.pl-tpl .ch-more button {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+}
+.pl-tpl .ch-settings {
+  display: grid;
+  gap: 2px;
+  margin: 0 -6px;
+}
+
+/* forward modal list and modal field spacing */
+.pl-tpl .ch-forward {
+  max-height: 320px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.pl-tpl .ch-gap {
+  margin-top: 14px;
+}

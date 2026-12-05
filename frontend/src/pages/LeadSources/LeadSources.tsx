@@ -84,7 +84,10 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { ListCardSkeleton, MobileCreateFab, SwipeActionCard } from "@/features/clients/components/responsive-helpers";
 import AddSourceDialog from "./AddSourceDialog";
-import "./lead-sources-reference.css";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Card, CardHead, Chip, CountUp, Empty, Menu, PageHead, Progress as TProgress, SearchInput, Select as TSelect } from "@/components/planora/tpl/ui";
+import { Donut } from "@/components/planora/tpl/Charts";
+import { KpiRow, TplLoading, TplNotice, TplPage } from "../Leads/tpl-kit";
 
 // ── TYPES ──────────────────────────────────────────────────────────
 interface LeadSourceItem {
@@ -158,262 +161,197 @@ const sourceTypeLabels: Record<string, string> = {
     WEBSITE: "Website",
 };
 
-// ── STAT CARD ──────────────────────────────────────────────────────
-const StatCard = ({
-    title,
-    value,
-    subtitle,
-    artwork,
-    color,
-    delay = 0,
-}: {
-    title: string;
-    value: string | number;
-    subtitle: string;
-    artwork: string;
-    color: string;
-    delay?: number;
-}) => (
-    <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay }}
-        className="lead-sources-stat-card zodo-reference-kpi flex flex-col justify-between bg-white"
-    >
-        <div className="lead-sources-stat-top flex items-start gap-3">
-            <span className="lead-sources-stat-icon"><img src={artwork} alt="" /></span>
-            <div className="min-w-0">
-                <p className="lead-sources-stat-label">{title}</p>
-                <p className="lead-sources-stat-value">{value}</p>
-                <p className="lead-sources-stat-desc">{subtitle}</p>
-            </div>
-        </div>
-        <svg className="lead-sources-stat-sparkline" viewBox="0 0 160 36" preserveAspectRatio="none" aria-hidden="true">
-            <path d="M0 28 Q20 20 40 24 T80 16 T120 18 T160 8" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" />
-        </svg>
-    </motion.div>
-);
+// ── TEMPLATE HELPERS (Planora Contacts.jsx company card / table) ───
+const sourceTypeTplIcons: Record<string, string> = {
+    COLD_CALL: "phone",
+    EMAIL_CAMPAIGN: "mail",
+    GOOGLE_ADS: "target",
+    REFERRAL: "userPlus",
+    SOCIAL_MEDIA: "share",
+    TRADE_SHOW: "monitor",
+    WALK_IN: "pin",
+    WEBSITE: "globe",
+};
+
+const sourceColorOf = (source: { color?: string; sourceType: string }) =>
+    source.color || sourceTypeColors[source.sourceType] || "var(--accent)";
+
+const compactMoney = (value: number) =>
+    new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", notation: "compact", maximumFractionDigits: 1 }).format(value);
+
+const relTime = (iso?: string) => {
+    if (!iso) return "No leads yet";
+    const t = new Date(iso).getTime();
+    if (!Number.isFinite(t)) return "No leads yet";
+    const days = Math.floor((Date.now() - t) / 86400000);
+    if (days <= 0) return "Last lead today";
+    if (days === 1) return "Last lead yesterday";
+    if (days < 30) return `Last lead ${days}d ago`;
+    return `Last lead ${new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
+};
 
 // ── CONNECTION STATUS BADGE ────────────────────────────────────────
-const ConnectionBadge = ({ status }: { status: string }) => {
-    const config: Record<string, { color: string; bg: string; icon: React.ElementType; label: string }> = {
-        CONNECTED: { color: "#10B981", bg: "#ECFDF5", icon: CheckCircle2, label: "Connected" },
-        DISCONNECTED: { color: "#94A3B8", bg: "#F1F5F9", icon: WifiOff, label: "Disconnected" },
-        CONNECTING: { color: "#3B82F6", bg: "#EFF6FF", icon: Wifi, label: "Connecting..." },
-        ERROR: { color: "#EF4444", bg: "#FEF2F2", icon: XCircle, label: "Error" },
-        EXPIRED: { color: "#F59E0B", bg: "#FFFBEB", icon: AlertTriangle, label: "Expired" },
-    };
-    const c = config[status] || config.DISCONNECTED;
-    const StatusIcon = c.icon;
+const CONNECTION_CHIP: Record<string, { tone: string; label: string }> = {
+    CONNECTED: { tone: "green", label: "Connected" },
+    DISCONNECTED: { tone: "muted", label: "Disconnected" },
+    CONNECTING: { tone: "blue", label: "Connecting..." },
+    ERROR: { tone: "red", label: "Error" },
+    EXPIRED: { tone: "amber", label: "Expired" },
+};
 
+const ConnectionBadge = ({ status }: { status: string }) => {
+    const c = CONNECTION_CHIP[status] || CONNECTION_CHIP.DISCONNECTED;
     return (
-        <span
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium"
-            style={{ backgroundColor: c.bg, color: c.color }}
-        >
-            <StatusIcon size={12} />
+        <Chip tone={c.tone} dot>
             {c.label}
-        </span>
+        </Chip>
     );
 };
 
-// ── SOURCE CARD ────────────────────────────────────────────────────
-const SourceCard = ({
-    source,
-    onEdit,
-    onPause,
-    onResume,
-    onDelete,
-    onTest,
-    onView,
-}: {
-    source: LeadSourceItem;
+type SourceActions = {
     onEdit: () => void;
     onPause: () => void;
     onResume: () => void;
     onDelete: () => void;
     onTest: () => void;
     onView: () => void;
-}) => {
-    const Icon = sourceTypeIcons[source.sourceType] || Globe;
-    const color = source.color || sourceTypeColors[source.sourceType] || "#6637F4";
+    canUpdate?: boolean;
+    canDelete?: boolean;
+};
+
+const sourceMenu = (source: LeadSourceItem, p: SourceActions) => {
+    const isActive = source.status === "ACTIVE";
+    return [
+        { label: "View Details", icon: "eye", run: p.onView },
+        p.canUpdate !== false ? { label: "Edit", icon: "edit", run: p.onEdit } : null,
+        p.canUpdate !== false ? { label: "Test Connection", icon: "zap", run: p.onTest } : null,
+        p.canUpdate !== false ? "divider" : null,
+        p.canUpdate !== false ? (isActive ? { label: "Pause", icon: "pause", run: p.onPause } : { label: "Resume", icon: "play", run: p.onResume }) : null,
+        p.canDelete !== false ? "divider" : null,
+        p.canDelete !== false ? { label: "Delete", icon: "trash", tone: "danger", run: p.onDelete } : null,
+    ].filter(Boolean);
+};
+
+// ── SOURCE CARD (template `.co-card`) ──────────────────────────────
+const SourceCard = ({
+    source,
+    index = 0,
+    ...p
+}: SourceActions & { source: LeadSourceItem; index?: number }) => {
+    const color = sourceColorOf(source);
     const conversionRate = source.totalLeads > 0
         ? Math.round((source.convertedLeads / source.totalLeads) * 100)
         : 0;
     const isPaused = source.status === "PAUSED";
-    const isActive = source.status === "ACTIVE";
 
     return (
-        <motion.article
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ y: -2 }}
-            className={cn(
-                "lead-sources-source-card group cursor-pointer",
-                isPaused && "opacity-70"
-            )}
-            onClick={onView}
+        <Card
+            as="article"
+            className="co-card"
+            style={{ "--i": index, "--lc": color, opacity: isPaused ? 0.75 : undefined }}
+            role="button"
+            tabIndex={0}
+            onClick={p.onView}
+            onKeyDown={(event: React.KeyboardEvent) => {
+                if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                event.preventDefault();
+                p.onView();
+            }}
         >
-            <div className="lead-sources-source-head">
-                <div className="lead-sources-source-icon" style={{ backgroundColor: `${color}18`, color }}><Icon size={18} /></div>
-                <div className="min-w-0">
-                    <h3 className="lead-sources-source-name" title={source.name}>{source.name}</h3>
-                    <p className="lead-sources-source-sub">{sourceTypeLabels[source.sourceType] || source.sourceType}</p>
+            <span className="co-band" />
+            <div className="co-top">
+                <span className="lp-ic" style={{ "--kc": color, width: 44, height: 44, borderRadius: 14 } as React.CSSProperties}>
+                    <TplIcon name={sourceTypeTplIcons[source.sourceType] || "globe"} size={19} />
+                </span>
+                <div className="co-name">
+                    <h4 title={source.name}>{source.name}</h4>
+                    <small>{sourceTypeLabels[source.sourceType] || source.sourceType}</small>
                 </div>
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                        <button type="button" aria-label={`More options for ${source.name}`} className="lead-sources-source-menu">
-                            <MoreVertical size={15} />
-                        </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-48 rounded-xl" onClick={(e) => e.stopPropagation()}>
-                        <DropdownMenuItem onClick={onView} className="rounded-lg">
-                            <Eye size={14} className="mr-2" /> View Details
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onEdit} className="rounded-lg">
-                            <Pencil size={14} className="mr-2" /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={onTest} className="rounded-lg">
-                            <TestTube size={14} className="mr-2" /> Test Connection
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {isActive ? (
-                            <DropdownMenuItem onClick={onPause} className="rounded-lg">
-                                <Pause size={14} className="mr-2" /> Pause
-                            </DropdownMenuItem>
-                        ) : (
-                            <DropdownMenuItem onClick={onResume} className="rounded-lg">
-                                <Play size={14} className="mr-2" /> Resume
-                            </DropdownMenuItem>
-                        )}
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={onDelete} className="rounded-lg text-red-600 focus:text-red-600">
-                            <Trash2 size={14} className="mr-2" /> Delete
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                <span onClick={(e) => e.stopPropagation()}>
+                    <Menu icon="dotsV" size={18} label={`More options for ${source.name}`} items={sourceMenu(source, p)} />
+                </span>
             </div>
-
-            {/* Badges */}
-            <div className="lead-sources-source-badges">
+            <div className="lp-chips" style={{ margin: "14px 0 0" }}>
                 <ConnectionBadge status={source.integrationStatus} />
-                <Badge
-                    variant="outline"
-                    className={cn(
-                        "text-xs rounded-full border-0",
-                        source.category === "DIGITAL"
-                            ? "bg-blue-50 text-blue-600"
-                            : "bg-amber-50 text-amber-600"
-                    )}
-                >
-                    {source.category === "DIGITAL" ? "Digital" : "Manual"}
-                </Badge>
-                {isPaused && (
-                    <Badge variant="outline" className="text-xs rounded-full border-0 bg-orange-50 text-orange-600">
-                        Paused
-                    </Badge>
-                )}
+                <Chip tone={source.category === "DIGITAL" ? "blue" : "amber"}>{source.category === "DIGITAL" ? "Digital" : "Manual"}</Chip>
+                {isPaused ? <Chip tone="amber">Paused</Chip> : null}
             </div>
-
-            {/* Stats grid */}
-            <div className="lead-sources-source-metrics">
+            <dl className="co-stats">
                 <div>
-                    <p className="lead-sources-source-metric-value">{source.totalLeads}</p>
-                    <p className="lead-sources-source-metric-label">Leads</p>
+                    <dt>Leads</dt>
+                    <dd>{source.totalLeads.toLocaleString("en-US")}</dd>
                 </div>
                 <div>
-                    <p className="lead-sources-source-metric-value">{conversionRate}%</p>
-                    <p className="lead-sources-source-metric-label">Conv. Rate</p>
+                    <dt>Converted</dt>
+                    <dd>{source.convertedLeads.toLocaleString("en-US")}</dd>
                 </div>
                 <div>
-                    <p className="lead-sources-source-metric-value" title={`$${Math.round(Number(source.totalRevenue || 0)).toLocaleString()}`}>
-                        {new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", notation: "compact", maximumFractionDigits: 1 }).format(Number(source.totalRevenue || 0))}
-                    </p>
-                    <p className="lead-sources-source-metric-label">Revenue</p>
+                    <dt>Conv. Rate</dt>
+                    <dd>{conversionRate}%</dd>
                 </div>
+                <div>
+                    <dt>Revenue</dt>
+                    <dd title={`$${Math.round(Number(source.totalRevenue || 0)).toLocaleString()}`}>{compactMoney(Number(source.totalRevenue || 0))}</dd>
+                </div>
+            </dl>
+            <TProgress value={conversionRate} color={color} thin />
+            <div className="co-foot">
+                <span className="muted">{relTime(source.lastLeadAt)}</span>
+                <span className="muted">{source.autoAssign ? "Auto-assign on" : "Manual assign"}</span>
             </div>
-            <svg className="lead-sources-source-sparkline" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 Q15 16,30 18 T60 14 T90 16 T120 10" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" /></svg>
-        </motion.article>
+        </Card>
     );
 };
 
-const SuggestedSourceCard = ({ sourceType, onAdd }: { sourceType: string; onAdd: () => void }) => {
-    const Icon = sourceTypeIcons[sourceType] || Globe;
-    const color = sourceTypeColors[sourceType] || "#6637F4";
+const SuggestedSourceCard = ({ sourceType, onAdd, index = 0 }: { sourceType: string; onAdd: () => void; index?: number }) => {
+    const color = sourceTypeColors[sourceType] || "var(--accent)";
     const label = sourceTypeLabels[sourceType] || sourceType;
     const manual = ["COLD_CALL", "REFERRAL", "TRADE_SHOW", "WALK_IN"].includes(sourceType);
-    return <button type="button" className="lead-sources-source-card lead-sources-suggested-source text-left" onClick={onAdd} aria-label={`Add ${label} source`}>
-        <span className="lead-sources-source-head"><span className="lead-sources-source-icon" style={{ backgroundColor: `${color}18`, color }}><Icon size={18}/></span><span className="min-w-0"><span className="lead-sources-source-name block">{label}</span><span className="lead-sources-source-sub block">{label}</span></span></span>
-        <span className="lead-sources-source-badges"><span className="lead-sources-suggested-badge">Not added</span><span className={cn("lead-sources-type", manual ? "manual" : "digital")}>{manual ? "Manual" : "Digital"}</span></span>
-        <span className="lead-sources-source-metrics"><span><span className="lead-sources-source-metric-value block">0</span><span className="lead-sources-source-metric-label block">Leads</span></span><span><span className="lead-sources-source-metric-value block">0%</span><span className="lead-sources-source-metric-label block">Conv. Rate</span></span><span><span className="lead-sources-source-metric-value block">$0</span><span className="lead-sources-source-metric-label block">Revenue</span></span></span>
-        <svg className="lead-sources-source-sparkline" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 Q15 16,30 18 T60 14 T90 16 T120 10" fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" /></svg>
-    </button>;
+    return (
+        <Card
+            as="button"
+            type="button"
+            className="co-card"
+            style={{ "--i": index, "--lc": color, textAlign: "left", width: "100%" }}
+            onClick={onAdd}
+            aria-label={`Add ${label} source`}
+        >
+            <span className="co-band" />
+            <div className="co-top">
+                <span className="lp-ic" style={{ "--kc": color, width: 44, height: 44, borderRadius: 14 } as React.CSSProperties}>
+                    <TplIcon name={sourceTypeTplIcons[sourceType] || "globe"} size={19} />
+                </span>
+                <div className="co-name">
+                    <h4>{label}</h4>
+                    <small>Suggested channel</small>
+                </div>
+            </div>
+            <div className="lp-chips" style={{ margin: "14px 0 0" }}>
+                <Chip tone="muted">Not added</Chip>
+                <Chip tone={manual ? "amber" : "blue"}>{manual ? "Manual" : "Digital"}</Chip>
+            </div>
+            <div className="co-foot">
+                <span className="lp-link">
+                    <TplIcon name="plus" size={14} /> Add source
+                </span>
+            </div>
+        </Card>
+    );
 };
 
 const MobileSourceCard = ({
     source,
-    onOpen,
-    onDelete,
-}: {
-    source: LeadSourceItem;
-    onOpen: () => void;
-    onDelete: () => void;
-}) => {
-    const Icon = sourceTypeIcons[source.sourceType] || Globe;
-    const color = source.color || sourceTypeColors[source.sourceType] || "#6637F4";
-    const conversionRate = source.totalLeads > 0
-        ? Math.round((source.convertedLeads / source.totalLeads) * 100)
-        : 0;
-
-    return (
-        <SwipeActionCard
-            onView={onOpen}
-            onDelete={onDelete}
-            primaryLabel="View"
-            secondaryLabel="Delete"
-        >
-            <div onClick={onOpen} className="rounded-2xl border border-[rgba(15,23,42,0.06)] bg-white p-4 shadow-sm">
-                <div className="flex items-start gap-3">
-                    <div
-                        className="flex h-12 w-12 items-center justify-center rounded-2xl"
-                        style={{ backgroundColor: `${color}15` }}
-                    >
-                        <Icon size={22} style={{ color }} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                                <p className="truncate text-base font-semibold text-[#0F172A]">{source.name}</p>
-                                <p className="truncate text-sm text-[#475569]">
-                                    {sourceTypeLabels[source.sourceType] || source.sourceType}
-                                </p>
-                            </div>
-                            <ConnectionBadge status={source.integrationStatus} />
-                        </div>
-
-                        <div className="mt-3 grid grid-cols-3 gap-2">
-                            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Leads</p>
-                                <p className="mt-1 text-sm font-semibold text-[#0F172A]">{source.totalLeads}</p>
-                            </div>
-                            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Conv.</p>
-                                <p className="mt-1 text-sm font-semibold text-[#0F172A]">{conversionRate}%</p>
-                            </div>
-                            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2">
-                                <p className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Revenue</p>
-                                <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-                                    ${Math.round(Number(source.totalRevenue || 0)).toLocaleString()}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </SwipeActionCard>
-    );
-};
-
+    ...actions
+}: SourceActions & { source: LeadSourceItem }) => (
+    <SwipeActionCard
+        onView={actions.onView}
+        onDelete={actions.onDelete}
+        primaryLabel="View"
+        secondaryLabel="Delete"
+    >
+        <SourceCard source={source} {...actions} />
+    </SwipeActionCard>
+);
 // ── MAIN PAGE COMPONENT ────────────────────────────────────────────
 const LeadSourcesPage = () => {
     const navigate = useNavigate();
@@ -436,11 +374,6 @@ const LeadSourcesPage = () => {
     const [sourceToDelete, setSourceToDelete] = useState<LeadSourceItem | null>(null);
     const [filtersOpen, setFiltersOpen] = useState(false);
 
-    useEffect(() => {
-        const openSourceForm = () => { if (!canCreateSource) return; setSuggestedType(null); setAddDialogOpen(true); };
-        window.addEventListener("zodo:lead-sources-create", openSourceForm);
-        return () => window.removeEventListener("zodo:lead-sources-create", openSourceForm);
-    }, [canCreateSource]);
 
     useEffect(() => {
         if (!canCreateSource) setAddDialogOpen(false);
@@ -573,6 +506,20 @@ const LeadSourcesPage = () => {
         setAddDialogOpen(true);
     };
 
+    // Shell top bar "Add Lead Source"
+    useEffect(() => {
+        const onCreate = () => {
+            if (!canCreateSource) {
+                toast({ title: "Access denied", description: "You do not have permission to create lead sources.", variant: "destructive" });
+                return;
+            }
+            setSuggestedType(null);
+            setAddDialogOpen(true);
+        };
+        window.addEventListener("zodo:lead-sources-create", onCreate);
+        return () => window.removeEventListener("zodo:lead-sources-create", onCreate);
+    }, [canCreateSource, toast]);
+
     const handleExportSources = () => {
         const csvCell = (value: string | number) => {
             const safe = String(value).replace(/^(\s*)([=+@-])/, "$1'$2");
@@ -588,262 +535,320 @@ const LeadSourcesPage = () => {
     };
 
     // ── RENDER ─────────────────────────────────────────────────────
+    const openDelete = (source: LeadSourceItem) => {
+        if (!canDeleteSource) return;
+        setSourceToDelete(source);
+        setDeleteDialogOpen(true);
+    };
+    const actionsFor = (source: LeadSourceItem): SourceActions => ({
+        onView: () => openSource(source),
+        onEdit: () => openSource(source),
+        onPause: () => handlePause(source.id),
+        onResume: () => handleResume(source.id),
+        onTest: () => handleTest(source.id),
+        onDelete: () => openDelete(source),
+        canUpdate: canUpdateSource,
+        canDelete: canDeleteSource,
+    });
+    const donutData = sourceBreakdown.map((source) => ({ name: source.name, v: source.totalLeads }));
+    const donutColors = sourceBreakdown.map((source) => sourceColorOf(source));
+    const activeFilters = Number(filterType !== "all") + Number(filterStatus !== "all");
+
     return (
-        <div className="lead-sources-reference-page min-h-screen bg-[#F7F7FB]">
-            <main className="flex-1 transition-all duration-300">
-                {/* Header */}
-                <header className="crm-module-header sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[rgba(15,23,42,0.06)]">
-                    <div className="crm-toolbar-row px-6">
-                        <div className="crm-toolbar-breadcrumb">
-                            <button onClick={() => navigate("/dashboard")} className="text-[#475569] hover:text-[#6637F4] transition-colors">
-                                Dashboard
-                            </button>
-                            <ChevronRight size={14} className="text-[#475569]" />
-                            <span className="crm-toolbar-breadcrumb-current">Lead Sources</span>
+        <TplPage root="lp-page lead-sources-page" testId="lead-sources-page">
+            <PageHead
+                eyebrow="Lead source management"
+                title="Lead sources"
+                sub={`Connect and manage your lead channels. Track performance across ${stats?.totalSources || 0} sources.`}
+            >
+                <button type="button" className="btn outline" onClick={handleExportSources} aria-label="Export lead sources">
+                    <TplIcon name="download" size={16} /> Export
+                </button>
+                <button type="button" className="icon-btn" onClick={() => navigate("/integrations")} aria-label="Integration settings" data-tip="Integrations">
+                    <TplIcon name="gear" size={18} />
+                </button>
+                {canCreateSource && !isMobile ? (
+                    <button type="button" className="btn accent" onClick={openCreateDialog}>
+                        <TplIcon name="plus" size={17} stroke={2.4} /> Add source
+                    </button>
+                ) : null}
+            </PageHead>
+
+            {stats ? (
+                <KpiRow
+                    cards={[
+                        {
+                            id: "sources",
+                            label: "Total Sources",
+                            icon: "layers",
+                            value: stats.totalSources,
+                            note: `${stats.activeSources} active · receiving leads`,
+                            color: "var(--accent)",
+                            ring: stats.totalSources ? stats.activeSources / stats.totalSources : 0,
+                            ringLabel: `${stats.activeSources}`,
+                        },
+                        {
+                            id: "leads",
+                            label: "Total Leads",
+                            icon: "users",
+                            value: stats.totalLeads,
+                            note: "All time",
+                            color: "var(--blue)",
+                            bars: sourceBreakdown.slice(0, 8).map((source) => source.totalLeads),
+                        },
+                        {
+                            id: "converted",
+                            label: "Converted",
+                            icon: "trophy",
+                            value: stats.totalConverted,
+                            note: `${stats.avgConversionRate}% avg conversion rate`,
+                            color: "var(--green)",
+                            ring: Math.max(0, Math.min(1, Number(stats.avgConversionRate || 0) / 100)),
+                            ringLabel: `${stats.avgConversionRate}%`,
+                        },
+                        {
+                            id: "revenue",
+                            label: "Revenue Generated",
+                            icon: "dollar",
+                            value: Math.round(stats.totalRevenue),
+                            fmt: (n) => `$${Math.round(n).toLocaleString()}`,
+                            note: "Total attributed",
+                            color: "var(--amber)",
+                            bars: sourceBreakdown.slice(0, 8).map((source) => Number(source.totalRevenue || 0)),
+                        },
+                    ]}
+                />
+            ) : null}
+
+            <div className="lp-split rev">
+                <Card d={200} aria-label="Lead sources overview">
+                    <CardHead title="Lead sources overview" sub="Performance by channel" />
+                    {isLoading ? (
+                        <TplLoading rows={3} />
+                    ) : filteredSources.length === 0 ? (
+                        <Empty
+                            icon="target"
+                            title={sources.length === 0 ? "No lead sources yet" : "No matching sources"}
+                            body={sources.length === 0
+                                ? "Add your first lead source to start tracking where your leads come from."
+                                : "Try adjusting your search or filters."}
+                            action={sources.length === 0 && canCreateSource ? (
+                                <button type="button" className="btn accent sm" onClick={openCreateDialog}>
+                                    <TplIcon name="plus" size={15} /> Add Your First Source
+                                </button>
+                            ) : null}
+                        />
+                    ) : isMobile ? (
+                        <div className="lp-stack" style={{ gap: 12 }}>
+                            {filteredSources.map((source) => (
+                                <MobileSourceCard key={source.id} source={source} {...actionsFor(source)} />
+                            ))}
                         </div>
-                    </div>
-                </header>
-
-                <div className="lead-sources-content p-4 md:p-6 space-y-6">
-                    {/* Page Hero */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#F0EEFF] to-[#F1F5F9] p-8"
-                    >
-                        <div className="absolute top-0 right-0 w-64 h-64 bg-[#6637F4]/10 rounded-full blur-3xl" />
-                        <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-[#D97706]/10 rounded-full blur-3xl" />
-
-                        <div className="relative flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
-                            <div>
-                                <motion.div
-                                    initial={{ opacity: 0, x: -20 }}
-                                    animate={{ opacity: 1, x: 0 }}
-                                    transition={{ delay: 0.2 }}
-                                    className="flex items-center gap-2 mb-3"
-                                >
-                                    <Sparkles size={20} className="text-[#D97706]" />
-                                    <span className="text-[#D97706] text-sm font-medium">Lead Source Management</span>
-                                </motion.div>
-                                <h1 className="text-3xl lg:text-4xl font-bold text-[#0F172A] mb-2">
-                                    Lead <span className="text-[#6637F4]">Sources</span>
-                                </h1>
-                                <p className="text-[#475569] text-lg max-w-xl">
-                                    Connect and manage your lead channels. Track performance across{" "}
-                                    <span className="text-[#6637F4] font-semibold">{stats?.totalSources || 0} sources</span>.
-                                </p>
-                            </div>
-                            <div className="lead-sources-page-actions flex items-center gap-2">
-                                <Button type="button" variant="outline" onClick={handleExportSources} aria-label="Export lead sources"><Download size={16} />Export</Button>
-                                <Button type="button" variant="outline" size="icon" onClick={() => navigate("/integrations")} aria-label="Integration settings"><Settings size={16} /></Button>
-                            </div>
-                        </div>
-                    </motion.div>
-
-                    {/* Stats Cards */}
-                    {stats && (
-                        <div className={cn(
-                            "lead-sources-stats",
-                            isMobile
-                                ? "flex gap-3 overflow-x-auto pb-2"
-                                : "grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4"
-                        )}>
-                            {[
-                                { title: "Total Sources", value: stats.totalSources, subtitle: "All channels", artwork: "/assets/zodo-reference/lead-source/total-sources.svg", color: "#6637F4", delay: 0 },
-                                { title: "Active Sources", value: stats.activeSources, subtitle: "Receiving leads", artwork: "/assets/zodo-reference/lead-source/active-sources.svg", color: "#10B981", delay: 0.05 },
-                                { title: "Total Leads", value: stats.totalLeads, subtitle: "All time", artwork: "/assets/zodo-reference/lead-source/total-leads.svg", color: "#6366F1", delay: 0.1 },
-                                { title: "Converted", value: stats.totalConverted, subtitle: "Won leads", artwork: "/assets/zodo-reference/lead-source/converted.svg", color: "#F59E0B", delay: 0.15 },
-                                { title: "Revenue Generated", value: `$${Math.round(stats.totalRevenue).toLocaleString()}`, subtitle: "Total attributed", artwork: "/assets/zodo-reference/lead-source/revenue-generated.svg", color: "#10B981", delay: 0.2 },
-                                { title: "Conversion Rate", value: `${stats.avgConversionRate}%`, subtitle: "Avg rate", artwork: "/assets/zodo-reference/lead-source/conversion-rate.svg", color: "#EC4899", delay: 0.25 },
-                            ].map((card) => (
-                                <div key={card.title} className={cn(isMobile && "min-w-[220px] flex-shrink-0")}>
-                                    <StatCard {...card} />
-                                </div>
+                    ) : (
+                        <div className="co-grid lp-grid">
+                            {overviewSources.map((source, index) => (
+                                <SourceCard key={source.id} source={source} index={index} {...actionsFor(source)} />
+                            ))}
+                            {canCreateSource && suggestedOverviewTypes.map((type, index) => (
+                                <SuggestedSourceCard
+                                    key={type}
+                                    sourceType={type}
+                                    index={overviewSources.length + index}
+                                    onAdd={() => { setSuggestedType(type); setAddDialogOpen(true); }}
+                                />
                             ))}
                         </div>
                     )}
+                </Card>
 
-                    <section className="lead-sources-overview" aria-label="Lead sources overview">
-                      <div className="lead-sources-overview-head"><h2>Lead Sources Overview</h2><p>Performance by channel</p></div>
-                    {/* Source Cards Grid */}
-                    {isLoading ? (
-                        <ListCardSkeleton rows={4} />
-                    ) : filteredSources.length === 0 ? (
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="bg-white rounded-2xl border border-[rgba(15,23,42,0.06)] p-12 text-center"
-                        >
-                            <Target size={48} className="mx-auto text-[#94A3B8] mb-4" />
-                            <h3 className="text-lg font-semibold text-[#0F172A] mb-2">
-                                {sources.length === 0 ? "No lead sources yet" : "No matching sources"}
-                            </h3>
-                            <p className="text-[#475569] mb-6 max-w-md mx-auto">
-                                {sources.length === 0
-                                    ? "Add your first lead source to start tracking where your leads come from."
-                                    : "Try adjusting your search or filters."}
-                            </p>
-                            {sources.length === 0 && canCreateSource && (
-                                <Button
-                                    onClick={openCreateDialog}
-                                    className="bg-[#6637F4] hover:bg-[#6637F4]/90 text-white rounded-xl"
-                                >
-                                    <Plus size={16} className="mr-2" />
-                                    Add Your First Source
-                                </Button>
-                            )}
-                        </motion.div>
-                    ) : (
-                        isMobile ? (
-                            <div className="space-y-3">
-                                {filteredSources.map((source) => (
-                                    <MobileSourceCard
-                                        key={source.id}
-                                        source={source}
-                                        onOpen={() => openSource(source)}
-                                        onDelete={() => {
-                                            setSourceToDelete(source);
-                                            setDeleteDialogOpen(true);
-                                        }}
-                                    />
+                <Card className="src-card" d={260} aria-label="Leads by source">
+                    <CardHead title="Leads by source" sub="Share of all attributed leads" />
+                    {sourceBreakdown.length ? (
+                        <>
+                            <div style={{ display: "grid", placeItems: "center", margin: "6px 0 14px" }}>
+                                <Donut data={donutData} colors={donutColors} size={168} stroke={22}>
+                                    <span className="donut-txt">
+                                        <small>Total</small>
+                                        <strong>
+                                            <CountUp value={sourceCountTotal} delay={300} />
+                                        </strong>
+                                        <em>leads</em>
+                                    </span>
+                                </Donut>
+                            </div>
+                            <ul className="lp-rows">
+                                {sourceBreakdown.map((source) => (
+                                    <li key={source.id}>
+                                        <button type="button" className="lp-row" onClick={() => openSource(source)}>
+                                            <i className="lp-dot" style={{ background: sourceColorOf(source) }} />
+                                            <span>{source.name}</span>
+                                            <b>{source.totalLeads}</b>
+                                            <em>{Math.round((source.totalLeads / sourceCountTotal) * 100)}%</em>
+                                        </button>
+                                    </li>
                                 ))}
-                            </div>
-                        ) : (
-                            <div className="lead-sources-overview-grid grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <AnimatePresence>
-                                {overviewSources.map((source) => (
-                                        <SourceCard
-                                            key={source.id}
-                                            source={source}
-                                            onView={() => openSource(source)}
-                                            onEdit={() => openSource(source)}
-                                            onPause={() => handlePause(source.id)}
-                                            onResume={() => handleResume(source.id)}
-                                            onTest={() => handleTest(source.id)}
-                                            onDelete={() => {
-                                                setSourceToDelete(source);
-                                                setDeleteDialogOpen(true);
-                                            }}
-                                        />
-                                    ))}
-                                    {canCreateSource && suggestedOverviewTypes.map((type) => <SuggestedSourceCard key={type} sourceType={type} onAdd={() => { setSuggestedType(type); setAddDialogOpen(true); }} />)}
-                                </AnimatePresence>
-                            </div>
-                        )
+                            </ul>
+                        </>
+                    ) : (
+                        <p className="lp-muted">No leads attributed yet.</p>
                     )}
-                    </section>
-                    <aside className="lead-sources-donut-card" aria-label="Leads by source">
-                        <h2>Leads by Source</h2>
-                        <div className="lead-sources-donut" role="img" aria-label={sourceBreakdown.length ? sourceBreakdown.map((source) => `${source.name}: ${source.totalLeads}`).join(", ") : "No leads by source"} style={{ background: sourceGradient ? `conic-gradient(${sourceGradient})` : "#e9e9f2" }}>
-                            <span><strong>{sourceCountTotal}</strong><small>Total Leads</small></span>
-                        </div>
-                        <div className="lead-sources-donut-legend">{sourceBreakdown.length ? sourceBreakdown.map((source) => <div key={source.id}><i style={{ background: source.color || sourceTypeColors[source.sourceType] || "#6637F4" }}/><span>{source.name}</span><strong>{source.totalLeads} ({Math.round(source.totalLeads / sourceCountTotal * 100)}%)</strong></div>) : <p>No leads attributed yet.</p>}</div>
-                    </aside>
-                    <section className="lead-sources-table-card" aria-label="All lead sources">
-                        <div className="lead-sources-table-head"><div><h2>All Lead Sources <span className="lead-sources-count">{filteredSources.length}</span></h2><p>All channels in one place</p></div></div>
-                    {/* Filter Bar */}
-                    <motion.div
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: 0.3 }}
-                        className="lead-sources-filter-bar bg-white rounded-2xl p-4 border border-[rgba(15,23,42,0.06)] flex flex-wrap items-center gap-3"
-                    >
-                        <div className="relative flex-1 min-w-[200px]">
-                            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#94A3B8]" />
-                            <Input
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                placeholder="Search sources..."
-                                className="h-10 pl-10 rounded-xl border-[rgba(15,23,42,0.08)] focus:border-[#6637F4] focus:ring-1 focus:ring-[#6637F4]/20 bg-[#F7F7FB]"
+                </Card>
+            </div>
+
+            <Card className="ct-table-card" d={320} aria-label="All lead sources">
+                <CardHead title={`All lead sources · ${filteredSources.length}`} sub="All channels in one place" />
+                <div className="toolbar">
+                    <SearchInput value={searchTerm} onChange={setSearchTerm} placeholder="Search sources..." />
+                    <span className="grow" />
+                    {isMobile ? (
+                        <button type="button" className="btn outline" onClick={() => setFiltersOpen(true)}>
+                            <TplIcon name="filter" size={16} /> Filters
+                            {activeFilters ? <Chip tone="accent">{activeFilters}</Chip> : null}
+                        </button>
+                    ) : (
+                        <>
+                            <TSelect
+                                value={filterType}
+                                onChange={setFilterType}
+                                icon="filter"
+                                label="Type"
+                                options={[
+                                    { value: "all", label: "All Types" },
+                                    { value: "manual", label: "Manual" },
+                                    { value: "digital", label: "Digital" },
+                                ]}
                             />
-                        </div>
-
-                        {isMobile ? (
-                            <Button variant="outline" className="h-10 rounded-xl" onClick={() => setFiltersOpen(true)}>
-                                <Filter size={14} className="mr-2" />
-                                Filters
-                            </Button>
-                        ) : (
-                            <>
-                                <Select value={filterType} onValueChange={setFilterType}>
-                                    <SelectTrigger className="h-10 w-[160px] rounded-xl border-[rgba(15,23,42,0.08)] bg-[#F7F7FB]">
-                                        <Filter size={14} className="mr-2 text-[#94A3B8]" />
-                                        <SelectValue placeholder="Type" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-xl">
-                                        <SelectItem value="all" className="rounded-lg">All Types</SelectItem>
-                                        <SelectItem value="manual" className="rounded-lg">Manual</SelectItem>
-                                        <SelectItem value="digital" className="rounded-lg">Digital</SelectItem>
-                                    </SelectContent>
-                                </Select>
-
-                                <Select value={filterStatus} onValueChange={setFilterStatus}>
-                                    <SelectTrigger className="h-10 w-[140px] rounded-xl border-[rgba(15,23,42,0.08)] bg-[#F7F7FB]">
-                                        <SelectValue placeholder="Status" />
-                                    </SelectTrigger>
-                                    <SelectContent className="rounded-xl">
-                                        <SelectItem value="all" className="rounded-lg">All Status</SelectItem>
-                                        <SelectItem value="CONNECTED" className="rounded-lg">Connected</SelectItem>
-                                        <SelectItem value="DISCONNECTED" className="rounded-lg">Disconnected</SelectItem>
-                                        <SelectItem value="ERROR" className="rounded-lg">Error</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </>
-                        )}
-                    </motion.div>
-
-                        <div className="lead-sources-table-scroll"><table><thead><tr><th>Source Name</th><th>Type</th><th>Status</th><th>Leads</th><th>Converted</th><th>Revenue</th><th>Conversion Rate</th><th>Trend</th><th>Actions</th></tr></thead><tbody>{filteredSources.map((source) => {
-                            const SourceIcon = sourceTypeIcons[source.sourceType] || Globe;
-                            const isConnected = source.integrationStatus === "CONNECTED";
-                            return <tr key={source.id}>
-                                <td><span className="lead-sources-row-name"><i style={{ color: source.color || sourceTypeColors[source.sourceType] }}><SourceIcon size={16}/></i>{source.name}</span></td>
-                                <td><span className={`lead-sources-type ${source.category.toLowerCase()}`}>{source.category === "DIGITAL" ? "Digital" : "Manual"}</span></td>
-                                <td><span className={cn("lead-sources-row-status", isConnected ? "is-connected" : "is-disconnected")}>{isConnected ? "Connected" : source.integrationStatus.toLowerCase()}</span></td>
-                                <td>{source.totalLeads}</td><td>{source.convertedLeads}</td><td>${Math.round(source.totalRevenue || 0).toLocaleString()}</td>
-                                <td>{source.totalLeads ? Math.round(source.convertedLeads / source.totalLeads * 100) : 0}%</td>
-                                <td><span className="lead-sources-trend" aria-label="Trend history unavailable">—</span></td>
-                                <td><div className="lead-sources-row-actions">
-                                    <button type="button" aria-label={`View ${source.name}`} onClick={() => openSource(source)}><Eye size={15}/></button>
-                                    <button type="button" aria-label={`Edit ${source.name}`} onClick={() => openSource(source)}><Pencil size={15}/></button>
-                                    <DropdownMenu><DropdownMenuTrigger asChild><button type="button" aria-label={`More options for ${source.name}`}><MoreVertical size={15}/></button></DropdownMenuTrigger>
-                                        <DropdownMenuContent align="end">
-                                            <DropdownMenuItem onClick={() => handleTest(source.id)}><TestTube size={14} className="mr-2"/>Test Connection</DropdownMenuItem>
-                                            <DropdownMenuItem onClick={() => source.status === "ACTIVE" ? handlePause(source.id) : handleResume(source.id)}>{source.status === "ACTIVE" ? <Pause size={14} className="mr-2"/> : <Play size={14} className="mr-2"/>}{source.status === "ACTIVE" ? "Pause" : "Resume"}</DropdownMenuItem>
-                                            <DropdownMenuSeparator/>
-                                            <DropdownMenuItem className="text-red-600" onClick={() => { setSourceToDelete(source); setDeleteDialogOpen(true); }}><Trash2 size={14} className="mr-2"/>Delete</DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                    </DropdownMenu>
-                                </div></td>
-                            </tr>;
-                        })}{filteredSources.length === 0 && <tr><td colSpan={9}>No lead sources match the current filters.</td></tr>}</tbody></table></div>
-                    </section>
-                    {!isLoading && topSources.length > 0 && (
-                        <section className="lead-sources-insights grid gap-4" aria-label="Lead source insights">
-                            <div className="rounded-2xl border border-[#ececf4] bg-white p-5">
-                                <h2 className="mb-4 text-sm font-bold text-[#1a1a2e]">Top Performing Sources</h2>
-                                <div className="space-y-4">
-                                    {topSources.map((source) => {
-                                        const rate = Math.round((source.convertedLeads / source.totalLeads) * 100);
-                                        return <div key={source.id} className="flex items-center gap-3">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="mb-1.5 flex justify-between gap-3 text-xs"><strong className="truncate text-[#333348]">{source.name}</strong><span className="whitespace-nowrap text-[#77778f]">{rate}% conversion</span></div>
-                                                <div className="h-1.5 overflow-hidden rounded-full bg-[#f0edff]"><div className="h-full rounded-full bg-[#6c5ce7]" style={{ width: `${Math.max(0, Math.min(100, rate))}%` }} /></div>
-                                            </div>
-                                        </div>;
-                                    })}
-                                </div>
-                            </div>
-                            <div className="relative flex min-h-36 overflow-hidden rounded-2xl border border-[#e5e0ff] bg-[#f3f0ff] p-5">
-                                <div className="relative z-10 max-w-[65%]">
-                                    <h2 className="flex items-center gap-2 text-sm font-bold text-[#4939bd]"><img src="/assets/zodo-reference/lead-source/insight.svg" alt="" className="h-5 w-5" />Insights</h2>
-                                    <p className="mt-2 text-xs leading-5 text-[#56516e]">Your best performing source is <strong>{topSources[0].name}</strong> with {Math.round((topSources[0].convertedLeads / topSources[0].totalLeads) * 100)}% conversion.</p>
-                                </div>
-                                <img src="/assets/zodo-reference/lead-source/insight-chart.svg" alt="" className="absolute bottom-0 right-0 max-h-36 w-2/5 object-contain object-bottom" />
-                            </div>
-                        </section>
+                            <TSelect
+                                value={filterStatus}
+                                onChange={setFilterStatus}
+                                label="Status"
+                                align="right"
+                                options={[
+                                    { value: "all", label: "All Status" },
+                                    { value: "CONNECTED", label: "Connected" },
+                                    { value: "DISCONNECTED", label: "Disconnected" },
+                                    { value: "ERROR", label: "Error" },
+                                ]}
+                            />
+                        </>
                     )}
                 </div>
-            </main>
+                <div className="table-wrap">
+                    <table className="table ct-table">
+                        <thead>
+                            <tr>
+                                <th>Source Name</th>
+                                <th className="hide-sm">Type</th>
+                                <th>Status</th>
+                                <th className="num">Leads</th>
+                                <th className="num hide-sm">Converted</th>
+                                <th className="num hide-md">Revenue</th>
+                                <th className="hide-md">Conversion Rate</th>
+                                <th className="hide-md">Trend</th>
+                                <th className="td-menu" aria-label="Actions" />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredSources.map((source, index) => {
+                                const isConnected = source.integrationStatus === "CONNECTED";
+                                const rate = source.totalLeads ? Math.round((source.convertedLeads / source.totalLeads) * 100) : 0;
+                                const color = sourceColorOf(source);
+                                return (
+                                    <tr key={source.id} className="click" style={{ "--i": index } as React.CSSProperties} onClick={() => openSource(source)}>
+                                        <td className="td-person">
+                                            <div className="person">
+                                                <span className="lp-ic" style={{ "--kc": color } as React.CSSProperties}>
+                                                    <TplIcon name={sourceTypeTplIcons[source.sourceType] || "globe"} size={16} />
+                                                </span>
+                                                <div>
+                                                    <strong>{source.name}</strong>
+                                                    <small>{sourceTypeLabels[source.sourceType] || source.sourceType}</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="hide-sm">
+                                            <Chip tone={source.category === "DIGITAL" ? "blue" : "amber"}>{source.category === "DIGITAL" ? "Digital" : "Manual"}</Chip>
+                                        </td>
+                                        <td>
+                                            <Chip tone={isConnected ? "green" : "muted"} dot>
+                                                {isConnected ? "Connected" : <span style={{ textTransform: "capitalize" }}>{source.integrationStatus.toLowerCase()}</span>}
+                                            </Chip>
+                                        </td>
+                                        <td className="num">{source.totalLeads}</td>
+                                        <td className="num hide-sm">{source.convertedLeads}</td>
+                                        <td className="num hide-md">${Math.round(source.totalRevenue || 0).toLocaleString()}</td>
+                                        <td className="hide-md">
+                                            <span className="lp-score">
+                                                <TProgress value={rate} color={color} thin />
+                                                <b>{rate}%</b>
+                                            </span>
+                                        </td>
+                                        <td className="hide-md muted" aria-label="Trend history unavailable">—</td>
+                                        <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                                            <span className="lp-acts">
+                                                <button type="button" className="icon-btn sm" aria-label={`View ${source.name}`} onClick={() => openSource(source)}>
+                                                    <TplIcon name="eye" size={16} />
+                                                </button>
+                                                <button type="button" className="icon-btn sm" aria-label={`Edit ${source.name}`} onClick={() => openSource(source)}>
+                                                    <TplIcon name="edit" size={16} />
+                                                </button>
+                                                <Menu
+                                                    label={`More options for ${source.name}`}
+                                                    items={[
+                                                        canUpdateSource ? { label: "Test Connection", icon: "zap", run: () => handleTest(source.id) } : null,
+                                                        canUpdateSource ? { label: source.status === "ACTIVE" ? "Pause" : "Resume", icon: source.status === "ACTIVE" ? "pause" : "play", run: () => (source.status === "ACTIVE" ? handlePause(source.id) : handleResume(source.id)) } : null,
+                                                        canUpdateSource && canDeleteSource ? "divider" : null,
+                                                        canDeleteSource ? { label: "Delete", icon: "trash", tone: "danger", run: () => openDelete(source) } : null,
+                                                        !canUpdateSource && !canDeleteSource ? { label: "View Details", icon: "eye", run: () => openSource(source) } : null,
+                                                    ].filter(Boolean)}
+                                                />
+                                            </span>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                            {filteredSources.length === 0 && (
+                                <tr>
+                                    <td colSpan={9} className="muted" style={{ textAlign: "center", padding: 24 }}>No lead sources match the current filters.</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </Card>
+
+            {!isLoading && topSources.length > 0 && (
+                <section className="lp-cards" aria-label="Lead source insights">
+                    <Card d={380}>
+                        <CardHead title="Top performing sources" sub="Highest conversion rate" />
+                        <ul className="lp-rows">
+                            {topSources.map((source) => {
+                                const rate = Math.round((source.convertedLeads / source.totalLeads) * 100);
+                                return (
+                                    <li key={source.id}>
+                                        <button type="button" className="lp-row" onClick={() => openSource(source)} style={{ "--kc": sourceColorOf(source) } as React.CSSProperties}>
+                                            <span className="lp-ic">
+                                                <TplIcon name={sourceTypeTplIcons[source.sourceType] || "globe"} size={16} />
+                                            </span>
+                                            <span>
+                                                <strong>{source.name}</strong>
+                                                <TProgress value={Math.max(0, Math.min(100, rate))} color={sourceColorOf(source)} thin />
+                                            </span>
+                                            <em>{rate}% conversion</em>
+                                        </button>
+                                    </li>
+                                );
+                            })}
+                        </ul>
+                    </Card>
+                    <Card d={440}>
+                        <CardHead title="Insights" sub="From your source performance" />
+                        <TplNotice tone="accent">
+                            Your best performing source is <strong>{topSources[0].name}</strong> with {Math.round((topSources[0].convertedLeads / topSources[0].totalLeads) * 100)}% conversion.
+                        </TplNotice>
+                    </Card>
+                </section>
+            )}
 
             {isMobile && canCreateSource && (
                 <MobileCreateFab
@@ -861,6 +866,7 @@ const LeadSourcesPage = () => {
                     isOpen={addDialogOpen}
                     onClose={() => { setAddDialogOpen(false); setSuggestedType(null); }}
                     onCreated={handleSourceCreated}
+                    initialType={suggestedType}
                 />
             )}
 
@@ -935,7 +941,7 @@ const LeadSourcesPage = () => {
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
-        </div>
+        </TplPage>
     );
 };
 

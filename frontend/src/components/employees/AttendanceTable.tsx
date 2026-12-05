@@ -11,7 +11,9 @@ import {
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { Chip } from '@/components/planora/tpl/ui';
+import { TplEmpty } from '@/pages/workspace-tpl/parts';
+import { ATTENDANCE_TONE } from './tpl-tones';
 import {
   Table,
   TableBody,
@@ -57,17 +59,18 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
 
   if (records.length === 0) {
     return (
-      <div className="bg-card rounded-card border border-border p-10 text-center">
-        <h3 className="text-base font-semibold text-foreground">No attendance records found</h3>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Try a different employee or date filter to see attendance data from the database.
-        </p>
-      </div>
+      <section className="card wtp-card-sm">
+        <TplEmpty
+          icon="clock"
+          title="No attendance records found"
+          body="Try a different employee or date filter to see attendance data from the database."
+        />
+      </section>
     );
   }
 
   return (
-    <div className="overflow-hidden rounded-card border border-border bg-card shadow-sm">
+    <section className="card wtp-table-card wtp-legacy-table">
       <Table>
         <TableHeader>
           <TableRow className="bg-background hover:bg-background">
@@ -163,17 +166,17 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
                 </TableCell>
                 <TableCell>
                   {overtimeMinutes > 0 ? (
-                    <Badge className="bg-primary text-primary border-0">
+                    <Chip tone="accent">
                       +{formatMinutesAsDuration(overtimeMinutes)}
-                    </Badge>
+                    </Chip>
                   ) : (
                     <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Badge className={`${statusConfig.color} border-0`}>
-                    {statusConfig.icon} {statusConfig.label}
-                  </Badge>
+                  <Chip tone={ATTENDANCE_TONE[record.status] ?? 'muted'} dot>
+                    {statusConfig.label}
+                  </Chip>
                 </TableCell>
                 <TableCell>
                   <TooltipProvider>
@@ -257,6 +260,6 @@ export const AttendanceTable: React.FC<AttendanceTableProps> = ({
           })}
         </TableBody>
       </Table>
-    </div>
+    </section>
   );
 };

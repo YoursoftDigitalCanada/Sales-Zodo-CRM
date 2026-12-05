@@ -1,18 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import {
-  Plus,
-  Download,
-  Upload,
-  Trash2,
-  Users,
-  Mail,
-  UserPlus,
-  Filter,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { CrmPageHeaderMeta } from '@/components/crm/CrmPageHeader';
+import Papa from 'papaparse';
+import { Card, Checkbox } from '@/components/planora/tpl/ui';
+import { Icon, TplEmpty, TplHead, TplLoading, TplPage } from '@/pages/workspace-tpl/parts';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import {
@@ -216,6 +206,40 @@ const buildEmployeePayload = (data: EmployeeFormPayload, departmentName?: string
   },
 });
 
+const csvCell = (value: unknown) => {
+  const text = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+// Accepted CSV import headers (case/spacing-insensitive) → invite payload field.
+const IMPORT_HEADER_ALIASES: Record<string, string> = {
+  firstname: 'firstName',
+  first: 'firstName',
+  lastname: 'lastName',
+  last: 'lastName',
+  name: 'name',
+  fullname: 'name',
+  email: 'email',
+  emailaddress: 'email',
+  phone: 'phone',
+  phonenumber: 'phone',
+  position: 'position',
+  jobtitle: 'position',
+  title: 'position',
+  department: 'department',
+  hiredate: 'hireDate',
+  joindate: 'hireDate',
+  employmenttype: 'employmentType',
+  type: 'employmentType',
+  status: 'employmentStatus',
+  employmentstatus: 'employmentStatus',
+  salary: 'salary',
+  skills: 'skills',
+};
+
+const normalizeImportHeader = (header: string) =>
+  IMPORT_HEADER_ALIASES[header.toLowerCase().replace(/[^a-z]/g, '')] || '';
+
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (
     error
@@ -318,7 +342,7 @@ const AllEmployeesPage: React.FC = () => {
   const canCreateCalendarEvents = useHasPermission('calendar.create');
   const canInviteEmployees = canCreateEmployees && canCreateUsers && canAssignRoles;
   const canDeleteEmployees = hasDeleteEmployeePermission && isOwnerOrAdmin;
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -339,6 +363,8 @@ const AllEmployeesPage: React.FC = () => {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
   const [isBulkDeleteDialogOpen, setIsBulkDeleteDialogOpen] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
   const refreshData = useCallback(async (showErrorToast = true) => {
@@ -378,6 +404,32 @@ const AllEmployeesPage: React.FC = () => {
     load();
   }, [canViewEmployees, refreshData]);
 
+  // Top bar "Add Employee" (shell dispatches zodo:employees-create). Sibling
+  // employee pages forward it here with ?new=1.
+  const openAddEmployee = useCallback(() => {
+    if (!canInviteEmployees) {
+      toast.error('Access denied: adding employees requires employee, user, and role assignment permissions.');
+      return;
+    }
+    setEditingEmployee(undefined);
+    setIsAddDialogOpen(true);
+  }, [canInviteEmployees]);
+
+  useEffect(() => {
+    window.addEventListener('zodo:employees-create', openAddEmployee);
+    return () => window.removeEventListener('zodo:employees-create', openAddEmployee);
+  }, [openAddEmployee]);
+
+  useEffect(() => {
+    if (searchParams.get('new') !== '1') return;
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('new');
+      return next;
+    }, { replace: true });
+    openAddEmployee();
+  }, [openAddEmployee, searchParams, setSearchParams]);
+
   useEffect(() => {
     const requestedDepartment = searchParams.get('department');
     if (!requestedDepartment || departments.length === 0) {
@@ -408,13 +460,14 @@ const AllEmployeesPage: React.FC = () => {
 
   const stats = useMemo(() => {
     const now = new Date();
-    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    // KPI is labelled "New Hires (This Month)", so count hires since the 1st.
+    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
     return {
       totalEmployees: employees.length,
       activeEmployees: employees.filter((employee) => employee.status === 'active').length,
       onLeave: employees.filter((employee) => employee.status === 'on-leave').length,
-      newHires: employees.filter((employee) => new Date(employee.joinDate) >= thirtyDaysAgo).length,
+      newHires: employees.filter((employee) => new Date(employee.joinDate) >= startOfMonth && new Date(employee.joinDate) <= now).length,
     };
   }, [employees]);
 
@@ -472,7 +525,23 @@ const AllEmployeesPage: React.FC = () => {
         result.sort((a, b) => new Date(a.joinDate).getTime() - new Date(b.joinDate).getTime());
         break;
       case 'department':
+      case 'department-asc':
         result.sort((a, b) => a.departmentName.localeCompare(b.departmentName));
+        break;
+      case 'department-desc':
+        result.sort((a, b) => b.departmentName.localeCompare(a.departmentName));
+        break;
+      case 'status-asc':
+        result.sort((a, b) => a.status.localeCompare(b.status));
+        break;
+      case 'status-desc':
+        result.sort((a, b) => b.status.localeCompare(a.status));
+        break;
+      case 'type-asc':
+        result.sort((a, b) => a.employmentType.localeCompare(b.employmentType));
+        break;
+      case 'type-desc':
+        result.sort((a, b) => b.employmentType.localeCompare(a.employmentType));
         break;
       default:
         break;
@@ -480,6 +549,13 @@ const AllEmployeesPage: React.FC = () => {
 
     return result;
   }, [employees, searchQuery, filters, sortBy, selectedDepartmentNames]);
+
+  const tableSortField = sortBy === 'department' ? 'department' : sortBy.replace(/-(asc|desc)$/, '');
+  const tableSortDirection: 'asc' | 'desc' = sortBy.endsWith('-desc') ? 'desc' : 'asc';
+  const handleTableSort = (field: string) => {
+    const nextDirection = tableSortField === field && tableSortDirection === 'asc' ? 'desc' : 'asc';
+    setSortBy(`${field}-${nextDirection}`);
+  };
 
   const handleSelectAll = (selected: boolean) => {
     setSelectedIds(selected ? filteredEmployees.map((employee) => employee.id) : []);
@@ -672,7 +748,7 @@ const AllEmployeesPage: React.FC = () => {
       new Date(employee.joinDate).toLocaleDateString(),
     ]);
 
-    const csvContent = [headers, ...rows].map((row) => row.join(',')).join('\n');
+    const csvContent = [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -682,6 +758,114 @@ const AllEmployeesPage: React.FC = () => {
     window.URL.revokeObjectURL(url);
 
     toast.success(`Exported ${dataToExport.length} employee${dataToExport.length !== 1 ? 's' : ''}`);
+  };
+
+  const handleImportClick = () => {
+    if (!canInviteEmployees) {
+      toast.error('Importing employees requires employee, user, and role assignment permissions.');
+      return;
+    }
+    importInputRef.current?.click();
+  };
+
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !canInviteEmployees) {
+      return;
+    }
+
+    let rows: Record<string, string>[] = [];
+    try {
+      const text = await file.text();
+      const parsed = Papa.parse<Record<string, string>>(text, {
+        header: true,
+        skipEmptyLines: 'greedy',
+        transformHeader: normalizeImportHeader,
+      });
+      rows = parsed.data;
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Could not read the CSV file'));
+      return;
+    }
+
+    const invites = rows
+      .map((row) => {
+        let firstName = (row.firstName || '').trim();
+        let lastName = (row.lastName || '').trim();
+        if ((!firstName || !lastName) && row.name) {
+          const parts = row.name.trim().split(/\s+/);
+          firstName = firstName || parts[0] || '';
+          lastName = lastName || parts.slice(1).join(' ');
+        }
+        const departmentInput = (row.department || '').trim();
+        const matchedDepartment = departments.find(
+          (department) => normalizeDepartmentName(department.name) === normalizeDepartmentName(departmentInput),
+        );
+        const hireDateInput = (row.hireDate || '').trim();
+        const hireDate = hireDateInput && !Number.isNaN(new Date(hireDateInput).getTime())
+          ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(hireDateInput) ? `${hireDateInput}T00:00:00.000Z` : hireDateInput).toISOString()
+          : null;
+        const employmentTypeInput = (row.employmentType || '').trim().toLowerCase().replace(/\s+/g, '-');
+        const statusInput = (row.employmentStatus || '').trim().toLowerCase().replace(/\s+/g, '-');
+        const salary = row.salary ? Number(String(row.salary).replace(/[^0-9.]/g, '')) : null;
+
+        return {
+          email: normalizeEmailAddress(row.email || ''),
+          firstName: normalizeWhitespace(firstName),
+          lastName: normalizeWhitespace(lastName),
+          phone: (row.phone || '').trim() || null,
+          position: (row.position || '').trim() || 'Team Member',
+          department: matchedDepartment?.name || departmentInput || null,
+          hireDate,
+          salary: salary !== null && Number.isFinite(salary) ? salary : null,
+          employmentType: employmentTypeInput ? normalizeEmploymentType(employmentTypeInput) : undefined,
+          employmentStatus: statusInput ? normalizeEmployeeStatus(statusInput) : undefined,
+          skills: parseSkills(row.skills),
+        };
+      })
+      .filter((invite) => invite.email || invite.firstName || invite.lastName);
+
+    const validInvites = invites.filter((invite) => invite.email && invite.firstName && invite.lastName);
+    const skipped = invites.length - validInvites.length;
+
+    if (validInvites.length === 0) {
+      toast.error('No importable rows found. The CSV needs First Name, Last Name and Email columns (or Name and Email).');
+      return;
+    }
+
+    if (!window.confirm(
+      `Invite ${validInvites.length} employee${validInvites.length !== 1 ? 's' : ''} to the CRM? Each will receive a set-password invitation email.`
+      + (skipped ? ` ${skipped} row${skipped !== 1 ? 's' : ''} without a name or email will be skipped.` : ''),
+    )) {
+      return;
+    }
+
+    setIsImporting(true);
+    const failures: string[] = [];
+    let imported = 0;
+    for (const invite of validInvites) {
+      try {
+        await api.post('/employees/create-portal-access', invite);
+        imported += 1;
+      } catch (error) {
+        failures.push(`${invite.email}: ${getErrorMessage(error, 'failed')}`);
+      }
+    }
+    setIsImporting(false);
+
+    if (imported > 0) {
+      toast.success(`Imported and invited ${imported} employee${imported !== 1 ? 's' : ''}`);
+      await refreshData();
+    }
+    if (failures.length > 0) {
+      toast.error(`${failures.length} row${failures.length !== 1 ? 's' : ''} failed to import`, {
+        description: failures.slice(0, 3).join('\n') + (failures.length > 3 ? `\n…and ${failures.length - 3} more` : ''),
+      });
+    }
+    if (skipped > 0) {
+      toast.warning(`${skipped} row${skipped !== 1 ? 's were' : ' was'} skipped (missing name or email)`);
+    }
   };
 
   const handleBulkEmail = () => {
@@ -703,35 +887,51 @@ const AllEmployeesPage: React.FC = () => {
     },
   });
 
+
+  const hasActiveFilters = Boolean(searchQuery)
+    || filters.departments.length > 0
+    || filters.statuses.length > 0
+    || filters.employmentTypes.length > 0;
+  const hasPanelFilters = filters.departments.length > 0
+    || filters.statuses.length > 0
+    || filters.employmentTypes.length > 0;
+
   return (
-    <div className="page-shell" {...pullHandlers}>
+    <TplPage rootClass="wtp-employees">
+      <div className="wtp" {...pullHandlers}>
       <PullToRefreshIndicator pullDistance={pullDistance} isRefreshing={isRefreshing} />
-      <div className="crm-page-header sticky top-0 z-20">
-        <div className="crm-toolbar-row">
-        <CrmPageHeaderMeta page="/employees" />
-        <div className="crm-toolbar-actions hidden sm:flex">
-          {canInviteEmployees ? (
-            <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2">
-              <Upload className="w-4 h-4" />
-              Import
-            </Button>
-          ) : null}
-          <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2" onClick={handleExport}>
-            <Download className="w-4 h-4" />
-            Export
-          </Button>
-          {canInviteEmployees ? (
-            <Button
-              onClick={() => setIsAddDialogOpen(true)}
-              className="crm-toolbar-button crm-toolbar-button-primary gap-2"
+      <TplHead page="/employees" title="Employees" eyebrow="Team">
+        {canInviteEmployees ? (
+          <>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              style={{ display: 'none' }}
+              onChange={handleImportFile}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+            <button
+              type="button"
+              className="btn outline hide-sm"
+              onClick={handleImportClick}
+              disabled={isImporting}
+              title="Import a CSV with First Name, Last Name, Email (optional: Phone, Position, Department, Hire Date, Employment Type, Status, Salary, Skills)"
             >
-              <Plus className="w-4 h-4" />
-              Add Employee
-            </Button>
-          ) : null}
-        </div>
-        </div>
-      </div>
+              <Icon name="upload" size={16} /> {isImporting ? 'Importing…' : 'Import'}
+            </button>
+          </>
+        ) : null}
+        <button type="button" className="btn outline" onClick={handleExport}>
+          <Icon name="download" size={16} /> Export
+        </button>
+        {canInviteEmployees ? (
+          <button type="button" className="btn accent" onClick={() => setIsAddDialogOpen(true)}>
+            <Icon name="plus" size={16} stroke={2.2} /> Add Employee
+          </button>
+        ) : null}
+      </TplHead>
 
       <EmployeeStats
         totalEmployees={stats.totalEmployees}
@@ -753,54 +953,35 @@ const AllEmployeesPage: React.FC = () => {
       />
 
       {selectedIds.length > 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          className="rounded-md border border-primary/20 bg-primary/10 p-4"
-        >
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/20">
-              <Users className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <p className="font-medium text-foreground">
-                {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''} selected
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Select actions to perform on selected employees
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}>
-              Clear Selection
-            </Button>
-            {canSendEmails ? (
-              <Button variant="outline" size="sm" className="gap-1" onClick={handleBulkEmail}>
-                <Mail className="w-4 h-4" />
-                Send Email
-              </Button>
-            ) : null}
-            <Button variant="outline" size="sm" className="gap-1" onClick={handleExport}>
-              <Download className="w-4 h-4" />
-              Export
-            </Button>
-            {canDeleteEmployees ? (
-              <Button variant="destructive" size="sm" className="gap-1" onClick={handleBulkDelete}>
-                <Trash2 className="w-4 h-4" />
-                Delete
-              </Button>
-            ) : null}
-          </div>
-          </div>
-        </motion.div>
+        <div className="bulkbar" role="region" aria-label="Bulk actions">
+          <Checkbox checked mixed={selectedIds.length < filteredEmployees.length} onChange={() => setSelectedIds([])} label="Clear Selection" />
+          <span className="grow">
+            {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''} selected
+          </span>
+          <button type="button" className="btn sm ghost" onClick={() => setSelectedIds([])}>
+            Clear Selection
+          </button>
+          {canSendEmails ? (
+            <button type="button" className="btn sm outline" onClick={handleBulkEmail}>
+              <Icon name="mail" size={15} /> Send Email
+            </button>
+          ) : null}
+          <button type="button" className="btn sm outline" onClick={handleExport}>
+            <Icon name="download" size={15} /> Export
+          </button>
+          {canDeleteEmployees ? (
+            <button type="button" className="btn sm danger" onClick={handleBulkDelete}>
+              <Icon name="trash" size={15} /> Delete
+            </button>
+          ) : null}
+        </div>
       )}
+
+      {isLoading ? <Card className="wtp-card-sm" d={300}><TplLoading label="Loading employees…" /></Card> : null}
 
       {!isLoading && filteredEmployees.length > 0 ? (
         effectiveViewMode === 'grid' ? (
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sm:gap-6">
+          <div className="co-grid">
             {filteredEmployees.map((employee, index) => (
               isMobile && canDeleteEmployees ? (
                 <SwipeActionCard
@@ -841,89 +1022,67 @@ const AllEmployeesPage: React.FC = () => {
             onView={handleViewEmployee}
             onEdit={canUpdateEmployees ? handleEditEmployee : undefined}
             onDelete={canDeleteEmployees ? handleDeleteEmployee : undefined}
+            onSort={handleTableSort}
+            sortField={tableSortField}
+            sortDirection={tableSortDirection}
           />
         )
       ) : !isLoading ? (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center py-16 bg-card rounded-card border border-border"
-        >
-          <div className="w-20 h-20 bg-background rounded-full flex items-center justify-center mx-auto mb-4">
-            <Users className="w-10 h-10 text-muted-foreground" />
-          </div>
-          <h3 className="text-xl font-semibold text-foreground mb-2">
-            No employees found
-          </h3>
-          <p className="text-muted-foreground mb-6 max-w-md mx-auto">
-            {searchQuery
-            || filters.departments.length > 0
-            || filters.statuses.length > 0
-            || filters.employmentTypes.length > 0
+        <Card className="wtp-card-sm" d={300}>
+          <TplEmpty
+            icon="users"
+            title="No employees found"
+            body={hasActiveFilters
               ? 'No employees match your current filters. Try adjusting your search criteria.'
               : 'Get started by adding your first team member to the organization.'}
-          </p>
-          {!searchQuery
-          && filters.departments.length === 0
-          && filters.statuses.length === 0
-          && filters.employmentTypes.length === 0
-          && canInviteEmployees && (
-            <Button
-              onClick={() => setIsAddDialogOpen(true)}
-              className="gap-2 bg-primary hover:bg-brand-active text-primary-foreground"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add Your First Employee
-            </Button>
-          )}
-          {(searchQuery
-            || filters.departments.length > 0
-            || filters.statuses.length > 0
-            || filters.employmentTypes.length > 0) && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setSearchQuery('');
-                setFilters({ departments: [], statuses: [], employmentTypes: [] });
-              }}
-              className="gap-2"
-            >
-              <Filter className="w-4 h-4" />
-              Clear All Filters
-            </Button>
-          )}
-        </motion.div>
+            action={hasActiveFilters ? (
+              <button
+                type="button"
+                className="btn outline"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilters({ departments: [], statuses: [], employmentTypes: [] });
+                }}
+              >
+                <Icon name="filter" size={16} /> Clear All Filters
+              </button>
+            ) : canInviteEmployees ? (
+              <button type="button" className="btn accent" onClick={() => setIsAddDialogOpen(true)}>
+                <Icon name="userPlus" size={16} /> Add Your First Employee
+              </button>
+            ) : undefined}
+          />
+        </Card>
       ) : null}
 
       {!isLoading && filteredEmployees.length > 0 && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <p>
+        <div className="wtp-row" style={{ justifyContent: 'space-between' }}>
+          <span className="wtp-muted">
             Showing {filteredEmployees.length} of {employees.length} employees
-          </p>
-          {filters.departments.length > 0
-          || filters.statuses.length > 0
-          || filters.employmentTypes.length > 0 ? (
-            <Button
-              variant="ghost"
-              size="sm"
+          </span>
+          {hasPanelFilters ? (
+            <button
+              type="button"
+              className="btn ghost sm"
               onClick={() => setFilters({ departments: [], statuses: [], employmentTypes: [] })}
             >
               Clear filters
-            </Button>
+            </button>
           ) : null}
         </div>
       )}
 
       {isMobile && canInviteEmployees && (
-        <Button
+        <button
+          type="button"
           onClick={() => setIsAddDialogOpen(true)}
-          size="icon"
-          className="mobile-create-fab fixed bottom-24 right-4 z-30 h-14 w-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-brand-active sm:hidden"
+          className="wtp-fab"
           aria-label="Add Employee"
         >
-          <Plus className="h-5 w-5" />
-        </Button>
+          <Icon name="plus" size={20} stroke={2.2} />
+        </button>
       )}
+      </div>
 
       <AddEmployeeDialog
         open={isAddDialogOpen}
@@ -1004,7 +1163,7 @@ const AllEmployeesPage: React.FC = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </TplPage>
   );
 };
 

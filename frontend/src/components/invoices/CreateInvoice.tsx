@@ -7,7 +7,8 @@ import { CurrencySchema } from "@contracts/enums";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence } from "framer-motion";
 // // import { Sidebar } from "@/components/Sidebar"; // Removed // Removed: global sidebar in App.tsx
-import { Button } from "@/components/ui/button";
+import { Card } from "@/components/planora/tpl/ui";
+import { Button, FinHead, FinPage, Icon as TplIcon } from "@/pages/finance-tpl/kit";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,68 +36,29 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { useToast } from "@/components/ui/use-toast";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Bell,
-  Plus,
   Loader2,
-  Eye,
-  Pencil,
-  Trash2,
   Search,
-  User,
   Users,
   Building2,
-  MoreHorizontal,
-  MoreVertical,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  Upload,
-  RefreshCw,
-  X,
-  Sparkles,
-  Copy,
-  ExternalLink,
-  Calendar,
   Clock,
   FileText,
   CalendarDays,
-  DollarSign,
   Save,
-  Send,
-  Mail,
-  Printer,
   CheckCircle2,
-  XCircle,
   AlertCircle,
-  Receipt,
-  CreditCard,
-  Wallet,
   Hash,
   Settings,
-  ImageIcon,
-  ArrowLeft,
-  FileDown,
-  FilePlus,
   Percent,
   Calculator,
-  Globe,
-  MapPin,
   Phone,
   AtSign,
-  Briefcase,
   Package,
-  Tag,
-  Info,
   HelpCircle,
   Repeat,
-  PanelLeftClose,
-  PanelLeft,
   GripVertical,
   PlusCircle,
-  MinusCircle,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -332,6 +294,54 @@ const toNumber = (value: unknown) => {
     return Number.isFinite(parsed) ? parsed : 0;
   }
   return 0;
+};
+
+// Half-up rounding to cents, matching the backend's Prisma.Decimal ROUND_HALF_UP money math.
+const roundMoney = (value: number) => {
+  if (!Number.isFinite(value)) return 0;
+  const sign = value < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(value) * 100 + 1e-9)) / 100;
+};
+
+/**
+ * Mirror of backend `calculateTotals` (invoices.repository.ts): each line rounded to cents,
+ * discount capped at the subtotal and applied before tax, then ONE combined tax rate (rounded to
+ * 2 dp, as stored in `taxRate Decimal(5,2)`) applied to the taxable amount and rounded to cents.
+ * GST/PST components are split proportionally from that single tax amount for display.
+ */
+const calculateInvoiceTotals = (
+  lineAmounts: number[],
+  discountValue: number,
+  discountType: string | undefined,
+  taxRates: { gst: number; pst: number; hst: number },
+) => {
+  const subtotal = roundMoney(lineAmounts.reduce((sum, amount) => sum + roundMoney(amount), 0));
+  const safeDiscountValue = Math.max(discountValue, 0);
+  const rawDiscount = discountType === "percentage" ? (subtotal * safeDiscountValue) / 100 : safeDiscountValue;
+  const discount = roundMoney(Math.min(Math.max(rawDiscount, 0), subtotal));
+  const taxableAmount = roundMoney(subtotal - discount);
+  const combinedRate = taxRates.hst > 0 ? taxRates.hst : taxRates.gst + taxRates.pst;
+  const effectiveRate = roundMoney(combinedRate);
+  const taxAmount = roundMoney((taxableAmount * effectiveRate) / 100);
+  let gst = 0;
+  let pst = 0;
+  let hst = 0;
+  if (taxRates.hst > 0) {
+    hst = taxAmount;
+  } else if (combinedRate > 0) {
+    gst = roundMoney((taxAmount * taxRates.gst) / combinedRate);
+    pst = roundMoney(taxAmount - gst);
+  }
+  return {
+    subtotal,
+    gst,
+    pst,
+    hst,
+    discount,
+    taxAmount,
+    effectiveRate,
+    total: roundMoney(taxableAmount + taxAmount),
+  };
 };
 
 const toDateInputValue = (value: unknown) => {
@@ -593,26 +603,20 @@ const SectionCard = ({
   headerAction?: React.ReactNode;
 }) => {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={cn(
-        "bg-card rounded-card border border-border overflow-hidden",
-        "hover:border-primary/30 hover:shadow-lg  transition-all",
-        className
-      )}
-    >
-      <div className="flex items-center justify-between p-5 border-b border-border">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-            <Icon size={20} className="text-primary" />
-          </div>
-          <h3 className="font-semibold text-foreground">{title}</h3>
+    <Card className={cn("fin-card fin-form-card", className)} d={200}>
+      <header className="card-head">
+        <div>
+          <h3 className="fin-sec-title">
+            <span className="ct-kpi-ic fin-sec-ic" style={{ "--kc": "var(--accent)" } as React.CSSProperties}>
+              <Icon size={16} />
+            </span>
+            {title}
+          </h3>
         </div>
-        {headerAction}
-      </div>
-      <div className="p-5">{children}</div>
-    </motion.div>
+        {headerAction ? <div className="card-actions">{headerAction}</div> : null}
+      </header>
+      <div className="fin-form-body">{children}</div>
+    </Card>
   );
 };
 
@@ -886,7 +890,7 @@ const LineItemRow = ({
 }) => {
   const quantity = watch(`items.${index}.quantity`) || 0;
   const rate = watch(`items.${index}.rate`) || 0;
-  const amount = quantity * rate;
+  const amount = roundMoney(toNumber(quantity) * toNumber(rate));
 
   // Calculate taxes based on province
   const gst = taxRates.hst > 0 ? 0 : (amount * taxRates.gst) / 100;
@@ -981,15 +985,9 @@ const LineItemRow = ({
 
       {/* Actions */}
       <td className="py-3 px-2 w-12">
-        <motion.button
-          type="button"
-          whileHover={{ scale: 1.1 }}
-          whileTap={{ scale: 0.9 }}
-          onClick={remove}
-          className="p-1.5 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive opacity-0 group-hover:opacity-100 transition-all"
-        >
-          <Trash2 size={14} />
-        </motion.button>
+        <Button type="button" variant="ghost" size="icon" onClick={remove} aria-label={`Remove line item ${index + 1}`} className="fin-icon-danger-hover">
+          <TplIcon name="trash" size={15} />
+        </Button>
       </td>
     </motion.tr>
   );
@@ -1047,13 +1045,11 @@ const LineItemsTable = ({
     <div className="space-y-4">
       {/* Quick Add Products */}
       <div className="flex items-center gap-2 flex-wrap">
-        <span className="text-xs text-muted-foreground">Quick Add:</span>
+        <span className="muted fin-label">Quick Add:</span>
         {products.slice(0, 5).map((product) => (
-          <motion.button
+          <button
             key={product.id}
             type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
             onClick={() => {
               append({
                 id: crypto.randomUUID(),
@@ -1069,17 +1065,17 @@ const LineItemsTable = ({
                 total: 0,
               });
             }}
-            className="px-3 py-1.5 rounded-md bg-subtle text-xs text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
+            className="filter-chip fin-quick-add"
           >
             + {product.name}
-          </motion.button>
+          </button>
         ))}
         {products.length === 0 ? <span className="text-xs text-muted-foreground">No active Services yet. Add an item manually or create one in Services.</span> : null}
       </div>
 
       {/* Table */}
-      <div className="border border-border rounded-md overflow-hidden">
-        <table className="w-full">
+      <div className="table-wrap fin-items-table">
+        <table className="table">
           <thead>
             <tr className="bg-subtle/80 border-b border-border">
               <th className="py-3 px-2 w-8"></th>
@@ -1127,17 +1123,11 @@ const LineItemsTable = ({
         </table>
 
         {/* Add Item Button */}
-        <div className="p-3 border-t border-border">
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.99 }}
-            onClick={handleAddItem}
-            className="w-full flex items-center justify-center gap-2 py-3 rounded-md border-2 border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 transition-all"
-          >
-            <PlusCircle size={18} />
-            <span className="font-medium">Add Line Item</span>
-          </motion.button>
+        <div className="fin-add-row">
+          <button type="button" onClick={handleAddItem} className="fin-add-line">
+            <TplIcon name="plus" size={16} stroke={2.4} />
+            <span>Add Line Item</span>
+          </button>
         </div>
       </div>
     </div>
@@ -1482,23 +1472,8 @@ const CreateInvoicePage = () => {
 
   // Calculate totals
   const totals = useMemo(() => {
-    const subtotal = items?.reduce((sum, item) => {
-      const quantity = toNumber(item?.quantity);
-      const rate = toNumber(item?.rate);
-      return sum + quantity * rate;
-    }, 0) || 0;
-    const discountValue = Math.max(toNumber(discount), 0);
-    const rawDiscountAmount = discountType === "percentage" ? (subtotal * discountValue) / 100 : discountValue;
-    const discountAmount = Math.min(Math.max(rawDiscountAmount, 0), subtotal);
-    const taxableAmount = Math.max(subtotal - discountAmount, 0);
-
-    const gst = taxRates.hst > 0 ? 0 : (taxableAmount * taxRates.gst) / 100;
-    const pst = (taxableAmount * taxRates.pst) / 100;
-    const hst = (taxableAmount * taxRates.hst) / 100;
-
-    const total = taxableAmount + gst + pst + hst;
-
-    return { subtotal, gst, pst, hst, discount: discountAmount, total };
+    const lineAmounts = (items || []).map((item) => toNumber(item?.quantity) * toNumber(item?.rate));
+    return calculateInvoiceTotals(lineAmounts, toNumber(discount), discountType, taxRates);
   }, [items, discount, discountType, taxRates]);
 
   // Effects
@@ -1995,8 +1970,36 @@ const CreateInvoicePage = () => {
     setValue("clientProvince", provinceCode);
   };
 
+  // "New Organization": start a blank Billed To block. persistInvoice() creates the organization
+  // through the clients API on save when no existing organization matches the entered details.
+  const handleNewOrganization = () => {
+    selectedClientIdRef.current = null;
+    setValue("billedTo.businessName", "");
+    setValue("billedTo.email", "");
+    setValue("billedTo.phone", "");
+    setValue("billedTo.address", "");
+    setValue("billedTo.city", "");
+    setValue("billedTo.postalCode", "");
+    setValue("billedTo.gstNumber", "");
+    setValue("billedTo.country", "Canada");
+    toast({
+      title: "New organization",
+      description: "Enter the organization's details below. It will be created when you save the invoice.",
+    });
+  };
+
+  const describeSaveError = (error: unknown, fallback: string) => {
+    const apiMessage = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+    if (typeof apiMessage === "string" && apiMessage.trim()) return apiMessage;
+    if (error instanceof Error && (error.message.includes("permission") || error.message.includes("not available for editing") || error.message.includes("editable draft") || error.message.includes("Organization could not"))) {
+      return error.message;
+    }
+    return fallback;
+  };
+
   const buildInvoicePayload = (data: InvoiceFormData, clientId: string) => {
-    const effectiveTaxRate = taxRates.hst > 0 ? taxRates.hst : taxRates.gst + taxRates.pst;
+    // Backend stores a single invoice-level taxRate (Decimal(5,2)) and applies it after the discount.
+    const effectiveTaxRate = totals.effectiveRate;
     const appliedTaxRates = [
       ...(taxRates.gst > 0 ? [{ name: "GST", rate: taxRates.gst }] : []),
       ...(taxRates.pst > 0 ? [{ name: data.clientProvince === "QC" ? "QST" : "PST", rate: taxRates.pst }] : []),
@@ -2046,7 +2049,7 @@ const CreateInvoicePage = () => {
         quantity: item.quantity,
         rate: item.rate,
         taxApplied: (item.gst || 0) > 0 || (item.pst || 0) > 0 || (item.hst || 0) > 0,
-        lineTotal: item.amount || item.quantity * item.rate,
+        lineTotal: roundMoney(toNumber(item.quantity) * toNumber(item.rate)),
       })),
       notes: data.notes || null,
       terms: data.terms || null,
@@ -2306,9 +2309,10 @@ const CreateInvoicePage = () => {
       console.error("Save Error:", error);
       toast({
         title: "Error",
-        description: error instanceof Error && (error.message.includes("permission") || error.message.includes("not available for editing") || error.message.includes("editable draft"))
-          ? error.message
-          : options?.send ? "Failed to send invoice. Please try again." : "Failed to save invoice. Please try again.",
+        description: describeSaveError(
+          error,
+          options?.send ? "Failed to send invoice. Please try again." : "Failed to save invoice. Please try again.",
+        ),
         variant: "destructive",
       });
     } finally {
@@ -2345,7 +2349,7 @@ const CreateInvoicePage = () => {
     }
 
     try {
-      await downloadInvoicePdf(linkedInvoiceId);
+      await downloadInvoicePdf(linkedInvoiceId, `${getValues("invoiceNumber") || "invoice"}.pdf`);
       toast({
         title: "Downloaded",
         description: "Your invoice PDF is ready.",
@@ -2354,7 +2358,7 @@ const CreateInvoicePage = () => {
       console.error("Failed to download invoice PDF:", error);
       toast({
         title: "Error",
-        description: "Failed to download invoice PDF.",
+        description: describeSaveError(error, "Failed to download invoice PDF."),
         variant: "destructive",
       });
     }
@@ -2372,7 +2376,7 @@ const CreateInvoicePage = () => {
           ? [{ label: `HST (${taxRates.hst}%)`, amount: totals.hst }]
           : [
               ...(taxRates.gst > 0 ? [{ label: `GST (${taxRates.gst}%)`, amount: totals.gst }] : []),
-              ...(taxRates.pst > 0 ? [{ label: `PST (${taxRates.pst}%)`, amount: totals.pst }] : []),
+              ...(taxRates.pst > 0 ? [{ label: `${formValues.clientProvince === "QC" ? "QST" : "PST"} (${taxRates.pst}%)`, amount: totals.pst }] : []),
             ]),
       ];
 
@@ -2414,39 +2418,32 @@ const CreateInvoicePage = () => {
   // ============================================
 
   return (
-    <div className="min-h-full">
-<main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
-      >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-          <div className="flex h-16 items-center justify-between px-6">
-            <div className="flex items-center gap-4">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+    <FinPage className="fin-editor-page">
+        <FinHead
+          page="/invoice"
+          eyebrow="Invoices"
+          title={pageTitle}
+          sub={
+            isProjectReviewMode
+                          ? "Review the selected deal invoice and send when ready."
+                          : isEditMode
+                            ? "Update the existing invoice details and keep the same billing pattern."
+                            : linkedProjectId
+                              ? "Fill in the details for a new invoice linked to this deal."
+                            : "Fill in the details to generate a new invoice"
+          }
+        >
+              <Button
+                variant="outline"
+                size="icon"
                 onClick={() => navigate(linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice")}
-                className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors"
+                aria-label="Back"
+                title="Back"
               >
-                <ArrowLeft size={20} />
-              </motion.button>
-
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Invoices</span>
-                <ChevronRight size={16} className="text-muted-foreground" />
-                <span className="font-medium text-foreground">
-                  {pageTitle}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
+                <TplIcon name="arrowLeft" size={17} />
+              </Button>
               {!requestedInvoiceId && !linkedProjectId && canUpdateInvoices && (
-                <div className="hidden items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-xs text-muted-foreground lg:flex">
+                <div className="fin-autosave">
                   {autoSaveState === "saving" ? <Loader2 size={14} className="animate-spin text-primary" /> : null}
                   {autoSaveState === "saved" ? <CheckCircle2 size={14} className="text-success" /> : null}
                   {autoSaveState === "error" ? <AlertCircle size={14} className="text-destructive" /> : null}
@@ -2462,78 +2459,49 @@ const CreateInvoicePage = () => {
                   </span>
                 </div>
               )}
-              {/* Preview Toggle */}
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+              <Button
+                type="button"
+                variant={showPreview ? "secondary" : "outline"}
                 onClick={() => setShowPreview(!showPreview)}
                 disabled={isLoadingLinkedInvoice}
-                className={cn(
-                  "flex items-center gap-2 px-4 py-2 rounded-md border transition-colors",
-                  showPreview
-                    ? "bg-primary/10 border-primary text-primary"
-                    : "border-border text-muted-foreground hover:bg-subtle"
-                )}
+                aria-pressed={showPreview}
               >
-                <Eye size={18} />
-                <span className="font-medium">Preview</span>
-              </motion.button>
-
-              {/* Download PDF */}
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={handleDownloadPDF}
-                disabled={isLoadingLinkedInvoice}
-                className="flex items-center gap-2 px-4 py-2 rounded-md border border-border text-muted-foreground hover:bg-subtle transition-colors"
-              >
-                <Download size={18} />
-                <span className="font-medium">PDF</span>
-              </motion.button>
-
-              {/* Save as Draft */}
+                <TplIcon name="eye" size={16} />
+                Preview
+              </Button>
+              <Button type="button" variant="outline" onClick={handleDownloadPDF} disabled={isLoadingLinkedInvoice}>
+                <TplIcon name="download" size={16} />
+                PDF
+              </Button>
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleSubmit(onSave)}
                 disabled={isSaving || isLoadingLinkedInvoice || (Boolean(requestedInvoiceId) && !canUpdateInvoices)}
-                className="rounded-md border-border"
               >
-                {isSaving ? (
-                  <Loader2 size={16} className="animate-spin mr-2" />
-                ) : (
-                  <Save size={16} className="mr-2" />
-                )}
+                {isSaving ? <TplIcon name="refresh" size={16} className="fin-spin" /> : <TplIcon name="check" size={16} />}
                 {requestedInvoiceId ? "Save Changes" : "Save Draft"}
               </Button>
-
-              {/* Save & Send */}
               <Button
                 type="button"
                 onClick={handleSaveAndSend}
                 disabled={isSaving || isLoadingLinkedInvoice || !canUpdateInvoices}
                 title={!canUpdateInvoices ? "Sending invoices requires update permission" : undefined}
-                className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md "
               >
-                <Send size={16} className="mr-2" />
+                <TplIcon name="send" size={16} />
                 {isProjectReviewMode ? "Review & Send" : isEditMode ? "Update & Send" : "Save & Send"}
               </Button>
-            </div>
-          </div>
-        </header>
+        </FinHead>
 
-        {/* ============================================ */}
-        {/* CONTENT */}
-        {/* ============================================ */}
-        <div className="p-6">
+        <div className="fin-editor">
           <FormProvider {...methods}>
             <form onSubmit={handleSubmit(onSave)}>
               <div className={cn("grid gap-6", showPreview ? "grid-cols-2" : "grid-cols-1")}>
                 {/* Form Section */}
                 <div className="space-y-6">
                   {linkedProjectId ? (
-                    <div className="rounded-md border border-border bg-background p-4 shadow-sm">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Linked Deal</p>
+                    <div className="fin-alert fin-alert-block">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em]">Linked Deal</p>
                       <p className="mt-2 text-sm font-semibold text-foreground">{linkedProjectName || "Linked deal"}</p>
                       <p className="mt-1 text-sm text-muted-foreground">
                         {isProjectReviewMode
@@ -2542,31 +2510,6 @@ const CreateInvoicePage = () => {
                       </p>
                     </div>
                   ) : null}
-
-                  {/* Page Title */}
-                  <motion.div
-                    initial={{ opacity: 0, y: -20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="flex items-center gap-4"
-                  >
-                    <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
-                      <FilePlus size={24} className="text-foreground" />
-                    </div>
-                    <div>
-                      <h1 className="text-lg sm:text-2xl font-bold text-foreground">
-                        {pageTitle}
-                      </h1>
-                      <p className="text-muted-foreground">
-                        {isProjectReviewMode
-                          ? "Review the selected deal invoice and send when ready."
-                          : isEditMode
-                            ? "Update the existing invoice details and keep the same billing pattern."
-                            : linkedProjectId
-                              ? "Fill in the details for a new invoice linked to this deal."
-                            : "Fill in the details to generate a new invoice"}
-                      </p>
-                    </div>
-                  </motion.div>
 
                   {/* Invoice Details Card */}
                   <SectionCard title="Invoice Details" icon={FileText}>
@@ -2827,7 +2770,7 @@ const CreateInvoicePage = () => {
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => navigate("/organizations")}
+                          onClick={handleNewOrganization}
                           className="text-primary hover:text-primary/80 hover:bg-primary/5"
                         >
                           <PlusCircle size={14} className="mr-1" />
@@ -3125,18 +3068,18 @@ const CreateInvoicePage = () => {
                     exit={{ opacity: 0, x: 20 }}
                     className="sticky top-24"
                   >
-                    <div className="bg-subtle rounded-md p-4">
-                      <div className="flex items-center justify-between mb-4">
-                        <h3 className="font-semibold text-foreground">Live Preview</h3>
-                        <div className="flex items-center gap-2">
-                          <button onClick={handlePrintPreview} className="p-2 rounded-md bg-card text-muted-foreground hover:text-primary">
-                            <Printer size={16} />
-                          </button>
-                          <button onClick={() => void handleDownloadPDF()} className="p-2 rounded-md bg-card text-muted-foreground hover:text-primary">
-                            <Download size={16} />
-                          </button>
+                    <div className="card fin-card fin-live-preview">
+                      <header className="card-head">
+                        <div><h3>Live Preview</h3></div>
+                        <div className="card-actions">
+                          <Button type="button" variant="ghost" size="icon" onClick={handlePrintPreview} aria-label="Print preview" title="Print">
+                            <TplIcon name="file" size={16} />
+                          </Button>
+                          <Button type="button" variant="ghost" size="icon" onClick={() => void handleDownloadPDF()} aria-label="Download PDF" title="Download PDF">
+                            <TplIcon name="download" size={16} />
+                          </Button>
                         </div>
-                      </div>
+                      </header>
                       <div className="max-h-[calc(100vh-200px)] overflow-y-auto rounded-md">
                           <InvoicePreview
                             data={getValues()}
@@ -3153,8 +3096,7 @@ const CreateInvoicePage = () => {
             </form>
           </FormProvider>
         </div>
-      </main>
-    </div>
+    </FinPage>
   );
 };
 

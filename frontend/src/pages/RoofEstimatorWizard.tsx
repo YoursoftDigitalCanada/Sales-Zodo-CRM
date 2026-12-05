@@ -13,6 +13,7 @@ import {
   type PlaceDetailsResult,
 } from "@/features/roof-estimator/services/roof-estimator-service";
 import { useToast } from "@/hooks/use-toast";
+import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
 import { generateEstimatePDF, downloadPDFBlob } from "@/features/roof-estimator/utils/generate-estimate-pdf";
 import { buildEstimateSummaryPdf } from "@/features/roof-estimator/utils/generate-estimate-summary-pdf";
 import { getClients, getClientById, type ClientEntity } from "@/features/clients/services/clients-service";
@@ -348,7 +349,7 @@ const MOBILE_PAGE_BOTTOM_PADDING = "calc(132px + var(--mobile-browser-bottom-off
 const inputBaseStyle: React.CSSProperties = {
   width: "100%", borderRadius: 8,
   border: "1px solid hsl(var(--border))", fontSize: 13, outline: "none",
-  background: "#fff", color: "hsl(var(--foreground))", transition: "border-color .15s",
+  background: "var(--card)", color: "hsl(var(--foreground))", transition: "border-color .15s",
   boxSizing: "border-box",
 };
 
@@ -469,13 +470,8 @@ export default function RoofEstimatorWizard() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { toast } = useToast();
-  const { isMobile, isTablet, width } = useIsMobile();
+  const { isMobile, isTablet } = useIsMobile();
   const isCompact = isMobile || isTablet;
-  const summaryChipColumns = isCompact
-    ? width < 480
-      ? "1fr"
-      : "repeat(2, minmax(0, 1fr))"
-    : "repeat(auto-fit, minmax(160px, 1fr))";
 
   const [data, setData] = useState<WizardData>(DEFAULT_DATA);
   const [saving, setSaving] = useState(false);
@@ -1427,15 +1423,23 @@ export default function RoofEstimatorWizard() {
   };
 
   return (
-    <div style={{
-      padding: isMobile ? `12px 10px ${MOBILE_PAGE_BOTTOM_PADDING}` : isTablet ? "20px 20px 40px" : "24px 24px 40px",
-      width: "100%",
-      maxWidth: "min(1440px, 100%)",
-      margin: "0 auto",
-      fontFamily: "'Inter',sans-serif",
-      boxSizing: "border-box",
-      overflowX: "hidden",
-    }}>
+    <TplPage
+      page="/roof-estimator"
+      eyebrow="Estimating"
+      title={estimateId ? "Edit Estimate" : "Create Estimate"}
+      sub={isMobile ? undefined : "Capture contact details, pull EagleView roof measurements, price the job, and generate the estimate from one cleaner workspace."}
+      actions={
+        <>
+          <span className="chip">{estimateId ? "Editing Estimate" : "EagleView Sandbox Workspace"}</span>
+          {data.measurementSource === "eagleview" && (
+            <span className="chip green"><span className="chip-dot" />EagleView Connected</span>
+          )}
+          <button type="button" className="btn outline" onClick={() => navigate("/roof-estimator")}>
+            <Icon name="arrowLeft" size={17} /> Back to Estimates
+          </button>
+        </>
+      }
+    >
       <style>{`
         .roof-estimator-shell,
         .roof-estimator-nav,
@@ -1574,94 +1578,24 @@ export default function RoofEstimatorWizard() {
           }
         }
       `}</style>
-      {/* Back to list */}
-      <button onClick={() => navigate("/roof-estimator")} style={{
-        display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
-        color: "hsl(var(--muted-foreground))", fontSize: isMobile ? 12 : 13, fontWeight: 500, cursor: "pointer", marginBottom: isMobile ? 10 : 16,
-        padding: 0,
-      }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="15 18 9 12 15 6"/></svg>
-        Back to Estimates
-      </button>
-
-      <div style={{ display: "flex", justifyContent: "space-between", gap: isMobile ? 12 : 20, alignItems: "flex-start", flexWrap: "wrap", marginBottom: isMobile ? 14 : 24, width: "100%", minWidth: 0 }}>
-        <div style={{ flex: 1, minWidth: 0, width: isCompact ? "100%" : undefined }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-            <span style={{
-              display: "inline-flex", alignItems: "center", gap: 6,
-              padding: "6px 12px", borderRadius: 999, background: "rgba(15,23,42,.04)",
-              border: "1px solid hsl(var(--border))", color: "hsl(var(--foreground))", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".06em",
-            }}>
-              {estimateId ? "Editing Estimate" : "EagleView Sandbox Workspace"}
-            </span>
-            {data.measurementSource === "eagleview" && (
-              <span style={{
-                display: "inline-flex", alignItems: "center", gap: 6,
-                padding: "6px 12px", borderRadius: 999, background: "rgba(16,185,129,.08)",
-                border: "1px solid rgba(16,185,129,.15)", color: "hsl(var(--success))", fontSize: 11, fontWeight: 700,
-              }}>
-                EagleView Connected
-              </span>
-            )}
-          </div>
-
-          <h1 style={{ fontSize: isMobile ? 20 : 28, fontWeight: 900, color: "hsl(var(--foreground))", marginBottom: isMobile ? 4 : 6, letterSpacing: "-0.03em" }}>
-            {estimateId ? "Edit Estimate" : "Create Estimate"}
-          </h1>
-          {!isMobile && (
-          <p style={{ color: "hsl(var(--muted-foreground))", fontSize: 14, maxWidth: 760, lineHeight: 1.6, marginBottom: 14 }}>
-            Capture contact details, pull EagleView roof measurements, price the job, and generate the estimate from one cleaner workspace.
-          </p>
-          )}
-
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: summaryChipColumns,
-            gap: isMobile ? 8 : 10,
-            width: "100%",
-          }}>
-            {[
-              { label: "Client", value: data.clientName || "Not selected" },
-              { label: "Property", value: data.address || "Waiting for address" },
-              { label: "Roof Area", value: hasValidEagleViewMeasurement ? `${data.roofAreaSqft.toLocaleString()} sq ft` : "No measurement yet" },
-              { label: "Live Total", value: fmt(finalPrice) },
-            ].map((chip) => (
-              <div key={chip.label} style={{
-                padding: isMobile ? "7px 10px" : "10px 12px", borderRadius: isMobile ? 10 : 12, background: "#fff",
-                border: "1px solid hsl(var(--border))", boxShadow: "0 1px 3px rgba(15,23,42,.04)",
-                minWidth: 0,
-              }}>
-                <div style={{ fontSize: isMobile ? 9 : 10, color: "hsl(var(--muted-foreground))", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: isMobile ? 2 : 4 }}>
-                  {chip.label}
-                </div>
-                <div style={{ fontSize: isMobile ? 12 : 13, color: "hsl(var(--foreground))", fontWeight: 700, overflowWrap: "anywhere" }}>{chip.value}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {walletBalance !== null && (
-          <div style={{
-            minWidth: 0, width: isCompact ? "100%" : 280, maxWidth: isCompact ? "100%" : 280, background: "#fff", borderRadius: 16,
-            border: "1px solid hsl(var(--border))", boxShadow: "0 8px 28px rgba(15,23,42,.06)",
-            padding: "16px 18px",
-          }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: "hsl(var(--muted-foreground))", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
-              Wallet Check
-            </div>
-            <div style={{ fontSize: 20, fontWeight: 900, color: walletBalance >= 20 ? "hsl(var(--success))" : "hsl(var(--destructive))", marginBottom: 4 }}>
-              ${walletBalance.toFixed(2)}
-            </div>
-            <div style={{ fontSize: 12, color: "hsl(var(--muted-foreground))", lineHeight: 1.5 }}>
-              {walletBalance >= 20 ? "Ready to charge $20.00 when you generate this estimate." : "Add funds before generating the final estimate."}
-            </div>
-          </div>
-        )}
-      </div>
+      <TplKpis
+        cols={walletBalance !== null ? 5 : 4}
+        tiles={[
+          { id: "client", label: "Client", value: data.clientName || "Not selected", icon: "user" },
+          { id: "property", label: "Property", value: data.address || "Waiting for address", icon: "pin", tone: "var(--amber)" },
+          { id: "area", label: "Roof Area", value: hasValidEagleViewMeasurement ? `${data.roofAreaSqft.toLocaleString()} sq ft` : "No measurement yet", icon: "layers", tone: "var(--accent)" },
+          { id: "total", label: "Live Total", value: fmt(finalPrice), icon: "dollar", tone: "var(--green)" },
+          ...(walletBalance !== null ? [{
+            id: "wallet", label: "Wallet Check", value: `$${walletBalance.toFixed(2)}`, icon: "receipt",
+            tone: walletBalance >= 20 ? "var(--green)" : "var(--red)",
+            note: walletBalance >= 20 ? "Ready to charge $20.00 when you generate this estimate." : "Add funds before generating the final estimate.",
+          }] : []),
+        ]}
+      />
 
       <div className="roof-estimator-shell">
         <aside className="roof-estimator-nav" style={{
-          background: "#fff",
+          background: "var(--card)",
           borderRadius: isMobile ? 14 : 18,
           border: "1px solid hsl(var(--border))",
           boxShadow: "0 10px 30px rgba(15,23,42,.05)",
@@ -1722,7 +1656,7 @@ export default function RoofEstimatorWizard() {
 
         <div className="roof-estimator-main">
           <div style={{
-            background: "#fff",
+            background: "var(--card)",
             borderRadius: isMobile ? 14 : 20,
             border: "1px solid hsl(var(--border))",
             boxShadow: "0 16px 36px rgba(15,23,42,.05)",
@@ -1760,7 +1694,7 @@ export default function RoofEstimatorWizard() {
               </div>
               <div style={{
                 padding: isMobile ? "7px 10px" : "10px 12px", borderRadius: isMobile ? 8 : 12,
-                background: "#fff", border: "1px solid hsl(var(--border))",
+                background: "var(--card)", border: "1px solid hsl(var(--border))",
                 minWidth: 0,
                 width: isCompact ? "100%" : "auto",
               }}>
@@ -1807,7 +1741,7 @@ export default function RoofEstimatorWizard() {
             {activeSection !== "client" && (
               <button onClick={handlePreviousSection} disabled={saving} style={{
                 padding: isMobile ? "8px 14px" : "10px 18px", borderRadius: 8, border: "1px solid hsl(var(--border))",
-                background: "#fff", color: "hsl(var(--muted-foreground))", fontSize: isMobile ? 12 : 13, fontWeight: 600,
+                background: "var(--card)", color: "hsl(var(--muted-foreground))", fontSize: isMobile ? 12 : 13, fontWeight: 600,
                 cursor: "pointer", opacity: saving ? 0.7 : 1,
                 width: isMobile ? "100%" : undefined,
               }}>
@@ -1849,7 +1783,7 @@ export default function RoofEstimatorWizard() {
         </div>
 
         <aside className="roof-estimator-preview" style={{
-          background: "#fff", borderRadius: 20,
+          background: "var(--card)", borderRadius: 20,
           border: "1px solid hsl(var(--border))", boxShadow: "0 16px 36px rgba(15,23,42,.05)",
           overflow: "hidden",
         }}>
@@ -1976,7 +1910,8 @@ export default function RoofEstimatorWizard() {
           </div>
         </aside>
       </div>
-    </div>
+      {isMobile && <div aria-hidden style={{ height: MOBILE_PAGE_BOTTOM_PADDING }} />}
+    </TplPage>
   );
 }
 
@@ -2754,7 +2689,7 @@ function Step7Final({ data, totalMaterialCost, totalLaborCost, totalEquipmentCos
 
       {/* Full Breakdown */}
       <div style={{
-        background: "#fff", borderRadius: 12, padding: "20px 22px",
+        background: "var(--card)", borderRadius: 12, padding: "20px 22px",
         border: "1px solid hsl(var(--border))",
       }}>
         <div style={{ fontSize: 14, fontWeight: 700, color: "hsl(var(--foreground))", marginBottom: 14 }}>Complete Cost Breakdown</div>

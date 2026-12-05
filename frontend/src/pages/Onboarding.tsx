@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
@@ -21,15 +20,8 @@ import {
   Zap,
 } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { Card, CardHead, Chip, Field, Toggle } from "@/components/planora/tpl/ui";
+import { Icon, TplAlert, TplEmpty, TplHead, TplKpis, TplLoading, TplPage } from "@/pages/workspace-tpl/parts";
 import { useToast } from "@/components/ui/use-toast";
 import { AUTH_STORAGE_KEYS, getAccessToken } from "@/features/auth/lib/auth-storage";
 import {
@@ -59,7 +51,6 @@ import {
 import { cn } from "@/lib/utils";
 import { completeTenantOnboarding, getTenantOnboarding } from "@/features/onboarding/services/onboarding-service";
 import { detectUserLocalization } from "@/lib/user-localization";
-import logo from "../Images/Logo/logo.png";
 
 type StepId = "workspace" | "modules" | "pipeline" | "team" | "finance" | "documents" | "intelligence" | "review" | "complete";
 type WizardStep = {
@@ -387,12 +378,9 @@ export default function OnboardingPage() {
 
   if (isLoading || !tenant || !payload) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top_left,hsl(var(--primary) / 0.15),transparent_35%),radial-gradient(circle_at_bottom_right,rgba(34,197,94,0.12),transparent_30%),hsl(var(--subtle))]">
-        <div className="flex items-center gap-3 rounded-full border border-slate-200 bg-card/85 px-5 py-3 text-sm font-medium text-slate-700 shadow-lg backdrop-blur">
-          <Loader2 className="h-3 w-3 animate-spin text-cyan-600" />
-          Loading your workspace setup...
-        </div>
-      </div>
+      <TplPage rootClass="wtp-onboarding st-page">
+        <Card className="wtp-card-sm"><TplLoading label="Loading your workspace setup..." /></Card>
+      </TplPage>
     );
   }
 
@@ -401,204 +389,185 @@ export default function OnboardingPage() {
   const countryFlag = /canada/i.test(countryLabel) ? "🇨🇦" : "🌐";
 
   return (
-    <div className="min-h-screen bg-card text-foreground">
-      <div className="grid min-h-screen overflow-hidden bg-card lg:grid-cols-[280px_minmax(0,1fr)]">
-        <aside className="relative hidden min-h-screen overflow-hidden border-r border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#f8fffd_56%,#edf9f6_100%)] lg:flex lg:flex-col lg:px-6 lg:py-5">
-          <div className="flex items-center gap-2">
-            <img src={logo} alt="Zodo CRM" className="h-7 w-auto" />
-            <span className="text-lg font-semibold tracking-tight text-slate-500">Sales CRM</span>
-          </div>
-          <div className="mt-5">
-            <h1 className="text-[23px] font-semibold leading-[1.08] tracking-[-0.01em] text-foreground">Configure your workspace</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Badge className={cn("border border-amber-200 bg-amber-50 px-2.5 py-1 text-[12px] font-medium", accent.tone)}>{accent.badge}</Badge>
-              <span className="text-xs text-slate-500">Upgrade anytime</span>
-            </div>
-          </div>
-          <p className="mt-5 text-sm font-medium text-foreground">{stepCountLabel}</p>
-          <div className="relative mt-3 flex-1">
-            <div className="absolute bottom-6 left-[15px] top-6 w-px bg-slate-200" />
-            <div className="relative space-y-2">
-              {steps.map((step, index) => {
-                const Icon = step.icon;
-                const isActive = index === stepIndex;
-                const isPast = index < stepIndex;
-                return (
-                  <div key={step.id} className={cn("relative flex items-start gap-3 rounded-xl px-3 py-2 transition-all", isActive ? "bg-emerald-50 shadow-[0_14px_35px_rgba(16,185,129,0.10)] ring-1 ring-emerald-100" : isPast ? "bg-card" : "bg-transparent")}>
-                    <div className={cn("relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border", isPast ? "border-emerald-200 bg-emerald-500 text-white" : isActive ? "border-emerald-500 bg-emerald-500 text-white" : "border-slate-200 bg-card text-slate-400")}>
-                      {isPast ? <Check className="h-3 w-3" /> : <Icon className="h-3 w-3" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-slate-900">{step.title}</p>
-                      <p className="mt-0.5 text-[11px] leading-4 text-slate-500">{step.subtitle}</p>
-                      {step.optional ? <p className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">Optional</p> : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className="pointer-events-none -mx-6 mt-4 h-28 bg-[radial-gradient(circle_at_20%_100%,rgba(16,185,129,0.18),transparent_38%),radial-gradient(circle_at_90%_88%,rgba(59,130,246,0.12),transparent_34%)]" />
-        </aside>
+    <TplPage rootClass="wtp-onboarding st-page">
+      <TplHead
+        page="/onboarding"
+        title="Configure your workspace"
+        eyebrow={`${payload.companyProfile?.workspaceName || tenant.name} · ${countryFlag} ${countryLabel}`}
+        sub={<><Chip tone="amber">{accent.badge}</Chip> <span className="wtp-muted">Upgrade anytime · {stepCountLabel}</span></>}
+      >
+        <button type="button" className="btn outline" onClick={() => navigate("/dashboard", { replace: true })} aria-label="Close setup">
+          <Icon name="close" size={16} /> Close
+        </button>
+      </TplHead>
 
-        <section className="flex min-w-0 flex-col bg-card">
-          <div className="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 sm:px-6">
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-sm font-medium text-slate-900">{payload.companyProfile?.workspaceName || tenant.name}</span>
-              <span className="flex items-center gap-2 text-sm font-medium text-slate-700"><span>{countryFlag}</span><span>{countryLabel}</span></span>
-            </div>
-            <Button type="button" variant="outline" size="icon" className="h-8 w-8 rounded-lg border-slate-200" onClick={() => navigate("/dashboard", { replace: true })}>
-              <X className="h-3 w-3" />
-            </Button>
-          </div>
+      <TplKpis
+        tiles={[
+          { id: "progress", label: "Progress", value: Math.round(progress), unit: "%", ring: progress / 100, ringLabel: `${Math.round(progress)}%`, tone: "accent", note: stepCountLabel },
+          { id: "ready", label: "Sales Automation Ready", value: steps.length - 1, icon: "sparkle", tone: "green", note: "Lead, deal, task, proposal, subscription, document, AI, and analytics defaults are prepared when you finish." },
+          { id: "modules", label: "Modules selected", value: payload.modules.length, icon: "layers", tone: "blue", note: `${allowedModules.length} available on your plan` },
+          { id: "features", label: "Features enabled", value: selectedFeatures.length, icon: "checkCircle", tone: "teal", note: "turned on when you finish" },
+        ]}
+      />
 
-          <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6">
-            <div className="rounded-xl border border-slate-200/80 bg-card px-4 py-3 shadow-[0_12px_40px_rgba(15,23,42,0.04)]">
-              <div className="grid gap-3 lg:grid-cols-[1fr_1.35fr_0.55fr_0.55fr] lg:items-center">
-                <div className="space-y-2 border-slate-100 lg:border-r lg:pr-10">
-                  <p className="text-sm font-medium text-slate-700">Progress</p>
-                  <div className="flex items-center gap-4"><span className="text-xl font-semibold text-emerald-600">{Math.round(progress)}%</span><Progress value={progress} className="h-1.5 flex-1 bg-slate-100" /></div>
+      <div className="st-layout">
+        <Card as="nav" className="st-nav" d={60} aria-label="Setup steps">
+          <div className="st-tabs">
+            {steps.map((step, index) => {
+              const StepIcon = step.icon;
+              const isActive = index === stepIndex;
+              const isPast = index < stepIndex;
+              return (
+                <div key={step.id} className={cn("st-tab rv", isActive && "on")} style={{ "--i": index }} aria-current={isActive ? "step" : undefined}>
+                  <span className="st-tab-ic">
+                    {isPast ? <Icon name="check" size={17} stroke={2.4} /> : <StepIcon size={17} strokeWidth={2} />}
+                  </span>
+                  <span className="st-tab-txt">
+                    <strong>{step.title}</strong>
+                    <small>{step.subtitle}</small>
+                  </span>
+                  {step.optional ? <em className="st-tab-badge">Optional</em> : null}
                 </div>
-                <div className="flex items-center gap-4 border-slate-100 lg:border-r lg:px-10">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><Zap className="h-5 w-5" /></div>
-                  <div>
-                    <p className="font-semibold text-slate-900">Sales Automation Ready</p>
-                    <p className="mt-1 text-xs leading-4 text-slate-500">Lead, deal, task, proposal, subscription, document, AI, and analytics defaults are prepared when you finish.</p>
-                  </div>
-                </div>
-                <div className="border-slate-100 text-center lg:border-r"><p className="text-xl font-semibold text-emerald-600">{payload.modules.length}</p><p className="mt-1 text-sm text-slate-500">Modules selected</p></div>
-                <div className="text-center"><p className="text-xl font-semibold text-sky-500">{selectedFeatures.length}</p><p className="mt-1 text-sm text-slate-500">Features enabled</p></div>
-              </div>
-            </div>
+              );
+            })}
+          </div>
+        </Card>
 
-            <div className="mt-5"><h2 className="text-xl font-semibold tracking-[-0.01em] text-slate-950">{currentStep.title}</h2><p className="mt-1.5 text-xs text-slate-500">{currentStep.subtitle}</p></div>
+        <div className="st-panel">
+          <Card d={120} key={currentStep.id}>
+            <CardHead title={currentStep.title} sub={currentStep.subtitle} />
 
-            <AnimatePresence mode="wait">
-              <motion.div key={currentStep.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.22, ease: "easeOut" }} className="py-4">
-                {currentStep.id === "workspace" ? (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <TextInput label="Workspace Name *" value={payload.companyProfile?.workspaceName || ""} placeholder="Zodo Sales" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, workspaceName: value } }))} />
-                    <TextInput label="Website / Domain" value={payload.companyProfile?.website || ""} placeholder="zodo.ca" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, website: value } }))} />
-                    <SelectInput label="Industry" value={payload.companyProfile?.industry || "sales_crm"} options={INDUSTRY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, industry: value } }))} />
-                    <SelectInput label="Business Type" value={payload.companyProfile?.businessType || "b2b_saas"} options={BUSINESS_TYPE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, businessType: value } }))} />
-                    <SelectInput label="Company Size" value={payload.companyProfile?.companySize || "1-10"} options={COMPANY_SIZE_OPTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, companySize: value } }))} />
-                    <TextInput label="Country" value={payload.companyProfile?.country || ""} placeholder="Canada" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, country: value } }))} />
-                    <SelectInput label="Currency" value={payload.settings.currency} options={CURRENCY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, currency: value as OnboardingPayload["settings"]["currency"] } }))} />
-                    <SelectInput label="Date Format" value={payload.settings.dateFormat} options={DATE_FORMAT_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, dateFormat: value as OnboardingPayload["settings"]["dateFormat"] } }))} />
-                    <div className="space-y-2 md:col-span-2">
-                      <Label>Timezone</Label>
-                      <Input value={payload.settings.timezone} onChange={(event) => updatePayload((current) => ({ ...current, settings: { ...current.settings, timezone: event.target.value } }))} className="h-10 rounded-xl" />
-                    </div>
-                  </div>
-                ) : null}
-
-                {currentStep.id === "modules" ? (
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    {allowedModules.map((moduleId, moduleIndex) => {
-                      const module = ONBOARDING_MODULES[moduleId];
-                      const enabled = payload.modules.includes(moduleId);
-                      return (
-                        <button key={moduleId} type="button" onClick={() => updatePayload((current) => ({ ...current, modules: enabled ? current.modules.filter((value) => value !== moduleId) : [...current.modules, moduleId] }))} className={cn("group relative min-h-[112px] rounded-xl border bg-card p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_45px_rgba(15,23,42,0.08)]", enabled ? "border-emerald-200 shadow-[0_12px_34px_rgba(15,23,42,0.05)]" : "border-slate-200")}>
-                          <div className="flex items-start gap-4">
-                            <div className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-lg", MODULE_CARD_TONES[moduleIndex % MODULE_CARD_TONES.length])}><Layers3 className="h-4 w-4" /></div>
-                            <div className="min-w-0 pr-5"><p className="font-semibold text-slate-950">{module.label}</p><p className="mt-1 text-xs leading-4 text-slate-500">{module.description}</p></div>
-                          </div>
-                          {enabled ? <span className="absolute right-3 top-3 flex h-4 w-4 items-center justify-center rounded-md bg-emerald-500 text-white"><Check className="h-3 w-3" /></span> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
-                {currentStep.id === "pipeline" ? (
-                  <div className="space-y-4">
-                    <TextInput label="Default Pipeline" value={payload.salesPreferences?.defaultPipeline || ""} placeholder="Sales CRM Pipeline" onChange={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, defaultPipeline: value } }))} />
-                    <OptionCards title="Lead Stages" values={DEFAULT_LEAD_STAGE_OPTIONS} selected={payload.salesPreferences?.leadStages || []} onToggle={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, leadStages: toggleValue(current.salesPreferences?.leadStages || [], value) } }))} />
-                    <OptionCards title="Deal Stages" values={DEFAULT_DEAL_STAGE_OPTIONS} selected={payload.salesPreferences?.dealStages || []} onToggle={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, dealStages: toggleValue(current.salesPreferences?.dealStages || [], value) } }))} />
-                    <SelectInput label="Task Follow-up Cadence" value={payload.salesPreferences?.taskCadence || "daily"} options={[{ value: "daily", label: "Daily" }, { value: "every_2_days", label: "Every 2 days" }, { value: "weekly", label: "Weekly" }]} onChange={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, taskCadence: value } }))} />
-                    {plan !== "basic" ? (
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <SelectInput label="Default Deal Status" value={payload.projectSettings?.defaultProjectStatus || "not_started"} options={PROJECT_STATUS_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, projectSettings: { defaultProjectStatus: value as any, taskStatuses: current.projectSettings?.taskStatuses || ["pending", "in_progress", "done"] } }))} />
-                        <OptionCards compact title="Task Statuses" values={TASK_STATUS_OPTIONS.map((option) => option.value)} labels={Object.fromEntries(TASK_STATUS_OPTIONS.map((option) => [option.value, option.label]))} selected={payload.projectSettings?.taskStatuses || []} onToggle={(value) => updatePayload((current) => ({ ...current, projectSettings: { defaultProjectStatus: current.projectSettings?.defaultProjectStatus || "not_started", taskStatuses: toggleValue(current.projectSettings?.taskStatuses || [], value as any) } }))} />
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-
-                {currentStep.id === "team" ? (
-                  <div className="space-y-4">
-                    <p className="text-sm text-slate-500">Teammate details are saved for setup. No invitation email is sent here; invite teammates from Users after setup.</p>
-                    {payload.teamInvites.map((invite, index) => {
-                      const showInviteError = showValidation && invite.email.trim().length > 0 && !EMAIL_REGEX.test(invite.email.trim());
-                      return (
-                        <div key={`${index}-${invite.role}`} className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 md:grid-cols-[minmax(0,1fr)_200px]">
-                          <div className="space-y-2">
-                            <Label>Teammate Email</Label>
-                            <Input value={invite.email} onChange={(event) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, email: event.target.value } : item) }))} placeholder="name@zodo.ca" className={cn("h-10 rounded-xl", showInviteError && "border-rose-300 focus-visible:ring-rose-200")} />
-                            {showInviteError ? <p className="text-sm text-rose-600">Enter a valid email address.</p> : null}
-                          </div>
-                          <SelectInput label="Role" value={invite.role} options={TEAM_ROLE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, role: value as typeof invite.role } : item) }))} />
-                        </div>
-                      );
-                    })}
-                    <Button type="button" variant="outline" className="h-10 rounded-xl" onClick={() => updatePayload((current) => ({ ...current, teamInvites: [...current.teamInvites, { email: "", role: "employee" }] }))}>Add teammate</Button>
-                  </div>
-                ) : null}
-
-                {currentStep.id === "finance" ? (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <TextInput label="Invoice Prefix" value={payload.financePreferences?.invoicePrefix || ""} placeholder="INV-" onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, invoicePrefix: value } }))} />
-                    <TextInput label="Payment Terms Days" type="number" value={String(payload.financePreferences?.paymentTermsDays ?? 14)} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: value === "" ? 14 : Number(value) } }))} />
-                  </div>
-                ) : null}
-
-                {currentStep.id === "documents" ? (
-                  <div className="space-y-4">
-                    <OptionCards title="Default Document Folders" values={DEFAULT_FOLDER_OPTIONS} selected={payload.documentPreferences?.defaultFolders || []} onToggle={(value) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, defaultFolders: toggleValue(current.documentPreferences?.defaultFolders || [], value) } }))} />
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <TogglePanel label="Require document categories" checked={payload.documentPreferences?.requireFileCategories !== false} onChange={(checked) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, requireFileCategories: checked } }))} />
-                      <TogglePanel label="Allow client-visible files" checked={payload.documentPreferences?.enableClientVisibleFiles === true} onChange={(checked) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, enableClientVisibleFiles: checked } }))} />
-                    </div>
-                  </div>
-                ) : null}
-
-                {currentStep.id === "intelligence" ? (
-                  <div className="space-y-4">
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <TogglePanel label="AI Sales Assistant" checked={payload.modules.includes("aiAssistant")} onChange={(checked) => updatePayload((current) => ({ ...current, modules: checked ? Array.from(new Set([...current.modules, "aiAssistant" as OnboardingModuleId])) : current.modules.filter((module) => module !== "aiAssistant") }))} />
-                      <TogglePanel label="Advanced Analytics" checked={payload.modules.includes("analytics")} onChange={(checked) => updatePayload((current) => ({ ...current, modules: checked ? Array.from(new Set([...current.modules, "analytics" as OnboardingModuleId])) : current.modules.filter((module) => module !== "analytics") }))} />
-                    </div>
-                    {plan === "premium" ? <OptionCards title="Analytics Focus" values={ANALYTICS_METRIC_OPTIONS.map((option) => option.value)} labels={Object.fromEntries(ANALYTICS_METRIC_OPTIONS.map((option) => [option.value, option.label]))} selected={payload.analyticsSettings?.metrics || []} onToggle={(value) => updatePayload((current) => ({ ...current, analyticsSettings: { metrics: toggleValue(current.analyticsSettings?.metrics || [], value as any) } }))} /> : null}
-                  </div>
-                ) : null}
-
-                {currentStep.id === "review" ? <ReviewPanel payload={payload} selectedFeatures={selectedFeatures.length} /> : null}
-
-                {currentStep.id === "complete" ? (
-                  <div className="flex min-h-[360px] flex-col items-center justify-center text-center">
-                    <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500 text-white shadow-[0_18px_45px_rgba(16,185,129,0.22)]"><CheckCircle2 className="h-8 w-8" /></div>
-                    <h2 className="mt-5 text-2xl font-semibold text-slate-950">Your Sales CRM is ready</h2>
-                    <p className="mt-2 max-w-xl text-sm leading-6 text-slate-500">Your modules, pipeline, team defaults, billing preferences, documents, AI, and analytics setup are ready.</p>
-                    <Button className="mt-6 h-11 rounded-xl bg-emerald-600 px-6 text-white hover:bg-emerald-700" onClick={() => navigate("/dashboard", { replace: true })}>Go to dashboard</Button>
-                  </div>
-                ) : null}
-              </motion.div>
-            </AnimatePresence>
-
-            {showValidation && currentStepError ? <div className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{currentStepError}</div> : null}
-
-            {currentStep.id !== "complete" ? (
-              <div className="sticky bottom-0 -mx-4 border-t border-slate-100 bg-card/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
-                <div className="flex items-center justify-between gap-3">
-                  <Button type="button" variant="outline" className="h-10 rounded-xl border-slate-200" onClick={goBack} disabled={stepIndex === 0 || isSaving}><ArrowLeft className="mr-2 h-4 w-4" />Back</Button>
-                  <Button type="button" className="h-10 rounded-xl bg-emerald-600 px-5 text-white hover:bg-emerald-700" onClick={goNext} disabled={isSaving}>{isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{stepIndex === steps.length - 2 ? "Finish setup" : "Continue"}{!isSaving ? <ArrowRight className="ml-2 h-4 w-4" /> : null}</Button>
+            {currentStep.id === "workspace" ? (
+              <div className="wtp-form">
+                <TextInput label="Workspace Name *" value={payload.companyProfile?.workspaceName || ""} placeholder="Zodo Sales" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, workspaceName: value } }))} />
+                <TextInput label="Website / Domain" value={payload.companyProfile?.website || ""} placeholder="zodo.ca" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, website: value } }))} />
+                <SelectInput label="Industry" value={payload.companyProfile?.industry || "sales_crm"} options={INDUSTRY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, industry: value } }))} />
+                <SelectInput label="Business Type" value={payload.companyProfile?.businessType || "b2b_saas"} options={BUSINESS_TYPE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, businessType: value } }))} />
+                <SelectInput label="Company Size" value={payload.companyProfile?.companySize || "1-10"} options={COMPANY_SIZE_OPTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, companySize: value } }))} />
+                <TextInput label="Country" value={payload.companyProfile?.country || ""} placeholder="Canada" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, country: value } }))} />
+                <SelectInput label="Currency" value={payload.settings.currency} options={CURRENCY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, currency: value as OnboardingPayload["settings"]["currency"] } }))} />
+                <SelectInput label="Date Format" value={payload.settings.dateFormat} options={DATE_FORMAT_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, dateFormat: value as OnboardingPayload["settings"]["dateFormat"] } }))} />
+                <div className="full">
+                  <TextInput label="Timezone" value={payload.settings.timezone} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, timezone: value } }))} />
                 </div>
               </div>
             ) : null}
-          </div>
-        </section>
+
+            {currentStep.id === "modules" ? (
+              <div className="wtp-grid" style={{ gap: 12 }}>
+                {allowedModules.map((moduleId) => {
+                  const module = ONBOARDING_MODULES[moduleId];
+                  const enabled = payload.modules.includes(moduleId);
+                  return (
+                    <button
+                      key={moduleId}
+                      type="button"
+                      aria-pressed={enabled}
+                      onClick={() => updatePayload((current) => ({ ...current, modules: enabled ? current.modules.filter((value) => value !== moduleId) : [...current.modules, moduleId] }))}
+                      className={cn("wtp-item wtp-item-btn wtp-option", enabled && "on")}
+                    >
+                      <span className="st-row-ic"><Icon name="layers" size={17} /></span>
+                      <div><strong>{module.label}</strong><small>{module.description}</small></div>
+                      {enabled ? <Icon name="checkCircle" size={18} stroke={2.2} /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            {currentStep.id === "pipeline" ? (
+              <div className="wtp-stack">
+                <TextInput label="Default Pipeline" value={payload.salesPreferences?.defaultPipeline || ""} placeholder="Sales CRM Pipeline" onChange={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, defaultPipeline: value } }))} />
+                <OptionCards title="Lead Stages" values={DEFAULT_LEAD_STAGE_OPTIONS} selected={payload.salesPreferences?.leadStages || []} onToggle={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, leadStages: toggleValue(current.salesPreferences?.leadStages || [], value) } }))} />
+                <OptionCards title="Deal Stages" values={DEFAULT_DEAL_STAGE_OPTIONS} selected={payload.salesPreferences?.dealStages || []} onToggle={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, dealStages: toggleValue(current.salesPreferences?.dealStages || [], value) } }))} />
+                <SelectInput label="Task Follow-up Cadence" value={payload.salesPreferences?.taskCadence || "daily"} options={[{ value: "daily", label: "Daily" }, { value: "every_2_days", label: "Every 2 days" }, { value: "weekly", label: "Weekly" }]} onChange={(value) => updatePayload((current) => ({ ...current, salesPreferences: { ...current.salesPreferences, taskCadence: value } }))} />
+                {plan !== "basic" ? (
+                  <div className="wtp-grid">
+                    <SelectInput label="Default Deal Status" value={payload.projectSettings?.defaultProjectStatus || "not_started"} options={PROJECT_STATUS_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, projectSettings: { defaultProjectStatus: value as any, taskStatuses: current.projectSettings?.taskStatuses || ["pending", "in_progress", "done"] } }))} />
+                    <OptionCards compact title="Task Statuses" values={TASK_STATUS_OPTIONS.map((option) => option.value)} labels={Object.fromEntries(TASK_STATUS_OPTIONS.map((option) => [option.value, option.label]))} selected={payload.projectSettings?.taskStatuses || []} onToggle={(value) => updatePayload((current) => ({ ...current, projectSettings: { defaultProjectStatus: current.projectSettings?.defaultProjectStatus || "not_started", taskStatuses: toggleValue(current.projectSettings?.taskStatuses || [], value as any) } }))} />
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {currentStep.id === "team" ? (
+              <div className="wtp-stack">
+                <TplAlert tone="accent">Teammate details are saved for setup. No invitation email is sent here; invite teammates from Users after setup.</TplAlert>
+                {payload.teamInvites.map((invite, index) => {
+                  const showInviteError = showValidation && invite.email.trim().length > 0 && !EMAIL_REGEX.test(invite.email.trim());
+                  return (
+                    <div key={`${index}-${invite.role}`} className="wtp-form wtp-box">
+                      <Field label="Teammate Email" hint={showInviteError ? "Enter a valid email address." : undefined} className={cn(showInviteError && "invalid")}>
+                        <input className="input" value={invite.email} onChange={(event) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, email: event.target.value } : item) }))} placeholder="name@zodo.ca" aria-invalid={showInviteError || undefined} />
+                      </Field>
+                      <SelectInput label="Role" value={invite.role} options={TEAM_ROLE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, role: value as typeof invite.role } : item) }))} />
+                    </div>
+                  );
+                })}
+                <div>
+                  <button type="button" className="btn outline" onClick={() => updatePayload((current) => ({ ...current, teamInvites: [...current.teamInvites, { email: "", role: "employee" }] }))}>
+                    <Icon name="userPlus" size={16} /> Add teammate
+                  </button>
+                </div>
+              </div>
+            ) : null}
+
+            {currentStep.id === "finance" ? (
+              <div className="wtp-form">
+                <TextInput label="Invoice Prefix" value={payload.financePreferences?.invoicePrefix || ""} placeholder="INV-" onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, invoicePrefix: value } }))} />
+                <TextInput label="Payment Terms Days" type="number" value={String(payload.financePreferences?.paymentTermsDays ?? 14)} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: value === "" ? 14 : Number(value) } }))} />
+              </div>
+            ) : null}
+
+            {currentStep.id === "documents" ? (
+              <div className="wtp-stack">
+                <OptionCards title="Default Document Folders" values={DEFAULT_FOLDER_OPTIONS} selected={payload.documentPreferences?.defaultFolders || []} onToggle={(value) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, defaultFolders: toggleValue(current.documentPreferences?.defaultFolders || [], value) } }))} />
+                <div>
+                  <TogglePanel label="Require document categories" checked={payload.documentPreferences?.requireFileCategories !== false} onChange={(checked) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, requireFileCategories: checked } }))} />
+                  <TogglePanel label="Allow client-visible files" checked={payload.documentPreferences?.enableClientVisibleFiles === true} onChange={(checked) => updatePayload((current) => ({ ...current, documentPreferences: { ...current.documentPreferences, enableClientVisibleFiles: checked } }))} />
+                </div>
+              </div>
+            ) : null}
+
+            {currentStep.id === "intelligence" ? (
+              <div className="wtp-stack">
+                <div>
+                  <TogglePanel label="AI Sales Assistant" checked={payload.modules.includes("aiAssistant")} onChange={(checked) => updatePayload((current) => ({ ...current, modules: checked ? Array.from(new Set([...current.modules, "aiAssistant" as OnboardingModuleId])) : current.modules.filter((module) => module !== "aiAssistant") }))} />
+                  <TogglePanel label="Advanced Analytics" checked={payload.modules.includes("analytics")} onChange={(checked) => updatePayload((current) => ({ ...current, modules: checked ? Array.from(new Set([...current.modules, "analytics" as OnboardingModuleId])) : current.modules.filter((module) => module !== "analytics") }))} />
+                </div>
+                {plan === "premium" ? <OptionCards title="Analytics Focus" values={ANALYTICS_METRIC_OPTIONS.map((option) => option.value)} labels={Object.fromEntries(ANALYTICS_METRIC_OPTIONS.map((option) => [option.value, option.label]))} selected={payload.analyticsSettings?.metrics || []} onToggle={(value) => updatePayload((current) => ({ ...current, analyticsSettings: { metrics: toggleValue(current.analyticsSettings?.metrics || [], value as any) } }))} /> : null}
+              </div>
+            ) : null}
+
+            {currentStep.id === "review" ? <ReviewPanel payload={payload} selectedFeatures={selectedFeatures.length} /> : null}
+
+            {currentStep.id === "complete" ? (
+              <TplEmpty
+                icon="checkCircle"
+                title="Your Sales CRM is ready"
+                body="Your modules, pipeline, team defaults, billing preferences, documents, AI, and analytics setup are ready."
+                action={<button type="button" className="btn accent" onClick={() => navigate("/dashboard", { replace: true })}>Go to dashboard</button>}
+              />
+            ) : null}
+
+            {showValidation && currentStepError ? <div style={{ marginTop: 16 }}><TplAlert>{currentStepError}</TplAlert></div> : null}
+
+            {currentStep.id !== "complete" ? (
+              <div className="st-actions" style={{ justifyContent: "space-between", marginTop: 22 }}>
+                <button type="button" className="btn outline" onClick={goBack} disabled={stepIndex === 0 || isSaving}>
+                  <Icon name="arrowLeft" size={16} /> Back
+                </button>
+                <button type="button" className="btn accent" onClick={goNext} disabled={isSaving}>
+                  {isSaving ? <Icon name="refresh" size={16} className="wtp-spin" /> : null}
+                  {stepIndex === steps.length - 2 ? "Finish setup" : "Continue"}
+                  {!isSaving ? <Icon name="arrowRight" size={16} /> : null}
+                </button>
+              </div>
+            ) : null}
+          </Card>
+        </div>
       </div>
-    </div>
+    </TplPage>
   );
 }
 
@@ -607,30 +576,33 @@ function toggleValue<T extends string>(values: T[], value: T): T[] {
 }
 
 function TextInput({ label, value, placeholder, type = "text", onChange }: { label: string; value: string; placeholder?: string; type?: string; onChange: (value: string) => void }) {
-  return <div className="space-y-2"><Label>{label}</Label><Input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className="h-10 rounded-xl" /></div>;
+  return (
+    <Field label={label}>
+      <input className="input" type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+    </Field>
+  );
 }
 
 function SelectInput({ label, value, options, onChange }: { label: string; value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
-        <SelectContent>{options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
-      </Select>
-    </div>
+    <Field label={label}>
+      <select className="input" value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </Field>
   );
 }
 
 function OptionCards({ title, values, labels, selected, compact, onToggle }: { title: string; values: string[]; labels?: Record<string, string>; selected: string[]; compact?: boolean; onToggle: (value: string) => void }) {
   return (
-    <div className="space-y-2">
-      <Label>{title}</Label>
-      <div className={cn("grid gap-3", compact ? "grid-cols-1" : "md:grid-cols-3")}>
+    <div className="field">
+      <span className="field-label">{title}</span>
+      <div className={cn("wtp-row", compact && "wtp-col")}>
         {values.map((value) => {
           const active = selected.includes(value);
           return (
-            <button key={value} type="button" onClick={() => onToggle(value)} className={cn("rounded-xl border px-4 py-3 text-left text-sm font-medium transition-all", active ? "border-slate-950 bg-slate-950 text-white" : "border-slate-200 bg-card text-slate-700 hover:border-slate-300")}>
+            <button key={value} type="button" aria-pressed={active} onClick={() => onToggle(value)} className={cn("btn sm", active ? "accent" : "outline")}>
+              {active ? <Icon name="check" size={14} stroke={2.4} /> : null}
               {labels?.[value] || value}
             </button>
           );
@@ -641,7 +613,12 @@ function OptionCards({ title, values, labels, selected, compact, onToggle }: { t
 }
 
 function TogglePanel({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return <label className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4"><span className="text-sm font-medium text-slate-700">{label}</span><Switch checked={checked} onCheckedChange={onChange} /></label>;
+  return (
+    <div className="st-row">
+      <div><strong>{label}</strong></div>
+      <Toggle on={checked} onChange={onChange} label={label} />
+    </div>
+  );
 }
 
 function ReviewPanel({ payload, selectedFeatures }: { payload: OnboardingPayload; selectedFeatures: number }) {
@@ -658,19 +635,18 @@ function ReviewPanel({ payload, selectedFeatures }: { payload: OnboardingPayload
     ["Documents", `${payload.documentPreferences?.defaultFolders?.length || 0} folders`],
   ];
   return (
-    <div className="grid gap-3 md:grid-cols-2">
-      {rows.map(([label, value]) => (
-        <Card key={label} className="border-slate-200">
-          <CardContent className="p-4">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-400">{label}</p>
-            <p className="mt-2 text-sm font-semibold text-slate-900">{value}</p>
-          </CardContent>
-        </Card>
-      ))}
-      <div className="md:col-span-2 rounded-xl border border-emerald-100 bg-emerald-50 p-4 text-sm leading-6 text-emerald-800">
-        <Sparkles className="mr-2 inline h-4 w-4" />
-        When you finish, the CRM will enable selected modules and store these Sales CRM setup preferences for your tenant.
+    <div className="wtp-stack">
+      <div className="wtp-grid" style={{ gap: 12 }}>
+        {rows.map(([label, value]) => (
+          <div key={label} className="wtp-item">
+            <div>
+              <small>{label}</small>
+              <strong>{value}</strong>
+            </div>
+          </div>
+        ))}
       </div>
+      <TplAlert tone="green">When you finish, the CRM will enable selected modules and store these Sales CRM setup preferences for your tenant.</TplAlert>
     </div>
   );
 }

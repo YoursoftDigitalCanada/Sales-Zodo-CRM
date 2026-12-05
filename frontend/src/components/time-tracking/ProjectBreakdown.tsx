@@ -14,10 +14,15 @@ import { formatHoursMinutes, getProjectColor } from "./utils";
 
 interface ProjectBreakdownProps {
   projects: Project[];
+  /** Filters the time entries list to this deal. */
   onViewProject?: (projectId: string) => void;
+  /** Opens the deal record the time was tracked against. */
+  onOpenDeal?: (projectId: string) => void;
+  /** Clears any deal filter and shows every time entry. */
+  onViewAll?: () => void;
 }
 
-export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownProps) {
+export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAll }: ProjectBreakdownProps) {
   const totalTracked = projects.reduce((acc, p) => acc + (p.tracked || 0), 0);
 
   // Sort by tracked time
@@ -34,9 +39,11 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
           <h3 className="text-lg font-semibold text-foreground">Deal Breakdown</h3>
           <p className="text-sm text-muted-foreground">{formatHoursMinutes(totalTracked * 3600)} total</p>
         </div>
-        <button className="text-sm text-primary font-medium hover:underline">
-          View All
-        </button>
+        {onViewAll && (
+          <button type="button" onClick={onViewAll} className="text-sm text-primary font-medium hover:underline">
+            View All
+          </button>
+        )}
       </div>
 
       <div className="space-y-4">
@@ -90,7 +97,7 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button className="p-1 opacity-0 group-hover:opacity-100 hover:bg-brand-hover rounded transition-all">
+                      <button type="button" aria-label={`${project.name} actions`} className="p-1 opacity-0 group-hover:opacity-100 hover:bg-brand-hover rounded transition-all">
                         <MoreHorizontal size={16} className="text-muted-foreground" />
                       </button>
                     </DropdownMenuTrigger>
@@ -99,10 +106,12 @@ export function ProjectBreakdown({ projects, onViewProject }: ProjectBreakdownPr
                         <Clock size={14} className="mr-2" />
                         View Time Entries
                       </DropdownMenuItem>
-                      <DropdownMenuItem>
-                        <TrendingUp size={14} className="mr-2" />
-                        View Report
-                      </DropdownMenuItem>
+                      {onOpenDeal && project.id !== "unassigned" && (
+                        <DropdownMenuItem onClick={() => onOpenDeal(project.id)}>
+                          <TrendingUp size={14} className="mr-2" />
+                          Open Deal
+                        </DropdownMenuItem>
+                      )}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>

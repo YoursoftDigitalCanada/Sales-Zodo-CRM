@@ -1,0 +1,48 @@
+/* Extras for the Notifications page (a copy of the Planora template's
+   Activity page) where the template has no class: selection, row actions,
+   inbox-status filters and the partial-error banner. */
+
+.pl-tpl .activity .tl-item.nt-click {
+  cursor: pointer;
+}
+.pl-tpl .activity .tl-item.nt-sel {
+  background: var(--accent-soft);
+}
+.pl-tpl .activity .nt-check {
+  display: inline-flex;
+  margin-right: 2px;
+}
+.pl-tpl .activity .nt-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.pl-tpl .activity .nt-del:hover {
+  color: var(--red);
+}
+.pl-tpl .activity .bulkbar .btn.danger {
+  color: var(--red);
+  background: var(--red-bg);
+}
+.pl-tpl .activity .tp-list li.nt-status {
+  cursor: pointer;
+  border-radius: 12px;
+}
+.pl-tpl .activity .tp-list li.nt-status.on .tp-rank {
+  background: var(--accent);
+  color: #fff;
+}
+.pl-tpl .activity .nt-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 14px;
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 13px;
+  font-weight: 600;
+}

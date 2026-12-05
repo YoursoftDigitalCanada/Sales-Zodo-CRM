@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import type { CSSProperties } from "react";
+import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, FinToolbar, Icon, statusTone } from "./finance-tpl/kit";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,7 +14,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { cancelSubscription, createRenewalReminders, createSubscription, getPricingPlans, getSubscription, getSubscriptions, pauseSubscription, reactivateSubscription, updateSubscription } from "@/features/billing/services/billing-service";
 import { getClients } from "@/features/clients/services/clients-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
-import { AlertCircle, CalendarDays, CreditCard, DollarSign, Eye, Loader2, Pause, Pencil, Play, Plus, RefreshCw, Search, XCircle } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 
 const money = (value: unknown, currency = "CAD") =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
@@ -26,13 +25,24 @@ const dateLabel = (value?: string | null) => {
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
 };
 
-const statusColor = (status: string) => {
-  const value = status.toUpperCase();
-  if (value === "ACTIVE") return "bg-success text-success border-success";
-  if (value === "TRIAL") return "bg-info text-info border-info";
-  if (value === "PAST_DUE") return "bg-destructive text-destructive border-destructive";
-  if (value === "PAUSED") return "bg-warning text-warning border-warning";
-  return "bg-subtle text-body-text border-border";
+const OVERVIEW_FIELDS: Array<{ key: string; label: string; kind?: "date" | "money" | "percent" }> = [
+  { key: "billingCycle", label: "Billing cycle" },
+  { key: "status", label: "Status" },
+  { key: "seats", label: "Seats" },
+  { key: "setupFee", label: "Setup fee", kind: "money" },
+  { key: "discountAmount", label: "Discount", kind: "money" },
+  { key: "taxRate", label: "Tax rate", kind: "percent" },
+  { key: "paymentTerms", label: "Payment terms" },
+  { key: "startDate", label: "Start date", kind: "date" },
+  { key: "renewalDate", label: "Renewal date", kind: "date" },
+];
+
+const overviewValue = (value: unknown, kind?: "date" | "money" | "percent") => {
+  if (value === null || value === undefined || value === "") return "-";
+  if (kind === "date") return dateLabel(String(value));
+  if (kind === "money") return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
+  if (kind === "percent") return `${Number(value || 0)}%`;
+  return String(value).replace(/_/g, " ");
 };
 
 export default function SubscriptionsPage() {
@@ -121,77 +131,113 @@ export default function SubscriptionsPage() {
   const pageInfo = (subscriptionsQuery.data as typeof subscriptionsQuery.data & { pagination?: { page: number; totalPages: number; hasNextPage: boolean } })?.pagination;
   const detail = detailQuery.data;
 
+  /* Shell top bar "New Subscription" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreate || !canViewPlans || !canViewAccounts) {
+        toast({ title: "Access denied", description: "You need permission to create subscriptions and view pricing plans and accounts.", variant: "destructive" });
+        return;
+      }
+      setEditingId(null);
+      setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" });
+      setCreateOpen(true);
+    };
+    window.addEventListener("zodo:subscriptions-create", onCreate);
+    return () => window.removeEventListener("zodo:subscriptions-create", onCreate);
+  }, [canCreate, canViewPlans, canViewAccounts, toast]);
+
   return (
-    <div className="min-h-full">
-      <div className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <CrmPageHeaderMeta page="/subscriptions" />
-          <div className="flex flex-wrap gap-2">{canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Plus size={16} />New Subscription</Button> : null}{canUpdate ? (
-            <Button onClick={prepareRenewals} disabled={renewalMutation.isPending} className="gap-2 bg-brand-active hover:bg-success">
-              <RefreshCw size={16} className={renewalMutation.isPending ? "animate-spin" : ""} />Prepare Renewals
-            </Button>
-          ) : null}</div>
-        </div>
-      </div>
+    <>
+    <FinPage>
+      <FinHead page="/subscriptions">
+        {canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Icon name="plus" size={17} />New Subscription</Button> : null}
+        {canUpdate ? (
+          <Button onClick={prepareRenewals} disabled={renewalMutation.isPending}>
+            <Icon name="refresh" size={17} className={renewalMutation.isPending ? "fin-spin" : ""} />Prepare Renewals
+          </Button>
+        ) : null}
+      </FinHead>
 
-      <main className="page-shell">
         {subscriptionsQuery.isLoading ? (
-          <div className="rounded-card border border-border bg-card p-12 text-center text-sm text-muted-foreground">
-            <Loader2 className="mx-auto mb-3 animate-spin text-brand-active" size={28} />Loading subscriptions...
-          </div>
+          <FinCard><FinLoading label="Loading subscriptions..." /></FinCard>
         ) : subscriptionsQuery.isError ? (
-          <div className="rounded-lg border border-destructive bg-card p-8 text-center">
-            <AlertCircle className="mx-auto mb-3 text-destructive" size={28} />
-            <p className="font-medium text-foreground">Subscriptions could not be loaded</p>
-            <p className="mt-1 text-sm text-muted-foreground">{(subscriptionsQuery.error as any)?.response?.data?.message || (subscriptionsQuery.error as Error)?.message || "Please try again."}</p>
-            <Button variant="outline" className="mt-4" onClick={() => subscriptionsQuery.refetch()}>Try Again</Button>
-          </div>
+          <FinCard>
+            <FinEmpty
+              icon="info"
+              title="Subscriptions could not be loaded"
+              body={(subscriptionsQuery.error as any)?.response?.data?.message || (subscriptionsQuery.error as Error)?.message || "Please try again."}
+              action={<Button variant="outline" size="sm" onClick={() => subscriptionsQuery.refetch()}>Try Again</Button>}
+            />
+          </FinCard>
         ) : <>
-        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[
-            { label: "Subscriptions", value: totals?.count ?? 0, icon: CreditCard },
-            { label: "MRR", value: money(totals?.mrr), icon: DollarSign },
-            { label: "ARR", value: money(totals?.arr), icon: DollarSign },
-            { label: "Renewals", value: (totals as typeof totals & { renewals?: number })?.renewals ?? 0, icon: CalendarDays },
-          ].map((card) => (
-            <div key={card.label} className="rounded-card border border-border bg-card p-4">
-              <div className="flex items-center justify-between"><div><p className="text-sm text-muted-foreground">{card.label}</p><p className="mt-1 text-xl font-semibold text-foreground">{card.value}</p></div><card.icon className="text-brand-active" size={20} /></div>
-            </div>
-          ))}
-        </div>
+        <FinKpis
+          tiles={[
+            { id: "count", label: "Subscriptions", value: totals?.count ?? 0, icon: "layers", note: "on the current filters" },
+            { id: "mrr", label: "MRR", value: money(totals?.mrr), icon: "dollar", tone: "var(--green)", note: "monthly recurring revenue" },
+            { id: "arr", label: "ARR", value: money(totals?.arr), icon: "trend", tone: "var(--blue)", note: "annual recurring revenue" },
+            { id: "renewals", label: "Renewals", value: (totals as typeof totals & { renewals?: number })?.renewals ?? 0, icon: "calendar", tone: "var(--amber)", note: "coming up for renewal" },
+          ]}
+        />
 
-        <div className={`mb-4 grid grid-cols-2 gap-3 rounded-card border border-border bg-card p-4 ${canViewPlans ? "md:grid-cols-5" : "md:grid-cols-4"}`}>
-          <div className="relative col-span-full md:col-span-2"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Search subscriptions" className="pl-9" /></div>
-          <Select value={filters.status} onValueChange={(value) => setFilters((current) => ({ ...current, status: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{["TRIAL", "ACTIVE", "PAST_DUE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <SelectItem key={status} value={status}>{status.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
-          {canViewPlans ? <Select value={filters.plan} onValueChange={(value) => setFilters((current) => ({ ...current, plan: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "All plans"} /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{(plansQuery.data || []).map((plan) => <SelectItem key={plan.id} value={plan.planName}>{plan.planName}</SelectItem>)}</SelectContent></Select> : null}
-          <div className="col-span-full flex gap-2 md:col-span-1"><Input type="date" aria-label="Renewal from" value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>
-        </div>
+        <FinCard className="ct-table-card">
+          <FinToolbar>
+            <FinSearch value={filters.search} onChange={(value) => setFilters((current) => ({ ...current, search: value }))} placeholder="Search subscriptions" />
+            <span className="grow" />
+            <Select value={filters.status} onValueChange={(value) => setFilters((current) => ({ ...current, status: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{["TRIAL", "ACTIVE", "PAST_DUE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <SelectItem key={status} value={status}>{status.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
+            {canViewPlans ? <Select value={filters.plan} onValueChange={(value) => setFilters((current) => ({ ...current, plan: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "All plans"} /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{(plansQuery.data || []).map((plan) => <SelectItem key={plan.id} value={plan.planName}>{plan.planName}</SelectItem>)}</SelectContent></Select> : null}
+            <div className="fin-dates"><Input type="date" aria-label="Renewal from" value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>
+          </FinToolbar>
 
-        <div className="overflow-hidden rounded-card border border-border bg-card">
-          <div className="grid grid-cols-7 border-b border-border bg-background px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            <span className="col-span-2">Subscription</span><span>Plan</span><span>Status</span><span>MRR / ARR</span><span>Renewal</span><span className="text-right">Actions</span>
-          </div>
-          {filtered.map((sub) => (
-            <div key={sub.id} className="grid grid-cols-7 items-center gap-3 border-b border-border px-4 py-3 last:border-0">
-              <button onClick={() => setSelectedId(sub.id)} className="col-span-2 text-left"><p className="font-medium text-foreground">{sub.subscriptionNumber || sub.id}</p><p className="text-sm text-muted-foreground">{sub.client?.clientName || "Account"} · {sub.project?.organizationName || sub.project?.name || "No deal"}</p></button>
-              <span className="text-sm text-foreground">{sub.planName}</span>
-              <Badge variant="outline" className={statusColor(String(sub.status))}>{String(sub.status).replace("_", " ")}</Badge>
-              <span className="text-sm text-foreground">{money(sub.mrr)} / {money(sub.arr)}</span>
-              <span className="text-sm text-muted-foreground">{dateLabel(sub.renewalDate)}</span>
-              <div className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" aria-label={`View ${sub.subscriptionNumber || "subscription"}`} onClick={() => setSelectedId(sub.id)}><Eye size={14} /></Button>
-                {canUpdate ? <Button variant="outline" size="sm" aria-label={`Edit ${sub.subscriptionNumber || "subscription"}`} onClick={() => editSubscription(sub)}><Pencil size={14} /></Button> : null}
-                {canUpdate && ["ACTIVE", "TRIAL", "PAST_DUE"].includes(String(sub.status).toUpperCase()) ? <Button variant="outline" size="sm" disabled={statusMutation.isPending} aria-label={`Pause ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "pause")}><Pause size={14} /></Button> : null}
-                {canUpdate && ["PAUSED", "CANCELLED"].includes(String(sub.status).toUpperCase()) ? <Button variant="outline" size="sm" disabled={statusMutation.isPending} aria-label={`Reactivate ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "reactivate")}><Play size={14} /></Button> : null}
-                {canUpdate && !["CANCELLED", "EXPIRED"].includes(String(sub.status).toUpperCase()) ? <Button variant="outline" size="sm" disabled={statusMutation.isPending} aria-label={`Cancel ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "cancel")}><XCircle size={14} /></Button> : null}
-              </div>
+          {filtered.length ? (
+            <div className="table-wrap rv" style={{ "--i": 2 } as CSSProperties}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Subscription</th>
+                    <th>Plan</th>
+                    <th>Status</th>
+                    <th className="num">MRR / ARR</th>
+                    <th>Renewal</th>
+                    <th aria-label="Actions" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((sub, i) => (
+                    <tr key={sub.id} className="click" style={{ "--i": i } as CSSProperties} onClick={() => setSelectedId(sub.id)}>
+                      <td className="td-person">
+                        <div className="person">
+                          <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": "var(--accent)" } as CSSProperties}><Icon name="layers" size={17} /></span>
+                          <div>
+                            <strong>{sub.subscriptionNumber || sub.id}</strong>
+                            <small>{sub.client?.clientName || "Account"} · {sub.project?.organizationName || sub.project?.name || "No deal"}</small>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{sub.planName}</td>
+                      <td><FinChip tone={statusTone(sub.status)}>{String(sub.status).replace("_", " ")}</FinChip></td>
+                      <td className="num nowrap">{money(sub.mrr)} / {money(sub.arr)}</td>
+                      <td className="muted nowrap">{dateLabel(sub.renewalDate)}</td>
+                      <td className="td-menu" onClick={(event) => event.stopPropagation()}>
+                        <div className="fin-row-actions">
+                          <Button variant="ghost" size="icon" aria-label={`View ${sub.subscriptionNumber || "subscription"}`} onClick={() => setSelectedId(sub.id)}><Icon name="eye" size={16} /></Button>
+                          {canUpdate ? <Button variant="ghost" size="icon" aria-label={`Edit ${sub.subscriptionNumber || "subscription"}`} onClick={() => editSubscription(sub)}><Icon name="pencil" size={16} /></Button> : null}
+                          {canUpdate && ["ACTIVE", "TRIAL", "PAST_DUE"].includes(String(sub.status).toUpperCase()) ? <Button variant="ghost" size="icon" disabled={statusMutation.isPending} aria-label={`Pause ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "pause")}><Icon name="pause" size={16} /></Button> : null}
+                          {canUpdate && ["PAUSED", "CANCELLED"].includes(String(sub.status).toUpperCase()) ? <Button variant="ghost" size="icon" disabled={statusMutation.isPending} aria-label={`Reactivate ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "reactivate")}><Icon name="play" size={16} /></Button> : null}
+                          {canUpdate && !["CANCELLED", "EXPIRED"].includes(String(sub.status).toUpperCase()) ? <Button variant="ghost" size="icon" disabled={statusMutation.isPending} aria-label={`Cancel ${sub.subscriptionNumber || "subscription"}`} onClick={() => updateStatus(sub.id, "cancel")}><Icon name="close" size={16} /></Button> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
-          {!filtered.length && <div className="p-8 text-center text-sm text-muted-foreground">No subscriptions match these filters.</div>}
-        </div>
-        {(pageInfo?.totalPages || 0) > 1 ? <div className="mt-4 flex items-center justify-end gap-3"><Button variant="outline" disabled={page <= 1 || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current - 1)}>Previous</Button><span className="text-sm text-muted-foreground">Page {pageInfo?.page || page} of {pageInfo?.totalPages}</span><Button variant="outline" disabled={!pageInfo?.hasNextPage || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current + 1)}>Next</Button></div> : null}
+          ) : (
+            <FinEmpty icon="layers" title="No subscriptions match these filters." body="Try another search, or clear the filters." />
+          )}
+        {(pageInfo?.totalPages || 0) > 1 ? <div className="pager"><span>Page <b>{pageInfo?.page || page}</b> of <b>{pageInfo?.totalPages}</b></span><div className="pager-btns"><Button variant="outline" size="sm" disabled={page <= 1 || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current - 1)}>Previous</Button><Button variant="outline" size="sm" disabled={!pageInfo?.hasNextPage || subscriptionsQuery.isFetching} onClick={() => setPage((current) => current + 1)}>Next</Button></div></div> : null}
+        </FinCard>
         </>}
-      </main>
+    </FinPage>
 
       <Dialog open={Boolean(selectedId)} onOpenChange={(open) => !open && setSelectedId(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-5xl">
@@ -202,10 +248,10 @@ export default function SubscriptionsPage() {
             <div className="rounded-lg border border-destructive p-6 text-center"><AlertCircle className="mx-auto mb-2 text-destructive" size={24} /><p className="font-medium">Unable to load subscription details</p><Button variant="outline" className="mt-3" onClick={() => detailQuery.refetch()}>Try Again</Button></div>
           ) : <Tabs defaultValue="overview">
             <TabsList className="flex w-full justify-start overflow-x-auto">{["Overview", "Invoices", "Account Payments", "Renewal Tasks", "Activity Timeline"].map((tab) => <TabsTrigger key={tab} value={tab.toLowerCase().replace(/\s+/g, "-")}>{tab}</TabsTrigger>)}</TabsList>
-            <TabsContent value="overview" className="grid grid-cols-2 gap-3 pt-4 md:grid-cols-3">{["billingCycle", "status", "seats", "setupFee", "discountAmount", "taxRate", "paymentTerms", "startDate", "renewalDate"].map((key) => <div key={key} className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">{key}</p><p className="font-medium text-foreground">{key.includes("Date") ? dateLabel(detail?.[key]) : String(detail?.[key] ?? "-")}</p></div>)}</TabsContent>
+            <TabsContent value="overview" className="grid grid-cols-2 gap-3 pt-4 md:grid-cols-3">{OVERVIEW_FIELDS.map(({ key, label, kind }) => <div key={key} className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium text-foreground">{overviewValue(detail?.[key], kind)}</p></div>)}</TabsContent>
             <TabsContent value="invoices" className="pt-4">{detail?.invoice ? <div className="rounded-lg border border-border p-4"><p className="font-medium">{detail.invoice.invoiceNumber}</p><p className="text-sm text-muted-foreground">{detail.invoice.status} · {money(detail.invoice.total)}</p></div> : <p className="text-sm text-muted-foreground">No invoice linked.</p>}</TabsContent>
-            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-muted-foreground">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-border p-4"><p className="font-medium">{money(payment.amount)} · {payment.paymentMethod}</p><p className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
-            <TabsContent value="renewal-tasks" className="space-y-3 pt-4">{(detail?.renewalTasks || []).map((task: any) => <div key={task.id} className="rounded-lg border border-border p-4"><p className="font-medium">{task.title}</p><p className="text-sm text-muted-foreground">{task.status} · Due {dateLabel(task.dueDate)}</p></div>)}</TabsContent>
+            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-muted-foreground">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).length === 0 ? <p className="text-sm text-muted-foreground">No payments recorded for this account.</p> : null}{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-border p-4"><p className="font-medium">{money(payment.amount)} · {payment.paymentMethod}</p><p className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
+            <TabsContent value="renewal-tasks" className="space-y-3 pt-4">{(detail?.renewalTasks || []).length === 0 ? <p className="text-sm text-muted-foreground">No renewal tasks yet. Use Prepare Renewals to create follow-ups for upcoming renewals.</p> : null}{(detail?.renewalTasks || []).map((task: any) => <div key={task.id} className="rounded-lg border border-border p-4"><p className="font-medium">{task.title}</p><p className="text-sm text-muted-foreground">{task.status} · Due {dateLabel(task.dueDate)}</p></div>)}</TabsContent>
             <TabsContent value="activity-timeline" className="pt-4">{selectedId ? <ActivityTimeline entityType="CustomerSubscription" entityId={selectedId} includeRelated /> : null}</TabsContent>
           </Tabs>}
         </DialogContent>
@@ -220,6 +266,6 @@ export default function SubscriptionsPage() {
         </DialogContent>
       </Dialog>
       <AlertDialog open={Boolean(cancelId)} onOpenChange={(open) => { if (!open) setCancelId(null); }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Cancel subscription?</AlertDialogTitle><AlertDialogDescription>This changes the subscription's billing status. Existing invoices and payments remain on the account.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Keep subscription</AlertDialogCancel><AlertDialogAction onClick={() => { if (cancelId) statusMutation.mutate({ id: cancelId, action: "cancel" }); setCancelId(null); }}>Cancel subscription</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    </div>
+    </>
   );
 }

@@ -76,7 +76,11 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
 import { formatKanbanAssignee } from "./kanban-assignee";
-import "./kanban-reference.css";
+import { getStoredTenant } from "@/features/auth/lib/auth-storage";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Avatar as TAvatar, Card, Chip, Menu, PageHead, Progress as TProgress, SearchInput, Select as TSelect } from "@/components/planora/tpl/ui";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, TplLoading, TplPage } from "./Leads/tpl-kit";
 
 // ============================================
 // TYPES
@@ -181,11 +185,21 @@ const columnIdToStatus: Record<string, string> = {
 };
 
 // ============================================
-// TASK CARD COMPONENT
+// TASK CARD COMPONENT — Planora template Deals.jsx `.dcard`
 // ============================================
+
+const LANE_COLOR: Record<KanbanColumn["color"], string> = {
+  teal: "var(--accent)",
+  gold: "var(--amber)",
+  purple: "var(--blue)",
+  green: "var(--green)",
+};
+const PRIORITY_TONE: Record<string, string> = { low: "muted", medium: "blue", high: "amber", urgent: "red" };
+const PRIORITY_PROGRESS: Record<string, number> = { low: 25, medium: 50, high: 75, urgent: 100 };
 
 const TaskCard = ({
   task,
+  index = 0,
   onEdit,
   onDelete,
   onMove,
@@ -195,6 +209,7 @@ const TaskCard = ({
   canMove,
 }: {
   task: KanbanTask;
+  index?: number;
   onEdit: () => void;
   onDelete: () => void;
   onMove: (newStatus: string) => void;
@@ -219,183 +234,102 @@ const TaskCard = ({
     setIsDragging(false);
   };
 
+  const moves = [
+    { id: "todo", label: "Move to To Do", icon: "clock" },
+    { id: "in-progress", label: "Move to In Progress", icon: "arrowRight" },
+    { id: "review", label: "Move to Review", icon: "eye" },
+    { id: "done", label: "Move to Done", icon: "checkCircle" },
+  ];
+  const menu = [
+    canEdit ? { label: "Edit Task", icon: "edit", run: onEdit } : null,
+    canEdit && canMove ? "divider" : null,
+    ...(canMove ? moves.filter((m) => m.id !== task.status).map((m) => ({ label: m.label, icon: m.icon, run: () => onMove(m.id) })) : []),
+    canDelete && (canEdit || canMove) ? "divider" : null,
+    canDelete ? { label: "Delete Task", icon: "trash", tone: "danger", run: onDelete } : null,
+  ].filter(Boolean);
+  const due = task.dueDate ? new Date(task.dueDate) : null;
+  const dueDays = due && !Number.isNaN(+due) ? Math.round((+new Date(due.toDateString()) - +new Date(new Date().toDateString())) / 86400000) : null;
+  const isDone = task.status === "done";
+
   return (
     <motion.div
       layout
       initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: isDragging ? 0.5 : 1, y: 0 }}
+      animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      whileHover={{ y: -2 }}
     >
-      <div
+      <article
+        className={cn("dcard", isDragging && "is-drag")}
+        style={{ "--i": index } as React.CSSProperties}
         draggable={canMove}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
-        className={cn(
-          "kanban-reference-card group bg-card rounded-card border border-border p-4",
-          canMove && "cursor-grab active:cursor-grabbing",
-          "hover:border-primary/30 hover:shadow-lg  transition-all",
-          isDragging && "shadow-lg rotate-2"
-        )}
+        tabIndex={canEdit ? 0 : undefined}
+        role={canEdit ? "button" : undefined}
+        aria-label={canEdit ? `Edit ${task.title}` : task.title}
+        onClick={canEdit ? onEdit : undefined}
+        onKeyDown={(event) => {
+          if (!canEdit || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+          event.preventDefault();
+          onEdit();
+        }}
       >
-      {/* Drag Handle */}
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
-          <GripVertical
-            size={14}
-            className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
-          />
-          {task.priority && (
-            <span
-              className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase",
-                priorityColors[task.priority].bg,
-                priorityColors[task.priority].text
-              )}
-            >
-              {priorityColors[task.priority].label}
+        <div className="dcard-top">
+          <span className="dcard-title">
+            <strong>{task.title}</strong>
+            {task.description ? <small>{task.description}</small> : null}
+          </span>
+          {menu.length ? (
+            <span onClick={(event) => event.stopPropagation()}>
+              <Menu icon="dotsV" size={18} label={`Actions for ${task.title}`} items={menu} />
+            </span>
+          ) : null}
+        </div>
+        {task.priority || (task.tags && task.tags.length) ? (
+          <div className="lp-chips" style={{ margin: 0 }}>
+            {task.priority ? (
+              <Chip tone={PRIORITY_TONE[task.priority]} dot>
+                {priorityColors[task.priority].label}
+              </Chip>
+            ) : null}
+            {(task.tags || []).slice(0, 3).map((tag) => (
+              <Chip key={tag} tone="muted">
+                #{tag}
+              </Chip>
+            ))}
+            {task.tags && task.tags.length > 3 ? <Chip tone="muted">+{task.tags.length - 3}</Chip> : null}
+          </div>
+        ) : null}
+        {task.priority ? <TProgress value={isDone ? 100 : PRIORITY_PROGRESS[task.priority]} color={LANE_COLOR[columnColor]} thin /> : null}
+        <div className="dcard-foot">
+          <span className={cn("dcard-close", !isDone && dueDays !== null && dueDays < 0 && "late", !isDone && dueDays !== null && dueDays >= 0 && dueDays <= 2 && "soon")}>
+            <TplIcon name={isDone ? "checkCircle" : "calendar"} size={13} />
+            {due && dueDays !== null
+              ? due.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+              : "No due date"}
+          </span>
+          {task.assignee ? (
+            <span data-tip={task.assignee}>
+              <TAvatar name={task.assignee} hue={hueOf(task.assignee)} size={26} />
+            </span>
+          ) : (
+            <span className="muted" style={{ fontSize: 12 }}>
+              Unassigned
             </span>
           )}
         </div>
-
-        {(canEdit || canMove || canDelete) && <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button className="p-1 rounded-md hover:bg-brand-hover opacity-0 group-hover:opacity-100 transition-all">
-              <MoreHorizontal size={14} className="text-muted-foreground" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48 rounded-md">
-            {canEdit && (
-              <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                <Edit3 size={14} className="mr-2" />
-                Edit Task
-              </DropdownMenuItem>
-            )}
-            {canEdit && canMove && <DropdownMenuSeparator />}
-            {canMove && <DropdownMenuItem
-              onClick={() => onMove("todo")}
-              className="rounded-md"
-              disabled={task.status === "todo"}
-            >
-              <Circle size={14} className="mr-2 text-primary" />
-              Move to To Do
-            </DropdownMenuItem>}
-            {canMove && <DropdownMenuItem
-              onClick={() => onMove("in-progress")}
-              className="rounded-md"
-              disabled={task.status === "in-progress"}
-            >
-              <Timer size={14} className="mr-2 text-warning" />
-              Move to In Progress
-            </DropdownMenuItem>}
-            {canMove && <DropdownMenuItem
-              onClick={() => onMove("review")}
-              className="rounded-md"
-              disabled={task.status === "review"}
-            >
-              <AlertCircle size={14} className="mr-2 text-primary" />
-              Move to Review
-            </DropdownMenuItem>}
-            {canMove && <DropdownMenuItem
-              onClick={() => onMove("done")}
-              className="rounded-md"
-              disabled={task.status === "done"}
-            >
-              <CheckCircle2 size={14} className="mr-2 text-success" />
-              Move to Done
-            </DropdownMenuItem>}
-            {canDelete && (canEdit || canMove) && <DropdownMenuSeparator />}
-            {canDelete && <DropdownMenuItem
-              onClick={onDelete}
-              className="rounded-md text-destructive focus:text-destructive focus:bg-destructive"
-            >
-              <Trash2 size={14} className="mr-2" />
-              Delete Task
-            </DropdownMenuItem>}
-          </DropdownMenuContent>
-        </DropdownMenu>}
-      </div>
-
-      {/* Task Title */}
-      <h4 className="font-semibold text-foreground mb-2 line-clamp-2">
-        {task.title}
-      </h4>
-
-      {/* Description */}
-      {task.description && (
-        <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
-          {task.description}
-        </p>
-      )}
-
-      {/* Tags */}
-      {task.tags && task.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1 mb-3">
-          {task.tags.slice(0, 3).map((tag) => (
-            <span
-              key={tag}
-              className={cn(
-                "px-2 py-0.5 rounded-full text-[10px] font-medium",
-                columnColors[columnColor].bg,
-                columnColors[columnColor].text
-              )}
-            >
-              #{tag}
-            </span>
-          ))}
-          {task.tags.length > 3 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-subtle text-muted-foreground">
-              +{task.tags.length - 3}
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Footer */}
-      <div className="flex items-center justify-between pt-3 border-t border-border">
-        {/* Assignee */}
-        {task.assignee ? (
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-full bg-subtle flex items-center justify-center text-foreground text-[10px] font-bold">
-              {task.assignee
-                .split(" ")
-                .map((n) => n[0])
-                .join("")
-                .toUpperCase()}
-            </div>
-            <span className="text-xs text-muted-foreground">{task.assignee}</span>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <User size={12} />
-            <span>Unassigned</span>
-          </div>
-        )}
-
-        {/* Due Date */}
-        {task.dueDate && (
-          <div className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Calendar size={12} />
-            <span>
-              {new Date(task.dueDate).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
-            </span>
-          </div>
-        )}
-      </div>
-      </div>
+      </article>
     </motion.div>
   );
 };
 
 // ============================================
-// KANBAN COLUMN COMPONENT
+// KANBAN COLUMN COMPONENT — template `.lane`
 // ============================================
 
 const KanbanColumnComponent = ({
   column,
+  index = 0,
   onAddTask,
   onEditTask,
   onDeleteTask,
@@ -406,6 +340,7 @@ const KanbanColumnComponent = ({
   canDelete,
 }: {
   column: KanbanColumn;
+  index?: number;
   onAddTask: () => void;
   onEditTask: (task: KanbanTask) => void;
   onDeleteTask: (taskId: string) => void;
@@ -416,64 +351,21 @@ const KanbanColumnComponent = ({
   canDelete: boolean;
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const autoScrollRef = useRef<number | null>(null);
-  const colors = columnColors[column.color];
-  const Icon = column.icon;
 
-  // Auto-scroll when dragging near edges
   const handleDragOver = (e: React.DragEvent) => {
     if (!canUpdate) return;
     e.preventDefault();
     setIsDragOver(true);
-
-    const container = scrollContainerRef.current;
-    if (!container) return;
-
-    const rect = container.getBoundingClientRect();
-    const y = e.clientY - rect.top;
-    const edgeThreshold = 60; // px from edge to trigger scroll
-    const scrollSpeed = 8;
-
-    if (autoScrollRef.current) cancelAnimationFrame(autoScrollRef.current);
-
-    if (y < edgeThreshold) {
-      // Near top — scroll up
-      const doScroll = () => {
-        if (container.scrollTop > 0) {
-          container.scrollTop -= scrollSpeed;
-          autoScrollRef.current = requestAnimationFrame(doScroll);
-        }
-      };
-      autoScrollRef.current = requestAnimationFrame(doScroll);
-    } else if (y > rect.height - edgeThreshold) {
-      // Near bottom — scroll down
-      const doScroll = () => {
-        if (container.scrollTop < container.scrollHeight - container.clientHeight) {
-          container.scrollTop += scrollSpeed;
-          autoScrollRef.current = requestAnimationFrame(doScroll);
-        }
-      };
-      autoScrollRef.current = requestAnimationFrame(doScroll);
-    }
   };
 
-  const handleDragLeave = () => {
-    setIsDragOver(false);
-    if (autoScrollRef.current) {
-      cancelAnimationFrame(autoScrollRef.current);
-      autoScrollRef.current = null;
-    }
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragOver(false);
   };
 
   const handleDrop = (e: React.DragEvent) => {
     if (!canUpdate) return;
     e.preventDefault();
     setIsDragOver(false);
-    if (autoScrollRef.current) {
-      cancelAnimationFrame(autoScrollRef.current);
-      autoScrollRef.current = null;
-    }
     const taskId = e.dataTransfer.getData("taskId");
     const sourceColumn = e.dataTransfer.getData("sourceColumn");
     if (taskId && sourceColumn !== column.id) {
@@ -482,69 +374,32 @@ const KanbanColumnComponent = ({
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={cn(
-        "flex flex-col bg-background/50 rounded-md border-2 border-dashed transition-all h-full",
-        isDragOver
-          ? `${colors.border} ${colors.bg} scale-[1.01] shadow-lg`
-          : "border-transparent"
-      )}
+    <Card
+      className={cn("lane", isDragOver && "over")}
+      d={260 + index * 70}
+      style={{ "--sc": LANE_COLOR[column.color] }}
+      data-column-id={column.id}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* Column Header — sticky so it stays visible while scrolling */}
-      <div
-        className={cn(
-          "p-4 rounded-t-2xl sticky top-0 z-10 bg-background backdrop-blur-sm",
-          colors.header
-        )}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div
-              className={cn(
-                "w-10 h-10 rounded-md flex items-center justify-center",
-                colors.bg
-              )}
-            >
-              <Icon size={18} className={colors.text} />
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground">{column.title}</h3>
-              <p className="text-xs text-muted-foreground">
-                {column.tasks.length} {column.tasks.length === 1 ? "task" : "tasks"}
-              </p>
-            </div>
-          </div>
-
-          {canCreate && <motion.button
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            onClick={onAddTask}
-            className={cn(
-              "p-2 rounded-md transition-colors",
-              colors.bg,
-              "hover:opacity-80"
-            )}
-          >
-            <Plus size={16} className={colors.text} />
-          </motion.button>}
-        </div>
-      </div>
-
-      {/* Tasks Container — scrollable within fixed column height */}
-      <div
-        ref={scrollContainerRef}
-        className="flex-1 p-3 space-y-3 overflow-y-auto custom-scrollbar"
-      >
+      <header className="lane-head rv" style={{ "--i": 0 } as React.CSSProperties}>
+        <span className="lane-name">
+          <i />
+          {column.title}
+          <em>{column.tasks.length}</em>
+        </span>
+        <b>
+          {column.tasks.length} {column.tasks.length === 1 ? "task" : "tasks"}
+        </b>
+      </header>
+      <div className="lane-body">
         <AnimatePresence mode="popLayout">
-          {column.tasks.map((task) => (
+          {column.tasks.map((task, i) => (
             <TaskCard
               key={task.id}
               task={task}
+              index={i}
               columnColor={column.color}
               onEdit={() => onEditTask(task)}
               onDelete={() => onDeleteTask(task.id)}
@@ -555,60 +410,20 @@ const KanbanColumnComponent = ({
             />
           ))}
         </AnimatePresence>
-
-        {/* Drop zone hint when dragging */}
-        {canUpdate && isDragOver && column.tasks.length > 0 && (
-          <div className={cn(
-            "border-2 border-dashed rounded-lg p-4 text-center text-sm font-medium transition-all",
-            colors.border, colors.text
-          )}>
-            Drop here to move to {column.title}
+        {column.tasks.length === 0 ? (
+          <div className="lane-empty">
+            <TplIcon name={column.id === "done" ? "trophy" : "board"} size={18} />
+            {canUpdate && isDragOver ? `Drop here to add to ${column.title}` : "No tasks yet"}
           </div>
-        )}
-
-        {/* Empty State */}
-        {column.tasks.length === 0 && !isDragOver && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex flex-col items-center justify-center py-12 text-center"
-          >
-            <div
-              className={cn(
-                "w-16 h-16 rounded-md flex items-center justify-center mb-4",
-                colors.bg
-              )}
-            >
-              <Icon size={24} className={cn(colors.text, "opacity-50")} />
-            </div>
-            <p className="text-muted-foreground text-sm mb-3">No tasks yet</p>
-            {canCreate && (
-              <button
-                onClick={onAddTask}
-                className={cn(
-                  "text-sm font-medium flex items-center gap-1 transition-colors",
-                  colors.text,
-                  "hover:opacity-80"
-                )}
-              >
-                <Plus size={14} />
-                Add a task
-              </button>
-            )}
-          </motion.div>
-        )}
-
-        {/* Empty drop zone */}
-        {canUpdate && column.tasks.length === 0 && isDragOver && (
-          <div className={cn(
-            "border-2 border-dashed rounded-lg p-8 text-center text-sm font-medium",
-            colors.border, colors.text
-          )}>
-            Drop here to add to {column.title}
-          </div>
-        )}
+        ) : null}
+        {canUpdate && isDragOver && column.tasks.length > 0 ? <div className="lane-drop">Drop here to move to {column.title}</div> : null}
       </div>
-    </motion.div>
+      {canCreate ? (
+        <button type="button" className="lane-add" onClick={onAddTask}>
+          <TplIcon name="plus" size={15} stroke={2.4} /> Add a task
+        </button>
+      ) : null}
+    </Card>
   );
 };
 
@@ -655,7 +470,8 @@ const TaskDialog = ({
         tags: task.tags?.join(", ") || "",
         assigneeId: task.assigneeId || "",
         assignee: task.assignee || "",
-        dueDate: task.dueDate || "",
+        // The date input needs YYYY-MM-DD; the API returns a full ISO timestamp.
+        dueDate: task.dueDate ? String(task.dueDate).slice(0, 10) : "",
       });
     } else {
       setFormData({
@@ -1139,6 +955,7 @@ const KanbanPage: React.FC = () => {
       });
       return;
     }
+    if (!window.confirm("Delete this task? This cannot be undone.")) return;
 
     try {
       await deleteKanbanTask(taskId);
@@ -1248,6 +1065,18 @@ const KanbanPage: React.FC = () => {
     setIsDialogOpen(true);
   };
 
+  /* The top bar's "Add Task" action and priority filter. */
+  useEffect(() => {
+    const onCreate = () => openAddDialog();
+    const onPriority = (event: Event) => setFilterPriority((event as CustomEvent<string>).detail || "all");
+    window.addEventListener("zodo:pipeline-create", onCreate);
+    window.addEventListener("zodo:pipeline-priority", onPriority);
+    return () => {
+      window.removeEventListener("zodo:pipeline-create", onCreate);
+      window.removeEventListener("zodo:pipeline-priority", onPriority);
+    };
+  });
+
   // Filter tasks
   const getFilteredColumns = () => {
     return columns.map((col) => ({
@@ -1269,249 +1098,111 @@ const KanbanPage: React.FC = () => {
   // Loading State
   if (loading) {
     return (
-      <div className="min-h-full">
-        <main
-          className={cn(
-            "flex-1 transition-all duration-300 flex items-center justify-center"
-          )}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="text-center"
-          >
-            <div className="w-16 h-16 rounded-md bg-primary/10 flex items-center justify-center mx-auto mb-4">
-              <Loader2 className="w-8 h-8 text-primary animate-spin" />
-            </div>
-            <p className="text-muted-foreground font-medium">Loading Task Pipeline...</p>
-          </motion.div>
-        </main>
-      </div>
+      <TplPage root="lp-page kanban-page" testId="task-pipeline-page">
+        <PageHead eyebrow="Project management" title="Task pipeline" sub="Loading Task Pipeline..." />
+        <Card>
+          <TplLoading rows={4} />
+        </Card>
+      </TplPage>
     );
   }
 
+  const filteredColumns = getFilteredColumns();
+  const doneCount = columns.find((column) => column.id === "done")?.tasks.length ?? 0;
+
   return (
-    <div className="kanban-reference-page flex min-h-full flex-col">
+    <TplPage root="lp-page kanban-page" testId="task-pipeline-page">
+        <PageHead
+          eyebrow="Project management"
+          title="Task pipeline"
+          sub={`Visualize, manage and move tasks effortlessly across your workflow. You have ${totalTasks} ${totalTasks === 1 ? "task" : "tasks"} across all columns.`}
+        >
+          <NotificationBell iconSize={18} />
+          {canCreateTasks && !isMobile ? (
+            <button type="button" className="btn accent" onClick={() => openAddDialog()}>
+              <TplIcon name="plus" size={17} stroke={2.4} /> Add Task
+            </button>
+          ) : null}
+        </PageHead>
 
-      <main
-        className={cn(
-          "flex flex-1 flex-col transition-all duration-300"
-        )}
-      >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border/50">
-          <div className="crm-toolbar-row flex-wrap gap-3 px-4 py-3 sm:px-6">
-            {/* Left Section - Search */}
-            <div className="crm-toolbar-actions gap-4">
-              <div className="crm-toolbar-search w-full sm:w-auto">
-                <Search className="crm-toolbar-search-icon" />
-                <input
-                  type="text"
-                  placeholder="Search tasks..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className={cn(
-                    "crm-toolbar-search-input pr-4",
-                    isMobile ? "w-full" : "w-64"
-                  )}
-                />
-              </div>
+        <KpiRow
+          cards={[
+            {
+              id: "total",
+              label: "Total Tasks",
+              icon: "layers",
+              value: totalTasks,
+              note: "Across all columns",
+              color: "var(--accent)",
+              bars: columns.map((column) => column.tasks.length),
+            },
+            ...columns.map((column) => ({
+              id: column.id,
+              label: column.title,
+              icon: column.id === "done" ? "checkCircle" : column.id === "review" ? "eye" : column.id === "in-progress" ? "clock" : "list",
+              value: column.tasks.length,
+              note: `${totalTasks ? Math.round((column.tasks.length / totalTasks) * 100) : 0}% of total`,
+              color: LANE_COLOR[column.color],
+              ring: totalTasks ? column.tasks.length / totalTasks : 0,
+            })),
+          ]}
+        />
 
-              {/* Priority Filter */}
-              {isMobile ? (
-                <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary" onClick={() => setFiltersOpen(true)}>
-                  <Filter size={16} />
-                </Button>
-              ) : (
-                <Select value={filterPriority} onValueChange={setFilterPriority}>
-                  <SelectTrigger className="w-40 h-11 rounded-xl border-border bg-card text-foreground shadow-sm">
-                    <div className="flex items-center gap-2">
-                      <Filter size={14} className="text-muted-foreground" />
-                      <SelectValue placeholder="All Priorities" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent className="rounded-md">
-                    <SelectItem value="all" className="rounded-md">
-                      All Priorities
-                    </SelectItem>
-                    <SelectItem value="urgent" className="rounded-md">
-                      Urgent
-                    </SelectItem>
-                    <SelectItem value="high" className="rounded-md">
-                      High
-                    </SelectItem>
-                    <SelectItem value="medium" className="rounded-md">
-                      Medium
-                    </SelectItem>
-                    <SelectItem value="low" className="rounded-md">
-                      Low
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
-
-            {/* Right Section */}
-            <div className="crm-toolbar-actions">
-              {canCreateTasks && <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => openAddDialog()}
-                className={cn(
-                  "crm-toolbar-button crm-toolbar-button-primary",
-                  isMobile && "hidden"
-                )}
-              >
-                <Plus size={16} />
-                <span>Add Task</span>
-              </motion.button>}
-
-              <NotificationBell
-                buttonClassName="border-0 bg-subtle p-2.5 text-muted-foreground hover:bg-border"
-                iconSize={18}
+        <Card className="ct-table-card" d={200}>
+          <div className="toolbar" style={{ marginBottom: 0 }}>
+            <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search tasks..." />
+            <span className="grow" />
+            {isMobile ? (
+              <button type="button" className="btn outline" onClick={() => setFiltersOpen(true)} aria-label="Filter board">
+                <TplIcon name="filter" size={16} />
+                {filterPriority !== "all" ? <Chip tone="accent">1</Chip> : null}
+              </button>
+            ) : (
+              <TSelect
+                value={filterPriority}
+                onChange={setFilterPriority}
+                icon="filter"
+                label="Priority"
+                align="right"
+                options={[
+                  { value: "all", label: "All Priorities" },
+                  { value: "urgent", label: "Urgent" },
+                  { value: "high", label: "High" },
+                  { value: "medium", label: "Medium" },
+                  { value: "low", label: "Low" },
+                ]}
               />
-
-              {/* User Avatar */}
-              <div className="flex items-center gap-3 pl-3 ml-3 border-l border-border">
-                <div className="text-right hidden sm:block">
-                  <p className="text-sm font-semibold text-foreground">
-                    {user ? `${user.firstName} ${user.lastName}` : "Guest User"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">Administrator</p>
-                </div>
-                <div className="h-11 w-11 rounded-md bg-primary flex items-center justify-center text-foreground font-bold shadow-card">
-                  {user
-                    ? (user.firstName[0] + user.lastName[0]).toUpperCase()
-                    : "GU"}
-                </div>
-              </div>
-            </div>
+            )}
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              {doneCount} of {totalTasks} done
+            </span>
           </div>
-        </header>
+        </Card>
 
-        {/* ============================================ */}
-        {/* MAIN CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell flex-1">
-          {/* Reference hero */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="kanban-reference-hero relative overflow-hidden rounded-3xl bg-[#F1F5F9] p-8"
-          >
-            <div className="absolute top-0 right-0 w-64 h-64 bg-violet-500/10 rounded-full blur-3xl" />
-            <div className="absolute bottom-0 left-1/2 w-48 h-48 bg-indigo-500/10 rounded-full blur-3xl" />
-            <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-              <div>
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.2 }}
-                  className="kanban-reference-eyebrow flex items-center gap-2 mb-3"
-                >
-                  <Sparkles size={20} className="text-violet-600" />
-                  <span className="text-violet-600 text-sm font-medium">
-                    Project Management
-                  </span>
-                </motion.div>
-                <div className="kanban-reference-title-row">
-                  <h1 className="text-3xl lg:text-4xl font-bold text-[#0F172A] mb-2">
-                    <span className="text-violet-600">Kanban</span> Board
-                  </h1>
-                </div>
-                <p className="text-[#475569] text-lg max-w-xl">Visualize, manage and move tasks effortlessly across your workflow. You have {totalTasks} {totalTasks === 1 ? "task" : "tasks"} across all columns.</p>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Reference stat grid */}
-          <div className="kb-stat-grid kanban-reference-stats grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            {[{ id: "total", title: "Total Tasks", tasks: columns.flatMap((column) => column.tasks), color: "purple", icon: Sparkles }, ...columns].map((item, index) => {
-              const Icon = item.icon;
-              const count = item.tasks.length;
-              return <motion.div key={item.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * .04 }} className="kanban-reference-stat-card rounded-md border border-[rgba(15,23,42,0.06)] bg-white p-4">
-                <div className="flex items-center justify-between gap-3"><div><p className="text-xs text-[#85859e]">{item.title}</p><strong className="mt-1 block text-2xl text-[#1a1a2e]">{count}</strong><span className="text-[10px] text-[#aaaabd]">{item.id === "total" ? "Across all columns" : `${totalTasks ? Math.round(count / totalTasks * 100) : 0}% of total`}</span></div><div className={cn("grid h-10 w-10 place-items-center rounded-full", columnColors[item.color as keyof typeof columnColors]?.bg || "bg-[#f1efff]")}><Icon size={17} className={columnColors[item.color as keyof typeof columnColors]?.text || "text-[#6c5ce7]"}/></div></div>
-              </motion.div>;
-            })}
-          </div>
-
-          {/* Kanban Columns — viewport-height constrained so all columns are equal */}
-          {isMobile ? (
-            <div className="flex gap-4 overflow-x-auto pb-4">
-              {getFilteredColumns().map((column, index) => (
-                <motion.div
-                  key={column.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 * index }}
-                  className="min-w-[300px] max-w-[300px] flex-shrink-0"
-                >
-                  <KanbanColumnComponent
-                    column={column}
-                    onAddTask={() => openAddDialog(column.id)}
-                    onEditTask={openEditDialog}
-                    onDeleteTask={handleDeleteTask}
-                    onMoveTask={handleMoveTask}
-                    onDrop={handleMoveTask}
-                    canCreate={canCreateTasks}
-                    canUpdate={canUpdateTasks}
-                    canDelete={canDeleteTasks}
-                  />
-                </motion.div>
-              ))}
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-6" style={{ height: 'calc(100vh - 320px)', minHeight: '400px' }}>
-              {getFilteredColumns().map((column, index) => (
-                <motion.div
-                  key={column.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 * index }}
-                  className="h-full"
-                >
-                  <KanbanColumnComponent
-                    column={column}
-                    onAddTask={() => openAddDialog(column.id)}
-                    onEditTask={openEditDialog}
-                    onDeleteTask={handleDeleteTask}
-                    onMoveTask={handleMoveTask}
-                    onDrop={handleMoveTask}
-                    canCreate={canCreateTasks}
-                    canUpdate={canUpdateTasks}
-                    canDelete={canDeleteTasks}
-                  />
-                </motion.div>
-              ))}
-            </div>
-          )}
+        <div className="lanes">
+          {filteredColumns.map((column, index) => (
+            <KanbanColumnComponent
+              key={column.id}
+              column={column}
+              index={index}
+              onAddTask={() => openAddDialog(column.id)}
+              onEditTask={openEditDialog}
+              onDeleteTask={handleDeleteTask}
+              onMoveTask={handleMoveTask}
+              onDrop={handleMoveTask}
+              canCreate={canCreateTasks}
+              canUpdate={canUpdateTasks}
+              canDelete={canDeleteTasks}
+            />
+          ))}
         </div>
 
-      </main>
-
-      <footer className="shrink-0 border-t border-border bg-card px-6 py-4">
-        <div className="flex flex-col items-center justify-between gap-4 text-sm text-muted-foreground sm:flex-row">
-          <div className="flex flex-wrap items-center justify-center gap-2 text-center sm:justify-start sm:text-left">
-            <span>© {new Date().getFullYear()}</span>
-            <span className="font-semibold text-foreground">Yoursoft</span>
-            <span className="font-semibold text-primary">Digital</span>
-            <span>• All rights reserved</span>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:justify-end">
-            <a href="/privacy-policy" className="transition-colors hover:text-primary">
-              Privacy
-            </a>
-            <a href="/terms-of-service" className="transition-colors hover:text-primary">
-              Terms
-            </a>
-            <a href="/help" className="transition-colors hover:text-primary">
-              Support
-            </a>
-          </div>
-        </div>
-      </footer>
+        <p className="lp-muted" style={{ textAlign: "center" }}>
+          © {new Date().getFullYear()} {getStoredTenant()?.name?.trim() || "Zodo"} · All rights reserved ·{" "}
+          <a href="/privacy-policy" className="lp-link">Privacy</a> ·{" "}
+          <a href="/terms-of-service" className="lp-link">Terms</a> ·{" "}
+          <a href="/help" className="lp-link">Support</a>
+        </p>
 
       {isMobile && canCreateTasks && (
         <MobileCreateFab
@@ -1587,7 +1278,7 @@ const KanbanPage: React.FC = () => {
           background: hsl(var(--primary) / 0.5);
         }
       `}</style>
-    </div>
+    </TplPage>
   );
 };
 

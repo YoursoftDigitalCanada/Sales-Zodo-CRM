@@ -4,16 +4,31 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Index from "./Index";
 
-const { fetchDashboardData, loadAllDeals, getNotifications, canAccessModule } = vi.hoisted(() => ({
+const { fetchDashboardData, loadAllDeals, getNotifications, canAccessModule, getTasks, getCalendarEvents, getEmployees, getInvoices, getCalls } = vi.hoisted(() => ({
   fetchDashboardData: vi.fn(),
   loadAllDeals: vi.fn(),
   getNotifications: vi.fn(),
   canAccessModule: vi.fn(),
+  getTasks: vi.fn(),
+  getCalendarEvents: vi.fn(),
+  getEmployees: vi.fn(),
+  getInvoices: vi.fn(),
+  getCalls: vi.fn(),
 }));
 
 vi.mock("@/features/dashboard", () => ({ fetchDashboardData }));
 vi.mock("./deal-list", () => ({ loadAllDeals }));
-vi.mock("@/features/notifications", () => ({ getNotifications, markAllAsRead: vi.fn() }));
+vi.mock("@/features/notifications", () => ({
+  getNotifications,
+  markAllAsRead: vi.fn(),
+  markNotificationAsRead: vi.fn(),
+  deleteNotification: vi.fn(),
+}));
+vi.mock("@/features/tasks", () => ({ getTasks, updateTaskStatus: vi.fn() }));
+vi.mock("@/features/calendar", () => ({ getCalendarEvents }));
+vi.mock("@/features/users", () => ({ getEmployees }));
+vi.mock("@/features/invoices", () => ({ getInvoices }));
+vi.mock("@/features/engagement/services/engagement-service", () => ({ getCalls }));
 vi.mock("@/features/leads", () => ({ updateLeadStatus: vi.fn() }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/hooks/useIsMobile", () => ({ default: () => ({ isMobile: false }) }));
@@ -28,6 +43,8 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 vi.mock("@/lib/access-control", () => ({
   canAccessFeature: () => true,
   canAccessModule,
+  canAccessAnyPermission: () => true,
+  canAccessPermission: () => true,
   canPerformAction: () => true,
 }));
 vi.mock("@/lib/public-product-config", () => ({ isRoofingProductVariant: false }));
@@ -47,12 +64,22 @@ describe("Sales dashboard deal KPIs", () => {
       removeItem: (key: string) => storage.delete(key),
       clear: () => storage.clear(),
     });
+    // CountUp writes final values straight away when motion is reduced.
+    document.documentElement.dataset.motion = "reduced";
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     fetchDashboardData.mockReset();
     loadAllDeals.mockReset();
     getNotifications.mockReset().mockResolvedValue([]);
+    getTasks.mockReset().mockResolvedValue([]);
+    getCalendarEvents.mockReset().mockResolvedValue([]);
+    getEmployees.mockReset().mockResolvedValue([]);
+    getInvoices.mockReset().mockResolvedValue([]);
+    getCalls.mockReset().mockResolvedValue([]);
     canAccessModule.mockReset().mockReturnValue(true);
   });
 
@@ -60,6 +87,7 @@ describe("Sales dashboard deal KPIs", () => {
     if (root) await act(async () => root.unmount());
     container?.remove();
     vi.unstubAllGlobals();
+    delete document.documentElement.dataset.motion;
     vi.useRealTimers();
   });
 
@@ -85,25 +113,28 @@ describe("Sales dashboard deal KPIs", () => {
 
     await act(async () => root.render(<Index />));
 
-    const kpiSection = [...container.querySelectorAll("section")].find((section) => section.textContent?.includes("Open Deals") && section.textContent?.includes("Won Deals"));
-    expect(kpiSection).toBeDefined();
+    const kpiSection = container.querySelector('section[aria-label="Key metrics"]');
+    expect(kpiSection).not.toBeNull();
     const kpi = (label: string) => [...kpiSection!.querySelectorAll("button")].find((button) => button.textContent?.includes(label));
-    expect(kpi("New Leads")?.textContent).toContain("1");
-    expect(kpi("Open Deals")?.textContent).toContain("2");
-    expect(kpi("Won Deals")?.textContent).toContain("3");
-    expect(kpi("Won Deals")?.textContent).toContain("+100%");
-    expect(kpi("Open Tasks")?.textContent).toContain("5");
+    expect(kpi("New leads")?.textContent).toContain("1");
+    expect(kpi("Deals won")?.textContent).toContain("3");
+    expect(kpi("Deals won")?.textContent).toContain("100%");
+    expect(kpi("Win rate")?.textContent).toContain("75.0%");
     expect(kpi("Tasks Due")).toBeUndefined();
     expect(loadAllDeals).toHaveBeenCalledOnce();
 
-    const pipelineHeading = [...container.querySelectorAll("h2")].find((heading) => heading.textContent === "Sales Pipeline");
+    // Open tasks: the backend's pending-task count, on the Today tasks card.
+    const tasksCard = container.querySelector(".tasks-card");
+    expect([...(tasksCard?.querySelectorAll("button") ?? [])].some((button) => button.textContent?.trim() === "5 open")).toBe(true);
+
+    const pipelineHeading = [...container.querySelectorAll("h3")].find((heading) => heading.textContent === "Sales pipeline");
     const pipeline = pipelineHeading?.closest("section");
     expect(pipeline?.textContent).toContain("2 open deals · $62,500 pipeline value");
     expect(pipeline?.textContent).toContain("Demo deal");
     expect(pipeline?.textContent).toContain("$42,500");
     expect(pipeline?.textContent).not.toContain("Converted Lead");
     const pipelineButtons = [...(pipeline?.querySelectorAll("button") ?? [])];
-    expect(pipelineButtons.find((button) => button.textContent?.includes("Open Pipeline"))).toBeDefined();
+    expect(pipelineButtons.find((button) => button.textContent?.includes("Open pipeline"))).toBeDefined();
     expect(pipelineButtons.find((button) => button.textContent?.includes("Demo deal"))?.textContent).toContain("$42,500");
     expect(pipelineButtons.find((button) => button.textContent?.includes("Won one"))).toBeDefined();
   });
@@ -118,8 +149,9 @@ describe("Sales dashboard deal KPIs", () => {
 
     await act(async () => root.render(<Index />));
 
-    expect(container.textContent).toContain("No upcoming activities.");
-    expect(container.textContent).toContain("No open tasks.");
+    expect(container.textContent).toContain("No meetings");
+    expect(container.textContent).toContain("Nothing due today");
+    expect(container.textContent).toContain("0 open");
     expect(container.textContent).toContain("No lead sources yet.");
     expect(container.textContent).not.toContain("Website100%");
     expect(container.textContent).not.toContain("May 16");
@@ -137,11 +169,12 @@ describe("Sales dashboard deal KPIs", () => {
 
     await act(async () => root.render(<Index />));
 
-    expect(container.textContent).toContain("Sales Pipeline");
-    expect(container.textContent).toContain("Recent Deals");
-    expect(container.textContent).not.toContain("Upcoming Activities");
-    expect(container.textContent).not.toContain("Sales Highlights");
-    expect(container.textContent).not.toContain("Deal Sources");
+    expect(container.textContent).toContain("Sales pipeline");
+    expect(container.textContent).toContain("Recent deals");
+    expect(container.textContent).not.toContain("No meetings");
+    expect(container.textContent).not.toContain("Today tasks");
+    expect(container.textContent).not.toContain("Sales highlights");
+    expect(container.textContent).not.toContain("Lead sources");
     expect(container.textContent).not.toContain("Let AI work for you");
     expect([...container.querySelectorAll("button")].some((button) => button.textContent === "Ask AI")).toBe(false);
   });

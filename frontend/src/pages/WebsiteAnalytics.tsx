@@ -5,7 +5,8 @@ import rrwebPlayer from "rrweb-player";
 import "rrweb-player/dist/style.css";
 import { Activity, AlertTriangle, Bot, ChevronDown, Clock, Copy, Eye, Globe2, MessageSquare, MousePointerClick, Plus, RefreshCw, Search, Share2, SlidersHorizontal, Sparkles, Star, Tags, Wifi, X, LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
+import { Card as TplCard, Chip } from "@/components/planora/tpl/ui";
+import { Icon as TplIcon, TplAlert, TplHead, TplKpis, TplLoading, TplPage } from "@/pages/workspace-tpl/parts";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -105,6 +106,7 @@ import { getReplayUnavailableState } from "@/features/website-analytics/utils/re
 import { getWebsiteTrackingState } from "@/features/website-analytics/utils/tracking-status";
 import { getWebsiteAnalyticsActionDateRange } from "@/features/website-analytics/utils/action-date-range";
 import { toast } from "@/hooks/use-toast";
+import { downloadCsv } from "@/components/planora/tpl/files";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 type WebsiteAnalyticsWriteAction = "create" | "update" | "delete";
@@ -171,6 +173,19 @@ function severityBadgeVariant(severity?: string) {
   return severity === "HIGH" ? "destructive" : severity === "MEDIUM" ? "default" : "secondary";
 }
 
+const STAT_TONE: Record<string, string> = {
+  teal: "var(--accent)",
+  gold: "var(--amber)",
+  navy: "var(--ink-2)",
+  purple: "var(--accent)",
+  green: "var(--green)",
+  red: "var(--red)",
+  blue: "var(--blue)",
+  orange: "var(--amber)",
+  rose: "var(--pink)",
+};
+
+/** Template Contacts KPI tile (`.ct-kpi`) used for every analytics stat. */
 const StatCard = ({
   title,
   value,
@@ -187,62 +202,19 @@ const StatCard = ({
   color: "teal" | "gold" | "navy" | "purple" | "green" | "red" | "blue" | "orange" | "rose";
   trend?: { value: number; positive: boolean };
   delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-purple-500", light: "bg-purple-500/10", text: "text-purple-500" },
-    green: { bg: "bg-green-500", light: "bg-green-500/10", text: "text-green-500" },
-    red: { bg: "bg-red-500", light: "bg-red-500/10", text: "text-red-500" },
-    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-blue-500" },
-    orange: { bg: "bg-orange-500", light: "bg-orange-500/10", text: "text-orange-600" },
-    rose: { bg: "bg-rose-500", light: "bg-rose-500/10", text: "text-rose-600" },
-  };
-
-  const selectedColor = colorClasses[color] || colorClasses.teal;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.4 }}
-      className="rounded-2xl border border-border bg-card p-6 shadow-sm relative overflow-hidden group"
-    >
-      <div className="absolute top-0 right-0 -mt-4 -mr-4 h-24 w-24 rounded-full bg-gradient-to-br from-transparent to-black/5 opacity-0 group-hover:opacity-100 transition-opacity blur-2xl" />
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <div className="mt-2 flex items-baseline gap-2">
-            <h3 className="text-3xl font-bold text-foreground tracking-tight">{value}</h3>
-            {trend && (
-              <span
-                className={cn(
-                  "text-xs font-semibold px-2 py-0.5 rounded-full",
-                  trend.positive
-                    ? "text-emerald-700 bg-emerald-50"
-                    : "text-rose-700 bg-rose-50"
-                )}
-              >
-                {trend.positive ? "+" : "-"}{trend.value}%
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-        <div
-          className={cn(
-            "flex h-12 w-12 items-center justify-center rounded-xl",
-            selectedColor.light,
-            selectedColor.text
-          )}
-        >
-          <Icon size={24} strokeWidth={1.5} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
+}) => (
+  <TplCard className="ct-kpi" d={Math.round(delay * 1000)} style={{ "--kc": STAT_TONE[color] ?? "var(--accent)" }}>
+    <span className="ct-kpi-ic"><Icon size={20} strokeWidth={2} /></span>
+    <div>
+      <small>{title}</small>
+      <strong>
+        {value}
+        {trend ? <Chip tone={trend.positive ? "green" : "red"} className="wtp-trend">{trend.positive ? "+" : "-"}{trend.value}%</Chip> : null}
+      </strong>
+      <em>{subtitle}</em>
+    </div>
+  </TplCard>
+);
 
 const QueryState = ({
   label,
@@ -251,8 +223,8 @@ const QueryState = ({
   label: string;
   query: { isPending: boolean; isError: boolean; refetch: () => Promise<unknown> };
 }) => {
-  if (query.isPending) return <p role="status" className="p-4 text-sm text-muted-foreground">Loading {label}...</p>;
-  if (query.isError) return <div role="alert" className="flex flex-wrap items-center gap-2 border-l-4 border-red-500 bg-red-50 p-4 text-sm text-red-800">Could not load {label}. <Button size="sm" variant="outline" onClick={() => void query.refetch()}>Retry</Button></div>;
+  if (query.isPending) return <TplLoading label={`Loading ${label}...`} />;
+  if (query.isError) return <TplAlert action={<button type="button" className="btn outline sm" onClick={() => void query.refetch()}>Retry</button>}>Could not load {label}.</TplAlert>;
   return null;
 };
 
@@ -532,6 +504,54 @@ export default function WebsiteAnalyticsPage() {
   const storageUsageQuery = useQuery({ queryKey: ["website-analytics", "storage", activeSiteId], queryFn: () => getWebsiteAnalyticsStorageUsage({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) && activeTab === "admin" });
   const ingestionHealthQuery = useQuery({ queryKey: ["website-analytics", "ingestion", activeSiteId], queryFn: () => getWebsiteAnalyticsIngestionHealth({ siteId: activeSiteId }), enabled: Boolean(activeSiteId) && activeTab === "admin" });
 
+  /* The top bar's "Export Report" action: download the Reports tab data (same filters and
+     query cache) as one CSV. */
+  const reportExportRunning = useRef(false);
+  useEffect(() => {
+    const onExport = async () => {
+      if (reportExportRunning.current) return;
+      if (!activeSiteId) {
+        toast({ title: "Nothing to export yet", description: "Add a website and collect some traffic, then export the report." });
+        return;
+      }
+      reportExportRunning.current = true;
+      try {
+        const fetchReport = <T,>(name: string, fn: (params: Record<string, unknown>) => Promise<T>) =>
+          queryClient.fetchQuery({ queryKey: ["website-analytics", name, analyticsFilters], queryFn: () => fn(analyticsFilters) });
+        const [overview, pages, acquisition, behavior, technical, conversions] = await Promise.all([
+          fetchReport("report-overview", getWebsiteAnalyticsReportOverview),
+          fetchReport("report-pages", getWebsiteAnalyticsReportPages),
+          fetchReport("report-acquisition", getWebsiteAnalyticsReportAcquisition),
+          fetchReport("report-behavior", getWebsiteAnalyticsReportBehavior),
+          fetchReport("report-technical", getWebsiteAnalyticsReportTechnical),
+          fetchReport("report-conversions", getWebsiteAnalyticsReportConversions),
+        ]);
+        const rows: Array<{ section: string; item: string; value: unknown }> = [];
+        const o = overview || {};
+        [["Sessions", o.sessions], ["Unique visitors", o.uniqueVisitors], ["Page views", o.pageViews], ["Average duration (ms)", o.averageDurationMs], ["Behavior issues", o.behaviorIssues], ["Funnel conversions", o.funnelConversions]]
+          .forEach(([item, value]) => rows.push({ section: "Overview", item: String(item), value: value ?? "" }));
+        (pages || []).forEach((row: any) => rows.push({ section: "Top pages", item: row.path || "-", value: row.pageViews ?? "" }));
+        (acquisition || []).forEach((row: any) => rows.push({ section: "Acquisition", item: row.name || "-", value: row.sessions ?? "" }));
+        (behavior || []).forEach((row: any) => rows.push({ section: "Behavior issues", item: row.type || "-", value: row.occurrenceCount ?? "" }));
+        (technical || []).forEach((row: any) => rows.push({ section: "Technical errors", item: row.path || "-", value: row.type ?? "" }));
+        (conversions || []).forEach((row: any) => rows.push({ section: "Funnel conversions", item: row.funnel?.name || "-", value: row.conversionRate ?? "" }));
+        downloadCsv(`zodo-website-analytics-${filters.dateFrom || "start"}-to-${filters.dateTo || "today"}`, rows, [
+          { label: "Section", get: (r: any) => r.section },
+          { label: "Item", get: (r: any) => r.item },
+          { label: "Value", get: (r: any) => r.value },
+        ]);
+        toast({ title: "Report exported", description: `${selectedSite?.name || "Website"} analytics saved as CSV.` });
+      } catch (error) {
+        showWebsiteAnalyticsError(error);
+      } finally {
+        reportExportRunning.current = false;
+      }
+    };
+    const listener = () => { void onExport(); };
+    window.addEventListener("zodo:website-analytics-export", listener);
+    return () => window.removeEventListener("zodo:website-analytics-export", listener);
+  }, [activeSiteId, analyticsFilters, filters.dateFrom, filters.dateTo, queryClient, selectedSite?.name]);
+
   const createMutation = useMutation<WebsiteAnalyticsSite, Error, Parameters<typeof createWebsiteAnalyticsSite>[0]>({
     mutationFn: withWebsiteAnalyticsPermission(canCreateWebsiteAnalytics, "create", createWebsiteAnalyticsSite),
     onSuccess: async (site) => {
@@ -608,6 +628,7 @@ export default function WebsiteAnalyticsPage() {
     ),
     onSuccess: async () => {
       setLabelDraft("");
+      toast({ title: "Recording labels saved" });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recordings"] });
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "recording", selectedRecordingId] });
     },
@@ -653,6 +674,7 @@ export default function WebsiteAnalyticsPage() {
     onSuccess: async () => {
       setFilters((current) => ({ ...current, segmentId: "" }));
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "segments"] });
+      toast({ title: "Segment deleted" });
     },
   });
   const defaultSegmentMutation = useMutation({
@@ -829,6 +851,7 @@ export default function WebsiteAnalyticsPage() {
     onSuccess: async () => {
       setSelectedIntegrationId("");
       await queryClient.invalidateQueries({ queryKey: ["website-analytics", "integrations"] });
+      toast({ title: "Integration deleted" });
     },
   });
   const testIntegrationMutation = useMutation<WebsiteAnalyticsWebhookDelivery, Error, string>({
@@ -844,7 +867,19 @@ export default function WebsiteAnalyticsPage() {
   });
   const visitorExportMutation = useMutation<Awaited<ReturnType<typeof exportWebsiteAnalyticsVisitor>>, Error, Parameters<typeof exportWebsiteAnalyticsVisitor>[0]>({
     mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", exportWebsiteAnalyticsVisitor),
-    onSuccess: (data) => setPrivacyExport(data),
+    onSuccess: (data, variables) => {
+      setPrivacyExport(data);
+      // "Export" should hand the visitor's data back as a file, not only render it.
+      const identifier = String(variables.visitorId || variables.externalUserId || "visitor").trim().replace(/[^a-zA-Z0-9_-]/g, "_");
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `visitor-export-${identifier}-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+      toast({ title: "Visitor data exported", description: "The JSON export has been downloaded." });
+    },
   });
   const visitorDeleteMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(canUpdateWebsiteAnalytics, "update", deleteWebsiteAnalyticsVisitor),
@@ -1088,7 +1123,7 @@ export default function WebsiteAnalyticsPage() {
   const renderHeatmapCanvas = (points: WebsiteHeatmapPoint[], snapshot?: WebsiteHeatmapSnapshot, label = "Heatmap") => {
     const displayPoints = points.filter((point) => point.type.toLowerCase() === heatmapForm.type || (heatmapForm.type === "click" && point.type === "CLICK")).slice(0, 1200);
     return (
-      <div className="rounded-lg border border-border bg-card">
+      <div className="card wtp-flush">
         <div className="border-b border-border p-4">
           <h3 className="text-sm font-semibold text-foreground">{label}</h3>
           <p className="mt-1 truncate text-xs text-muted-foreground">{snapshot?.path || heatmapForm.path || "/"}</p>
@@ -1122,28 +1157,24 @@ export default function WebsiteAnalyticsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <CrmPageHeaderMeta page="/website-analytics" />
-          <Button variant="outline" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["website-analytics"] }); }} className="h-9 gap-2 border-border text-foreground">
-            <RefreshCw size={16} /> Refresh
-          </Button>
-        </div>
-      </header>
+    <TplPage rootClass="wtp-web-analytics">
+      <TplHead page="/website-analytics">
+        <button type="button" className="btn outline" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["website-analytics"] }); }}>
+          <TplIcon name="refresh" size={16} /> Refresh
+        </button>
+      </TplHead>
 
-      <main className="space-y-5 px-4 py-5 sm:px-6 lg:px-8">
+      <div className="wtp-stack">
         {sitesQuery.isError ? (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-red-500 bg-red-50 px-4 py-3 text-sm text-red-800">
-            <span>Websites could not be loaded. Check your connection or access and try again.</span>
-            <Button size="sm" variant="outline" onClick={() => void sitesQuery.refetch()}>Retry</Button>
-          </div>
+          <TplAlert action={<button type="button" className="btn outline sm" onClick={() => void sitesQuery.refetch()}>Retry</button>}>
+            Websites could not be loaded. Check your connection or access and try again.
+          </TplAlert>
         ) : null}
 
-        <section className="flex flex-col gap-4 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <section className="card wtp-row wtp-site-bar" style={{ justifyContent: "space-between", alignItems: "flex-end" }}>
           <div className="w-full max-w-sm space-y-1.5">
             <Label htmlFor="analytics-site" className="text-xs font-semibold text-muted-foreground">Website</Label>
-            <select id="analytics-site" className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground" value={activeSiteId || ""} onChange={(event) => selectSite(event.target.value)} disabled={sitesQuery.isPending || sites.length === 0}>
+            <select id="analytics-site" className="input" value={activeSiteId || ""} onChange={(event) => selectSite(event.target.value)} disabled={sitesQuery.isPending || sites.length === 0}>
               {sites.length === 0 ? <option value="">{sitesQuery.isPending ? "Loading websites..." : "No websites connected"}</option> : null}
               {sites.map((site) => <option key={site.id} value={site.id}>{site.name} ({site.domain})</option>)}
             </select>
@@ -1162,37 +1193,37 @@ export default function WebsiteAnalyticsPage() {
 
         {selectedSite ? (
           <section aria-label="All-time website totals">
-            <p className="mb-3 text-xs font-medium text-muted-foreground">All-time totals for {selectedSite.domain}. Date filters below apply to the analysis tabs, not these totals.</p>
-            <div className="grid grid-cols-2 gap-x-5 gap-y-4 border-y border-border py-4 sm:grid-cols-3 xl:grid-cols-5">
-              {[
-                { label: "Sessions", value: formatNumber(selectedSite.metrics?.totalSessions) },
-                { label: "Page views", value: formatNumber(selectedSite.metrics?.pageViews) },
-                { label: "Visitors", value: formatNumber(selectedSite.metrics?.uniqueVisitors) },
-                { label: "JS errors", value: formatNumber(selectedSite.metrics?.jsErrors) },
-                { label: "Avg. duration", value: formatDuration(selectedSite.metrics?.averageDurationMs) },
-              ].map((metric) => (
-                <div key={metric.label} className="min-w-0">
-                  <p className="text-xs font-medium text-muted-foreground">{metric.label}</p>
-                  <p className="mt-1 text-xl font-semibold text-foreground">{metric.value}</p>
-                </div>
-              ))}
-            </div>
+            <p className="wtp-muted" style={{ margin: "0 0 12px" }}>All-time totals for {selectedSite.domain}. Date filters below apply to the analysis tabs, not these totals.</p>
+            <TplKpis
+              cols={5}
+              tiles={[
+                { id: "sessions", label: "Sessions", value: formatNumber(selectedSite.metrics?.totalSessions), icon: "layers", tone: "accent" },
+                { id: "views", label: "Page views", value: formatNumber(selectedSite.metrics?.pageViews), icon: "eye", tone: "blue" },
+                { id: "visitors", label: "Visitors", value: formatNumber(selectedSite.metrics?.uniqueVisitors), icon: "users", tone: "green" },
+                { id: "errors", label: "JS errors", value: formatNumber(selectedSite.metrics?.jsErrors), icon: "info", tone: "red" },
+                { id: "duration", label: "Avg. duration", value: formatDuration(selectedSite.metrics?.averageDurationMs), icon: "clock", tone: "amber" },
+              ]}
+            />
           </section>
         ) : !sitesQuery.isPending && !sitesQuery.isError ? (
-          <p className="border-y border-border py-4 text-sm text-muted-foreground">Add a website below to begin collecting analytics.</p>
+          <TplAlert tone="accent">Add a website below to begin collecting analytics.</TplAlert>
         ) : null}
 
         {selectedSite && trackingState === "quiet" ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-            <p>No visits were recorded recently. Check that the tracking script is installed, or review older sessions.</p>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" className="border-amber-300 bg-card" onClick={showAllSessions}>Browse history</Button>
-              <Button size="sm" variant="outline" className="border-amber-300 bg-card" disabled={snippetMutation.isPending} onClick={() => { setActiveTab("privacy"); snippetMutation.mutate(selectedSite.id); }}>Check script</Button>
-            </div>
-          </div>
+          <TplAlert
+            tone="amber"
+            action={(
+              <span className="wtp-row" style={{ gap: 8 }}>
+                <button type="button" className="btn outline sm" onClick={showAllSessions}>Browse history</button>
+                <button type="button" className="btn outline sm" disabled={snippetMutation.isPending} onClick={() => { setActiveTab("privacy"); snippetMutation.mutate(selectedSite.id); }}>Check script</button>
+              </span>
+            )}
+          >
+            No visits were recorded recently. Check that the tracking script is installed, or review older sessions.
+          </TplAlert>
         ) : null}
 
-        <section className="space-y-4 border-b border-border pb-4">
+        <section className="card space-y-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5">
@@ -1259,7 +1290,7 @@ export default function WebsiteAnalyticsPage() {
           </div>
           <div className="mt-6 flex flex-wrap gap-3 pt-4 border-t border-border">
             {filters.segmentId && canUpdateWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border" disabled={defaultSegmentMutation.isPending} onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
-            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={() => deleteSegmentMutation.mutate(filters.segmentId)}>Delete Segment</Button> : null}
+            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={() => { if (window.confirm("Delete this saved segment? This cannot be undone.")) deleteSegmentMutation.mutate(filters.segmentId); }}>Delete Segment</Button> : null}
             <Button variant="outline" className="rounded-xl border-border" onClick={clearAdvancedFilters}>Clear advanced filters</Button>
           </div>
           </div> : null}
@@ -1276,7 +1307,7 @@ export default function WebsiteAnalyticsPage() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           <div className="w-full overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0">
-            <TabsList className="inline-flex h-auto min-w-max items-center justify-start gap-1 rounded-md border border-border bg-card p-1">
+            <TabsList className="seg wtp-tabs-seg">
               {[
                 { value: "websites", label: "Websites", icon: Globe2 },
                 { value: "reports", label: "Reports", icon: Search },
@@ -1291,7 +1322,7 @@ export default function WebsiteAnalyticsPage() {
                 { value: "privacy", label: "Tracking & Privacy", icon: Eye },
                 { value: "admin", label: "Admin", icon: SlidersHorizontal },
               ].map(({ value, label, icon: Icon }) => (
-                <TabsTrigger key={value} value={value} disabled={!activeSiteId && value !== "websites"} className="gap-2 rounded px-3 py-2 text-sm text-muted-foreground data-[state=active]:bg-[#E6F7F9] data-[state=active]:font-semibold data-[state=active]:text-brand-active">
+                <TabsTrigger key={value} value={value} disabled={!activeSiteId && value !== "websites"} className="wtp-tab-trigger">
                   <Icon size={15} />{label}
                 </TabsTrigger>
               ))}
@@ -1300,7 +1331,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="websites" className="mt-0 space-y-6">
             <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "lg:grid-cols-[360px_minmax(0,1fr)]" : "lg:grid-cols-1")}>
-              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              {canCreateWebsiteAnalytics ? <div className="card">
                 <div className="mb-6 flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
                     <Plus size={20} />
@@ -1354,7 +1385,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="privacy" className="mt-0 space-y-6">
             <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <div className="card flex flex-col">
                 <div className="mb-5 flex flex-col gap-2">
                   <h2 className="text-base font-semibold text-foreground">Tracking Snippet</h2>
                   <p className="text-sm text-muted-foreground">{selectedSite ? `Install this on ${selectedSite.domain}.` : "Create a website to generate a script."}</p>
@@ -1366,7 +1397,7 @@ export default function WebsiteAnalyticsPage() {
                 <Textarea readOnly value={snippet || "Tracking snippet will appear here."} className="mt-5 flex-1 min-h-[160px] rounded-xl border-border bg-[#0F172A] p-4 font-mono text-xs text-[#E2E8F0] shadow-inner focus-visible:ring-0" />
               </div>
 
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              <div className="card">
                 <div className="mb-5 flex flex-col gap-2">
                   <h2 className="text-base font-semibold text-foreground">Privacy Settings</h2>
                   <p className="text-xs text-muted-foreground">Manage data collection rules</p>
@@ -1419,7 +1450,7 @@ export default function WebsiteAnalyticsPage() {
                 {canUpdateWebsiteAnalytics ? <Button className="mt-4 w-full bg-primary text-white hover:bg-brand-active" disabled={!privacyDirty || updateSiteMutation.isPending} onClick={savePrivacy}>{updateSiteMutation.isPending ? "Saving..." : "Save privacy settings"}</Button> : null}
               </div>
             </section>
-            <section className="rounded-lg border border-border bg-card p-5">
+            <section className="card">
               <h2 className="text-sm font-semibold text-foreground">Visitor Privacy Tools</h2>
               <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]">
                 <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" />
@@ -1432,7 +1463,7 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="sessions" className="mt-0">
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="card wtp-flush">
               <div className="border-b border-border p-6 bg-background">
                 <h2 className="text-base font-semibold text-foreground">Sessions</h2>
                 <p className="text-sm text-muted-foreground mt-0.5">Click a session to inspect page views, clicks, scrolls, and errors.</p>
@@ -1474,7 +1505,7 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="recordings" className="mt-0">
-            <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <div className="card wtp-flush">
               <div className="border-b border-border p-6 bg-background">
                 <h2 className="text-base font-semibold text-foreground">Session Recordings</h2>
                 <p className="text-sm text-muted-foreground mt-0.5">Replay rrweb recordings captured by the tracking script.</p>
@@ -1521,7 +1552,7 @@ export default function WebsiteAnalyticsPage() {
               <StatCard title="Recording Now" subtitle="Active recordings" value={formatNumber(liveOverview?.activeRecordingsCount)} icon={Eye} color="purple" delay={0.5} />
             </section> : null}
 
-            <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+            <section className="card">
               <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div>
                   <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><Wifi size={18} className="text-primary" />Live Analytics</h2>
@@ -1549,7 +1580,7 @@ export default function WebsiteAnalyticsPage() {
             </section>
 
             <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="border-b border-border p-6 bg-background">
                   <h2 className="text-base font-semibold text-foreground">Live Sessions</h2>
                   <p className="text-sm text-muted-foreground mt-0.5">Active means the visitor sent an event or heartbeat in the last 2 minutes.</p>
@@ -1592,7 +1623,7 @@ export default function WebsiteAnalyticsPage() {
               </div>
 
               <aside className="space-y-6">
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <h3 className="text-base font-semibold text-foreground">Top Live Pages</h3>
                   <div className="mt-4 space-y-2">
                     {!liveOverviewQuery.isPending && !liveOverviewQuery.isError && (liveOverview?.topCurrentPages || []).length === 0 ? <p className="text-sm text-muted-foreground">No live pages yet.</p> : null}
@@ -1604,7 +1635,7 @@ export default function WebsiteAnalyticsPage() {
                     )) : null}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <h3 className="text-base font-semibold text-foreground">Live Event Feed</h3>
                   <div className="mt-4 max-h-[520px] space-y-3 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">
                     {liveEvents.length === 0 ? <p className="text-sm text-muted-foreground">Waiting for live events.</p> : null}
@@ -1624,7 +1655,7 @@ export default function WebsiteAnalyticsPage() {
           </TabsContent>
 
           <TabsContent value="heatmaps" className="mt-0 space-y-6">
-            <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+            <section className="card">
               <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">URL / Path</Label>
@@ -1659,7 +1690,7 @@ export default function WebsiteAnalyticsPage() {
             </section>
 
             <section className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <div className="card flex flex-col">
                 <h2 className="text-base font-semibold text-foreground">Snapshots</h2>
                 <div className="mt-4 space-y-3 flex-1 overflow-y-auto">
                   {heatmaps.length === 0 ? <p className="rounded-xl bg-background p-4 text-sm text-muted-foreground text-center border border-border">No heatmap snapshots yet.</p> : null}
@@ -1684,7 +1715,7 @@ export default function WebsiteAnalyticsPage() {
                   {compareHeatmap ? renderHeatmapCanvas(comparePoints, compareHeatmap, "Comparison Heatmap") : null}
                 </div>
                 <div className="grid gap-6 lg:grid-cols-2">
-                  <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                  <div className="card">
                     <h3 className="text-base font-semibold text-foreground">Scroll Depth Summary</h3>
                     <div className="mt-4 space-y-3 text-sm text-muted-foreground">
                       <div className="flex justify-between items-center py-2 border-b border-border"><span>Max depth</span><span className="font-semibold text-foreground">{selectedHeatmap?.maxScrollDepth ?? 0}%</span></div>
@@ -1692,7 +1723,7 @@ export default function WebsiteAnalyticsPage() {
                       <div className="flex justify-between items-center py-2"><span>Samples</span><span className="font-semibold text-foreground">{selectedHeatmap?.scrollSampleCount ?? 0}</span></div>
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                  <div className="card">
                     <h3 className="text-base font-semibold text-foreground">Top Clicked Areas</h3>
                     <div className="mt-4 space-y-3">
                       {((selectedHeatmap?.metadata?.topClickedAreas as any[]) || []).length === 0 ? <p className="text-sm text-muted-foreground">No click areas yet.</p> : null}
@@ -1712,14 +1743,14 @@ export default function WebsiteAnalyticsPage() {
           <TabsContent value="behavior" className="mt-0 space-y-6">
             <section className="grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-6">
               {behaviorSummary.map((item) => (
-                <div key={item.type} className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div key={item.type} className="card">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{formatBehaviorType(item.type)}</p>
                   <p className="mt-3 text-3xl font-bold text-foreground tracking-tight">{formatNumber(item.count)}</p>
                 </div>
               ))}
             </section>
 
-            <section className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+            <section className="card">
               <div className="grid gap-4 lg:grid-cols-[1fr_1fr_1fr_1.3fr_auto]">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">Issue Type</Label>
@@ -1757,7 +1788,7 @@ export default function WebsiteAnalyticsPage() {
             </section>
 
             <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="border-b border-border p-6 bg-background">
                   <h2 className="text-base font-semibold text-foreground">Issue Groups</h2>
                   <p className="text-sm text-muted-foreground mt-0.5">Grouped behavior problems across visitor sessions.</p>
@@ -1790,7 +1821,7 @@ export default function WebsiteAnalyticsPage() {
               </div>
 
               <aside className="space-y-6">
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <h3 className="text-base font-semibold text-foreground">Severity Breakdown</h3>
                   <div className="mt-4 space-y-2">
                     {severitySummary.map((item) => (
@@ -1801,7 +1832,7 @@ export default function WebsiteAnalyticsPage() {
                     ))}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <h3 className="text-base font-semibold text-foreground">Top Affected Pages</h3>
                   <div className="mt-4 space-y-2">
                     {topAffectedPages.length === 0 ? <p className="text-sm text-muted-foreground">No affected pages yet.</p> : null}
@@ -1816,7 +1847,7 @@ export default function WebsiteAnalyticsPage() {
               </aside>
             </section>
 
-            <section className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+            <section className="card wtp-flush">
               <div className="border-b border-border p-6 bg-background">
                 <h2 className="text-base font-semibold text-foreground">Signals by Session</h2>
                 <p className="text-sm text-muted-foreground mt-0.5">Individual rage clicks, dead clicks, errors, quick backs, and broken interactions.</p>
@@ -1850,7 +1881,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="funnels" className="mt-0 space-y-6">
             <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "xl:grid-cols-[360px_minmax(0,1fr)]" : "xl:grid-cols-1")}>
-              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              {canCreateWebsiteAnalytics ? <div className="card">
                 <h2 className="text-base font-semibold text-foreground">Create Funnel</h2>
                 <div className="mt-5 space-y-4">
                   <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Name</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={funnelForm.name} onChange={(event) => setFunnelForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pricing to lead" /></div>
@@ -1892,7 +1923,7 @@ export default function WebsiteAnalyticsPage() {
               </div> : null}
 
               <div className="space-y-6">
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div className="space-y-1.5 w-full lg:w-auto">
                       <Label className="text-xs font-medium text-muted-foreground">Saved Funnels</Label>
@@ -1915,7 +1946,7 @@ export default function WebsiteAnalyticsPage() {
                 {selectedRun?.results?.steps ? (
                   <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
                     {selectedRun.results.steps.map((step) => (
-                      <div key={step.index} className="rounded-2xl border border-border bg-card p-5 shadow-sm">
+                      <div key={step.index} className="card">
                         <p className="text-sm font-semibold text-foreground">{step.name}</p>
                         <div className="mt-4 space-y-2 text-sm text-muted-foreground">
                           <div className="flex justify-between items-center py-1 border-b border-border"><span>Entrants</span><span className="font-medium text-foreground">{step.entrants}</span></div>
@@ -1928,7 +1959,7 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                 ) : null}
 
-                <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden">
+                <div className="card wtp-flush">
                   <div className="border-b border-border p-6 bg-background">
                     <h2 className="text-base font-semibold text-foreground">Drop-off Sessions</h2>
                   </div>
@@ -1952,7 +1983,7 @@ export default function WebsiteAnalyticsPage() {
             </section>
 
             <section className="grid gap-6 xl:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="flex items-center justify-between border-b border-border p-6 bg-background">
                   <div>
                     <h2 className="text-base font-semibold text-foreground">Top Journey Paths</h2>
@@ -1974,7 +2005,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="border-b border-border p-6 bg-background">
                   <h2 className="text-base font-semibold text-foreground">Session Journeys</h2>
                 </div>
@@ -1997,7 +2028,7 @@ export default function WebsiteAnalyticsPage() {
           <TabsContent value="ai" className="mt-0 space-y-6">
             <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
               <div className="space-y-6">
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div>
                       <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><Sparkles size={18} className="text-primary" />AI Insights</h2>
@@ -2040,7 +2071,7 @@ export default function WebsiteAnalyticsPage() {
 
                 <div className="grid gap-6 lg:grid-cols-2">
                   {aiInsights.map((insight: WebsiteAiInsight) => (
-                    <article key={insight.id} className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+                    <article key={insight.id} className="card flex flex-col">
                       <div className="flex flex-wrap items-start justify-between gap-4">
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
@@ -2070,11 +2101,11 @@ export default function WebsiteAnalyticsPage() {
                       </div>
                     </article>
                   ))}
-                  {aiInsights.length === 0 ? <p className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground shadow-sm lg:col-span-2">No AI insights yet. Generate a trend summary or inspect a session/recording to create the first one.</p> : null}
+                  {aiInsights.length === 0 ? <p className="card wtp-center wtp-muted lg:col-span-2">No AI insights yet. Generate a trend summary or inspect a session/recording to create the first one.</p> : null}
                 </div>
               </div>
 
-              <aside className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <aside className="card flex flex-col">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h2 className="flex items-center gap-2 text-base font-semibold text-foreground"><MessageSquare size={18} className="text-primary" />AI Chat</h2>
@@ -2109,7 +2140,7 @@ export default function WebsiteAnalyticsPage() {
 
           <TabsContent value="integrations" className="mt-0 space-y-6">
             <section className={cn("grid gap-6", canCreateWebsiteAnalytics ? "xl:grid-cols-[380px_minmax(0,1fr)]" : "xl:grid-cols-1")}>
-              {canCreateWebsiteAnalytics ? <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              {canCreateWebsiteAnalytics ? <div className="card">
                 <h2 className="text-base font-semibold text-foreground">Create Integration</h2>
                 <div className="mt-5 space-y-4">
                   <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.provider} onChange={(event) => setIntegrationForm((current) => ({ ...current, provider: event.target.value }))}>
@@ -2126,7 +2157,7 @@ export default function WebsiteAnalyticsPage() {
                   <Button disabled={!activeSiteId || createIntegrationMutation.isPending} onClick={() => createIntegrationMutation.mutate()} className="w-full h-10 rounded-xl bg-primary hover:bg-brand-active text-white">Save Integration</Button>
                 </div>
               </div> : null}
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="border-b border-border p-6 bg-background"><h2 className="text-base font-semibold text-foreground">Integrations</h2></div>
                 <div className="divide-y divide-border flex-1 overflow-y-auto">
                   {integrations.map((integration: WebsiteAnalyticsIntegration) => (
@@ -2137,7 +2168,7 @@ export default function WebsiteAnalyticsPage() {
                       </button>
                       <div className="flex gap-2">
                         {canUpdateWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border" disabled={testIntegrationMutation.isPending} onClick={() => testIntegrationMutation.mutate(integration.id)}>Test</Button> : null}
-                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={() => deleteIntegrationMutation.mutate(integration.id)}>Delete</Button> : null}
+                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={() => { if (window.confirm(`Delete the "${integration.name || integration.provider}" integration? Webhook deliveries will stop.`)) deleteIntegrationMutation.mutate(integration.id); }}>Delete</Button> : null}
                       </div>
                     </div>
                   ))}
@@ -2145,7 +2176,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
               </div>
             </section>
-            <section className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+            <section className="card wtp-flush flex flex-col">
               <div className="border-b border-border p-6 bg-background">
                 <h2 className="text-base font-semibold text-foreground">Delivery Log</h2>
               </div>
@@ -2185,7 +2216,7 @@ export default function WebsiteAnalyticsPage() {
                 ["Technical Errors", reportTechnicalQuery, "path", "type"],
                 ["Funnel Conversions", reportConversionsQuery, "funnel.name", "conversionRate"],
               ].map(([title, query, labelKey, valueKey]: any) => (
-                <div key={title} className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+                <div key={title} className="card wtp-flush flex flex-col">
                   <div className="border-b border-border p-6 bg-background"><h2 className="text-base font-semibold text-foreground">{title}</h2></div>
                   <div className="divide-y divide-border flex-1 overflow-y-auto">
                     <QueryState label={title.toLowerCase()} query={query} />
@@ -2208,21 +2239,21 @@ export default function WebsiteAnalyticsPage() {
               <StatCard title="Sessions Stored" subtitle="Total sessions" value={formatNumber(storageUsageQuery.data?.sessionCount)} icon={Globe2} color="purple" delay={0.3} />
             </section> : null}
             <section className="grid gap-6 lg:grid-cols-2">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <div className="card flex flex-col">
                 <h2 className="text-base font-semibold text-foreground">Ingestion Health</h2>
                 <QueryState label="ingestion health" query={ingestionHealthQuery} />
                 {!ingestionHealthQuery.isPending && !ingestionHealthQuery.isError ? <pre className="mt-5 flex-1 rounded-xl bg-background p-4 text-xs text-muted-foreground border border-border overflow-auto scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(ingestionHealthQuery.data, null, 2)}</pre> : null}
               </div>
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <div className="card flex flex-col">
                 <h2 className="text-base font-semibold text-foreground">Retention Preview</h2>
                 <QueryState label="retention preview" query={retentionPreviewQuery} />
                 {!retentionPreviewQuery.isPending && !retentionPreviewQuery.isError ? <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-background p-4 text-xs text-muted-foreground border border-border scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data, null, 2)}</pre> : null}
-                <Button className="mt-5 h-10 w-full rounded-xl bg-primary hover:bg-brand-active text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={() => retentionCleanupMutation.mutate()}>Run Cleanup</Button>
+                <Button className="mt-5 h-10 w-full rounded-xl bg-primary hover:bg-brand-active text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={() => { if (window.confirm("Run retention cleanup now? Sessions, events and recordings older than this site's retention settings will be permanently deleted.")) retentionCleanupMutation.mutate(); }}>Run Cleanup</Button>
               </div>
             </section>
           </TabsContent>
         </Tabs>
-      </main>
+      </div>
 
       <Sheet open={Boolean(selectedSessionId)} onOpenChange={(open) => !open && setSelectedSessionId(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-2xl bg-background border-l-[rgba(15,23,42,0.06)]">
@@ -2235,7 +2266,7 @@ export default function WebsiteAnalyticsPage() {
                 <StatCard title="Pages" subtitle="Pages viewed" value={String(sessionDetail.pageCount)} icon={Search} color="teal" delay={0.1} />
                 <StatCard title="Events" subtitle="Total events" value={String(sessionDetail.eventCount)} icon={MousePointerClick} color="blue" delay={0.2} />
               </div>
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm flex flex-col">
+              <div className="card flex flex-col">
                 <div className="space-y-3 text-sm text-muted-foreground">
                   <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Entry:</span> <span>{sessionDetail.entryUrl}</span></p>
                   <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Exit:</span> <span>{sessionDetail.exitUrl || "-"}</span></p>
@@ -2264,7 +2295,7 @@ export default function WebsiteAnalyticsPage() {
               <div className="space-y-4 relative">
                 <div className="absolute left-6 top-6 bottom-6 w-px bg-[rgba(15,23,42,0.06)]" />
                 {(sessionDetail.events || []).map((event) => (
-                  <div key={event.id} className="relative rounded-2xl border border-border bg-card p-5 shadow-sm ml-4 hover:border-primary/30 transition-colors">
+                  <div key={event.id} className="card relative ml-4">
                     <div className="absolute -left-[21px] top-6 w-2.5 h-2.5 rounded-full bg-primary border-2 border-white shadow-sm" />
                     <div className="flex items-center justify-between gap-4">
                       <Badge variant="outline" className="border-border">{event.type}</Badge>
@@ -2289,10 +2320,10 @@ export default function WebsiteAnalyticsPage() {
             {recordingDetail ? (
               <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="space-y-6">
-                  <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
+                  <div className="card wtp-flush">
                     {replayEvents.length >= 2 ? <div ref={playerRef} className="min-h-[600px]" /> : <div className="p-12 flex flex-col items-center justify-center min-h-[600px] text-center"><div className="w-12 h-12 rounded-full bg-background flex items-center justify-center mb-4"><Eye size={20} className="text-muted-foreground" /></div><p className="text-sm font-medium text-foreground">{replayUnavailableState.title}</p><p className="text-sm text-muted-foreground mt-2 max-w-sm">{replayUnavailableState.message}</p>{(recordingChunksQuery.isError || replayUnavailableState.title.startsWith("Waiting")) ? <Button variant="outline" className="mt-4" onClick={() => recordingChunksQuery.refetch()}>Retry loading</Button> : null}</div>}
                   </div>
-                  <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                  <div className="card">
                     <h3 className="text-base font-semibold text-foreground">Event Markers</h3>
                     <div className="mt-4 flex flex-wrap gap-2">
                       {(recordingDetail.session?.events || []).filter((event) => ["click", "page_view", "js_error", "unhandled_rejection"].includes(event.type)).slice(0, 80).map((event) => (
@@ -2305,7 +2336,7 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                 </div>
                 <aside className="space-y-6">
-                  <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                  <div className="card">
                     <div className="flex flex-col gap-3">
                       <Button variant={recordingDetail.isFavorite ? "default" : "outline"} disabled={!canUpdateWebsiteAnalytics || favoriteMutation.isPending} onClick={() => favoriteMutation.mutate({ id: recordingDetail.id, isFavorite: !recordingDetail.isFavorite })} className={`h-10 rounded-xl gap-2 ${recordingDetail.isFavorite ? "bg-amber-100 text-amber-700 hover:bg-amber-200 border-amber-200" : "border-border"}`}><Star size={16} className={recordingDetail.isFavorite ? "fill-current" : ""} />{recordingDetail.isFavorite ? "Favorited" : "Favorite"}</Button>
                       <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || shareMutation.isPending} onClick={() => shareMutation.mutate(recordingDetail.id)} className="h-10 rounded-xl border-border gap-2"><Share2 size={16} />Share</Button>
@@ -2323,7 +2354,7 @@ export default function WebsiteAnalyticsPage() {
                       <p className="flex justify-between"><span className="font-medium text-foreground">Events:</span> <span>{recordingDetail.eventCount}</span></p>
                     </div>
                   </div>
-                  <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                  <div className="card">
                     <h3 className="flex items-center gap-2 text-base font-semibold text-foreground"><Tags size={18} className="text-primary" />Labels</h3>
                     <div className="mt-4 flex flex-wrap gap-2">{(recordingDetail.labels || []).map((label) => <Badge key={label} variant="secondary" className="bg-background border border-border">{label}</Badge>)}</div>
                     <div className="mt-5 flex gap-3">
@@ -2345,7 +2376,7 @@ export default function WebsiteAnalyticsPage() {
           </SheetHeader>
           {selectedIssue ? (
             <div className="space-y-6">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              <div className="card">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="border-border">{formatBehaviorType(selectedIssue.type)}</Badge>
                   <Badge variant={severityBadgeVariant(selectedIssue.severity) as any}>{selectedIssue.severity}</Badge>
@@ -2366,7 +2397,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col">
+              <div className="card wtp-flush flex flex-col">
                 <div className="border-b border-border p-6 bg-background">
                   <h3 className="text-base font-semibold text-foreground">Occurrences</h3>
                 </div>
@@ -2399,7 +2430,7 @@ export default function WebsiteAnalyticsPage() {
           </SheetHeader>
           {selectedJourney ? (
             <div className="space-y-6">
-              <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+              <div className="card">
                 <div className="flex flex-wrap gap-2">
                   <Badge variant={selectedJourney.converted ? "default" : "secondary"} className={selectedJourney.converted ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-background border-border"}>{selectedJourney.converted ? "Converted" : "Dropped off"}</Badge>
                   <Badge variant="outline" className="border-border">{selectedJourney.stepCount} steps</Badge>
@@ -2417,7 +2448,7 @@ export default function WebsiteAnalyticsPage() {
                 </div>
               </div>
               {selectedJourney.session?.behaviorSignals?.length ? (
-                <div className="rounded-2xl border border-border bg-card p-6 shadow-sm">
+                <div className="card">
                   <h3 className="text-base font-semibold text-foreground">Behavior Signals</h3>
                   <div className="mt-4 flex flex-wrap gap-2">
                     {selectedJourney.session.behaviorSignals.map((signal) => <Badge key={signal.id} variant={severityBadgeVariant(signal.severity) as any}>{formatBehaviorType(signal.type)}</Badge>)}
@@ -2432,6 +2463,6 @@ export default function WebsiteAnalyticsPage() {
           ) : <p className="mt-8 text-center text-sm text-muted-foreground">Loading journey...</p>}
         </SheetContent>
       </Sheet>
-    </div>
+    </TplPage>
   );
 }

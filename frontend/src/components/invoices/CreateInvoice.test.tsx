@@ -162,7 +162,7 @@ describe("CreateInvoice write target", () => {
     mocks.route.search = `?dealId=${DEAL_ID}`;
     await render();
 
-    expect(container.textContent).toContain("Create Deal Invoice");
+    expect(container.textContent?.replace(/\u00a0/g, " ")).toContain("Create Deal Invoice");
     expect((container.querySelector('input[name="invoiceNumber"]') as HTMLInputElement).value).not.toBe("SENT-001");
     await setInput("items.0.name", "New work");
     await clickButton("Save Draft");

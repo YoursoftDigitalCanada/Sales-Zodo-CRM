@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Wand2 } from "lucide-react";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Button } from "@/components/ui/button";
+import { Card, CardHead } from "@/components/planora/tpl/ui";
+import { Icon, TplAlert, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -13,6 +12,8 @@ import { getClients } from "@/features/clients/services/clients-service";
 import { getLeads } from "@/features/leads/services/leads-service";
 import { getProjects } from "@/features/projects/services/projects-service";
 import { generateEmail, getAIContacts } from "@/features/sales-ai";
+import { useToast } from "@/components/ui/use-toast";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 const text = (...values: unknown[]) => values.map((value) => String(value || "").trim()).filter(Boolean).join(" ");
 const option = (id: unknown, label: string, detail?: string): AiRecordOption | null => id ? { id: String(id), label, detail } : null;
@@ -24,6 +25,9 @@ export default function AIEmailGeneratorPage() {
   const [result, setResult] = useState<any>(null);
   const [contextMessage, setContextMessage] = useState("");
   const handledContextRef = useRef("");
+  const goalRef = useRef<HTMLInputElement | null>(null);
+  const { toast } = useToast();
+  const canGenerate = useCanPerformAction("email_generator", "view");
   const leadsQuery = useQuery({ queryKey: ["ai-records", "leads"], queryFn: () => getLeads({ limit: 200 }) });
   const dealsQuery = useQuery({ queryKey: ["ai-records", "deals"], queryFn: () => getProjects({ limit: 200, sortBy: "updatedAt", sortOrder: "desc" }) });
   const contactsQuery = useQuery({ queryKey: ["ai-records", "contacts"], queryFn: getAIContacts });
@@ -93,35 +97,67 @@ export default function AIEmailGeneratorPage() {
     setSearchParams,
   ]);
 
+  /* The top bar's "Generate Email" action: same as the Generate Email button, but asks for a goal first. */
+  useEffect(() => {
+    const onGenerate = () => {
+      if (!canGenerate) {
+        toast({ title: "Access denied", description: "You do not have permission to use the AI email generator.", variant: "destructive" });
+        return;
+      }
+      if (mutation.isPending) return;
+      if (!form.goal.trim()) {
+        goalRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        goalRef.current?.focus();
+        toast({ title: "Add a goal first", description: "Describe what the email should achieve, then generate it." });
+        return;
+      }
+      mutation.mutate();
+    };
+    window.addEventListener("zodo:email-generator-run", onGenerate);
+    return () => window.removeEventListener("zodo:email-generator-run", onGenerate);
+  }, [canGenerate, form.goal, mutation, toast]);
+
   return (
-    <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5"><div className="mx-auto max-w-5xl"><CrmPageHeaderMeta page="/ai/email-generator" /></div></header>
-      <main className="mx-auto grid w-full max-w-[1100px] gap-5 p-[18px] sm:px-5 lg:grid-cols-2">
-        <section className="space-y-4 rounded-card border border-border bg-card p-5">
-          <div className="grid gap-4 sm:grid-cols-2">
+    <TplPage rootClass="wtp-ai-tool">
+      <TplHead page="/ai/email-generator" />
+      {recordLoadFailed ? <TplAlert>Some CRM records could not be loaded. Refresh the page and try again.</TplAlert> : null}
+      <div className="wtp-grid">
+        <Card d={120}>
+          <CardHead title="Compose with AI" sub="Pick the email type, tone and the CRM records it should draw on." />
+          <div className="wtp-form">
             <div className="space-y-2"><Label>Template Type</Label><Select value={form.templateType} onValueChange={(v) => set("templateType", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["cold outreach", "demo follow-up", "proposal follow-up", "renewal reminder", "re-engagement"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
             <div className="space-y-2"><Label>Tone</Label><Select value={form.tone} onValueChange={(v) => set("tone", v)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Professional", "Friendly", "Direct"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
-          </div>
-          <div className="space-y-2"><Label>Goal</Label><Input value={form.goal} onChange={(e) => set("goal", e.target.value)} /></div>
-          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-2 full"><Label>Goal</Label><Input ref={goalRef} value={form.goal} onChange={(e) => set("goal", e.target.value)} /></div>
             <AiRecordPicker label="Lead" optional value={form.leadId} options={leadOptions} onChange={(value) => set("leadId", value)} placeholder="Choose a lead" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading} />
             <AiRecordPicker label="Deal" optional value={form.dealId} options={dealOptions} onChange={(value) => set("dealId", value)} placeholder="Choose a deal" searchPlaceholder="Search deals..." loading={dealsQuery.isLoading} />
             <AiRecordPicker label="Contact" optional value={form.contactId} options={contactOptions} onChange={(value) => set("contactId", value)} placeholder="Choose a contact" searchPlaceholder="Search contact name or email..." loading={contactsQuery.isLoading} />
             <AiRecordPicker label="Organization" optional value={form.clientId} options={clientOptions} onChange={(value) => set("clientId", value)} placeholder="Choose an organization" searchPlaceholder="Search organizations..." loading={clientsQuery.isLoading} />
           </div>
-          {recordLoadFailed ? <p role="alert" className="text-sm text-destructive">Some CRM records could not be loaded. Refresh the page and try again.</p> : null}
-          {contextMessage ? <p role="status" className={`text-sm ${Object.values(requestedContext).some(Boolean) ? "text-brand-active" : "text-destructive"}`}>{contextMessage}</p> : null}
-          <Button onClick={() => mutation.mutate()} disabled={mutation.isPending} className="gap-2 bg-primary hover:bg-brand-active"><Wand2 size={16} />Generate Email</Button>
-          {mutation.isError ? <p role="alert" className="text-sm text-destructive">Email generation failed. Check the selected records and try again.</p> : null}
-        </section>
-        <section className="rounded-card border border-border bg-card p-5">
-          <Label>Subject</Label>
-          <Input className="mt-2" value={result?.subject || ""} readOnly />
-          <Label className="mt-4 block">Body</Label>
-          <Textarea className="mt-2 min-h-[280px]" value={result?.body || ""} onChange={(e) => setResult((current: any) => ({ ...current, body: e.target.value }))} placeholder="Generated email will appear here and stays editable before sending." />
-          {result?.draftId ? <p className="mt-3 text-sm text-brand-active">Draft saved in Sales Inbox.</p> : null}
-        </section>
-      </main>
-    </div>
+          {contextMessage ? (
+            <div style={{ marginTop: 14 }}>
+              <TplAlert tone={Object.values(requestedContext).some(Boolean) ? "accent" : "red"}><span role="status">{contextMessage}</span></TplAlert>
+            </div>
+          ) : null}
+          <div className="wtp-row" style={{ marginTop: 18 }}>
+            <button type="button" className="btn accent" onClick={() => mutation.mutate()} disabled={mutation.isPending}>
+              <Icon name="sparkle" size={17} /> {mutation.isPending ? "Generating…" : "Generate Email"}
+            </button>
+          </div>
+          {mutation.isError ? <div style={{ marginTop: 14 }}><TplAlert>Email generation failed. Check the selected records and try again.</TplAlert></div> : null}
+        </Card>
+        <Card d={200}>
+          <CardHead title="Draft" sub="Stays editable before you send it." />
+          <div className="space-y-2">
+            <Label>Subject</Label>
+            <Input value={result?.subject || ""} onChange={(e) => setResult((current: any) => ({ ...current, subject: e.target.value }))} placeholder="Generated subject will appear here." disabled={!result} />
+          </div>
+          <div className="space-y-2" style={{ marginTop: 14 }}>
+            <Label>Body</Label>
+            <Textarea className="min-h-[280px]" value={result?.body || ""} onChange={(e) => setResult((current: any) => ({ ...current, body: e.target.value }))} placeholder="Generated email will appear here and stays editable before sending." />
+          </div>
+          {result?.draftId ? <div style={{ marginTop: 14 }}><TplAlert tone="green">Draft saved in Sales Inbox. Edits made here are not synced to the saved draft; copy them before sending.</TplAlert></div> : null}
+        </Card>
+      </div>
+    </TplPage>
   );
 }

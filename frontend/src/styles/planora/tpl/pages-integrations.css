@@ -1,0 +1,368 @@
+/* Generated from Planora template styles/pages/integrations.css
+   by .claude/port-template-css.mjs. Scoped to .pl-tpl; edit the template copy and regenerate. */
+/* ============================================================
+   Integrations
+   ============================================================ */
+.pl-tpl .ig-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.pl-tpl .ig-page .page-head {
+  margin-bottom: 4px;
+}
+.pl-tpl .ig-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 0 14px;
+  height: 44px;
+  line-height: 44px;
+  border-radius: 13px;
+  background: var(--green-bg);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 650;
+}
+.pl-tpl .ig-count b {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* ---------------- featured ---------------- */
+.pl-tpl .ig-featured {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.pl-tpl .ig-feat {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 13%, var(--card)), var(--card) 62%);
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.pl-tpl .ig-feat:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lift);
+}
+.pl-tpl .ig-feat-glow {
+  position: absolute;
+  right: -60px;
+  top: -70px;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--lc) 28%, transparent), transparent);
+  pointer-events: none;
+  animation: tpl-float 6s ease-in-out infinite;
+}
+.pl-tpl .ig-feat-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.pl-tpl .ig-feat h4 {
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: -0.3px;
+}
+.pl-tpl .ig-feat p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.pl-tpl .ig-feat-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+.pl-tpl .ig-feat-foot small {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+/* ---------------- toolbar ---------------- */
+.pl-tpl .ig-toolbar {
+  margin-bottom: 0;
+}
+.pl-tpl .ig-toolbar .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pl-tpl .ig-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pl-tpl .ig-toolbar .search-input {
+  width: min(240px, 100%);
+}
+
+/* ---------------- app grid ---------------- */
+.pl-tpl .ig-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.pl-tpl .ig {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 22px;
+  border-radius: 24px;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.pl-tpl .ig:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lift);
+}
+.pl-tpl .ig.on {
+  box-shadow:
+    inset 0 0 0 1.5px color-mix(in srgb, var(--green) 30%, transparent),
+    var(--shadow-card);
+}
+.pl-tpl .ig-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.pl-tpl .ig-top .logo {
+  transition: transform 0.45s var(--spring);
+}
+.pl-tpl .ig:hover .ig-top .logo {
+  transform: rotate(-8deg) scale(1.08);
+}
+.pl-tpl .ig-pop {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.pl-tpl .ig h4 {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+.pl-tpl .ig p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  min-height: 38px;
+}
+.pl-tpl .ig-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 14px;
+}
+.pl-tpl .ig-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.pl-tpl .ig-chip svg {
+  transform-origin: center;
+}
+.pl-tpl .ig-chip.fresh svg {
+  animation: tpl-checkPop 0.6s var(--spring) both;
+}
+.pl-tpl .ig-chip.fresh {
+  animation: tpl-popIn 0.45s var(--spring) both;
+}
+@keyframes tpl-checkPop {
+  0% {
+    transform: scale(0) rotate(-45deg);
+  }
+  70% {
+    transform: scale(1.4);
+  }
+}
+
+/* ---------------- API card ---------------- */
+.pl-tpl .api-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 28px;
+}
+.pl-tpl .api-block {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+.pl-tpl .api-label {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-2);
+}
+.pl-tpl .api-block .api-label:not(:first-child) {
+  margin-top: 8px;
+}
+.pl-tpl .api-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 6px 0 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--muted);
+  min-width: 0;
+}
+.pl-tpl .api-key code {
+  flex: 1;
+  min-width: 0;
+  font: 600 13px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: tpl-fadeIn 0.4s var(--ease);
+}
+.pl-tpl .api-key.spinning code {
+  opacity: 0.4;
+  filter: blur(2px);
+  transition:
+    opacity 0.3s,
+    filter 0.3s;
+}
+.pl-tpl .api-key .icon-btn {
+  color: var(--muted);
+}
+.pl-tpl .api-key .icon-btn:hover {
+  background: var(--card);
+  color: var(--accent);
+}
+.pl-tpl .api-url {
+  display: flex;
+  gap: 8px;
+}
+.pl-tpl .api-url .input {
+  font: 500 13px/1 ui-monospace, 'SF Mono', Menlo, monospace;
+}
+.pl-tpl .api-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pl-tpl .api-hint code {
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--soft);
+  color: var(--ink-2);
+}
+.pl-tpl .api-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pl-tpl .api-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pl-tpl .api-log li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 72px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--soft);
+  font-size: 12px;
+  animation: tpl-rise 0.45s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 400ms * var(--stagger, 1) + var(--i) * 60ms * var(--stagger, 1));
+}
+.pl-tpl .main.settled .api-log li {
+  animation-delay: calc(var(--i) * 30ms);
+}
+.pl-tpl .api-log li.fresh {
+  animation: tpl-slideLeft 0.45s var(--spring) both;
+  box-shadow: inset 0 0 0 1.5px var(--accent-line);
+}
+.pl-tpl .api-log code {
+  font: 600 12px/1.2 ui-monospace, 'SF Mono', Menlo, monospace;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-tpl .api-log small {
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 1082px) {
+  .pl-tpl .ig-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 980px) {
+  .pl-tpl .ig-featured {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-tpl .ig-featured > :last-child {
+    display: none;
+  }
+  .pl-tpl .ig-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-tpl .api-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .pl-tpl .ig-featured,
+  .pl-tpl .ig-grid {
+    grid-template-columns: 1fr;
+  }
+  .pl-tpl .ig-featured > :last-child {
+    display: flex;
+  }
+  .pl-tpl .ig-toolbar .search-input {
+    width: 100%;
+  }
+  .pl-tpl .api-log li {
+    grid-template-columns: auto minmax(0, 1fr) 60px;
+  }
+  .pl-tpl .api-log li small:nth-of-type(1) {
+    display: none;
+  }
+  .pl-tpl .ig-count {
+    display: none;
+  }
+}

@@ -30,3 +30,26 @@ export function syncLegacyThemeStorage(theme: WorkspaceTheme): void {
   localStorage.setItem("zodo-theme", theme);
   localStorage.setItem("theme", theme);
 }
+
+// "System" (follow the OS colour scheme) is a per-device choice. While it is
+// set, the workspace theme from the server is not applied on this device.
+const DEVICE_THEME_KEY = "zodo-device-theme";
+
+export function isDeviceFollowingSystemTheme(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(DEVICE_THEME_KEY) === "system";
+  } catch {
+    return false;
+  }
+}
+
+export function setDeviceFollowsSystemTheme(follow: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (follow) localStorage.setItem(DEVICE_THEME_KEY, "system");
+    else localStorage.removeItem(DEVICE_THEME_KEY);
+  } catch {
+    // Storage unavailable: the choice applies for this visit only.
+  }
+}

@@ -1,0 +1,269 @@
+/* ============================================================
+   Planora raw tokens (Dashboard 26 template, src/styles/tokens.css)
+   Prefixed --pl-* so they never collide with legacy CRM styles.
+   Light is the reference; `.dark` (next-themes) swaps the dark set.
+   shadcn/Tailwind HSL variables in index.css map onto these values.
+   ============================================================ */
+:root {
+  --pl-font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+
+  /* surfaces */
+  --pl-page: #e7e8f3;
+  --pl-shell: #f7f7fc;
+  --pl-card: #ffffff;
+  --pl-card-2: #fbfbfe;
+  --pl-soft: #f3f3fa;
+  --pl-soft-2: #ebebf6;
+  --pl-soft-3: #dfdfee;
+  --pl-line: #ececf5;
+  --pl-line-2: #e2e2ef;
+
+  /* text */
+  --pl-ink: #17193a;
+  --pl-ink-2: #3a3d5c;
+  --pl-muted: #9395b3;
+  --pl-faint: #c3c4d9;
+
+  /* the dark primary button flips to light in dark mode */
+  --pl-solid: #141836;
+  --pl-on-solid: #ffffff;
+
+  /* accent (violet) */
+  --pl-accent: #6c63f0;
+  --pl-accent-2: #9089f8;
+  --pl-accent-deep: #564ce0;
+  --pl-accent-soft: color-mix(in srgb, var(--pl-accent) 11%, var(--pl-card));
+  --pl-accent-line: color-mix(in srgb, var(--pl-accent) 26%, transparent);
+  --pl-on-accent: #ffffff;
+
+  /* status */
+  --pl-green: #45b88f;
+  --pl-green-bg: #e1f4ec;
+  --pl-red: #e8546a;
+  --pl-red-bg: #fde6ea;
+  --pl-amber: #f0a92e;
+  --pl-amber-bg: #fdf1dc;
+  --pl-blue: #4a8af4;
+  --pl-blue-bg: #e5eefe;
+  --pl-pink: #ec6fae;
+  --pl-pink-bg: #fce7f2;
+  --pl-teal: #2fb7bf;
+  --pl-teal-bg: #ddf5f6;
+
+  /* chart series (template --c1..--c6) */
+  --pl-c1: var(--pl-accent);
+  --pl-c2: #45b88f;
+  --pl-c3: #f0a92e;
+  --pl-c4: #ec6fae;
+  --pl-c5: #4a8af4;
+  --pl-c6: #b8bad6;
+
+  --pl-shadow-card: 0 1px 2px rgba(23, 25, 58, 0.025), 0 14px 34px -22px rgba(64, 60, 150, 0.22);
+  --pl-shadow-lift: 0 2px 4px rgba(23, 25, 58, 0.03), 0 22px 44px -18px rgba(64, 60, 150, 0.3);
+  --pl-shadow-pop: 0 30px 70px -24px rgba(23, 25, 58, 0.34), 0 6px 18px -8px rgba(23, 25, 58, 0.1);
+  --pl-shadow-accent: 0 12px 26px -12px color-mix(in srgb, var(--pl-accent) 70%, transparent);
+
+  --pl-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pl-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --pl-r-xl: 44px;
+  --pl-r-lg: 28px;
+  --pl-r-md: 20px;
+  --pl-r-sm: 14px;
+  --pl-r-xs: 10px;
+
+  /* The template draws its chrome at 0.82 of design size on desktop
+     (0.9 from 1920px). We apply it to the rail and top bar only, so
+     page content keeps its own sizing until Phase 2 tunes it. */
+  --pl-z: 1;
+  /* zoom applied to pages copied from the template (.pl-tpl) */
+  --pl-zoom: 1;
+}
+
+/* Component sizes: the template's design px × --pl-z, so controls match the
+   template at every breakpoint without zooming legacy page content.
+   Re-declared on .pl-tpl, where --pl-z is 1 because the page is zoomed. */
+:root,
+.pl-tpl {
+  /* control heights */
+  --pl-h-sm: calc(36px * var(--pl-z));
+  --pl-h: calc(44px * var(--pl-z));
+  --pl-h-lg: calc(50px * var(--pl-z));
+  --pl-h-field: calc(46px * var(--pl-z));
+  --pl-h-select: calc(42px * var(--pl-z));
+  --pl-h-seg: calc(34px * var(--pl-z));
+  --pl-h-chip: calc(26px * var(--pl-z));
+  --pl-h-menu-item: calc(40px * var(--pl-z));
+
+  /* type */
+  --pl-fs-2xs: calc(10.5px * var(--pl-z));
+  --pl-fs-xs: calc(11.5px * var(--pl-z));
+  --pl-fs-sm: calc(12.5px * var(--pl-z));
+  --pl-fs: calc(13.5px * var(--pl-z));
+  --pl-fs-md: calc(14.5px * var(--pl-z));
+  --pl-fs-title: calc(19px * var(--pl-z));
+  --pl-fs-h1: calc(clamp(28px, 2.6vw, 38px) * var(--pl-z));
+  --pl-fs-kpi: calc(30px * var(--pl-z));
+
+  /* radii */
+  --pl-rz-check: calc(7px * var(--pl-z));
+  --pl-rz-chip: calc(8px * var(--pl-z));
+  --pl-rz-seg-item: calc(10px * var(--pl-z));
+  --pl-rz-btn-sm: calc(11px * var(--pl-z));
+  --pl-rz-btn: calc(13px * var(--pl-z));
+  --pl-rz-seg: calc(14px * var(--pl-z));
+  --pl-rz-btn-lg: calc(15px * var(--pl-z));
+  --pl-rz-menu: calc(18px * var(--pl-z));
+  --pl-rz-tile: calc(20px * var(--pl-z));
+  --pl-rz-card: calc(28px * var(--pl-z));
+
+  /* spacing */
+  --pl-pad-card-y: calc(26px * var(--pl-z));
+  --pl-pad-card-x: calc(28px * var(--pl-z));
+  --pl-pad-modal: calc(24px * var(--pl-z));
+  --pl-pad-drawer: calc(22px * var(--pl-z));
+  --pl-icon: calc(17px * var(--pl-z));
+}
+
+@media (min-width: 981px) {
+  :root {
+    --pl-z: 0.82;
+    --pl-zoom: 0.82;
+  }
+}
+
+@media (min-width: 1920px) {
+  :root {
+    --pl-z: 0.9;
+    --pl-zoom: 0.9;
+  }
+}
+
+.dark {
+  --pl-page: #07081a;
+  --pl-shell: #0e1026;
+  --pl-card: #161936;
+  --pl-card-2: #191c3c;
+  --pl-soft: #1d2045;
+  --pl-soft-2: #252950;
+  --pl-soft-3: #30345e;
+  --pl-line: #22264a;
+  --pl-line-2: #2b2f58;
+
+  --pl-ink: #eef0ff;
+  --pl-ink-2: #c8cae8;
+  --pl-muted: #8a8db6;
+  --pl-faint: #4c5080;
+
+  --pl-solid: #eef0ff;
+  --pl-on-solid: #141836;
+
+  --pl-accent-soft: color-mix(in srgb, var(--pl-accent) 18%, var(--pl-card));
+
+  --pl-green: #4fd1a1;
+  --pl-green-bg: rgba(79, 209, 161, 0.14);
+  --pl-red: #f26b80;
+  --pl-red-bg: rgba(242, 107, 128, 0.15);
+  --pl-amber: #f5b94a;
+  --pl-amber-bg: rgba(245, 185, 74, 0.14);
+  --pl-blue: #6ea2ff;
+  --pl-blue-bg: rgba(110, 162, 255, 0.15);
+  --pl-pink: #f283bd;
+  --pl-pink-bg: rgba(242, 131, 189, 0.15);
+  --pl-teal: #4fd0d8;
+  --pl-teal-bg: rgba(79, 208, 216, 0.14);
+
+  --pl-c6: #4a4e7c;
+
+  --pl-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 18px 40px -24px rgba(0, 0, 0, 0.7);
+  --pl-shadow-lift: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 26px 50px -20px rgba(0, 0, 0, 0.8);
+  --pl-shadow-pop: 0 30px 80px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* ---------------- shared motion (template tokens.css) ---------------- */
+@keyframes pl-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(6px);
+  }
+}
+
+@keyframes pl-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes pl-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes pl-pulse {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pc, var(--pl-accent)) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-app *,
+  .pl-app *::before,
+  .pl-app *::after {
+    animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@keyframes pl-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(70%) rotate(3deg);
+    filter: blur(10px);
+  }
+}
+
+/* ============================================================
+   Appearance preferences (Settings › Appearance), copied from the
+   template's tokens.css. The CRM sets these attributes on <html>.
+   ============================================================ */
+[data-accent="blue"] {
+  --pl-accent: #3d7bf5;
+  --pl-accent-2: #74a0ff;
+  --pl-accent-deep: #2a60d6;
+}
+[data-accent="teal"] {
+  --pl-accent: #12a39b;
+  --pl-accent-2: #45c9bf;
+  --pl-accent-deep: #0b847d;
+}
+[data-accent="rose"] {
+  --pl-accent: #e5487f;
+  --pl-accent-2: #f57aa5;
+  --pl-accent-deep: #c72f66;
+}
+[data-accent="orange"] {
+  --pl-accent: #f0743a;
+  --pl-accent-2: #f89a6a;
+  --pl-accent-deep: #d95a20;
+}
+
+[data-motion="reduced"] *,
+[data-motion="reduced"] *::before,
+[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

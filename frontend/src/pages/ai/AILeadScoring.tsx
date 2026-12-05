@@ -1,46 +1,91 @@
+import { useCallback, useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Button } from "@/components/ui/button";
+import { Card, CardHead, Chip, Ring } from "@/components/planora/tpl/ui";
+import { Icon, TplAlert, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { AiRecordPicker, type AiRecordOption } from "@/features/sales-ai/components/AiRecordPicker";
 import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
 import { formatLeadScore } from "@/features/leads/lead-presentation";
 import { scoreLead } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { useToast } from "@/components/ui/use-toast";
 
-function ScoringResult({ leadId, available }: { leadId: string; available: boolean }) {
+function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; available: boolean; onNeedLead: () => void }) {
   const queryClient = useQueryClient();
+  const { toast } = useToast();
   const canUpdate = useCanPerformAction("leads", "update");
+  const canScore = useCanPerformAction("lead_scoring", "view");
   const mutation = useMutation({
     mutationFn: (confirmUpdate: boolean) => scoreLead({ leadId, confirmUpdate }),
     onSuccess: (_result, confirmed) => {
       if (confirmed) void queryClient.invalidateQueries({ queryKey: ["ai-records", "leads"] });
     },
   });
+
+  /* The top bar's "Run Scoring" action: same as Re-score Lead, or point at the lead picker. */
+  useEffect(() => {
+    const onRun = () => {
+      if (!canScore) {
+        toast({ title: "Access denied", description: "You do not have permission to use AI lead scoring.", variant: "destructive" });
+        return;
+      }
+      if (mutation.isPending) return;
+      if (!leadId) {
+        onNeedLead();
+        toast({ title: "Choose a lead first", description: "Pick the lead you want scored, then run scoring." });
+        return;
+      }
+      if (!available) {
+        toast({ title: "Lead not ready", description: "The selected lead is still loading or unavailable. Try again in a moment." });
+        return;
+      }
+      mutation.mutate(false);
+    };
+    window.addEventListener("zodo:lead-scoring-run", onRun);
+    return () => window.removeEventListener("zodo:lead-scoring-run", onRun);
+  }, [available, canScore, leadId, mutation, onNeedLead, toast]);
   const result = mutation.data;
+  const max = Number(result?.scoreMax) || 100;
+  const ratio = result ? Math.max(0, Math.min(1, Number(result.score) / max)) : 0;
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
-          {mutation.isPending ? "Scoring..." : "Re-score Lead"}
-        </Button>
-        {!leadId ? <p className="text-xs text-muted-foreground">Select a lead above to run AI scoring.</p> : null}
+    <div className="wtp-stack">
+      <div className="wtp-row">
+        <button type="button" className="btn accent" onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
+          <Icon name="sparkle" size={17} /> {mutation.isPending ? "Scoring..." : "Re-score Lead"}
+        </button>
+        {!leadId ? <span className="wtp-muted">Select a lead above to run AI scoring.</span> : null}
       </div>
-      {mutation.isError ? <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">Unable to score this lead. Please try again.</p> : null}
+      {mutation.isError ? <TplAlert>Unable to score this lead. Please try again.</TplAlert> : null}
       {result ? (
-        <section className="space-y-4 border-t border-border pt-5">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="rounded-2xl bg-primary/10 px-5 py-4 text-center">
-              <p className="text-4xl font-extrabold tracking-[-0.03em] text-primary">{formatLeadScore(result.score, result.scoreMax)}</p>
-              <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">AI Score</p>
+        <section className="wtp-stack">
+          <div className="wtp-row" style={{ gap: 18 }}>
+            <Ring value={ratio} size={96} stroke={9}>
+              <b className="ct-ring-val">{formatLeadScore(result.score, result.scoreMax)}</b>
+            </Ring>
+            <div>
+              <small className="wtp-muted">AI Score</small>
+              <div className="wtp-row" style={{ marginTop: 6 }}>
+                <Chip tone="accent" dot>{result.temperature}</Chip>
+              </div>
             </div>
-            <span className="rounded-full bg-brand-surface px-4 py-1.5 text-sm font-semibold text-brand-active">{result.temperature}</span>
           </div>
-          <p className="rounded-xl border border-border bg-background px-4 py-3 text-sm text-muted-foreground">{result.recommendedNextAction}</p>
-          <ul className="space-y-2 rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground">{(result.reasons || []).map((reason: string) => <li key={reason} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />{reason}</li>)}</ul>
-          {canUpdate ? <Button onClick={() => mutation.mutate(true)} disabled={mutation.isPending || (mutation.isSuccess && mutation.variables === true)}>Apply Score to Lead</Button> : null}
-          {mutation.isSuccess && mutation.variables === true ? <p role="status" className="text-sm text-success">Score applied to lead.</p> : null}
+          <div className="wtp-box wtp-prose">{result.recommendedNextAction}</div>
+          <ul className="wtp-list">
+            {(result.reasons || []).map((reason: string) => (
+              <li key={reason} className="wtp-item">
+                <Icon name="check" size={15} />
+                <div><span className="wtp-prose">{reason}</span></div>
+              </li>
+            ))}
+          </ul>
+          {canUpdate ? (
+            <div className="wtp-row">
+              <button type="button" className="btn solid" onClick={() => mutation.mutate(true)} disabled={mutation.isPending || (mutation.isSuccess && mutation.variables === true)}>
+                Apply Score to Lead
+              </button>
+            </div>
+          ) : null}
+          {mutation.isSuccess && mutation.variables === true ? <TplAlert tone="green"><span role="status">Score applied to lead.</span></TplAlert> : null}
         </section>
       ) : null}
     </div>
@@ -50,6 +95,13 @@ function ScoringResult({ leadId, available }: { leadId: string; available: boole
 export default function AILeadScoringPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const leadId = searchParams.get("leadId") || "";
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const focusPicker = useCallback(() => {
+    const picker = pickerRef.current?.querySelector<HTMLElement>('[role="combobox"]');
+    picker?.scrollIntoView({ behavior: "smooth", block: "center" });
+    picker?.focus();
+    picker?.click();
+  }, []);
   const leadsQuery = useQuery({ queryKey: ["ai-records", "leads"], queryFn: () => getLeads({ limit: 200 }) });
   const selectedLeadQuery = useQuery({
     queryKey: ["ai-records", "leads", leadId],
@@ -65,24 +117,24 @@ export default function AILeadScoringPage() {
   } satisfies AiRecordOption));
   const backLabel = leadId ? "Back to lead" : "Back to leads";
   return (
-    <div className="page-shell">
-      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-5 md:px-6">
-        <header className="crm-page-header">
-          <div className="flex items-center gap-3">
-            <Button asChild variant="ghost" size="icon" className="shrink-0" title={backLabel}><Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} aria-label={backLabel}><ArrowLeft className="h-5 w-5" /></Link></Button>
-            <CrmPageHeaderMeta page="/ai/lead-scoring" />
-          </div>
-        </header>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-          <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
-            setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });
-          }} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading && !selectedLeadQuery.data} />
-          {leadsQuery.isError || selectedLeadQuery.isError ? <p role="alert" className="mt-3 text-sm text-destructive">Unable to load lead information. Please refresh and try again.</p> : null}
-          <div className="mt-5">
-            <ScoringResult key={leadId} leadId={leadId} available={Boolean(selectedLeadQuery.data)} />
-          </div>
+    <TplPage rootClass="wtp-ai-tool">
+      <TplHead page="/ai/lead-scoring">
+        <Link to={leadId ? `/leads/${encodeURIComponent(leadId)}` : "/leads"} className="btn outline" aria-label={backLabel} title={backLabel}>
+          <Icon name="arrowLeft" size={17} /> {backLabel}
+        </Link>
+      </TplHead>
+      <Card d={120}>
+        <CardHead title="Score a lead" sub="AI weighs fit, engagement and intent from the lead's CRM history." />
+        <div ref={pickerRef}>
+        <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
+          setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });
+        }} placeholder="Choose a lead to score" searchPlaceholder="Search lead name or email..." loading={leadsQuery.isLoading && !selectedLeadQuery.data} />
         </div>
-      </div>
-    </div>
+        {leadsQuery.isError || selectedLeadQuery.isError ? <div style={{ marginTop: 14 }}><TplAlert>Unable to load lead information. Please refresh and try again.</TplAlert></div> : null}
+        <div style={{ marginTop: 20 }}>
+          <ScoringResult key={leadId} leadId={leadId} available={Boolean(selectedLeadQuery.data)} onNeedLead={focusPicker} />
+        </div>
+      </Card>
+    </TplPage>
   );
 }

@@ -1,0 +1,611 @@
+/* Generated from Planora template styles/pages/workflows.css
+   by .claude/port-template-css.mjs. Scoped to .pl-tpl; edit the template copy and regenerate. */
+/* ============================================================
+   Workflows
+   ============================================================ */
+.pl-tpl .wf-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+.pl-tpl .wf-page .page-head {
+  margin-bottom: 4px;
+}
+
+/* ---------------- KPI row ---------------- */
+.pl-tpl .wf-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.pl-tpl .wk {
+  display: grid;
+  gap: 4px;
+  padding: 22px 24px;
+  border-radius: 24px;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.pl-tpl .wk:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lift);
+}
+.pl-tpl .wk-ic {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.pl-tpl .wk-ic.green {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.pl-tpl .wk-ic.amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.pl-tpl .wk small {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.pl-tpl .wk strong {
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+}
+.pl-tpl .wk strong em {
+  font-style: normal;
+  font-size: 15px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.pl-tpl .wk-ring {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pl-tpl .wk-ring > div {
+  display: grid;
+  gap: 4px;
+}
+
+/* ---------------- flow (trigger → steps) ---------------- */
+.pl-tpl .flow {
+  display: flex;
+  align-items: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 12px 10px 6px;
+  margin: -8px -10px -4px;
+}
+.pl-tpl .flow::-webkit-scrollbar {
+  display: none;
+}
+.pl-tpl .flow-seg {
+  display: flex;
+  align-items: flex-start;
+  flex-shrink: 0;
+  animation: tpl-slideRight 0.5s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 380ms * var(--stagger, 1) + var(--i) * 90ms * var(--stagger, 1));
+}
+.pl-tpl .main.settled .flow-seg {
+  animation-delay: calc(var(--i) * 60ms);
+}
+.pl-tpl .flow-node {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 92px;
+  text-align: center;
+}
+.pl-tpl .flow-ic {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  transition:
+    background-color 0.3s,
+    color 0.3s,
+    box-shadow 0.3s,
+    transform 0.4s var(--spring);
+}
+.pl-tpl .flow-node.trigger .flow-ic {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: var(--shadow-accent);
+}
+.pl-tpl .flow-node small {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--muted);
+}
+.pl-tpl .flow-node.active .flow-ic {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  transform: scale(1.12);
+  --pc: var(--accent);
+  animation: tpl-pulse 1s ease-out infinite;
+}
+.pl-tpl .flow-node.done .flow-ic {
+  background: var(--green);
+  color: #fff;
+  box-shadow: none;
+  animation: tpl-popIn 0.35s var(--spring);
+}
+.pl-tpl .flow-node.done small {
+  color: var(--ink-2);
+}
+.pl-tpl .flow-node {
+  position: relative;
+  z-index: 1;
+}
+/* the connector spans icon edge → icon edge, tucked under the node labels */
+.pl-tpl .flow-link {
+  position: relative;
+  width: 76px;
+  height: 2px;
+  margin: 21px -24px 0;
+  flex-shrink: 0;
+  background: repeating-linear-gradient(90deg, var(--accent-line) 0 6px, transparent 6px 11px);
+  background-size: 22px 2px;
+  animation: tpl-ants 0.9s linear infinite;
+}
+.pl-tpl .flow-link b {
+  position: absolute;
+  inset: 0;
+  background: var(--green);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s var(--ease);
+}
+.pl-tpl .flow-link.lit b {
+  transform: scaleX(1);
+}
+@keyframes tpl-ants {
+  to {
+    background-position: 22px 0;
+  }
+}
+.pl-tpl .flow.compact .flow-node {
+  width: 70px;
+}
+.pl-tpl .flow.compact .flow-ic {
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+}
+.pl-tpl .flow.compact .flow-link {
+  width: 50px;
+  margin: 16px -18px 0;
+}
+.pl-tpl .flow.compact .flow-node small {
+  font-size: 10px;
+}
+.pl-tpl .flow.bare .flow-node {
+  width: auto;
+}
+.pl-tpl .flow.bare .flow-link {
+  width: 24px;
+  margin: 16px 0 0;
+}
+
+/* ---------------- templates ---------------- */
+.pl-tpl .wf-templates .card-head {
+  margin-bottom: 16px;
+}
+.pl-tpl .tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+.pl-tpl .tpl {
+  --tc: var(--accent);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  text-align: left;
+  background: color-mix(in srgb, var(--tc) 7%, var(--card));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--tc) 14%, transparent);
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease);
+  animation: tpl-rise 0.6s var(--ease) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0ms) + 300ms * var(--stagger, 1) + var(--i) * 80ms * var(--stagger, 1));
+}
+.pl-tpl .main.settled .tpl {
+  animation-delay: calc(var(--i) * 40ms);
+}
+.pl-tpl .tpl.green {
+  --tc: var(--green);
+}
+.pl-tpl .tpl.amber {
+  --tc: var(--amber);
+}
+.pl-tpl .tpl.pink {
+  --tc: var(--pink);
+}
+.pl-tpl .tpl:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    inset 0 0 0 1.5px var(--tc),
+    var(--shadow-lift);
+}
+.pl-tpl .tpl .flow {
+  margin: -2px -4px 6px;
+}
+.pl-tpl .tpl .flow-node.trigger .flow-ic {
+  background: var(--tc);
+  box-shadow: none;
+}
+.pl-tpl .tpl strong {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+.pl-tpl .tpl small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.pl-tpl .tpl-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--tc);
+}
+.pl-tpl .tpl-go svg {
+  transition: transform 0.3s var(--spring);
+}
+.pl-tpl .tpl:hover .tpl-go svg {
+  transform: translateX(4px);
+}
+
+/* ---------------- workflow cards ---------------- */
+.pl-tpl .wf-toolbar {
+  margin-bottom: 0;
+}
+.pl-tpl .wf-toolbar .seg {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pl-tpl .wf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.pl-tpl .wf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  overflow: hidden;
+  transition:
+    transform 0.4s var(--spring),
+    box-shadow 0.3s var(--ease),
+    background-color 0.5s var(--ease);
+}
+.pl-tpl .wf:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+.pl-tpl .wf-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pl-tpl .wf-ic {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+.pl-tpl .wf-title {
+  flex: 1;
+  min-width: 0;
+}
+.pl-tpl .wf-title h4 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-tpl .wf-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pl-tpl .wf-foot {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding-top: 16px;
+  border-top: 1.5px dashed var(--line-2);
+}
+.pl-tpl .wf-stat,
+.pl-tpl .wf-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.pl-tpl .wf-stat b,
+.pl-tpl .wf-rate b {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+.pl-tpl .wf-foot .btn {
+  margin-left: auto;
+}
+.pl-tpl .wf-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--accent), var(--green));
+  transform-origin: left;
+  transition: transform 0.5s var(--ease);
+}
+.pl-tpl .wf.running {
+  box-shadow:
+    0 0 0 2px var(--accent-line),
+    var(--shadow-lift);
+}
+
+/* paused: grey out, stop the marching connectors */
+.pl-tpl .wf.off .wf-ic {
+  background: var(--soft);
+  color: var(--muted);
+}
+.pl-tpl .wf.off .flow-link {
+  animation-play-state: paused;
+  opacity: 0.45;
+}
+.pl-tpl .wf.off .flow-node.trigger .flow-ic {
+  background: var(--soft-3);
+  box-shadow: none;
+  color: var(--ink-2);
+}
+.pl-tpl .wf.off .wf-title h4 {
+  color: var(--ink-2);
+}
+.pl-tpl .wf.off.running .flow-link {
+  opacity: 1;
+}
+
+/* ---------------- builder ---------------- */
+.pl-tpl .wb-triggers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pl-tpl .wb-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: var(--soft);
+  font-size: 12.5px;
+  font-weight: 650;
+  text-align: left;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition:
+    background-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.3s var(--spring);
+  animation: tpl-popIn 0.4s var(--spring) both;
+  animation-delay: calc((120ms + var(--i) * 35ms) * var(--stagger, 1));
+}
+.pl-tpl .wb-trigger span {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--card);
+  color: var(--muted);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.pl-tpl .wb-trigger:hover {
+  background: var(--soft-2);
+}
+.pl-tpl .wb-trigger:active {
+  transform: scale(0.97);
+}
+.pl-tpl .wb-trigger.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.pl-tpl .wb-trigger.on span {
+  background: var(--accent);
+  color: #fff;
+}
+.pl-tpl .wb-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.pl-tpl .wb-steps:empty {
+  display: none;
+}
+.pl-tpl .wb-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 6px 0 10px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 13px;
+  font-weight: 600;
+  animation: tpl-slideRight 0.35s var(--ease) both;
+}
+.pl-tpl .wb-steps li em {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--accent);
+  color: #fff;
+}
+.pl-tpl .wb-steps li svg {
+  color: var(--muted);
+}
+.pl-tpl .wb-steps li span {
+  flex: 1;
+}
+.pl-tpl .wb-steps li button {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.pl-tpl .wb-steps li button:hover {
+  background: var(--red-bg);
+  color: var(--red);
+}
+.pl-tpl .wb-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.pl-tpl .wb-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  transition:
+    background-color 0.2s,
+    color 0.2s,
+    box-shadow 0.2s,
+    transform 0.25s var(--spring);
+}
+.pl-tpl .wb-add button:not(:disabled):hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.pl-tpl .wb-add button:not(:disabled):active {
+  transform: scale(0.94);
+}
+.pl-tpl .wb-add button:disabled {
+  opacity: 0.4;
+}
+.pl-tpl .wb-preview {
+  padding: 14px 16px 10px;
+  border-radius: 18px;
+  background: var(--soft);
+  border: 1.5px dashed var(--line-2);
+}
+.pl-tpl .wb-preview .eyebrow {
+  color: var(--muted);
+}
+.pl-tpl .wb-preview .flow-seg {
+  animation: none;
+}
+.pl-tpl .wb-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 1082px) {
+  .pl-tpl .tpl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 980px) {
+  .pl-tpl .wf-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pl-tpl .wf-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .pl-tpl .wf-kpis,
+  .pl-tpl .tpl-grid {
+    grid-template-columns: 1fr;
+  }
+  .pl-tpl .wf-toolbar .search-input {
+    width: 100%;
+  }
+  .pl-tpl .wf-foot {
+    flex-wrap: wrap;
+    gap: 10px 16px;
+  }
+  .pl-tpl .wf-foot .btn {
+    margin-left: 0;
+    width: 100%;
+  }
+  .pl-tpl .wb-triggers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .pl-tpl .wf-templates .card-head {
+    flex-wrap: wrap;
+  }
+}

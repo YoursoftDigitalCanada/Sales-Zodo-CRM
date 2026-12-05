@@ -22,14 +22,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/components/ui/use-toast";
-import { NotificationBell } from "@/components/NotificationBell";
+import { Icon as TplIcon, TplPage } from "@/pages/field/TplPage";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import {
   Bell,
-  ArrowLeft,
   Loader2,
-  FolderPlus,
   FileText,
   User,
   Users,
@@ -927,71 +925,18 @@ const AddProjectPage = () => {
   const StatusIcon = selectedStatusOption?.icon || CircleDot;
 
   return (
-    <div className="min-h-full">
-<main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
-      >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-          <div className="flex h-16 items-center justify-between px-6">
-            <div className="flex items-center gap-4">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={() => navigate("/projects")}
-                className="p-2 rounded-md hover:bg-brand-hover text-muted-foreground transition-colors"
-              >
-                <ArrowLeft size={20} />
-              </motion.button>
-
-              <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Projects</span>
-                <ChevronRight size={16} className="text-muted-foreground" />
-                <span className="font-medium text-foreground">{isEditMode ? "Edit Project" : "New Project"}</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
-                iconClassName="text-muted-foreground"
-                iconSize={20}
-              />
-
-              <div className="flex items-center gap-3 pl-3 border-l border-border">
-                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
-                  {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* CONTENT */}
-        {/* ============================================ */}
-        <div className="p-6 max-w-6xl mx-auto">
-          {/* Page Title */}
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-8"
-          >
-            <div className="flex items-center gap-4 mb-2">
-              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
-                <FolderPlus size={24} className="text-foreground" />
-              </div>
-              <div>
-                <h1 className="crm-toolbar-title">{isEditMode ? "Edit Project" : "Create New Project"}</h1>
-                <p className="text-muted-foreground">Fill in the details to start a new project</p>
-              </div>
-            </div>
-          </motion.div>
-
+    <TplPage
+      page="/projects"
+      eyebrow="Projects"
+      title={isEditMode ? "Edit Project" : "Create New Project"}
+      sub="Fill in the details to start a new project"
+      actions={
+        <button type="button" className="btn outline" onClick={() => navigate("/projects")}>
+          <TplIcon name="arrowLeft" size={17} /> Back to Projects
+        </button>
+      }
+    >
+      <div className="fw-legacy">
           <form onSubmit={(e) => handleSubmit(e, false)}>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6">
               {/* ============================================ */}
@@ -1417,9 +1362,8 @@ const AddProjectPage = () => {
               </div>
             </div>
           </form>
-        </div>
-      </main>
-    </div>
+      </div>
+    </TplPage>
   );
 };
 

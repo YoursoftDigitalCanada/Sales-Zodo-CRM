@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { PieChart } from "lucide-react";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Button } from "@/components/ui/button";
+import { Card, CardHead, Chip } from "@/components/planora/tpl/ui";
+import { Icon, TplAlert, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { Textarea } from "@/components/ui/textarea";
 import { AiRecordPicker, type AiRecordOption } from "@/features/sales-ai/components/AiRecordPicker";
 import { getProjects } from "@/features/projects/services/projects-service";
 import { getDealInsights } from "@/features/sales-ai";
+import { useToast } from "@/components/ui/use-toast";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 export default function AIDealInsightsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -15,6 +16,9 @@ export default function AIDealInsightsPage() {
   const [result, setResult] = useState<any>(null);
   const [contextMessage, setContextMessage] = useState("");
   const handledContextRef = useRef("");
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+  const { toast } = useToast();
+  const canUseInsights = useCanPerformAction("deal_insights", "view");
   const targetType = String(searchParams.get("targetType") || "").trim().toLowerCase();
   const requestedDealId = searchParams.get("dealId")?.trim()
     || (["deal", "project", "opportunity"].includes(targetType) ? searchParams.get("targetId")?.trim() || "" : "");
@@ -42,46 +46,80 @@ export default function AIDealInsightsPage() {
     setSearchParams(next, { replace: true });
   }, [dealOptions, dealsQuery.isLoading, requestedDealId, searchParams, setSearchParams]);
 
+  /* The top bar's "Run Insights" action: analyze the chosen deal, or point at the picker. */
+  useEffect(() => {
+    const onRun = () => {
+      if (!canUseInsights) {
+        toast({ title: "Access denied", description: "You do not have permission to use AI deal insights.", variant: "destructive" });
+        return;
+      }
+      if (mutation.isPending) return;
+      if (!dealId) {
+        const picker = pickerRef.current?.querySelector<HTMLElement>('[role="combobox"]');
+        picker?.scrollIntoView({ behavior: "smooth", block: "center" });
+        picker?.focus();
+        picker?.click();
+        toast({ title: "Choose a deal first", description: "Pick the deal you want analyzed, then run insights." });
+        return;
+      }
+      mutation.mutate();
+    };
+    window.addEventListener("zodo:deal-insights-run", onRun);
+    return () => window.removeEventListener("zodo:deal-insights-run", onRun);
+  }, [canUseInsights, dealId, mutation, toast]);
+
+  const risk = String(result?.riskLevel || "").toLowerCase();
+  const riskTone = risk.includes("high") ? "red" : risk.includes("medium") ? "amber" : risk ? "green" : "muted";
   return (
-    <div className="page-shell">
-      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-5 md:px-6">
-        <header className="crm-page-header">
-          <CrmPageHeaderMeta page="/ai/deal-insights" />
-        </header>
-        <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-          <div className="mb-4 flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><PieChart size={18} /></div>
-            <div>
-              <h2 className="text-sm font-semibold text-foreground">Deal Intelligence</h2>
-              <p className="text-[11px] text-muted-foreground">Risk signals, next-best actions and a drafted follow-up email per deal.</p>
-            </div>
+    <TplPage rootClass="wtp-ai-tool">
+      <TplHead page="/ai/deal-insights" />
+      <Card d={120}>
+        <CardHead title="Deal Intelligence" sub="Risk signals, next-best actions and a drafted follow-up email per deal." />
+        <div className="wtp-ai-pick" ref={pickerRef}>
+          <AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={(value) => { setDealId(value); setResult(null); mutation.reset(); }} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} />
+          <button type="button" className="btn accent" onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>
+            <Icon name="sparkle" size={17} /> {mutation.isPending ? "Analyzing…" : "Analyze Deal"}
+          </button>
+        </div>
+        {mutation.isError ? <div style={{ marginTop: 14 }}><TplAlert>Unable to analyze this deal. Please try again.</TplAlert></div> : null}
+        {contextMessage ? (
+          <div style={{ marginTop: 14 }}>
+            <TplAlert tone={dealId ? "accent" : "red"}><span role="status">{contextMessage}</span></TplAlert>
           </div>
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"><AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={setDealId} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} /><Button onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>Analyze Deal</Button></div>
-          {contextMessage ? <p role="status" className={`mt-3 text-sm ${dealId ? "text-brand-active" : "text-destructive"}`}>{contextMessage}</p> : null}
-        </section>
-        {result ? (
-          <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft md:grid-cols-2">
-            <div className="space-y-3">
-              <div className="rounded-xl border border-border bg-background p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Risk Level</p>
-                <p className="mt-1 text-2xl font-extrabold tracking-[-0.03em] text-foreground">{result.riskLevel}</p>
-              </div>
-              <div className="rounded-xl border border-border bg-background p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Stuck Reason</p>
-                <p className="mt-1 text-sm text-muted-foreground">{result.stuckReason}</p>
-              </div>
-              <div className="rounded-xl border border-border bg-background p-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Next Best Action</p>
-                <p className="mt-1 text-sm text-muted-foreground">{result.nextBestAction}</p>
-              </div>
-            </div>
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Suggested Email</p>
-              <Textarea className="min-h-[260px]" value={result.suggestedEmail || ""} readOnly />
-            </div>
-          </section>
         ) : null}
-      </div>
-    </div>
+      </Card>
+      {result ? (
+        <div className="wtp-grid">
+          <Card d={200}>
+            <CardHead title="Assessment" />
+            <ul className="wtp-list">
+              <li className="wtp-item">
+                <div>
+                  <small>Risk Level</small>
+                  <strong className="wtp-ai-big">{result.riskLevel}</strong>
+                </div>
+                <Chip tone={riskTone} dot>{result.riskLevel}</Chip>
+              </li>
+              <li className="wtp-item">
+                <div>
+                  <small>Stuck Reason</small>
+                  <span className="wtp-prose">{result.stuckReason}</span>
+                </div>
+              </li>
+              <li className="wtp-item">
+                <div>
+                  <small>Next Best Action</small>
+                  <span className="wtp-prose">{result.nextBestAction}</span>
+                </div>
+              </li>
+            </ul>
+          </Card>
+          <Card d={260}>
+            <CardHead title="Suggested Email" />
+            <Textarea className="min-h-[260px]" value={result.suggestedEmail || ""} readOnly />
+          </Card>
+        </div>
+      ) : null}
+    </TplPage>
   );
 }

@@ -309,7 +309,7 @@ export const getAiInsights = (quotes: Quote[]): AiInsight[] => {
     const insights: AiInsight[] = [];
     const expiringSoon = quotes.filter(q => {
         const days = getDaysUntilExpiry(q.validUntil);
-        return days !== null && days >= 0 && days <= 7 && ![ "signed", "rejected", "expired" ].includes(q.status);
+        return days !== null && days >= 0 && days <= 7 && !isSignedQuote(q.status) && !isRejectedQuote(q.status) && q.status !== "expired";
     });
     if (expiringSoon.length > 0) {
         insights.push({ id: "expiring", type: "warning", title: "Expiring Soon", message: `${expiringSoon.length} proposal${expiringSoon.length > 1 ? 's' : ''} expiring within 7 days` });
@@ -318,9 +318,14 @@ export const getAiInsights = (quotes: Quote[]): AiInsight[] => {
     if (highValueDrafts.length > 0) {
         insights.push({ id: "highvalue", type: "info", title: "High-Value Drafts", message: `${highValueDrafts.length} draft${highValueDrafts.length > 1 ? 's' : ''} worth ${formatCurrency(highValueDrafts.reduce((s, q) => s + q.total, 0))} pending send` });
     }
-    const declinedRecent = quotes.filter(q => q.status === "declined" && getDaysUntilExpiry(q.createdAt) !== null);
+    // Backend status is REJECTED (mapped to "rejected"); "declined" is kept for legacy records.
+    const declinedRecent = quotes.filter(q => {
+        if (!isRejectedQuote(q.status)) return false;
+        const ageDays = (Date.now() - new Date(q.updatedAt || q.createdAt).getTime()) / 86400000;
+        return Number.isFinite(ageDays) && ageDays <= 30;
+    });
     if (declinedRecent.length > 0) {
-        insights.push({ id: "declined", type: "danger", title: "Recent Declines", message: `${declinedRecent.length} declined — consider follow-up or revised offer` });
+        insights.push({ id: "declined", type: "danger", title: "Recent Declines", message: `${declinedRecent.length} declined in the last 30 days — consider follow-up or revised offer` });
     }
     return insights;
 };

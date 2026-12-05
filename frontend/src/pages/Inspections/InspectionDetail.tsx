@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,18 +8,16 @@ import { Progress } from "@/components/ui/progress";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Icon, TplCard, TplEmpty, TplLoading, TplPage } from "@/pages/field/TplPage";
 import { useToast } from "@/components/ui/use-toast";
+import { useInspectionCreateAction } from "./useInspectionCreateAction";
 import {
-    ArrowLeft,
-    Save,
     CheckCircle2,
     Phone,
     Mail,
     MapPin,
     Building2,
     FileText,
-    ClipboardList,
-    ArrowRight,
     Calendar,
     Sun,
     CloudLightning,
@@ -360,6 +357,7 @@ const InspectionDetail = () => {
     const navigate = useNavigate();
     const { id } = useParams();
     const { toast } = useToast();
+    useInspectionCreateAction();
     const photoUrlsRef = useRef<string[]>([]);
     const reportPreviewUrlRef = useRef<string | null>(null);
     const companyProfileRef = useRef<CompanyProfile | null>(null);
@@ -820,26 +818,23 @@ const InspectionDetail = () => {
     // ---------- Loading State ----------
     if (loading) {
         return (
-            <div className="min-h-full flex items-center justify-center">
-                <div className="flex flex-col items-center">
-                    <Loader2 className="w-8 h-8 animate-spin text-info mb-3" />
-                    <p className="text-muted-foreground">Loading inspection...</p>
-                </div>
-            </div>
+            <TplPage page="/inspections" eyebrow="Inspections" title="Inspection Report">
+                <TplCard><TplLoading label="Loading inspection..." /></TplCard>
+            </TplPage>
         );
     }
 
     if (!inspection) {
         return (
-            <div className="min-h-full flex items-center justify-center">
-                <div className="text-center">
-                    <ClipboardList size={48} className="text-border mx-auto mb-3" />
-                    <p className="text-muted-foreground font-medium">Inspection not found</p>
-                    <Button variant="outline" className="mt-4" onClick={() => navigate("/inspections")}>
-                        Back to Inspections
-                    </Button>
-                </div>
-            </div>
+            <TplPage page="/inspections" eyebrow="Inspections" title="Inspection Report">
+                <TplCard>
+                    <TplEmpty
+                        icon="note"
+                        title="Inspection not found"
+                        action={<button type="button" className="btn outline" onClick={() => navigate("/inspections")}>Back to Inspections</button>}
+                    />
+                </TplCard>
+            </TplPage>
         );
     }
 
@@ -855,61 +850,31 @@ const InspectionDetail = () => {
     const savedNoteFields = savedFieldEntries.filter((entry) => SAVED_TEXTAREA_FIELDS.has(entry.key));
 
     return (
-        <div className="min-h-full">
-            {/* Top Header Bar */}
-            <header className="crm-module-header bg-card border-b border-sunken sticky top-0 z-10">
-                <div className="px-4 sm:px-6 lg:px-8 py-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex flex-wrap items-center gap-3">
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="rounded-lg text-muted-foreground hover:text-foreground gap-1.5"
-                            onClick={() => navigate("/inspections")}
-                        >
-                            <ArrowLeft size={16} />
-                            Back
-                        </Button>
-                        <div className="h-6 w-px bg-border" />
-                        <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
-                            <ClipboardList size={20} className="text-info" />
-                            Inspection Report
-                        </h1>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="rounded-lg gap-1.5 border-border"
-                            onClick={() => void handleGeneratePdf()}
-                            disabled={reportGenerating}
-                        >
-                            {reportGenerating ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-                            <span className="hidden sm:inline">Generate PDF</span>
-                        </Button>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="rounded-lg gap-1.5 border-border"
-                            onClick={() => handleSave(false)}
-                            disabled={saving}
-                        >
-                            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                            <span className="hidden sm:inline">Save Draft</span>
-                        </Button>
-                        <Button
-                            size="sm"
-                            className="rounded-lg gap-1.5 bg-success hover:bg-success/90 text-success-foreground"
-                            onClick={() => handleSave(true)}
-                            disabled={saving}
-                        >
-                            <CheckCircle2 size={14} />
-                            <span className="hidden sm:inline">Complete</span>
-                        </Button>
-                    </div>
-                </div>
-            </header>
-
-            <div className="page-shell max-w-[1400px]">
+        <TplPage
+            page="/inspections"
+            eyebrow="Inspections"
+            title="Inspection Report"
+            sub={[customer.name, customer.address].filter(Boolean).join(" · ") || undefined}
+            actions={<>
+                <button type="button" className="btn outline" onClick={() => navigate("/inspections")}>
+                    <Icon name="arrowLeft" size={17} />
+                    Back
+                </button>
+                <button type="button" className="btn outline" onClick={() => void handleGeneratePdf()} disabled={reportGenerating}>
+                    {reportGenerating ? <Loader2 size={16} className="animate-spin" /> : <Icon name="file" size={17} />}
+                    <span className="hidden sm:inline">Generate PDF</span>
+                </button>
+                <button type="button" className="btn outline" onClick={() => handleSave(false)} disabled={saving}>
+                    {saving ? <Loader2 size={16} className="animate-spin" /> : <Icon name="download" size={17} />}
+                    <span className="hidden sm:inline">Save Draft</span>
+                </button>
+                <button type="button" className="btn accent" onClick={() => handleSave(true)} disabled={saving}>
+                    <Icon name="checkCircle" size={17} />
+                    <span className="hidden sm:inline">Complete</span>
+                </button>
+            </>}
+        >
+            <div className="fw-legacy">
                 {/* Two Column Layout */}
                 <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 mb-6">
                     {/* LEFT COLUMN */}
@@ -1334,21 +1299,19 @@ const InspectionDetail = () => {
                     transition={{ delay: 0.4 }}
                     className="flex flex-wrap items-center gap-3"
                 >
-                    <Button className="rounded-xl bg-info hover:bg-info/90 text-info-foreground gap-2 px-6"
-                        onClick={() => navigate("/roof-estimator")}
-                    >
-                        Generate Estimate <ArrowRight size={16} />
-                    </Button>
-                    <Button variant="outline" className="rounded-xl gap-2 border-border px-6">
-                        <Calendar size={16} /> Schedule Adjuster Meeting
-                    </Button>
-                    <Button variant="ghost" className="rounded-xl text-body-text" onClick={() => handleSave(false)} disabled={saving}>
-                        {saving ? <Loader2 size={14} className="animate-spin mr-1" /> : null}
+                    <button type="button" className="btn accent" onClick={() => navigate("/roof-estimator")}>
+                        Generate Estimate <Icon name="arrowRight" size={16} />
+                    </button>
+                    <button type="button" className="btn outline">
+                        <Icon name="calendar" size={16} /> Schedule Adjuster Meeting
+                    </button>
+                    <button type="button" className="btn ghost" onClick={() => handleSave(false)} disabled={saving}>
+                        {saving ? <Loader2 size={14} className="animate-spin" /> : null}
                         Save Report
-                    </Button>
-                    <Button variant="link" className="text-muted-foreground hover:text-body-text" onClick={() => navigate("/inspections")}>
+                    </button>
+                    <button type="button" className="btn ghost" onClick={() => navigate("/inspections")}>
                         Cancel
-                    </Button>
+                    </button>
                 </motion.div>
             </div>
 
@@ -1362,7 +1325,7 @@ const InspectionDetail = () => {
                 loading={reportGenerating}
                 onDownload={() => void handleDownloadReport()}
             />
-        </div>
+        </TplPage>
     );
 };
 

@@ -1,0 +1,231 @@
+/* CRM-only parts of the Settings page that the Planora template has no
+   class for. Built from template tokens so they sit with the copied
+   settings.css (scoped under .pl-tpl). */
+
+/* Permission-locked forms: a fieldset that adds no box of its own. */
+.pl-tpl .st-fieldset {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.pl-tpl .st-fieldset:disabled .input,
+.pl-tpl .st-fieldset:disabled .select,
+.pl-tpl .st-fieldset:disabled .btn,
+.pl-tpl .st-fieldset:disabled .toggle {
+  opacity: 0.6;
+}
+
+/* Help shortcut is a button here (it opens the help center). */
+.pl-tpl button.st-help {
+  width: 100%;
+  text-align: left;
+}
+.pl-tpl .st-tab-out {
+  margin-left: auto;
+  color: var(--faint);
+}
+
+/* Company logo in the template's avatar column. */
+.pl-tpl .st-logo {
+  width: 104px;
+  height: 104px;
+  border-radius: 28px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--card);
+  color: var(--accent);
+  box-shadow: 0 0 0 5px var(--card), var(--shadow-card);
+}
+.pl-tpl .st-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 10px;
+}
+.pl-tpl .st-logo-hint {
+  margin-top: -6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
+.pl-tpl textarea.input.st-tall {
+  min-height: 150px;
+}
+
+/* Address autocomplete keeps its pin icon inside the template input. */
+.pl-tpl .st-address {
+  position: relative;
+}
+.pl-tpl .st-address .input {
+  padding-left: 40px;
+  padding-right: 40px;
+}
+.pl-tpl .st-address-ic {
+  color: var(--muted);
+}
+
+.pl-tpl .st-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+/* Email signature images. */
+.pl-tpl .st-sig {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+.pl-tpl .st-sig-card {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--soft);
+}
+.pl-tpl .st-sig-prev {
+  width: 96px;
+  height: 72px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--muted);
+}
+.pl-tpl .st-sig-prev img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.pl-tpl .st-sig-txt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.pl-tpl .st-sig-txt strong {
+  font-size: 13.5px;
+}
+.pl-tpl .st-sig-txt small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.pl-tpl .st-sig-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Delivery notes under the SMTP form. */
+.pl-tpl .st-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.pl-tpl .st-note svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.pl-tpl .st-note.blue {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+.pl-tpl .st-note.amber {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+
+/* Test email + template editor. */
+.pl-tpl .st-mail-split {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.pl-tpl .st-mail-side {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--soft);
+}
+.pl-tpl .st-mail-side .input {
+  background: var(--card);
+}
+.pl-tpl .st-tpl-label {
+  margin-top: 4px;
+}
+.pl-tpl .st-tpl-list {
+  display: grid;
+  gap: 6px;
+}
+.pl-tpl .st-tpl-item {
+  display: grid;
+  gap: 2px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  text-align: left;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: box-shadow 0.2s, background-color 0.2s;
+}
+.pl-tpl .st-tpl-item strong {
+  font-size: 13px;
+}
+.pl-tpl .st-tpl-item small {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-tpl .st-tpl-item:hover {
+  box-shadow: inset 0 0 0 1.5px var(--line-2);
+}
+.pl-tpl .st-tpl-item.on {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+/* Audit log event cell. */
+.pl-tpl .st-audit-ev {
+  display: grid;
+  gap: 2px;
+}
+.pl-tpl .st-audit-ev small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 980px) {
+  .pl-tpl .st-sig,
+  .pl-tpl .st-mail-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Profile photo in the template avatar spot (when the user has one). */
+.pl-tpl .st-photo {
+  display: inline-block;
+  overflow: hidden;
+  padding: 0;
+}
+.pl-tpl .st-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}

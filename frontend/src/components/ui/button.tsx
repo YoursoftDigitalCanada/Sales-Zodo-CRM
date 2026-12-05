@@ -4,30 +4,39 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+// Planora `.btn` (Dashboard 26 ui.css). Sizes are template px × --pl-z, so a
+// button matches the template at every breakpoint. hero / accent / heroOutline /
+// darkOutline belong to the public marketing pages and keep their own look.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-[13px] font-semibold tracking-[-0.01em] ring-offset-background transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap font-[650] tracking-[-0.1px] transition-[transform,background-color,box-shadow,color,opacity] duration-200 ease-pl-spring hover:-translate-y-px active:translate-y-0 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pl-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-[var(--pl-icon)] [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-[0_1px_2px_hsl(var(--primary)/0.25)] hover:bg-brand-active active:translate-y-px",
-        destructive: "bg-destructive text-destructive-foreground shadow-[0_1px_2px_hsl(var(--destructive)/0.25)] hover:bg-destructive/90",
-        outline: "border border-border bg-card text-foreground hover:border-primary/30 hover:bg-brand-hover hover:text-brand-active",
-        secondary: "border border-border bg-secondary text-secondary-foreground hover:bg-sunken",
-        ghost: "text-muted-foreground hover:bg-brand-hover hover:text-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        default: "bg-pl-accent text-white shadow-accent hover:bg-pl-accent-deep",
+        solid: "bg-pl-solid text-pl-on-solid shadow-[0_10px_22px_-12px_rgba(20,24,54,0.6)] hover:shadow-[0_14px_26px_-12px_rgba(20,24,54,0.7)]",
+        destructive: "bg-pl-red text-white hover:brightness-95",
+        outline: "bg-pl-card text-pl-ink-2 shadow-[inset_0_0_0_1.5px_var(--pl-line-2)] hover:text-pl-accent hover:shadow-[inset_0_0_0_1.5px_var(--pl-accent-line)]",
+        secondary: "bg-pl-soft-2 text-pl-ink hover:bg-pl-soft-3",
+        ghost: "bg-transparent text-pl-ink-2 hover:bg-pl-soft hover:text-pl-ink",
+        link: "h-auto px-0 text-pl-accent underline-offset-4 hover:translate-y-0 hover:underline",
         hero: "rounded-full bg-primary text-primary-foreground shadow-[0_16px_34px_-18px_hsl(var(--primary)/0.55)] hover:bg-brand-active",
         accent: "rounded-full bg-accent text-accent-foreground shadow-[0_16px_34px_-18px_hsl(var(--accent)/0.55)] hover:bg-accent/92",
         heroOutline: "rounded-full border border-border/70 bg-card text-foreground shadow-sm hover:border-accent/35 hover:bg-card",
         darkOutline: "rounded-full border border-section-dark-foreground/15 bg-transparent text-section-dark-foreground hover:bg-section-dark-foreground/10",
       },
       size: {
-        default: "h-9 px-3.5 py-2",
-        sm: "h-8 rounded-[10px] px-3 text-[12.5px]",
-        lg: "h-10 rounded-[10px] px-5",
+        default: "h-[var(--pl-h)] rounded-[var(--pl-rz-btn)] px-[calc(20px*var(--pl-z))] text-[length:var(--pl-fs)]",
+        sm: "h-[var(--pl-h-sm)] rounded-[var(--pl-rz-btn-sm)] px-[calc(14px*var(--pl-z))] text-[length:var(--pl-fs-sm)]",
+        lg: "h-[var(--pl-h-lg)] rounded-[var(--pl-rz-btn-lg)] px-[calc(26px*var(--pl-z))] text-[length:var(--pl-fs-md)]",
         xl: "h-12 rounded-full px-6 text-sm font-semibold",
-        icon: "h-9 w-9",
+        icon: "h-[var(--pl-h-select)] w-[var(--pl-h-select)] rounded-[var(--pl-rz-btn)] p-0",
       },
     },
+    compoundVariants: [
+      // Size classes come after variant classes; keep the marketing pill shape and bare links.
+      { variant: ["hero", "accent", "heroOutline", "darkOutline"], className: "rounded-full" },
+      { variant: "link", className: "h-auto px-0" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

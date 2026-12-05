@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { Bot, ExternalLink, Send } from "lucide-react";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardHead, Chip } from "@/components/planora/tpl/ui";
+import { cx } from "@/components/planora/tpl/format";
+import { Icon, TplAlert, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { askCopilot, type CopilotResponse } from "@/features/copilot";
 import { getProjects } from "@/features/projects/services/projects-service";
+import { useToast } from "@/components/ui/use-toast";
+import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 
 const PROMPTS = [
   "Show hot leads",
@@ -16,6 +16,8 @@ const PROMPTS = [
   "Show high-value deals without next task",
   "Which subscriptions renew this month?",
 ];
+
+const WELCOME = "Ask me about leads, accounts, contacts, deals, proposals, invoices, payments, subscriptions, sales reps, or lead sources.";
 
 interface AssistantRequest {
   message: string;
@@ -28,6 +30,9 @@ export default function AISalesAssistantPage() {
   const [contextDeal, setContextDeal] = useState<{ id: string; label: string } | null>(null);
   const [contextError, setContextError] = useState("");
   const handledContextRef = useRef("");
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const { toast } = useToast();
+  const canUseAssistant = useCanPerformAction("sales_assistant", "view");
   const targetType = String(searchParams.get("targetType") || "").trim().toLowerCase();
   const requestedDealId = searchParams.get("dealId")?.trim()
     || (["deal", "project", "opportunity"].includes(targetType) ? searchParams.get("targetId")?.trim() || "" : "");
@@ -41,13 +46,17 @@ export default function AISalesAssistantPage() {
     label: deal.name || deal.organization || deal.dealName || "Deal",
   })), [dealsQuery.data]);
   const [messages, setMessages] = useState<Array<{ role: "user" | "assistant"; text: string; records?: any[]; aiAvailable?: boolean; discoveryResults?: CopilotResponse["discoveryResults"] }>>([
-    { role: "assistant", text: "Ask me about leads, accounts, contacts, deals, proposals, invoices, payments, subscriptions, sales reps, or lead sources." },
+    { role: "assistant", text: WELCOME },
   ]);
   const askMutation = useMutation({
     mutationFn: ({ message, deal }: AssistantRequest) => askCopilot(message, { module: deal ? "projects" : "general", entityId: deal?.id, page: "/ai/sales-assistant" }),
     onSuccess: (data) => {
       setMessages((items) => [...items, { role: "assistant", text: data.answer, discoveryResults: data.discoveryResults }]);
       setInput("");
+    },
+    onError: (error: any) => {
+      const reason = error?.response?.data?.message || error?.message;
+      setMessages((items) => [...items, { role: "assistant", text: `Sorry, I could not answer that right now${reason ? ` (${reason})` : ""}. Please try again.` }]);
     },
   });
   const send = (message = input, includeDealContext = true) => {
@@ -74,41 +83,174 @@ export default function AISalesAssistantPage() {
     setSearchParams(next, { replace: true });
   }, [dealOptions, dealsQuery.isLoading, requestedDealId, searchParams, setSearchParams]);
 
+  /* The top bar's "New Conversation" action: clear the thread and put the cursor in the composer. */
+  useEffect(() => {
+    const onNew = () => {
+      if (!canUseAssistant) {
+        toast({ title: "Access denied", description: "You do not have permission to use the AI sales assistant.", variant: "destructive" });
+        return;
+      }
+      if (askMutation.isPending) {
+        toast({ title: "Still answering", description: "Wait for the current answer to finish, then start a new conversation." });
+        return;
+      }
+      askMutation.reset();
+      setMessages([{ role: "assistant", text: WELCOME }]);
+      setInput("");
+      composerRef.current?.focus();
+    };
+    window.addEventListener("zodo:sales-assistant-new", onNew);
+    return () => window.removeEventListener("zodo:sales-assistant-new", onNew);
+  }, [askMutation, canUseAssistant, toast]);
+
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, askMutation.isPending]);
+
   return (
-    <div className="min-h-full">
-      <header className="crm-page-header sticky top-0 z-30 mx-4 mt-4 md:mx-5">
-        <div className="mx-auto max-w-5xl">
-          <CrmPageHeaderMeta page="/ai/sales-assistant" />
-        </div>
-      </header>
-      <main className="page-shell max-w-[1100px]">
-        <div className="flex flex-wrap items-center gap-2">{contextDeal ? <Badge variant="outline">Deal: {contextDeal.label}</Badge> : null}{PROMPTS.map((prompt) => <Button key={prompt} variant="outline" size="sm" onClick={() => send(prompt, false)}>{prompt}</Button>)}</div>
-        {contextError ? <p role="alert" className="text-sm text-destructive">{contextError}</p> : null}
-        <section className="min-h-[520px] rounded-card border border-border bg-card p-4">
-          <div className="space-y-4">
+    <TplPage rootClass="ms-page wtp-ai-chat">
+      <TplHead page="/ai/sales-assistant" />
+      {contextError ? <TplAlert>{contextError}</TplAlert> : null}
+      <div className="ms">
+        <Card className="ms-list wtp-ai-prompts" d={0}>
+          <CardHead title="Ask about your pipeline" sub="Answers come from your live CRM records." />
+          {contextDeal ? (
+            <div className="wtp-row" style={{ marginBottom: 12 }}>
+              <Chip tone="accent" dot>Deal: {contextDeal.label}</Chip>
+            </div>
+          ) : null}
+          <ul className="wtp-list">
+            {PROMPTS.map((prompt, i) => (
+              <li key={prompt} className="rv" style={{ "--i": i + 1 }}>
+                <button type="button" className="ms-pick" onClick={() => send(prompt, false)} disabled={askMutation.isPending}>
+                  <span className="ct-kpi-ic wtp-ai-ic" style={{ "--kc": "var(--accent)" }}>
+                    <Icon name="sparkle" size={16} stroke={2} />
+                  </span>
+                  <span>
+                    <strong>{prompt}</strong>
+                  </span>
+                  <Icon name="arrowRight" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card className="ms-chat" d={80}>
+          <header className="ms-head">
+            <span className="ct-kpi-ic" style={{ "--kc": "var(--accent)", width: 44, height: 44 }}>
+              <Icon name="sparkle" size={20} stroke={2} />
+            </span>
+            <div className="ms-head-txt">
+              <strong>Sales AI</strong>
+              <small className={cx(askMutation.isPending && "typing", "on")}>{askMutation.isPending ? "thinking…" : "Leads, deals, invoices, reps and more"}</small>
+            </div>
+          </header>
+
+          <div className="ms-body" ref={bodyRef}>
             {messages.map((message, index) => (
-              <div key={index} className={message.role === "user" ? "ml-auto max-w-2xl rounded-lg bg-primary px-4 py-3 text-primary-foreground" : "w-full rounded-lg border border-border bg-background px-4 py-3 text-muted-foreground"}>
-                <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase opacity-80">{message.role === "assistant" ? <Bot size={14} /> : null}{message.role === "assistant" ? "Sales AI" : "You"}{message.aiAvailable === false ? <Badge variant="outline">Deterministic mode</Badge> : null}</div>
-                {message.discoveryResults?.length ? <>
-                  <p className="mb-3 text-sm">Found {message.discoveryResults.length} businesses. Select results by typing <strong>select 1,2</strong>. Website status is Unknown when the source has not verified it.</p>
-                  <div className="overflow-x-auto rounded-md border border-border">
-                    <table className="w-full min-w-[600px] text-left text-sm">
-                      <thead className="bg-muted text-foreground"><tr><th className="px-3 py-2">#</th><th className="px-3 py-2">Business</th><th className="px-3 py-2">City</th><th className="px-3 py-2">Phone</th><th className="px-3 py-2">Website</th></tr></thead>
-                      <tbody>{message.discoveryResults.map((result) => <tr key={`${result.number}-${result.sourceUrl}`} className="border-t border-border text-foreground"><td className="px-3 py-2">{result.number}</td><td className="px-3 py-2 font-medium">{result.name}{result.duplicate ? <Badge variant="outline" className="ml-2">Possible duplicate</Badge> : null}</td><td className="px-3 py-2">{result.city || "—"}</td><td className="px-3 py-2">{result.phone || "—"}</td><td className="px-3 py-2">{result.websiteStatus === "listed" ? "Listed" : result.websiteStatus === "not_listed" ? "Not listed" : "Unknown"}</td></tr>)}</tbody>
-                    </table>
+              <div key={index} className={cx("ms-group", message.role === "user" && "mine")} style={{ "--i": Math.min(index, 8) }}>
+                {message.role === "user" ? null : (
+                  <span className="ct-kpi-ic wtp-ai-ic" style={{ "--kc": "var(--accent)" }}>
+                    <Icon name="sparkle" size={15} stroke={2} />
+                  </span>
+                )}
+                <div className="ms-bubbles">
+                  <div className="ms-bwrap">
+                    <div className={cx("ms-b", message.discoveryResults?.length && "wtp-ai-wide")}>
+                      {message.aiAvailable === false ? <Chip tone="amber" className="wtp-ai-chip">Deterministic mode</Chip> : null}
+                      {message.discoveryResults?.length ? (
+                        <>
+                          <p className="wtp-ai-p">
+                            Found {message.discoveryResults.length} businesses. Select results by typing <strong>select 1,2</strong>. Website status is Unknown when the source has not verified it.
+                          </p>
+                          <div className="table-wrap">
+                            <table className="table wtp-ai-table">
+                              <thead>
+                                <tr><th>#</th><th>Business</th><th>City</th><th>Phone</th><th>Website</th></tr>
+                              </thead>
+                              <tbody>
+                                {message.discoveryResults.map((result) => (
+                                  <tr key={`${result.number}-${result.sourceUrl}`}>
+                                    <td>{result.number}</td>
+                                    <td>
+                                      <strong>{result.name}</strong>
+                                      {result.duplicate ? <Chip tone="amber" className="wtp-ai-chip">Possible duplicate</Chip> : null}
+                                    </td>
+                                    <td>{result.city || "—"}</td>
+                                    <td>{result.phone || "—"}</td>
+                                    <td>{result.websiteStatus === "listed" ? "Listed" : result.websiteStatus === "not_listed" ? "Not listed" : "Unknown"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </>
+                      ) : (
+                        <span className="wtp-prose wtp-ai-text">{message.text}</span>
+                      )}
+                      {message.records?.length ? (
+                        <div className="wtp-list wtp-ai-records">
+                          {message.records.map((record) => (
+                            <a key={`${record.type}-${record.id}`} href={record.href} className="wtp-item">
+                              <div>
+                                <strong>{record.type} · {record.label}</strong>
+                                <small>{record.meta}</small>
+                              </div>
+                              <Icon name="external" size={14} />
+                            </a>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
-                </> : <p className="whitespace-pre-wrap text-sm">{message.text}</p>}
-                {message.records?.length ? <div className="mt-3 grid gap-2">{message.records.map((record) => <a key={`${record.type}-${record.id}`} href={record.href} className="flex items-center justify-between rounded-md bg-card px-3 py-2 text-sm text-foreground hover:bg-brand-hover"><span><strong>{record.type}</strong> · {record.label}<span className="ml-2 text-muted-foreground">{record.meta}</span></span><ExternalLink size={14} /></a>)}</div> : null}
+                  <time>{message.role === "assistant" ? "Sales AI" : "You"}</time>
+                </div>
               </div>
             ))}
-            {askMutation.isPending ? <div className="max-w-xl rounded-lg border border-border bg-background px-4 py-3 text-sm text-muted-foreground">Thinking through your sales data...</div> : null}
+            {askMutation.isPending ? (
+              <div className="ms-group typing">
+                <span className="ct-kpi-ic wtp-ai-ic" style={{ "--kc": "var(--accent)" }}>
+                  <Icon name="sparkle" size={15} stroke={2} />
+                </span>
+                <div className="ms-b ms-dots" aria-label="Thinking through your sales data...">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </div>
+            ) : null}
           </div>
-        </section>
-        <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex gap-2">
-          <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask: Why is this deal stuck?" />
-          <Button type="submit" className="gap-2 bg-primary hover:bg-brand-active"><Send size={16} />Ask AI</Button>
-        </form>
-      </main>
-    </div>
+
+          <form
+            className="ms-composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+          >
+            <textarea
+              ref={composerRef}
+              rows={Math.min(4, Math.max(1, input.split("\n").length))}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  send();
+                }
+              }}
+              placeholder="Ask: Why is this deal stuck?"
+              aria-label="Ask the sales assistant"
+            />
+            <button type="submit" className="ms-send" disabled={!input.trim() || askMutation.isPending} aria-label="Ask AI">
+              <Icon name="send" size={18} />
+            </button>
+          </form>
+        </Card>
+      </div>
+    </TplPage>
   );
 }

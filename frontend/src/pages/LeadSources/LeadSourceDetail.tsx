@@ -57,6 +57,9 @@ import {
     ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Card, CardHead, Chip, Empty, Field, PageHead, Segmented, Toggle } from "@/components/planora/tpl/ui";
+import { KpiRow, TplLoading, TplNotice, TplPage } from "../Leads/tpl-kit";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 
 // ── ICON & COLOR MAPS ──────────────────────────────────────────
@@ -75,12 +78,12 @@ const sourceTypeLabels: Record<string, string> = {
     WALK_IN: "Walk-In", WEBSITE: "Website",
 };
 
-const connectionConfig: Record<string, { color: string; bg: string; icon: React.ElementType; label: string }> = {
-    CONNECTED: { color: "hsl(var(--success))", bg: "hsl(var(--success) / 0.1)", icon: CheckCircle2, label: "Connected" },
-    DISCONNECTED: { color: "hsl(var(--muted-foreground))", bg: "hsl(var(--sunken))", icon: WifiOff, label: "Disconnected" },
-    CONNECTING: { color: "hsl(var(--info))", bg: "hsl(var(--info) / 0.1)", icon: Wifi, label: "Connecting..." },
-    ERROR: { color: "hsl(var(--destructive))", bg: "hsl(var(--destructive) / 0.1)", icon: XCircle, label: "Error" },
-    EXPIRED: { color: "hsl(var(--warning))", bg: "hsl(var(--warning) / 0.1)", icon: AlertTriangle, label: "Expired" },
+const CONNECTION_CHIP: Record<string, { tone: string; label: string }> = {
+    CONNECTED: { tone: "green", label: "Connected" },
+    DISCONNECTED: { tone: "muted", label: "Disconnected" },
+    CONNECTING: { tone: "blue", label: "Connecting..." },
+    ERROR: { tone: "red", label: "Error" },
+    EXPIRED: { tone: "amber", label: "Expired" },
 };
 
 // ── TYPES ──────────────────────────────────────────────────────
@@ -236,15 +239,21 @@ const LeadSourceDetail = () => {
             }
             toast({ title: "Success", description: `Source ${action}d` });
             fetchSource();
-        } catch {
-            toast({ title: "Error", description: `Failed to ${action}`, variant: "destructive" });
+        } catch (error: any) {
+            toast({ title: "Error", description: error?.response?.data?.message || `Failed to ${action} this source`, variant: "destructive" });
         }
     };
 
-    const copyToClipboard = (text: string, key: string) => {
-        navigator.clipboard.writeText(text);
-        setCopiedKey(key);
-        setTimeout(() => setCopiedKey(null), 2000);
+    const copyToClipboard = async (text: string, key: string) => {
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopiedKey(key);
+            setTimeout(() => setCopiedKey(null), 2000);
+            toast({ title: "Copied", description: "Copied to the clipboard." });
+        } catch {
+            toast({ title: "Copy blocked", description: "Your browser blocked clipboard access. Select the text and copy it manually.", variant: "destructive" });
+        }
     };
 
     const regenerateWebhookSecret = async () => {
@@ -278,390 +287,277 @@ const LeadSourceDetail = () => {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center min-h-screen">
-                <Loader2 size={32} className="animate-spin text-primary" />
-            </div>
+            <TplPage root="lp-page lead-source-detail-page">
+                <Card>
+                    <TplLoading rows={4} />
+                </Card>
+            </TplPage>
         );
     }
 
     if (!source) {
         return (
-            <div className="flex flex-col items-center justify-center min-h-screen">
-                <p className="text-muted-foreground mb-4">Source not found</p>
-                <Button onClick={() => navigate("/leads/sources")} className="rounded-xl">Go Back</Button>
-            </div>
+            <TplPage root="lp-page lead-source-detail-page">
+                <Card>
+                    <Empty
+                        icon="info"
+                        title="Source not found"
+                        action={
+                            <button type="button" className="btn soft sm" onClick={() => navigate("/leads/sources")}>
+                                <TplIcon name="arrowLeft" size={15} /> Go Back
+                            </button>
+                        }
+                    />
+                </Card>
+            </TplPage>
         );
     }
 
-    const Icon = sourceTypeIcons[source.sourceType] || Globe;
-    const color = source.color || sourceTypeColors[source.sourceType] || "hsl(var(--primary))";
-    const conn = connectionConfig[source.integrationStatus] || connectionConfig.DISCONNECTED;
-    const ConnIcon = conn.icon;
+    const color = source.color || sourceTypeColors[source.sourceType] || "var(--accent)";
+    const conn = CONNECTION_CHIP[source.integrationStatus] || CONNECTION_CHIP.DISCONNECTED;
     const conversionRate = source.totalLeads > 0 ? Math.round((source.convertedLeads / source.totalLeads) * 100) : 0;
+    const settingRow = (title: string, body: string, on: boolean, set: (v: boolean) => void, icon: string, i: number) => (
+        <div className="st-row rv" style={{ "--i": i } as React.CSSProperties}>
+            <span className="st-row-ic">
+                <TplIcon name={icon} size={18} />
+            </span>
+            <div>
+                <strong>{title}</strong>
+                <small>{body}</small>
+            </div>
+            <span style={canUpdateSource ? undefined : { opacity: 0.5, pointerEvents: "none" }}>
+                <Toggle on={on} onChange={set} label={title} />
+            </span>
+        </div>
+    );
 
     return (
-        <div className="min-h-full">
-            {/* Breadcrumb Header */}
-            <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-xl border-b border-border">
-                <div className="flex h-16 items-center justify-between px-6">
-                    <div className="flex items-center gap-2 text-sm">
-                        <button onClick={() => navigate("/leads/sources")} className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1">
-                            <ArrowLeft size={14} />
-                            Lead Sources
+        <TplPage root="lp-page lead-source-detail-page" testId="lead-source-detail-page">
+            <div>
+                <button type="button" className="link-btn" onClick={() => navigate("/leads/sources")}>
+                    <TplIcon name="arrowLeft" size={14} /> Lead Sources
+                </button>
+            </div>
+            <PageHead
+                eyebrow={`${sourceTypeLabels[source.sourceType] || source.sourceType} · ${source.category === "DIGITAL" ? "Digital" : "Manual"}`}
+                title={source.name}
+                sub={source.description || "Lead source settings, connection and event history."}
+            >
+                <Chip tone={conn.tone} dot>
+                    {conn.label}
+                </Chip>
+                {source.status !== "ACTIVE" ? <Chip tone="amber">{source.status}</Chip> : null}
+                {canUpdateSource ? (
+                    <>
+                        <button type="button" className="btn outline" onClick={() => handleAction("test")}>
+                            <TplIcon name="zap" size={16} /> Test
                         </button>
-                        <ChevronRight size={14} className="text-muted-foreground" />
-                        <span className="font-semibold text-primary truncate max-w-[200px]">{source.name}</span>
+                        {source.status === "ACTIVE" ? (
+                            <button type="button" className="btn outline" onClick={() => handleAction("pause")}>
+                                <TplIcon name="pause" size={16} /> Pause
+                            </button>
+                        ) : (
+                            <button type="button" className="btn outline" onClick={() => handleAction("resume")}>
+                                <TplIcon name="play" size={16} /> Resume
+                            </button>
+                        )}
+                    </>
+                ) : null}
+            </PageHead>
+
+            <KpiRow
+                cards={[
+                    { id: "leads", label: "Total Leads", icon: "users", value: source.totalLeads, note: `${source.convertedLeads} converted`, color },
+                    { id: "conv", label: "Conversion Rate", icon: "trend", value: conversionRate, fmt: (n) => `${n}%`, note: "Converted ÷ total", color: "var(--green)", ring: conversionRate / 100 },
+                    {
+                        id: "revenue",
+                        label: "Revenue",
+                        icon: "dollar",
+                        value: Math.round(Number(source.totalRevenue || 0)),
+                        fmt: (n) => `$${Math.round(n).toLocaleString()}`,
+                        note: "Total attributed",
+                        color: "var(--amber)",
+                    },
+                    {
+                        id: "last",
+                        label: "Last Lead",
+                        icon: "clock",
+                        value: 0,
+                        display: source.lastLeadAt ? new Date(source.lastLeadAt).toLocaleDateString() : "—",
+                        note: source.lastSyncAt ? `Last sync ${new Date(source.lastSyncAt).toLocaleDateString()}` : "No sync yet",
+                        color: "var(--blue)",
+                    },
+                ]}
+            />
+
+            <div>
+                <Segmented
+                    label="Lead source sections"
+                    value={activeTab}
+                    onChange={setActiveTab}
+                    items={[
+                        { value: "overview", label: "Settings", icon: "gear" },
+                        { value: "connection", label: "Connection", icon: "zap" },
+                        { value: "logs", label: `Logs (${logs.length})`, icon: "file" },
+                    ]}
+                />
+            </div>
+
+            {/* ── SETTINGS TAB ─────────────────────────── */}
+            {activeTab === "overview" ? (
+                <Card className="st-card" d={200}>
+                    <CardHead title="General settings" sub="Name, cost and budget for this channel" />
+                    <div className="form">
+                        <div className="field-row">
+                            <Field label="Source Name">
+                                <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} />
+                            </Field>
+                            <Field label="Description">
+                                <input className="input" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} disabled={!canUpdateSource} placeholder="Optional" />
+                            </Field>
+                        </div>
+                        <div className="field-row">
+                            <Field label="Cost Per Lead ($)">
+                                <input className="input" type="number" value={editCostPerLead} onChange={(e) => setEditCostPerLead(e.target.value)} disabled={!canUpdateSource} />
+                            </Field>
+                            <Field label="Monthly Budget ($)">
+                                <input className="input" type="number" value={editMonthlyBudget} onChange={(e) => setEditMonthlyBudget(e.target.value)} disabled={!canUpdateSource} />
+                            </Field>
+                        </div>
                     </div>
-                    {canUpdateSource && (
-                        <div className="flex items-center gap-2">
-                            <Button variant="outline" size="sm" onClick={() => handleAction("test")} className="rounded-xl text-xs">
-                                <TestTube size={14} className="mr-1.5" /> Test
-                            </Button>
-                            {source.status === "ACTIVE" ? (
-                                <Button variant="outline" size="sm" onClick={() => handleAction("pause")} className="rounded-xl text-xs">
-                                    <Pause size={14} className="mr-1.5" /> Pause
-                                </Button>
-                            ) : (
-                                <Button variant="outline" size="sm" onClick={() => handleAction("resume")} className="rounded-xl text-xs">
-                                    <Play size={14} className="mr-1.5" /> Resume
-                                </Button>
-                            )}
+                    <CardHead title="Assignment" sub="How new leads from this source are routed" i={2} />
+                    {settingRow("Auto-Assign Leads", "Assign new leads to a rep automatically.", editAutoAssign, setEditAutoAssign, "userPlus", 3)}
+                    <CardHead title="Automation" sub="What happens when a lead arrives" i={4} />
+                    {settingRow("Send Welcome Email", "Email the new lead right away.", editSendWelcomeEmail, setEditSendWelcomeEmail, "mail", 5)}
+                    {settingRow("Create Follow-Up Task", "Add a follow-up task for the assignee.", editCreateFollowupTask, setEditCreateFollowupTask, "check", 6)}
+                    {settingRow("Notify Assigned Rep", "Send the rep a notification.", editNotifyAssignee, setEditNotifyAssignee, "bell", 7)}
+                    {canUpdateSource ? (
+                        <div className="st-actions">
+                            <button type="button" className="btn accent" onClick={handleSave} disabled={saving}>
+                                <TplIcon name={saving ? "refresh" : "check"} size={16} stroke={2.4} className={saving ? "spin" : undefined} />
+                                {saving ? "Saving…" : "Save Changes"}
+                            </button>
+                        </div>
+                    ) : null}
+                </Card>
+            ) : null}
+
+            {/* ── CONNECTION TAB ─────────────────────────── */}
+            {activeTab === "connection" ? (
+                <Card className="st-card" d={200}>
+                    <CardHead title="Connection details" sub="Webhook, API endpoint and status" />
+                    <TplNotice tone={source.integrationStatus === "CONNECTED" ? "accent" : source.integrationStatus === "ERROR" ? "red" : "amber"}>
+                        {conn.label}
+                        {source.lastError ? ` — Last error: ${source.lastError}` : ""}
+                    </TplNotice>
+                    <div className="form" style={{ marginTop: 18 }}>
+                        {source.webhookUrl ? (
+                            <Field label="Webhook URL" hint="Send a POST request with lead data to this URL to create leads automatically.">
+                                <span style={{ display: "flex", gap: 8 }}>
+                                    <input className="input" value={source.webhookUrl} readOnly style={{ fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
+                                    <button type="button" className="icon-btn" aria-label="Copy webhook URL" onClick={() => void copyToClipboard(source.webhookUrl || "", "webhook-url")}>
+                                        <TplIcon name={copiedKey === "webhook-url" ? "check" : "copy"} size={16} />
+                                    </button>
+                                </span>
+                            </Field>
+                        ) : null}
+                        {source.webhookUrl ? (
+                            <Field label="Webhook Secret" hint="Include this in the X-Webhook-Secret header when posting Google Ads, Meta, or website leads.">
+                                <span style={{ display: "flex", gap: 8 }}>
+                                    <input
+                                        className="input"
+                                        value={webhookSecret || "Click Regenerate to reveal a fresh webhook secret"}
+                                        readOnly
+                                        style={{ fontFamily: "var(--mono, monospace)", fontSize: 12 }}
+                                    />
+                                    <button type="button" className="icon-btn" aria-label="Copy webhook secret" onClick={() => void copyToClipboard(webhookSecret, "webhook-secret")} disabled={!webhookSecret}>
+                                        <TplIcon name={copiedKey === "webhook-secret" ? "check" : "copy"} size={16} />
+                                    </button>
+                                    {canUpdateSource ? (
+                                        <button type="button" className="btn outline sm" onClick={regenerateWebhookSecret} disabled={regeneratingSecret}>
+                                            <TplIcon name="refresh" size={14} className={regeneratingSecret ? "spin" : undefined} /> Regenerate
+                                        </button>
+                                    ) : null}
+                                </span>
+                            </Field>
+                        ) : null}
+                        {source.apiEndpoint ? (
+                            <Field label="API Endpoint">
+                                <input className="input" value={source.apiEndpoint} readOnly style={{ fontFamily: "var(--mono, monospace)", fontSize: 12 }} />
+                            </Field>
+                        ) : null}
+                    </div>
+                    <dl className="lp-kv" style={{ marginTop: 18 }}>
+                        <div>
+                            <dt>Source Type</dt>
+                            <dd>{sourceTypeLabels[source.sourceType] || source.sourceType}</dd>
+                        </div>
+                        <div>
+                            <dt>Category</dt>
+                            <dd>{source.category}</dd>
+                        </div>
+                        <div>
+                            <dt>Connection Mode</dt>
+                            <dd style={{ textTransform: "capitalize" }}>
+                                {source.integrationConfig?.connection_method || (source.apiEndpoint ? "api" : source.webhookUrl ? "webhook" : "manual")}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt>Created</dt>
+                            <dd>{new Date(source.createdAt).toLocaleDateString()}</dd>
+                        </div>
+                        <div>
+                            <dt>Error Count</dt>
+                            <dd>{source.errorCount}</dd>
+                        </div>
+                    </dl>
+                </Card>
+            ) : null}
+
+            {/* ── LOGS TAB ─────────────────────────────────── */}
+            {activeTab === "logs" ? (
+                <Card className="ct-table-card" d={200}>
+                    <CardHead title="Webhook & event logs" sub={`${logs.length} recent events`} />
+                    {logs.length === 0 ? (
+                        <Empty icon="file" title="No logs yet" body="Events will appear here when webhooks are received or actions are taken." />
+                    ) : (
+                        <div className="table-wrap">
+                            <table className="table ct-table">
+                                <thead>
+                                    <tr>
+                                        <th>Event</th>
+                                        <th>Status</th>
+                                        <th className="hide-sm">Direction</th>
+                                        <th className="hide-md">Processing</th>
+                                        <th>When</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {logs.map((log, index) => (
+                                        <tr key={log.id} style={{ "--i": index } as React.CSSProperties}>
+                                            <td>
+                                                <strong style={{ textTransform: "capitalize" }}>{log.eventType.replace(/_/g, " ")}</strong>
+                                                {log.errorMessage ? (
+                                                    <small style={{ display: "block", color: "var(--red)" }}>{log.errorMessage}</small>
+                                                ) : null}
+                                            </td>
+                                            <td>
+                                                <Chip tone={log.status === "success" ? "green" : log.status === "failed" ? "red" : "amber"} dot>
+                                                    {log.status}
+                                                </Chip>
+                                            </td>
+                                            <td className="hide-sm muted" style={{ textTransform: "capitalize" }}>{log.direction || "—"}</td>
+                                            <td className="hide-md muted">{log.processingTimeMs != null ? `${log.processingTimeMs}ms` : "—"}</td>
+                                            <td className="muted nowrap">{new Date(log.createdAt).toLocaleString()}</td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
                     )}
-                </div>
-            </header>
-
-            <div className="page-shell">
-                {/* Hero Card */}
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="bg-card rounded-2xl border border-border p-6"
-                >
-                    <div className="flex items-start gap-4">
-                        <div
-                            className="w-14 h-14 rounded-2xl flex items-center justify-center"
-                            style={{ backgroundColor: `${color}15` }}
-                        >
-                            <Icon size={28} style={{ color }} />
-                        </div>
-                        <div className="flex-1">
-                            <div className="flex items-center gap-3 mb-1">
-                                <h1 className="crm-toolbar-title">{source.name}</h1>
-                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium" style={{ backgroundColor: conn.bg, color: conn.color }}>
-                                    <ConnIcon size={12} />
-                                    {conn.label}
-                                </span>
-                                {source.status !== "ACTIVE" && (
-                                    <Badge variant="outline" className="text-xs rounded-full border-0 bg-warning text-warning">
-                                        {source.status}
-                                    </Badge>
-                                )}
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                                {sourceTypeLabels[source.sourceType]} • {source.category === "DIGITAL" ? "Digital" : "Manual"}
-                                {source.description && ` — ${source.description}`}
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Stats Row */}
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6 pt-4 border-t border-border">
-                        <div className="flex items-center gap-3">
-                            <Users size={18} className="text-primary" />
-                            <div>
-                                <p className="text-lg font-bold text-foreground">{source.totalLeads}</p>
-                                <p className="text-xs text-muted-foreground">Total Leads</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <TrendingUp size={18} className="text-success" />
-                            <div>
-                                <p className="text-lg font-bold text-foreground">{conversionRate}%</p>
-                                <p className="text-xs text-muted-foreground">Conversion Rate</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <DollarSign size={18} className="text-warning" />
-                            <div>
-                                <p className="text-lg font-bold text-foreground">
-                                    ${source.totalRevenue ? Math.round(Number(source.totalRevenue)).toLocaleString() : "0"}
-                                </p>
-                                <p className="text-xs text-muted-foreground">Revenue</p>
-                            </div>
-                        </div>
-                        <div className="flex items-center gap-3">
-                            <Clock size={18} className="text-primary" />
-                            <div>
-                                <p className="text-sm font-bold text-foreground">
-                                    {source.lastLeadAt ? new Date(source.lastLeadAt).toLocaleDateString() : "—"}
-                                </p>
-                                <p className="text-xs text-muted-foreground">Last Lead</p>
-                            </div>
-                        </div>
-                    </div>
-                </motion.div>
-
-                {/* Tabs */}
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-                    <TabsList className="bg-card rounded-card border border-border p-1 h-auto">
-                        <TabsTrigger value="overview" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                            <Settings size={14} className="mr-1.5" /> Settings
-                        </TabsTrigger>
-                        <TabsTrigger value="connection" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                            <Zap size={14} className="mr-1.5" /> Connection
-                        </TabsTrigger>
-                        <TabsTrigger value="logs" className="rounded-lg px-4 py-2 text-sm data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                            <FileText size={14} className="mr-1.5" /> Logs ({logs.length})
-                        </TabsTrigger>
-                    </TabsList>
-
-                    {/* ── SETTINGS TAB ─────────────────────────── */}
-                    <TabsContent value="overview" className="space-y-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="bg-card rounded-2xl border border-border p-6 space-y-5"
-                        >
-                            <h3 className="font-semibold text-foreground">General Settings</h3>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">Source Name</Label>
-                                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">Description</Label>
-                                    <Input value={editDescription} onChange={(e) => setEditDescription(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" placeholder="Optional" />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">Cost Per Lead ($)</Label>
-                                    <Input type="number" value={editCostPerLead} onChange={(e) => setEditCostPerLead(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
-                                </div>
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">Monthly Budget ($)</Label>
-                                    <Input type="number" value={editMonthlyBudget} onChange={(e) => setEditMonthlyBudget(e.target.value)} disabled={!canUpdateSource} className="h-10 rounded-xl" />
-                                </div>
-                            </div>
-
-                            <div className="pt-4 border-t border-border space-y-3">
-                                <h4 className="font-medium text-sm text-foreground">Assignment</h4>
-                                <div className="flex items-center justify-between p-3 bg-background rounded-xl">
-                                    <span className="text-sm text-muted-foreground">Auto-Assign Leads</span>
-                                    <Checkbox checked={editAutoAssign} onCheckedChange={(c) => setEditAutoAssign(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
-                                </div>
-                            </div>
-
-                            <div className="pt-4 border-t border-border space-y-3">
-                                <h4 className="font-medium text-sm text-foreground">Automation</h4>
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Send Welcome Email</span>
-                                        <Checkbox checked={editSendWelcomeEmail} onCheckedChange={(c) => setEditSendWelcomeEmail(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
-                                    </div>
-                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Create Follow-Up Task</span>
-                                        <Checkbox checked={editCreateFollowupTask} onCheckedChange={(c) => setEditCreateFollowupTask(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
-                                    </div>
-                                    <div className="flex items-center justify-between p-3 bg-background rounded-xl">
-                                        <span className="text-sm text-muted-foreground">Notify Assigned Rep</span>
-                                        <Checkbox checked={editNotifyAssignee} onCheckedChange={(c) => setEditNotifyAssignee(c as boolean)} disabled={!canUpdateSource} className="border-border data-[state=checked]:bg-primary" />
-                                    </div>
-                                </div>
-                            </div>
-
-                            {canUpdateSource && (
-                                <Button onClick={handleSave} disabled={saving} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-xl">
-                                    {saving ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Save size={14} className="mr-2" />}
-                                    Save Changes
-                                </Button>
-                            )}
-                        </motion.div>
-                    </TabsContent>
-
-                    {/* ── CONNECTION TAB ─────────────────────────── */}
-                    <TabsContent value="connection" className="space-y-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="bg-card rounded-2xl border border-border p-6 space-y-5"
-                        >
-                            <h3 className="font-semibold text-foreground">Connection Details</h3>
-
-                            <div className="flex items-center gap-3 p-4 rounded-xl" style={{ backgroundColor: conn.bg }}>
-                                <ConnIcon size={20} style={{ color: conn.color }} />
-                                <div>
-                                    <p className="font-medium text-sm" style={{ color: conn.color }}>{conn.label}</p>
-                                    {source.lastError && (
-                                        <p className="text-xs text-destructive mt-0.5">Last error: {source.lastError}</p>
-                                    )}
-                                </div>
-                            </div>
-
-                            {/* Webhook URL */}
-                            {source.webhookUrl && (
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">Webhook URL</Label>
-                                    <div className="flex items-center gap-2">
-                                        <Input value={source.webhookUrl} readOnly className="h-10 rounded-xl bg-background font-mono text-xs" />
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => copyToClipboard(source.webhookUrl || "", "webhook-url")}
-                                            className="rounded-xl"
-                                        >
-                                            {copiedKey === "webhook-url" ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
-                                        </Button>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Send a POST request with lead data to this URL to create leads automatically.
-                                    </p>
-                                </div>
-                            )}
-
-                            {source.webhookUrl && (
-                                <div className="space-y-2">
-                                    <div className="flex items-center justify-between">
-                                        <Label className="text-sm text-muted-foreground">Webhook Secret</Label>
-                                        {canUpdateSource && (
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={regenerateWebhookSecret}
-                                                disabled={regeneratingSecret}
-                                                className="rounded-xl text-xs"
-                                            >
-                                                {regeneratingSecret ? (
-                                                    <Loader2 size={12} className="mr-1.5 animate-spin" />
-                                                ) : (
-                                                    <RefreshCw size={12} className="mr-1.5" />
-                                                )}
-                                                Regenerate
-                                            </Button>
-                                        )}
-                                    </div>
-                                    <div className="flex items-center gap-2">
-                                        <Input
-                                            value={webhookSecret || "Click Regenerate to reveal a fresh webhook secret"}
-                                            readOnly
-                                            className="h-10 rounded-xl bg-background font-mono text-xs"
-                                        />
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => copyToClipboard(webhookSecret, "webhook-secret")}
-                                            disabled={!webhookSecret}
-                                            className="rounded-xl"
-                                        >
-                                            {copiedKey === "webhook-secret" ? <CheckCircle2 size={14} className="text-success" /> : <Copy size={14} />}
-                                        </Button>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Include this in the <code className="font-mono">X-Webhook-Secret</code> header when posting Google Ads, Meta, or website leads.
-                                    </p>
-                                </div>
-                            )}
-
-                            {source.apiEndpoint && (
-                                <div className="space-y-2">
-                                    <Label className="text-sm text-muted-foreground">API Endpoint</Label>
-                                    <Input value={source.apiEndpoint} readOnly className="h-10 rounded-xl bg-background font-mono text-xs" />
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-2 gap-4 text-sm">
-                                <div>
-                                    <p className="text-muted-foreground text-xs">Source Type</p>
-                                    <p className="text-foreground font-medium">{sourceTypeLabels[source.sourceType]}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-xs">Category</p>
-                                    <p className="text-foreground font-medium">{source.category}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-xs">Connection Mode</p>
-                                    <p className="text-foreground font-medium capitalize">
-                                        {source.integrationConfig?.connection_method || (source.apiEndpoint ? "api" : source.webhookUrl ? "webhook" : "manual")}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-xs">Created</p>
-                                    <p className="text-foreground font-medium">{new Date(source.createdAt).toLocaleDateString()}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground text-xs">Error Count</p>
-                                    <p className="text-foreground font-medium">{source.errorCount}</p>
-                                </div>
-                            </div>
-                        </motion.div>
-                    </TabsContent>
-
-                    {/* ── LOGS TAB ─────────────────────────────────── */}
-                    <TabsContent value="logs" className="space-y-4">
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            className="bg-card rounded-2xl border border-border p-6"
-                        >
-                            <h3 className="font-semibold text-foreground mb-4">Webhook & Event Logs</h3>
-
-                            {logs.length === 0 ? (
-                                <div className="text-center py-8">
-                                    <FileText size={32} className="mx-auto text-muted-foreground mb-3" />
-                                    <p className="text-muted-foreground">No logs yet</p>
-                                    <p className="text-xs text-muted-foreground">Events will appear here when webhooks are received or actions are taken.</p>
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {logs.map((log) => (
-                                        <div
-                                            key={log.id}
-                                            className="flex items-center gap-3 p-3 rounded-xl hover:bg-background transition-colors"
-                                        >
-                                            <div className={cn(
-                                                "w-2 h-2 rounded-full flex-shrink-0",
-                                                log.status === "success" ? "bg-success" :
-                                                    log.status === "failed" ? "bg-destructive" :
-                                                        "bg-warning"
-                                            )} />
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-medium text-foreground capitalize">
-                                                        {log.eventType.replace(/_/g, " ")}
-                                                    </span>
-                                                    <Badge variant="outline" className={cn(
-                                                        "text-[10px] rounded-full border-0",
-                                                        log.status === "success" ? "bg-success text-success" :
-                                                            log.status === "failed" ? "bg-destructive text-destructive" :
-                                                                "bg-warning text-warning"
-                                                    )}>
-                                                        {log.status}
-                                                    </Badge>
-                                                </div>
-                                                {log.errorMessage && (
-                                                    <p className="text-xs text-destructive mt-0.5 truncate">{log.errorMessage}</p>
-                                                )}
-                                            </div>
-                                            <div className="text-right flex-shrink-0">
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    {new Date(log.createdAt).toLocaleString()}
-                                                </p>
-                                                {log.processingTimeMs != null && (
-                                                    <p className="text-[10px] text-muted-foreground">{log.processingTimeMs}ms</p>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </motion.div>
-                    </TabsContent>
-                </Tabs>
-            </div>
-        </div>
+                </Card>
+            ) : null}
+        </TplPage>
     );
 };
 

@@ -1,5 +1,5 @@
-import { LucideIcon, TrendingUp, TrendingDown, Sparkles } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Sparkles, TrendingUp, type LucideIcon } from "lucide-react";
+import { KpiTile, Ring, toneColor, type Tone } from "@/components/planora";
 
 interface StatCardProps {
   title: string;
@@ -16,109 +16,61 @@ interface StatCardProps {
   aiInsight?: string;
 }
 
-const colorMap = {
-  cyan: { icon: "hsl(var(--primary))", bg: "rgba(102,55,244,0.06)" },
-  green: { icon: "hsl(var(--success))", bg: "rgba(1,196,74,0.06)" },
-  orange: { icon: "hsl(var(--accent))", bg: "rgba(255,123,54,0.06)" },
-  yellow: { icon: "hsl(var(--warning))", bg: "rgba(217,119,6,0.06)" },
-  purple: { icon: "hsl(var(--primary))", bg: "rgba(102,55,244,0.06)" },
+const toneOf: Record<NonNullable<StatCardProps["color"]>, Tone> = {
+  cyan: "accent",
+  purple: "accent",
+  green: "green",
+  orange: "pink",
+  yellow: "amber",
 };
 
+/** Dashboard KPI: the Planora KPI tile with trend, optional progress ring and insight. */
 export function StatCard({
   title,
   value,
   subtitle,
   trend,
-  icon: Icon,
+  icon = TrendingUp,
   color = "cyan",
   progress,
   isLoading = false,
+  delay = 0,
   comparison,
   lastUpdated,
   aiInsight,
 }: StatCardProps) {
-  const isPositive = trend >= 0;
-  const cm = colorMap[color];
+  const tone = toneOf[color];
+  const extra =
+    aiInsight || lastUpdated ? (
+      <>
+        {aiInsight ? (
+          <span className="flex items-center gap-1.5 font-semibold text-pl-accent">
+            <Sparkles size={11} className="shrink-0" />
+            {aiInsight}
+          </span>
+        ) : null}
+        {lastUpdated ? <span className="mt-1 block">{lastUpdated}</span> : null}
+      </>
+    ) : undefined;
 
   return (
-    <div className="flex h-full flex-col rounded-2xl bg-card p-4 card-interactive shadow-card">
-      {/* Header: Title + Trend */}
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2.5">
-          {Icon && (
-            <div className="w-8 h-8 rounded-md flex items-center justify-center"
-              style={{ backgroundColor: cm.bg }}>
-              <Icon size={15} style={{ color: cm.icon }} strokeWidth={1.75} />
-            </div>
-          )}
-          <span className="metric-label">{title}</span>
-        </div>
-        <div
-          className={cn(
-            "flex items-center gap-0.5 text-[11px] font-semibold px-1.5 py-0.5 rounded",
-            isPositive
-              ? "text-success bg-success/6"
-              : "text-destructive bg-destructive/6"
-          )}
-        >
-          {isPositive ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
-          {Math.abs(trend)}%
-        </div>
-      </div>
-
-      {/* Value */}
-      <p className="metric-value mb-0.5">
-        {isLoading ? (
-          <span className="inline-block w-16 h-6 bg-subtle animate-pulse rounded" />
-        ) : (
-          value
-        )}
-      </p>
-
-      {/* Subtitle + Comparison */}
-      <div className="flex items-center gap-2">
-        <p className="text-[11px] text-muted-foreground">{subtitle}</p>
-        {comparison && (
-          <>
-            <span className="text-border">·</span>
-            <p className={cn(
-              "text-[11px] font-medium",
-              isPositive ? "text-success" : "text-destructive"
-            )}>
-              {comparison}
-            </p>
-          </>
-        )}
-      </div>
-
-      {/* Progress bar */}
-      {progress !== undefined && (
-        <div className="mt-3">
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-muted-foreground">Progress</span>
-            <span className="text-[10px] font-semibold" style={{ color: cm.icon }}>{progress}%</span>
-          </div>
-          <div className="h-1 bg-subtle rounded-full overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-700"
-              style={{ backgroundColor: cm.icon, width: `${progress}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Context label */}
-      {lastUpdated && (
-        <p className="text-[10px] text-muted-foreground mt-2">{lastUpdated}</p>
-      )}
-
-      {/* AI Insight */}
-      {aiInsight && (
-        <div className="flex items-center gap-1.5 mt-2 pt-2 border-t border-border ai-insight-enter">
-          <Sparkles size={10} className="text-primary flex-shrink-0" />
-          <span className="text-[10px] text-primary font-medium">{aiInsight}</span>
-        </div>
-      )}
-    </div>
+    <KpiTile
+      className="h-full w-full"
+      label={title}
+      icon={icon}
+      tone={tone}
+      index={Math.round(delay * 10)}
+      value={isLoading ? <span className="pl-skeleton h-[1em] w-16 align-middle" /> : value}
+      delta={trend}
+      note={comparison ? `${subtitle} · ${comparison}` : subtitle}
+      graph={
+        progress !== undefined ? (
+          <Ring value={progress / 100} size={62} stroke={7} color={toneColor[tone]}>
+            <b className="text-[length:var(--pl-fs-sm)] font-extrabold text-pl-ink">{progress}%</b>
+          </Ring>
+        ) : undefined
+      }
+      extra={extra}
+    />
   );
 }

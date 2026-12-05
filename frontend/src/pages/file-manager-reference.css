@@ -1,32 +1,7 @@
 /* FileManager — structural design elements ported from the roofing reference
-   (folder artwork tiles + stat-card sparkline). Colors use sales design tokens;
+   (folder artwork tiles; the stat cards are now the template KPI strip). Colors use sales design tokens;
    the reference's hardcoded dark-theme palette is intentionally NOT imported so
    the page stays consistent with the rest of the themed sales app. */
-
-.file-manager-stat-grid > div {
-  min-height: 150px;
-}
-
-.file-manager-stat-sparkline {
-  position: absolute;
-  right: 14px;
-  bottom: 8px;
-  width: calc(100% - 28px);
-  height: 34px;
-  overflow: visible;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-.file-manager-stat-sparkline circle {
-  fill: currentColor;
-  stroke: none;
-}
 
 .file-manager-folder-artwork {
   min-height: 100px;

@@ -25,16 +25,16 @@ describe("CrmPageHeaderMeta", () => {
   it("renders an explicit page outside a router", async () => {
     await act(async () => root.render(<CrmPageHeaderMeta page="/documents" />));
     expect(container.textContent).toContain("CRM Documents");
-    expect(container.querySelector("a[href='/dashboard']")).toBeNull();
+    expect(container.querySelector("h1")?.getAttribute("aria-label")).toBe("CRM Documents");
   });
 
-  it("resolves the current route and links breadcrumbs inside a router", async () => {
+  it("resolves the current route and shows the section eyebrow inside a router", async () => {
     await act(async () => root.render(
       <MemoryRouter initialEntries={["/documents"]}>
         <CrmPageHeaderMeta />
       </MemoryRouter>,
     ));
     expect(container.textContent).toContain("CRM Documents");
-    expect(container.querySelector("a[href='/dashboard']")).not.toBeNull();
+    expect(container.querySelector(".crm-page-header-eyebrow")?.textContent).toBeTruthy();
   });
 });

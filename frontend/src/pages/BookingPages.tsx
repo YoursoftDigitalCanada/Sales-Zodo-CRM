@@ -1,4 +1,5 @@
 // src/pages/BookingPages.tsx
+import { Icon, TplCard, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -30,7 +31,6 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { NotificationBell } from "@/components/NotificationBell";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -110,6 +110,16 @@ import {
 import { cn } from "@/lib/utils";
 import { getBookings } from "@/features/bookings";
 import { getUsers } from "@/features/users";
+import { getStoredTenant } from "@/features/auth/lib/auth-storage";
+
+const workspaceName = () => getStoredTenant()?.name?.trim() || "Your workspace";
+const workspaceInitials = () =>
+  workspaceName()
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
 // ============================================
 // TYPES
@@ -229,71 +239,6 @@ const copyToClipboard = async (text: string) => {
   await navigator.clipboard.writeText(text);
 };
 
-// ============================================
-// STAT CARD COMPONENT
-// ============================================
-
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "blue";
-  trend?: { value: number; positive: boolean };
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
-  };
-
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-            {trend && (
-              <span className={cn(
-                "flex items-center text-xs font-semibold",
-                trend.positive ? "text-success" : "text-destructive"
-              )}>
-                <TrendingUp size={12} className={!trend.positive ? "rotate-180" : ""} />
-                {trend.value}%
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-        </div>
-        <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={18} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
 
 // ============================================
 // WORKSPACE BOOKING PAGE CARD
@@ -329,10 +274,10 @@ const WorkspaceBookingCard = ({
         <div className="relative flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-14 h-14 rounded-md bg-white/20 backdrop-blur-sm flex items-center justify-center text-foreground font-bold text-xl border border-card/30">
-              ZS
+              {workspaceInitials()}
             </div>
             <div>
-              <h2 className="text-xl font-bold text-foreground">Zylker Sales</h2>
+              <h2 className="text-xl font-bold text-foreground">{workspaceName()}</h2>
               <p className="text-foreground/80 text-sm">Workspace Booking Page</p>
             </div>
           </div>
@@ -1290,124 +1235,26 @@ const BookingPagesPage = () => {
   // ============================================
 
   return (
-    <div className="min-h-full">
-<main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
+    <>
+      <TplPage
+        page="/booking-pages"
+        title="Booking Pages"
+        sub="Manage your scheduling pages and event types"
+        actions={<>
+          <button type="button" className="btn outline" onClick={loadData} aria-label="Refresh booking pages"><Icon name="refresh" size={17} /></button>
+          <button type="button" className="btn accent" onClick={() => setCreateDialogOpen(true)}><Icon name="plus" size={17} />New Booking Page</button>
+        </>}
       >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-          <div className="flex h-16 items-center justify-between px-6">
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Dashboard</span>
-              <ChevronRight size={16} className="text-muted-foreground" />
-              <span className="font-medium text-foreground">Booking Pages</span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
-                iconClassName="text-muted-foreground"
-                iconSize={20}
-              />
-
-              <div className="flex items-center gap-3 pl-3 border-l border-border">
-                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
-                  {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell">
-          {/* Page Title */}
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center justify-between"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
-                <CalendarDays size={24} className="text-foreground" />
-              </div>
-              <div>
-                <h1 className="crm-toolbar-title">Booking Pages</h1>
-                <p className="text-muted-foreground">Manage your scheduling pages and event types</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={loadData}
-                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-              >
-                <RefreshCw size={18} />
-              </motion.button>
-
-              <Button
-                onClick={() => setCreateDialogOpen(true)}
-                className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
-              >
-                <Plus size={18} className="mr-2" />
-                New Booking Page
-              </Button>
-            </div>
-          </motion.div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            <StatCard
-              title="Total Views"
-              value={stats.totalViews.toLocaleString()}
-              subtitle="Across all pages"
-              icon={EyeIcon}
-              color="teal"
-              trend={{ value: 12, positive: true }}
-              delay={0}
-            />
-            <StatCard
-              title="Total Bookings"
-              value={stats.totalBookings}
-              subtitle="This month"
-              icon={CalendarCheck}
-              color="gold"
-              trend={{ value: 8, positive: true }}
-              delay={0.1}
-            />
-            <StatCard
-              title="Active Pages"
-              value={stats.activePages}
-              subtitle={`${pages.length} total pages`}
-              icon={Zap}
-              color="green"
-              delay={0.2}
-            />
-            <StatCard
-              title="Conversion Rate"
-              value={`${stats.conversionRate}%`}
-              subtitle="Views to bookings"
-              icon={TrendingUp}
-              color="purple"
-              trend={{ value: 3, positive: true }}
-              delay={0.3}
-            />
-          </div>
-
+        <TplKpis tiles={[
+          { id: "views", label: "Total Views", value: stats.totalViews, icon: "eye", note: "Across all pages" },
+          { id: "bookings", label: "Total Bookings", value: stats.totalBookings, icon: "calendar", tone: "var(--amber)", note: "This month" },
+          { id: "active", label: "Active Pages", value: stats.activePages, icon: "zap", tone: "var(--green)", note: `${pages.length} total pages` },
+          { id: "conversion", label: "Conversion Rate", value: `${stats.conversionRate}%`, icon: "trend", tone: "var(--accent)", ring: Number(stats.conversionRate) / 100 || 0, note: "Views to bookings" },
+        ]} />
+        <div className="fw-legacy fw-stack">
           {/* Main Content */}
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-20">
-              <Loader2 size={40} className="animate-spin text-primary mb-4" />
-              <p className="text-muted-foreground">Loading booking pages...</p>
-            </div>
+            <TplCard><TplLoading label="Loading booking pages..." /></TplCard>
           ) : pages.length === 0 && users.length === 0 ? (
             <EmptyState onAdd={() => setCreateDialogOpen(true)} />
           ) : (
@@ -1418,7 +1265,7 @@ const BookingPagesPage = () => {
                 searchTerm={searchTerm}
                 onSearch={setSearchTerm}
                 onOpenPage={() => handleOpenPage()}
-                onShare={() => handleShare("Zylker Sales")}
+                onShare={() => handleShare(workspaceName())}
                 onCustomize={() => setThemeDialogOpen(true)}
               />
 
@@ -1457,7 +1304,7 @@ const BookingPagesPage = () => {
                           variant="outline"
                           size="sm"
                           className="mt-4 rounded-md"
-                          onClick={() => navigate("/users/add")}
+                          onClick={() => navigate("/settings/team")}
                         >
                           <UserPlus size={14} className="mr-2" />
                           Add Team Member
@@ -1536,8 +1383,8 @@ const BookingPagesPage = () => {
                 {[
                   { icon: Plus, label: "Create Event Type", color: "teal", action: () => setCreateDialogOpen(true) },
                   { icon: Palette, label: "Customize Theme", color: "purple", action: () => setThemeDialogOpen(true) },
-                  { icon: Share2, label: "Share All Pages", color: "blue", action: () => handleShare("Zylker Sales") },
-                  { icon: Settings, label: "Booking Settings", color: "slate", action: () => navigate("/settings/booking") },
+                  { icon: Share2, label: "Share All Pages", color: "blue", action: () => handleShare(workspaceName()) },
+                  { icon: Settings, label: "Booking Settings", color: "slate", action: () => setThemeDialogOpen(true) },
                   { icon: BarChart3, label: "View Analytics", color: "gold", action: () => navigate("/analytics") },
                 ].map((action, index) => {
                   const colorClasses: Record<string, string> = {
@@ -1696,6 +1543,7 @@ const BookingPagesPage = () => {
             </div>
           </motion.div>
         </div>
+      </TplPage>
 
         {/* ============================================ */}
         {/* DIALOGS */}
@@ -1725,8 +1573,7 @@ const BookingPagesPage = () => {
           pageUrl={sharePageUrl}
           pageTitle={sharePageTitle}
         />
-      </main>
-    </div>
+    </>
   );
 };
 

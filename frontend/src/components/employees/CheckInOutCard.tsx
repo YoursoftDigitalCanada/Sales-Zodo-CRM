@@ -174,9 +174,9 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      className="overflow-hidden rounded-card border border-border bg-card shadow-sm transition-colors hover:border-primary/30"
+      className="card wtp-flush wtp-checkin"
     >
-      <div className="border-b border-border bg-card px-6 py-5">
+      <div className="wtp-checkin-head">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-md ${
@@ -206,7 +206,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
         </div>
 
         <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)_minmax(0,0.85fr)]">
-          <div className="min-w-0 rounded-card border border-border bg-card px-4 py-4">
+          <div className="min-w-0 wtp-box">
             <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
               {isCheckedIn ? 'Live Timer' : 'Current Time'}
             </p>
@@ -217,14 +217,14 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
               {isCheckedIn ? 'Net worked time for today' : format(currentTime, 'EEEE, MMMM d, yyyy')}
             </p>
           </div>
-          <div className="min-w-0 rounded-card border border-border bg-card px-4 py-4">
+          <div className="min-w-0 wtp-box">
             <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Worked Today</p>
             <p className="mt-2 overflow-hidden text-ellipsis font-mono text-lg font-semibold text-foreground">{elapsedTime}</p>
             <p className="mt-2 break-words text-sm text-muted-foreground">
               {checkInTime ? `Checked in at ${format(checkInTime, 'h:mm a')}` : 'No check-in recorded yet'}
             </p>
           </div>
-          <div className="min-w-0 rounded-card border border-border bg-card px-4 py-4">
+          <div className="min-w-0 wtp-box">
             <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Break Time</p>
             <p className="mt-2 text-lg font-semibold text-foreground">{breakDuration}</p>
             <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
@@ -234,8 +234,8 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
         </div>
       </div>
 
-      <div className="space-y-5 p-6">
-        <div className="rounded-md border border-border bg-card p-4">
+      <div className="space-y-5">
+        <div className="wtp-box">
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <div className="rounded-md bg-info/10 p-2 text-info">
@@ -264,18 +264,18 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
 
           <div className="mt-4 space-y-3">
             {locationState?.coordinatesLabel && (
-              <div className="rounded-card border border-border bg-card px-4 py-3">
+              <div className="wtp-box">
                 <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Current Coordinates</p>
                 <p className="mt-1 font-medium text-foreground">{locationState.coordinatesLabel}</p>
               </div>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-card border border-border bg-card px-4 py-3">
+              <div className="wtp-box">
                 <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">GPS Accuracy</p>
                 <p className="mt-1 font-medium text-foreground">{locationState?.accuracyLabel || 'Waiting for device fix'}</p>
               </div>
-              <div className="rounded-card border border-border bg-card px-4 py-3">
+              <div className="wtp-box">
                 <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Captured</p>
                 <p className="mt-1 font-medium text-foreground">
                   {locationState?.capturedAt
@@ -363,7 +363,7 @@ export const CheckInOutCard: React.FC<CheckInOutCardProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="rounded-md border border-border bg-card px-4 py-3">
+            <div className="wtp-box">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Clock className="h-4 w-4" />

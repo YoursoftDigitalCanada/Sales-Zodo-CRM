@@ -1,0 +1,85 @@
+/* ============================================================
+   Scope for pages copied from the Planora template (`.pl-tpl`).
+   The template's own token names point at the CRM's --pl-* tokens
+   (so light/dark follow next-themes), and the page is zoomed the
+   same way the template zooms its whole UI. Inside the scope,
+   --pl-z is 1 because the zoom already scales everything.
+   ============================================================ */
+.pl-tpl {
+  --font: var(--pl-font);
+  --page: var(--pl-page);
+  --shell: var(--pl-shell);
+  --card: var(--pl-card);
+  --card-2: var(--pl-card-2);
+  --soft: var(--pl-soft);
+  --soft-2: var(--pl-soft-2);
+  --soft-3: var(--pl-soft-3);
+  --line: var(--pl-line);
+  --line-2: var(--pl-line-2);
+  --ink: var(--pl-ink);
+  --ink-2: var(--pl-ink-2);
+  --muted: var(--pl-muted);
+  --faint: var(--pl-faint);
+  --solid: var(--pl-solid);
+  --on-solid: var(--pl-on-solid);
+  --accent: var(--pl-accent);
+  --accent-2: var(--pl-accent-2);
+  --accent-deep: var(--pl-accent-deep);
+  --accent-soft: var(--pl-accent-soft);
+  --accent-line: var(--pl-accent-line);
+  --on-accent: var(--pl-on-accent);
+  --green: var(--pl-green);
+  --green-bg: var(--pl-green-bg);
+  --red: var(--pl-red);
+  --red-bg: var(--pl-red-bg);
+  --amber: var(--pl-amber);
+  --amber-bg: var(--pl-amber-bg);
+  --blue: var(--pl-blue);
+  --blue-bg: var(--pl-blue-bg);
+  --pink: var(--pl-pink);
+  --pink-bg: var(--pl-pink-bg);
+  --teal: var(--pl-teal);
+  --teal-bg: var(--pl-teal-bg);
+  --c1: var(--pl-c1);
+  --c2: var(--pl-c2);
+  --c3: var(--pl-c3);
+  --c4: var(--pl-c4);
+  --c5: var(--pl-c5);
+  --c6: var(--pl-c6);
+  --shadow-card: var(--pl-shadow-card);
+  --shadow-lift: var(--pl-shadow-lift);
+  --shadow-pop: var(--pl-shadow-pop);
+  --shadow-accent: var(--pl-shadow-accent);
+  --ease: var(--pl-ease);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
+  --spring: var(--pl-spring);
+  --r-xl: 44px;
+  --r-lg: 28px;
+  --r-md: 20px;
+  --r-sm: 14px;
+  --r-xs: 10px;
+
+  --z: var(--pl-zoom);
+  --pl-z: 1;
+  zoom: var(--pl-zoom);
+}
+
+
+/* Portal root for template popovers/modals: scoped, but not zoomed itself. */
+.pl-tpl.pl-tpl-portal {
+  zoom: 1;
+  position: relative;
+  z-index: 60;
+}
+
+/* Illustration inks (template pages/dashboard.css :root, dropped by the
+   converter with the other token blocks). */
+.pl-tpl {
+  --il-ink: #17193a;
+  --il-paper: #ffffff;
+  --il-accent: var(--accent);
+}
+.dark .pl-tpl {
+  --il-ink: #d4d6f6;
+  --il-paper: #252a55;
+}

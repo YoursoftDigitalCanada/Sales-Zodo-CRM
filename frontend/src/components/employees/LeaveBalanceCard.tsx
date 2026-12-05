@@ -1,74 +1,78 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Progress } from '@/components/ui/progress';
+import { Card, CardHead } from '@/components/planora/tpl/ui';
 import { LeaveBalance } from './types';
 import { getLeaveTypeConfig } from './utils';
+
+// Leave balance card: Planora template Card with stacked used/pending bars.
 
 interface LeaveBalanceCardProps {
   balances: LeaveBalance[];
 }
 
+// When no allowance is known (total === 0) the card reports only the real
+// approved/pending days taken this year, never an invented entitlement.
 export const LeaveBalanceCard: React.FC<LeaveBalanceCardProps> = ({ balances }) => {
+  const hasAllowances = balances.some((balance) => balance.total > 0);
+  const maxTaken = Math.max(1, ...balances.map((balance) => balance.used + balance.pending));
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="bg-card rounded-card border border-border p-6"
-    >
-      <h3 className="text-lg font-semibold text-foreground mb-6">Leave Balance</h3>
-      
-      <div className="space-y-5">
-        {balances.map((balance) => {
-          const config = getLeaveTypeConfig(balance.type);
-          const usedPercentage = (balance.used / balance.total) * 100;
-          const pendingPercentage = (balance.pending / balance.total) * 100;
-
+  <Card d={300}>
+    <CardHead
+      title={hasAllowances ? 'Leave Balance' : 'Leave Taken'}
+      sub={hasAllowances ? 'Days available this year' : 'Your approved and pending days this year'}
+    />
+    <ul className="wtp-list" style={{ gap: 16 }}>
+      {balances.map((balance, i) => {
+        const config = getLeaveTypeConfig(balance.type);
+        const scale = balance.total > 0 ? balance.total : (hasAllowances ? 0 : maxTaken);
+        const used = scale > 0 ? (balance.used / scale) * 100 : 0;
+        const pending = scale > 0 ? (balance.pending / scale) * 100 : 0;
+        if (balance.total <= 0) {
           return (
-            <div key={balance.type} className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">{config.icon}</span>
-                  <span className="font-medium text-border">{config.label}</span>
-                </div>
-                <div className="text-right">
-                  <span className="text-lg font-bold text-foreground">
-                    {balance.available}
-                  </span>
-                  <span className="text-muted-foreground text-sm"> / {balance.total} days</span>
-                </div>
+            <li key={balance.type} className="rv" style={{ '--i': i } as React.CSSProperties}>
+              <div className="wtp-row" style={{ justifyContent: 'space-between' }}>
+                <span className="wtp-strong">
+                  {config?.icon} {config?.label ?? balance.type}
+                </span>
+                <span>
+                  <b className="wtp-strong" style={{ fontSize: 17 }}>{balance.used}</b>
+                  <span className="wtp-muted"> day{balance.used !== 1 ? 's' : ''} taken</span>
+                </span>
               </div>
-              
-              <div className="relative">
-                <Progress value={usedPercentage + pendingPercentage} className="h-2" />
-                <div 
-                  className="absolute top-0 left-0 h-2 bg-warning rounded-full"
-                  style={{ 
-                    width: `${pendingPercentage}%`,
-                    marginLeft: `${usedPercentage}%`
-                  }}
-                />
+              <div className="wtp-stackbar" role="img" aria-label={`${balance.used} used, ${balance.pending} pending`}>
+                <i style={{ width: `${Math.min(100, used)}%`, background: 'var(--accent)' }} />
+                <i style={{ width: `${Math.min(100 - Math.min(100, used), pending)}%`, background: 'var(--amber)' }} />
               </div>
-              
-              <div className="flex items-center gap-4 text-xs text-muted-foreground">
-                <div className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-primary" />
-                  <span>Used: {balance.used}</span>
-                </div>
-                {balance.pending > 0 && (
-                  <div className="flex items-center gap-1">
-                    <span className="w-2 h-2 rounded-full bg-warning" />
-                    <span>Pending: {balance.pending}</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-border" />
-                  <span>Available: {balance.available}</span>
-                </div>
+              <div className="wtp-legend">
+                <span><i style={{ background: 'var(--accent)' }} />Used: {balance.used}</span>
+                {balance.pending > 0 && <span><i style={{ background: 'var(--amber)' }} />Pending: {balance.pending}</span>}
               </div>
-            </div>
+            </li>
           );
-        })}
-      </div>
-    </motion.div>
+        }
+        return (
+          <li key={balance.type} className="rv" style={{ '--i': i }}>
+            <div className="wtp-row" style={{ justifyContent: 'space-between' }}>
+              <span className="wtp-strong">
+                {config?.icon} {config?.label ?? balance.type}
+              </span>
+              <span>
+                <b className="wtp-strong" style={{ fontSize: 17 }}>{balance.available}</b>
+                <span className="wtp-muted"> / {balance.total} days</span>
+              </span>
+            </div>
+            <div className="wtp-stackbar" role="img" aria-label={`${balance.used} used, ${balance.pending} pending of ${balance.total}`}>
+              <i style={{ width: `${Math.min(100, used)}%`, background: 'var(--accent)' }} />
+              <i style={{ width: `${Math.min(100 - Math.min(100, used), pending)}%`, background: 'var(--amber)' }} />
+            </div>
+            <div className="wtp-legend">
+              <span><i style={{ background: 'var(--accent)' }} />Used: {balance.used}</span>
+              {balance.pending > 0 && <span><i style={{ background: 'var(--amber)' }} />Pending: {balance.pending}</span>}
+              <span><i style={{ background: 'var(--soft-3)' }} />Available: {balance.available}</span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  </Card>
   );
 };

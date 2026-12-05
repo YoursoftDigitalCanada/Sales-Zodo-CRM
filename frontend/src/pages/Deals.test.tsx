@@ -15,6 +15,9 @@ vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuotes }));
 vi.mock("@/components/ActivityTimeline", () => ({ ActivityTimeline: () => null }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast }) }));
 
+// Drawer sections are template `h4.dr-title` headings (e.g. "Tasks (1)").
+const sectionTitles = () => [...document.body.querySelectorAll("h4.dr-title")].map((title) => title.textContent?.replace(/\s*\(\d+\)$/, ""));
+
 const permissions = {
   updateDeal: false,
   viewMeetings: false,
@@ -86,9 +89,10 @@ describe("deal detail states", () => {
     getDealById.mockResolvedValue(deal);
     await renderDetail();
 
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Sales opportunity"));
+    await vi.waitFor(() => expect(sectionTitles()).toContain("Recent activity"));
     expect(getDealMeetings).not.toHaveBeenCalled();
-    expect([...document.body.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).not.toContain("Meetings");
+    expect(sectionTitles()).toContain("Tasks");
+    expect(sectionTitles()).not.toContain("Meetings");
     expect(document.body.textContent).not.toContain("No meetings linked");
   });
 
@@ -101,11 +105,12 @@ describe("deal detail states", () => {
     });
     await renderDetail();
 
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Sales opportunity"));
-    const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent);
-    expect(tabs).not.toContain("Emails");
-    expect(tabs).not.toContain("Proposal");
-    expect(tabs).not.toContain("Billing");
+    await vi.waitFor(() => expect(sectionTitles()).toContain("Recent activity"));
+    const sections = sectionTitles();
+    expect(sections).toContain("Contacts");
+    expect(sections).not.toContain("Emails");
+    expect(sections).not.toContain("Proposal");
+    expect(sections).not.toContain("Billing");
     expect(document.body.textContent).not.toContain("Private email");
     expect(document.body.textContent).not.toContain("INV-SECRET");
     expect(document.body.textContent).not.toContain("Private subscription");
@@ -119,12 +124,8 @@ describe("deal detail states", () => {
       projectTasks: [],
     });
     await renderDetail();
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Sales opportunity"));
-    const tasksTab = [...document.body.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Tasks");
-    expect(tasksTab).toBeDefined();
-    await act(async () => {
-      tasksTab!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, ctrlKey: false }));
-    });
+    await vi.waitFor(() => expect(sectionTitles()).toContain("Recent activity"));
+    expect(sectionTitles()).toContain("Tasks");
     expect(document.body.textContent).toContain("Prepare demo");
     expect(document.body.textContent).not.toContain("No tasks yet");
   });
@@ -135,7 +136,7 @@ describe("deal detail states", () => {
 
     await vi.waitFor(() => expect(document.body.textContent).toContain("Open Mail"));
     expect(document.body.textContent).not.toContain("Send Email");
-    expect([...document.body.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent)).not.toContain("Emails");
+    expect(sectionTitles()).not.toContain("Emails");
   });
 
   it("loads every deals page before calculating pipeline totals", async () => {

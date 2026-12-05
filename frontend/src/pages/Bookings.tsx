@@ -1,4 +1,5 @@
 // src/pages/Bookings.tsx
+import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
@@ -32,7 +33,6 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { NotificationBell } from "@/components/NotificationBell";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -279,72 +279,6 @@ const isUpcoming = (dateString: string) => {
   return new Date(dateString) > new Date();
 };
 
-// ============================================
-// STAT CARD COMPONENT
-// ============================================
-
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "red" | "blue";
-  trend?: { value: number; positive: boolean };
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    red: { bg: "bg-destructive", light: "bg-destructive/10", text: "text-destructive" },
-    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
-  };
-
-  const colors = colorClasses[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-            {trend && (
-              <span className={cn(
-                "flex items-center text-xs font-semibold",
-                trend.positive ? "text-success" : "text-destructive"
-              )}>
-                {trend.positive ? <ArrowUp size={12} /> : <ArrowDown size={12} />}
-                {trend.value}%
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-        </div>
-        <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={18} className={colors.text} />
-        </div>
-      </div>
-    </motion.div>
-  );
-};
 
 // ============================================
 // BOOKING ROW COMPONENT
@@ -1734,134 +1668,25 @@ const BookingsPage = () => {
   // ============================================
 
   return (
-    <div className="min-h-full">
-<main
-        className={cn(
-          "flex-1 transition-all duration-300"
-        )}
+    <>
+      <TplPage
+        page="/bookings"
+        title="Bookings"
+        sub="Manage appointments and schedules"
+        actions={<>
+          <button type="button" className="btn outline" onClick={loadData} aria-label="Refresh bookings"><Icon name="refresh" size={17} /></button>
+          <button type="button" className="btn outline" onClick={handleExport}><Icon name="download" size={17} />Export</button>
+          <button type="button" className="btn accent" onClick={() => setIsModalOpen(true)}><Icon name="plus" size={17} />New Booking</button>
+        </>}
       >
-        {/* ============================================ */}
-        {/* HEADER */}
-        {/* ============================================ */}
-        <header className="crm-module-header sticky top-0 z-30 backdrop-blur-xl bg-card border-b border-border/50">
-          <div className="flex h-16 items-center justify-between px-6">
-            <div className="flex items-center gap-2 text-sm">
-              <span className="text-muted-foreground">Dashboard</span>
-              <ChevronRight size={16} className="text-muted-foreground" />
-              <span className="font-medium text-foreground">Bookings</span>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <NotificationBell
-                buttonClassName="border-0 bg-transparent p-2 text-muted-foreground hover:bg-brand-hover"
-                iconClassName="text-muted-foreground"
-                iconSize={20}
-              />
-
-              <div className="flex items-center gap-3 pl-3 border-l border-border">
-                <div className="w-9 h-9 rounded-md bg-subtle flex items-center justify-center text-foreground font-semibold text-sm">
-                  {user ? getInitials(`${user.firstName} ${user.lastName}`) : "?"}
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* ============================================ */}
-        {/* CONTENT */}
-        {/* ============================================ */}
-        <div className="page-shell">
-          {/* Page Title */}
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center justify-between"
-          >
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 rounded-md bg-subtle flex items-center justify-center ">
-                <CalendarDays size={24} className="text-foreground" />
-              </div>
-              <div>
-                <h1 className="crm-toolbar-title">Bookings</h1>
-                <p className="text-muted-foreground">Manage appointments and schedules</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={loadData}
-                className="p-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-              >
-                <RefreshCw size={18} />
-              </motion.button>
-
-              <motion.button
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                onClick={handleExport}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-md border border-border hover:bg-background text-muted-foreground transition-colors"
-              >
-                <Download size={18} />
-                <span className="font-medium">Export</span>
-              </motion.button>
-
-              <Button
-                onClick={() => setIsModalOpen(true)}
-                className="bg-subtle/90 hover:from-primary/90 hover:to-primary text-foreground rounded-md px-5"
-              >
-                <Plus size={18} className="mr-2" />
-                New Booking
-              </Button>
-            </div>
-          </motion.div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
-            <StatCard
-              title="Today's Bookings"
-              value={stats.todayCount}
-              subtitle="Scheduled for today"
-              icon={CalendarDays}
-              color="teal"
-              delay={0}
-            />
-            <StatCard
-              title="Upcoming"
-              value={stats.upcomingCount}
-              subtitle="Future appointments"
-              icon={CalendarClock}
-              color="gold"
-              delay={0.1}
-            />
-            <StatCard
-              title="Confirmed"
-              value={stats.confirmedCount}
-              subtitle="Ready to go"
-              icon={CheckCircle2}
-              color="green"
-              delay={0.2}
-            />
-            <StatCard
-              title="Completed"
-              value={stats.completedCount}
-              subtitle="Successfully done"
-              icon={BadgeCheck}
-              color="blue"
-              delay={0.3}
-            />
-            <StatCard
-              title="Revenue"
-              value={formatCurrency(stats.totalRevenue)}
-              subtitle="From bookings"
-              icon={DollarSign}
-              color="purple"
-              trend={{ value: 15, positive: true }}
-              delay={0.4}
-            />
-          </div>
-
+        <TplKpis cols={5} tiles={[
+          { id: "today", label: "Today's Bookings", value: stats.todayCount, icon: "calendar", note: "Scheduled for today" },
+          { id: "upcoming", label: "Upcoming", value: stats.upcomingCount, icon: "clock", tone: "var(--amber)", note: "Future appointments" },
+          { id: "confirmed", label: "Confirmed", value: stats.confirmedCount, icon: "checkCircle", tone: "var(--green)", note: "Ready to go" },
+          { id: "completed", label: "Completed", value: stats.completedCount, icon: "check", tone: "var(--blue)", note: "Successfully done" },
+          { id: "revenue", label: "Revenue", value: formatCurrency(stats.totalRevenue), icon: "dollar", tone: "var(--accent)", note: "From bookings" },
+        ]} />
+        <div className="fw-legacy fw-stack">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-6">
             {/* Main Content - 3 columns */}
             <div className="col-span-full lg:col-span-3 space-y-4">
@@ -2332,7 +2157,7 @@ const BookingsPage = () => {
                     { icon: CalendarPlus, label: "New Booking", color: "teal", action: () => setIsModalOpen(true) },
                     { icon: CalendarDays, label: "View Calendar", color: "blue", action: () => navigate("/calendar") },
                     { icon: Users, label: "Manage Services", color: "purple", action: () => navigate("/services") },
-                    { icon: Settings, label: "Settings", color: "slate", action: () => navigate("/settings/booking") },
+                    { icon: Settings, label: "Settings", color: "slate", action: () => navigate("/booking-pages") },
                   ].map((action, index) => {
                     const colorClasses: Record<string, string> = {
                       teal: "bg-primary/10 text-primary",
@@ -2429,6 +2254,7 @@ const BookingsPage = () => {
             </div>
           </div>
         </div>
+      </TplPage>
 
         {/* ============================================ */}
         {/* DIALOGS */}
@@ -2483,8 +2309,7 @@ const BookingsPage = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-      </main>
-    </div>
+    </>
   );
 };
 

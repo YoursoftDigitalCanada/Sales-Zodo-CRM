@@ -1,8 +1,6 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ChevronRight } from "lucide-react";
-import { Link, useInRouterContext, useLocation } from "react-router-dom";
-import { motion } from "framer-motion";
+import { useInRouterContext, useLocation } from "react-router-dom";
 import { resolveCrmPage, type CrmPageMeta } from "@/config/crm-pages";
 import { cn } from "@/lib/utils";
 
@@ -11,9 +9,10 @@ type CrmPageHeaderMetaProps = {
   page?: string;
   title?: string;
   description?: ReactNode;
+  /** Kept for API compatibility; the template header has no icon tile. */
   icon?: LucideIcon;
   className?: string;
-  /** Hide the Dashboard / Section / Page breadcrumb row. */
+  /** Hide the section eyebrow above the title. */
   hideBreadcrumb?: boolean;
 };
 
@@ -29,7 +28,7 @@ function RoutedCrmPageHeaderMeta(props: CrmPageHeaderMetaProps) {
 }
 
 /**
- * Left half of the unified CRM header: breadcrumb, icon tile, two-tone title and
+ * Left half of the unified CRM header: section eyebrow, title and
  * a page-specific description. Use this when a page needs to keep a bespoke
  * header row but should still look identical to every other module.
  */
@@ -48,51 +47,46 @@ function CrmPageHeaderMetaContent({
   page,
   title,
   description,
-  icon,
   className,
   hideBreadcrumb = false,
   pathname,
-  inRouter,
 }: CrmPageHeaderMetaProps & { pathname: string; inRouter: boolean }) {
   const meta: CrmPageMeta | undefined = resolveCrmPage(page ?? pathname);
-  const Icon = icon ?? meta?.icon;
   const fullTitle = title ?? meta?.title ?? "Workspace";
-  const space = fullTitle.indexOf(" ");
-  const first = space === -1 ? fullTitle : fullTitle.slice(0, space);
-  const accent = space === -1 ? "" : fullTitle.slice(space + 1);
+  const words = fullTitle.split(" ");
   const copy = description ?? meta?.description;
 
   return (
     <div className={cn("crm-page-header-meta", className)}>
-      {Icon ? (
-        <div className="crm-page-header-mark">
-          <Icon size={20} strokeWidth={2.1} />
-        </div>
-      ) : null}
       <div className="crm-page-header-copy">
-        {!hideBreadcrumb ? (
-          <nav className="crm-page-header-crumbs" aria-label="Breadcrumb">
-            {inRouter ? <Link to="/dashboard">Dashboard</Link> : <span>Dashboard</span>}
-            <ChevronRight size={12} className="shrink-0 opacity-70" />
-            <span>{meta?.section ?? "Workspace"}</span>
-            <ChevronRight size={12} className="shrink-0 opacity-70" />
-            <span className="crm-page-header-crumb-current">{fullTitle}</span>
-          </nav>
-        ) : null}
-        <h1 className="crm-page-header-title">
-          {first}
-          {accent ? <span className="crm-page-header-accent"> {accent}</span> : null}
+        {!hideBreadcrumb && meta?.section ? <span className="crm-page-header-eyebrow">{meta.section}</span> : null}
+        <h1 className="crm-page-header-title" aria-label={fullTitle}>
+          {words.map((word, i) => (
+            <span
+              key={`${word}-${i}`}
+              className="crm-page-header-word"
+              style={{ "--i": i } as CSSProperties}
+              aria-hidden="true"
+            >
+              {word}
+              {i < words.length - 1 ? " " : ""}
+            </span>
+          ))}
         </h1>
-        {copy ? <p className="crm-page-header-description">{copy}</p> : null}
+        {copy ? (
+          <p className="crm-page-header-description" style={{ "--i": words.length } as CSSProperties}>
+            {copy}
+          </p>
+        ) : null}
       </div>
     </div>
   );
 }
 
 /**
- * Canonical CRM page header. Every sidebar module renders this so the title,
- * accent colour, icon, breadcrumb and spacing stay consistent, while the
- * `actions` slot keeps each page's own create/filter/export controls.
+ * Canonical CRM page header: Planora `PageHead` (Dashboard 26 components/ui.jsx).
+ * Section eyebrow, one-colour title revealed word by word, muted sub, and the
+ * page's own create/filter/export controls in the `actions` slot.
  */
 export function CrmPageHeader({
   page,
@@ -105,12 +99,7 @@ export function CrmPageHeader({
   hideBreadcrumb,
 }: CrmPageHeaderProps) {
   return (
-    <motion.header
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
-      className={cn("crm-page-header", className)}
-    >
+    <header className={cn("crm-page-header", className)}>
       <div className="crm-page-header-row">
         <CrmPageHeaderMeta
           page={page}
@@ -119,9 +108,13 @@ export function CrmPageHeader({
           icon={icon}
           hideBreadcrumb={hideBreadcrumb}
         />
-        {actions ? <div className="crm-page-header-actions">{actions}</div> : null}
+        {actions ? (
+          <div className="crm-page-header-actions" style={{ "--i": 4 } as CSSProperties}>
+            {actions}
+          </div>
+        ) : null}
       </div>
       {children ? <div className="crm-page-header-extra">{children}</div> : null}
-    </motion.header>
+    </header>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -46,7 +46,8 @@ interface AddDepartmentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employees: Employee[];
-  onSubmit: (data: DepartmentFormValues) => void | Promise<void>;
+  /** Return `false` (or throw) when the save failed: the dialog then stays open with the input kept. */
+  onSubmit: (data: DepartmentFormValues) => void | boolean | Promise<void | boolean>;
   editingDepartment?: Department;
 }
 
@@ -71,34 +72,47 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
   editingDepartment,
 }) => {
   const { isMobile } = useIsMobile();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const valuesFor = (department?: Department): DepartmentFormValues => ({
+    name: department?.name || '',
+    code: department?.code || '',
+    description: department?.description || '',
+    headId: department?.headId || '',
+    budget: department?.budget?.toString() || '',
+    color: department?.color || 'hsl(var(--primary))',
+  });
   const form = useForm<DepartmentFormValues>({
     resolver: zodResolver(departmentFormSchema),
-    defaultValues: {
-      name: editingDepartment?.name || '',
-      code: editingDepartment?.code || '',
-      description: editingDepartment?.description || '',
-      headId: editingDepartment?.headId || '',
-      budget: editingDepartment?.budget?.toString() || '',
-      color: editingDepartment?.color || 'hsl(var(--primary))',
-    },
+    defaultValues: valuesFor(editingDepartment),
   });
 
+  // Reset only when the dialog opens or switches to another department. Callers may pass a
+  // fresh `editingDepartment` object on every render; resetting on identity would wipe input.
+  const editingRef = useRef(editingDepartment);
+  editingRef.current = editingDepartment;
+  const editingKey = editingDepartment?.id ?? '';
   useEffect(() => {
-    form.reset({
-      name: editingDepartment?.name || '',
-      code: editingDepartment?.code || '',
-      description: editingDepartment?.description || '',
-      headId: editingDepartment?.headId || '',
-      budget: editingDepartment?.budget?.toString() || '',
-      color: editingDepartment?.color || 'hsl(var(--primary))',
-    });
-  }, [editingDepartment, form, open]);
+    if (!open) return;
+    form.reset(valuesFor(editingRef.current));
+    setSubmitError(null);
+  }, [editingKey, form, open]);
 
   const handleSubmit = async (data: DepartmentFormValues) => {
-    await onSubmit({
-      ...data,
-      headId: data.headId || undefined,
-    });
+    setSubmitError(null);
+    try {
+      const result = await onSubmit({
+        ...data,
+        headId: data.headId || undefined,
+      });
+      if (result === false) {
+        setSubmitError('The department could not be saved. Check the details and try again.');
+        return;
+      }
+    } catch (error) {
+      const candidate = error as { response?: { data?: { message?: string } }; message?: string };
+      setSubmitError(candidate?.response?.data?.message || candidate?.message || 'The department could not be saved. Please try again.');
+      return;
+    }
     form.reset();
     onOpenChange(false);
   };
@@ -263,6 +277,12 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               )}
             />
 
+            {submitError ? (
+              <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                {submitError}
+              </p>
+            ) : null}
+
             <div className="flex justify-end gap-3 pt-4 border-t">
               <Button 
                 type="button" 
@@ -273,9 +293,10 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               </Button>
               <Button 
                 type="submit"
+                disabled={form.formState.isSubmitting}
                 className="bg-primary hover:bg-brand-active text-primary-foreground"
               >
-                {editingDepartment ? 'Update Department' : 'Create Department'}
+                {form.formState.isSubmitting ? 'Saving…' : editingDepartment ? 'Update Department' : 'Create Department'}
               </Button>
             </div>
           </form>

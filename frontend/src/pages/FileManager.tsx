@@ -2,6 +2,7 @@
 
 import React, { useRef, useState, useCallback, useMemo, useEffect } from "react";
 import "./file-manager-reference.css";
+import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
 import { useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
@@ -630,83 +631,6 @@ const FolderArtwork = ({ name }: { name: string }) => {
 // STAT CARD COMPONENT
 // ============================================
 
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: string | number;
-  subtitle: string;
-  icon: LucideIcon;
-  color: "teal" | "gold" | "navy" | "purple" | "green" | "blue";
-  trend?: { value: number; positive: boolean };
-  delay?: number;
-}) => {
-  const colorClasses = {
-    teal: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    gold: { bg: "bg-warning", light: "bg-warning/10", text: "text-warning" },
-    navy: { bg: "bg-background", light: "bg-background/10", text: "text-foreground" },
-    purple: { bg: "bg-primary", light: "bg-primary/10", text: "text-primary" },
-    green: { bg: "bg-success", light: "bg-success/10", text: "text-success" },
-    blue: { bg: "bg-primary", light: "bg-primary/10", text: "text-info" },
-  };
-
-  const colors = colorClasses[color];
-  const sparkColor = {
-    teal: "hsl(var(--primary))",
-    gold: "hsl(var(--warning))",
-    navy: "hsl(var(--muted-foreground))",
-    purple: "hsl(var(--primary))",
-    green: "hsl(var(--success))",
-    blue: "hsl(var(--info))",
-  }[color];
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className="relative bg-card rounded-card p-[18px] border border-border hover:border-primary/30 hover:shadow-lg transition-all overflow-hidden group"
-    >
-      <div className={cn("absolute -right-4 -top-4 w-20 h-20 rounded-full opacity-10 group-hover:opacity-20 transition-all", colors.bg)} />
-
-      <div className="relative flex items-start justify-between">
-        <div>
-          <p className="text-sm text-muted-foreground mb-1">{title}</p>
-          <div className="flex items-baseline gap-2">
-            <p className="text-xl sm:text-2xl font-bold text-foreground">{value}</p>
-            {trend && (
-              <span className={cn(
-                "flex items-center text-xs font-semibold",
-                trend.positive ? "text-success" : "text-destructive"
-              )}>
-                <TrendingUp size={12} className={!trend.positive ? "rotate-180" : ""} />
-                {trend.value}%
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
-        </div>
-        <div className={cn("w-10 h-10 rounded-md flex items-center justify-center", colors.light)}>
-          <Icon size={18} className={colors.text} />
-        </div>
-      </div>
-      <svg className="file-manager-stat-sparkline" viewBox="0 0 160 36" preserveAspectRatio="none" aria-hidden="true" style={{ color: sparkColor }}>
-        <path d="M0 25 23 21 46 26 69 17 92 23 115 13 138 19 160 10" />
-        <circle cx="23" cy="21" r="2.4" />
-        <circle cx="69" cy="17" r="2.4" />
-        <circle cx="115" cy="13" r="2.4" />
-        <circle cx="160" cy="10" r="2.4" />
-      </svg>
-    </motion.div>
-  );
-};
 
 // ============================================
 // FOLDER CARD COMPONENT
@@ -926,7 +850,7 @@ const FolderCard = ({
                   event.stopPropagation();
                   onStar();
                 }}
-                className="p-1 rounded-md hover:bg-accent transition-colors"
+                className="p-1 rounded-md hover:bg-pl-soft transition-colors"
                 aria-label={`${folder.starred ? "Unstar" : "Star"} ${folder.name}`}
               >
                 <Star size={15} className={folder.starred ? "text-warning fill-warning" : "text-muted-foreground"} />
@@ -2402,7 +2326,43 @@ const FileManagerPage = () => {
           : "Trash";
 
   return (
-    <div className="file-manager-page min-h-full">
+    <>
+    <TplPage
+      page="/filemanager"
+      eyebrow="Files"
+      title={activeTabLabel}
+      sub={
+        <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+          {breadcrumbs.map((crumb, index) => (
+            <React.Fragment key={crumb.id ?? 'root'}>
+              {index > 0 && <Icon name="chevRight" size={13} />}
+              <button
+                type="button"
+                onClick={() => handleNavigateBreadcrumb(index)}
+                style={{ fontWeight: index === breadcrumbs.length - 1 ? 700 : 500, color: index === breadcrumbs.length - 1 ? "var(--accent)" : undefined }}
+              >
+                {crumb.name}
+              </button>
+            </React.Fragment>
+          ))}
+          {activeTab === "all" && linkedRecordSubtitle ? <span>· {linkedRecordSubtitle}</span> : null}
+        </span>
+      }
+      actions={<>
+        {canNavigateBack ? (
+          <button type="button" className="btn outline" onClick={handleGoBack} aria-label="Back to parent folder"><Icon name="arrowLeft" size={17} /></button>
+        ) : null}
+        <button type="button" className="btn outline" onClick={() => { loadData(); loadStorage(); }}><Icon name="refresh" size={17} /><span className="hidden sm:inline">Sync</span></button>
+        <button type="button" className="btn outline" onClick={() => setShowCreateFolder(true)}><Icon name="plus" size={17} />New Folder</button>
+        <button type="button" className="btn accent" onClick={handleUploadClick}><Icon name="upload" size={17} />Upload Files</button>
+      </>}
+    >
+      <TplKpis tiles={[
+        { id: "files", label: "Total Files", value: stats.totalFiles, icon: "layers", note: "Files & Folders" },
+        { id: "storage", label: "Storage Used", value: stats.totalSize, icon: "upload", tone: "var(--amber)", ring: storagePercentage / 100, note: `${storagePercentage}% of ${formatBytes(storageTotal)}` },
+        { id: "shared", label: "Shared Files", value: stats.sharedItems, icon: "users", tone: "var(--blue)", note: "With team members" },
+        { id: "starred", label: "Starred Items", value: stats.starredItems, icon: "star", tone: "var(--accent)", note: "Quick access" },
+      ]} />
 
       <main
         className={cn(
@@ -2436,91 +2396,11 @@ const FileManagerPage = () => {
           )}
         </AnimatePresence>
 
-        {/* Header */}
-        <header className="crm-module-header sticky top-0 z-30 bg-card backdrop-blur-md border-b border-border">
-          <div className="px-4 py-3 sm:px-6 sm:py-4">
-            <div className="crm-toolbar-row">
-              {/* Title & Breadcrumb */}
-              <div className="flex items-center gap-3">
-                {canNavigateBack ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    className="crm-toolbar-button crm-toolbar-button-secondary crm-toolbar-icon-button"
-                    onClick={handleGoBack}
-                  >
-                    <ArrowLeft size={16} />
-                  </Button>
-                ) : null}
-                <div>
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <span>Dashboard</span>
-                  <ChevronRight size={14} />
-                  {breadcrumbs.map((crumb, index) => (
-                    <React.Fragment key={crumb.id ?? 'root'}>
-                      {index > 0 && <ChevronRight size={14} />}
-                      <button
-                        onClick={() => handleNavigateBreadcrumb(index)}
-                        className={cn(
-                          "hover:text-primary transition-colors",
-                          index === breadcrumbs.length - 1
-                            ? "text-primary font-medium"
-                            : "text-muted-foreground"
-                        )}
-                      >
-                        {crumb.name}
-                      </button>
-                    </React.Fragment>
-                  ))}
-                </div>
-                <h1 className="crm-toolbar-title">
-                  {activeTabLabel}
-                </h1>
-                {activeTab === "all" && linkedRecordSubtitle ? (
-                  <p className="text-xs text-muted-foreground">{linkedRecordSubtitle}</p>
-                ) : null}
-                </div>
-              </div>
 
-              {/* Header Actions */}
-              <div className="crm-toolbar-actions gap-2 sm:gap-3">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="crm-toolbar-button crm-toolbar-button-secondary"
-                  onClick={() => { loadData(); loadStorage(); }}
-                >
-                  <RefreshCw size={16} className="sm:mr-2" />
-                  <span className="hidden sm:inline">Sync</span>
-                </Button>
 
-                <div className="hidden sm:block">
-                  <NotificationBell
-                    buttonClassName="border-0 bg-subtle p-2.5 hover:bg-border"
-                    iconClassName="text-muted-foreground"
-                    iconSize={20}
-                  />
-                </div>
-
-                <div className="hidden sm:flex items-center gap-3 pl-3 border-l border-border">
-                  <div className="h-10 w-10 rounded-md bg-subtle flex items-center justify-center text-foreground font-bold ">
-                    SA
-                  </div>
-                  <div className="hidden lg:block">
-                    <p className="text-sm font-semibold text-foreground">SAdmin</p>
-                    <p className="text-xs text-muted-foreground">Administrator</p>
-                  </div>
-                  <ChevronDown size={16} className="text-muted-foreground" />
-                </div>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        <div className="file-manager-body flex h-[calc(100vh-65px)] sm:h-[calc(100vh-81px)]">
+        <div className="file-manager-body fw-legacy fw-fm">
           {/* Left Sidebar — hidden on mobile */}
-          <aside className="file-manager-control-panel hidden md:flex w-72 border-r border-border bg-card p-5 flex-col">
+          <aside className="file-manager-control-panel card hidden md:flex flex-col">
             {/* Upload Button */}
             <Button
               onClick={handleUploadClick}
@@ -2648,7 +2528,7 @@ const FileManagerPage = () => {
           </aside>
 
           {/* Main Content */}
-          <div className="file-manager-main flex-1 flex flex-col overflow-hidden">
+          <div className="file-manager-main card flex-1 flex flex-col overflow-hidden">
             {/* Mobile-only nav tabs + upload */}
             <div className="flex md:hidden items-center gap-2 px-3 py-2 bg-card border-b border-border overflow-x-auto">
               <Button
@@ -2856,44 +2736,6 @@ const FileManagerPage = () => {
 
             {/* File Content Area */}
             <div className="file-manager-content flex-1 overflow-y-auto p-3 sm:p-6">
-              {/* Stats Cards */}
-              <div className="file-manager-stat-grid grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-8">
-                <StatCard
-                  title="Total Files"
-                  value={stats.totalFiles}
-                  subtitle="Files & Folders"
-                  icon={HardDrive}
-                  color="teal"
-                  trend={{ value: 12, positive: true }}
-                  delay={0}
-                />
-                <StatCard
-                  title="Storage Used"
-                  value={stats.totalSize}
-                  subtitle={`${storagePercentage}% of ${formatBytes(storageTotal)}`}
-                  icon={Cloud}
-                  color="gold"
-                  delay={0.1}
-                />
-                <StatCard
-                  title="Shared Files"
-                  value={stats.sharedItems}
-                  subtitle="With team members"
-                  icon={Users}
-                  color="blue"
-                  trend={{ value: 8, positive: true }}
-                  delay={0.2}
-                />
-                <StatCard
-                  title="Starred Items"
-                  value={stats.starredItems}
-                  subtitle="Quick access"
-                  icon={Star}
-                  color="purple"
-                  delay={0.3}
-                />
-              </div>
-
               {/* Folders Section */}
               {filteredFolders.length > 0 && (
                 <div className="mb-8">
@@ -3049,6 +2891,7 @@ const FileManagerPage = () => {
           </div>
         </div>
       </main>
+    </TplPage>
 
       {/* Upload Progress */}
       <AnimatePresence>
@@ -3120,7 +2963,7 @@ const FileManagerPage = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </>
   );
 };
 

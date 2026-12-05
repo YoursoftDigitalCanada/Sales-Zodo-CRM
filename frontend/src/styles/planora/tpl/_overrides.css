@@ -1,0 +1,17 @@
+/* Loaded after every generated template file so these win over the
+   template rules they correct. */
+
+/* The template's <body> rules land on the scope, but the CRM shell already
+   paints the page background (one constant colour behind the frame, as in
+   the template); painting it again here draws a darker box inside the frame. */
+.pl-tpl {
+  min-height: 0;
+  background: transparent;
+  transition: none;
+}
+
+/* The CRM shell already spaces the page; the template's own `.main` top
+   padding (from shell.css) would double it. */
+.pl-tpl .main {
+  padding-top: 0;
+}

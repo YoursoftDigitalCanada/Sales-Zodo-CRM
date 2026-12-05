@@ -1,65 +1,100 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { motion } from "framer-motion";
+// Ported from the Planora template (pages/Analytics.jsx) and shared with the
+// Analytics page (../analytics/parts). Serves /reports, /reports/sales,
+// /reports/revenue and /reports/custom with real report data.
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+import Icon from "@/components/planora/tpl/Icon";
 import {
-  BarChart3, Target, Clock, Download, Filter,
-  ChevronDown, Users, DollarSign,
-  Loader2, RefreshCw, ArrowUpRight, ArrowDownRight,
-} from "lucide-react";
+  Avatar,
+  Card,
+  CardHead,
+  CountUp,
+  Empty,
+  Field,
+  PageHead,
+  Progress,
+  Segmented,
+  Select,
+} from "@/components/planora/tpl/ui";
+import { AreaChart, Bars } from "@/components/planora/tpl/Charts";
+import { compact, cx, hueOf, num } from "@/components/planora/tpl/format";
 import {
-  BarChart, Bar, LineChart, Line, PieChart, Pie, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Cell,
-} from "recharts";
-import {
-  getSalesSummary, getSalesRepPerformance, getRevenueOverTime,
-  getSalesReps, exportReportCsv,
-  type SalesSummary, type SalesRepPerformance, type RevenueDataPoint, type SalesRep,
+  getSalesSummary,
+  getSalesRepPerformance,
+  getRevenueOverTime,
+  getSalesReps,
+  exportReportCsv,
+  type SalesSummary,
+  type SalesRepPerformance,
+  type RevenueDataPoint,
+  type SalesRep,
 } from "@/features/reports/services/reports-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
-import { CrmPageHeaderMeta } from "@/components/crm/CrmPageHeader";
-
-// ─── Date preset helpers ────────────────────────────────────────────────────────
+import {
+  AnKpi,
+  DonutLegend,
+  StateCard,
+  toNumber,
+  uniqueLabels,
+} from "../analytics/parts";
+import "../analytics/analytics-page.css";
 
 type DatePreset = "7d" | "30d" | "90d" | "1y" | "all" | "custom";
 
-const presets: { id: DatePreset; label: string }[] = [
-  { id: "7d", label: "Last 7 days" },
-  { id: "30d", label: "Last 30 days" },
-  { id: "90d", label: "Last 90 days" },
-  { id: "1y", label: "Last year" },
-  { id: "all", label: "All time" },
+const PRESETS: Array<{ value: DatePreset; label: string }> = [
+  { value: "7d", label: "7D" },
+  { value: "30d", label: "30D" },
+  { value: "90d", label: "90D" },
+  { value: "1y", label: "1Y" },
+  { value: "all", label: "All" },
+  { value: "custom", label: "Custom" },
 ];
+const PRESET_TEXT: Record<DatePreset, string> = {
+  "7d": "Last 7 days",
+  "30d": "Last 30 days",
+  "90d": "Last 90 days",
+  "1y": "Last year",
+  all: "All time",
+  custom: "Custom range",
+};
 
-function getDateRange(preset: DatePreset): { dateFrom?: string; dateTo?: string } {
-  if (preset === "all") return {};
+function getDateRange(preset: DatePreset): {
+  dateFrom?: string;
+  dateTo?: string;
+} {
+  if (preset === "all" || preset === "custom") return {};
   const now = new Date();
   const from = new Date();
   if (preset === "7d") from.setDate(now.getDate() - 7);
   else if (preset === "30d") from.setDate(now.getDate() - 30);
   else if (preset === "90d") from.setDate(now.getDate() - 90);
   else if (preset === "1y") from.setFullYear(now.getFullYear() - 1);
-  return { dateFrom: from.toISOString().split("T")[0], dateTo: now.toISOString().split("T")[0] };
+  return {
+    dateFrom: from.toISOString().split("T")[0],
+    dateTo: now.toISOString().split("T")[0],
+  };
 }
 
-// ─── Formatters ─────────────────────────────────────────────────────────────────
+const k$ = (v: number) => `$${compact(toNumber(v))}`;
+const usd0 = (v: number) =>
+  `$${Math.round(toNumber(v)).toLocaleString("en-US")}`;
 
-function formatCurrency(v: number): string {
-  const n = Number.isFinite(v) ? v : 0;
-  if (n >= 1_000_000) return `$${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `$${(n / 1_000).toFixed(1)}K`;
-  return `$${n.toLocaleString()}`;
-}
-
-function formatNumber(v: number): string {
-  return (Number.isFinite(v) ? v : 0).toLocaleString();
-}
-
-// ─── Chart colors ───────────────────────────────────────────────────────────────
-
-const BAR_COLORS = ["hsl(var(--primary))", "hsl(var(--brand-active))", "hsl(var(--primary))", "hsl(var(--info))", "hsl(var(--primary))", "#67E8F9", "hsl(var(--primary))", "#2DD4BF"];
-
-// ─── Component ──────────────────────────────────────────────────────────────────
+const COLUMNS: Array<{
+  key: keyof SalesRepPerformance;
+  label: string;
+  num?: boolean;
+}> = [
+  { key: "name", label: "Rep" },
+  { key: "totalProjects", label: "Total", num: true },
+  { key: "wonProjects", label: "Won", num: true },
+  { key: "lostProjects", label: "Lost", num: true },
+  { key: "openProjects", label: "Open", num: true },
+  { key: "winRate", label: "Win rate" },
+  { key: "revenue", label: "Revenue", num: true },
+  { key: "avgDealSize", label: "Avg size", num: true },
+  { key: "pipeline", label: "Pipeline", num: true },
+];
 
 export default function ReportsPage() {
   const location = useLocation();
@@ -67,32 +102,35 @@ export default function ReportsPage() {
   const isRevenueReport = location.pathname.includes("/reports/revenue");
   const isCustomReport = location.pathname.includes("/reports/custom");
 
-  // State
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [datePreset, setDatePreset] = useState<DatePreset>("all");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [selectedRep, setSelectedRep] = useState("");
   const [granularity, setGranularity] = useState<"week" | "month">("month");
-  const [sortField, setSortField] = useState<keyof SalesRepPerformance>("revenue");
+  const [sortField, setSortField] =
+    useState<keyof SalesRepPerformance>("revenue");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [activeStage, setActiveStage] = useState<number | null>(null);
 
-  // Data
   const [summary, setSummary] = useState<SalesSummary | null>(null);
   const [repPerf, setRepPerf] = useState<SalesRepPerformance[]>([]);
   const [revOverTime, setRevOverTime] = useState<RevenueDataPoint[]>([]);
   const [salesReps, setSalesReps] = useState<SalesRep[]>([]);
   const [exporting, setExporting] = useState(false);
 
-  // Filters
   const filters = useMemo(() => {
-    const range = datePreset === "custom" ? { dateFrom: customFrom || undefined, dateTo: customTo || undefined } : getDateRange(datePreset);
+    const range =
+      datePreset === "custom"
+        ? { dateFrom: customFrom || undefined, dateTo: customTo || undefined }
+        : getDateRange(datePreset);
     return { ...range, salesRepId: selectedRep || undefined, granularity };
   }, [datePreset, customFrom, customTo, selectedRep, granularity]);
 
-  // Fetch data
   const loadData = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [s, r, rot, reps] = await Promise.all([
         getSalesSummary(filters),
@@ -106,26 +144,43 @@ export default function ReportsPage() {
       setSalesReps(reps);
     } catch (err) {
       console.error("Failed to load reports:", err);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
   }, [filters]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
-  // Sorted rep performance
+  /* the top bar's "Refresh" action */
+  useEffect(() => {
+    const refresh = () => void loadData();
+    window.addEventListener("zodo:reports-refresh", refresh);
+    return () => window.removeEventListener("zodo:reports-refresh", refresh);
+  }, [loadData]);
+
   const sortedReps = useMemo(() => {
     return [...repPerf].sort((a, b) => {
       const aVal = a[sortField] ?? 0;
       const bVal = b[sortField] ?? 0;
-      if (typeof aVal === "string" && typeof bVal === "string") return sortDir === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
-      return sortDir === "asc" ? (aVal as number) - (bVal as number) : (bVal as number) - (aVal as number);
+      if (typeof aVal === "string" && typeof bVal === "string")
+        return sortDir === "asc"
+          ? aVal.localeCompare(bVal)
+          : bVal.localeCompare(aVal);
+      return sortDir === "asc"
+        ? (aVal as number) - (bVal as number)
+        : (bVal as number) - (aVal as number);
     });
   }, [repPerf, sortField, sortDir]);
 
   const handleSort = (field: keyof SalesRepPerformance) => {
     if (sortField === field) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    else { setSortField(field); setSortDir("desc"); }
+    else {
+      setSortField(field);
+      setSortDir("desc");
+    }
   };
 
   const handleExport = async () => {
@@ -133,390 +188,496 @@ export default function ReportsPage() {
     setExporting(true);
     try {
       await exportReportCsv(filters, isRevenueReport ? "revenue" : "sales");
+      toast.success("Report exported");
     } catch (err) {
       console.error("Export failed:", err);
+      toast.error("Report export failed. Please try again.");
     } finally {
       setExporting(false);
     }
   };
 
-  // Stat cards config
-  const totalRevenueFromSeries = useMemo(
-    () => revOverTime.reduce((sum, point) => sum + point.revenue, 0),
-    [revOverTime],
+  /* ---------- derived ---------- */
+  const totalRevenueFromSeries = revOverTime.reduce(
+    (sum, point) => sum + toNumber(point.revenue),
+    0,
   );
-  const totalCompletedFromSeries = useMemo(
-    () => revOverTime.reduce((sum, point) => sum + point.count, 0),
-    [revOverTime],
+  const totalCompletedFromSeries = revOverTime.reduce(
+    (sum, point) => sum + toNumber(point.count),
+    0,
   );
-  const topRevenueRep = useMemo(
-    () => [...repPerf].sort((left, right) => right.revenue - left.revenue)[0] || null,
-    [repPerf],
+  const topRevenueRep =
+    [...repPerf].sort((left, right) => right.revenue - left.revenue)[0] || null;
+  const pipelineBreakdown = summary
+    ? [
+        { name: "Open", v: summary.openProjects },
+        { name: "Won", v: summary.completedProjects },
+        { name: "Lost", v: summary.cancelledProjects },
+        {
+          name: "Other",
+          v: Math.max(
+            0,
+            summary.totalProjects -
+              summary.openProjects -
+              summary.completedProjects -
+              summary.cancelledProjects,
+          ),
+        },
+      ].filter((item) => item.v > 0)
+    : [];
+  const repPipelineValue = repPerf.reduce(
+    (sum, rep) => sum + toNumber(rep.pipeline),
+    0,
   );
-  const pipelineBreakdown = summary ? [
-    { name: "Open", value: summary.openProjects, color: "hsl(var(--primary))" },
-    { name: "Won", value: summary.completedProjects, color: "hsl(var(--success))" },
-    { name: "Lost", value: summary.cancelledProjects, color: "hsl(var(--warning))" },
-    { name: "Other", value: Math.max(0, summary.totalProjects - summary.openProjects - summary.completedProjects - summary.cancelledProjects), color: "hsl(var(--muted-foreground))" },
-  ].filter((item) => item.value > 0) : [];
-  const repPipelineValue = repPerf.reduce((sum, rep) => sum + rep.pipeline, 0);
-
-  const statCards = summary
-    ? (
-        isRevenueReport
-          ? [
-              { label: "Total Revenue", value: formatCurrency(totalRevenueFromSeries), icon: DollarSign, color: "text-success", bg: "bg-success/10", change: `${revOverTime.length} period${revOverTime.length === 1 ? "" : "s"}` },
-              { label: "Won Deals", value: formatNumber(totalCompletedFromSeries), icon: Target, color: "text-primary", bg: "bg-primary/10", change: `${repPerf.filter((rep) => rep.revenue > 0).length} active reps` },
-              { label: "Avg Deal Size", value: formatCurrency(totalCompletedFromSeries > 0 ? totalRevenueFromSeries / totalCompletedFromSeries : 0), icon: BarChart3, color: "text-warning", bg: "bg-warning/10", change: `${summary.openProjects} open deals` },
-              { label: "Top Revenue Rep", value: topRevenueRep ? formatCurrency(topRevenueRep.revenue) : "$0", icon: Users, color: "text-primary", bg: "bg-primary/10", change: topRevenueRep?.name || "No revenue yet" },
-            ]
-          : [
-              { label: "Total Deals", value: formatNumber(summary.totalProjects), icon: BarChart3, color: "text-primary", bg: "bg-primary/10", change: `${summary.openProjects} open` },
-              { label: "Revenue Generated", value: formatCurrency(summary.totalRevenue), icon: DollarSign, color: "text-success", bg: "bg-success/10", change: `${summary.completedProjects} won` },
-              { label: "Win Rate", value: `${summary.winRate}%`, icon: Target, color: "text-warning", bg: "bg-warning/10", change: `${summary.cancelledProjects} lost` },
-              { label: "Avg Deal Cycle", value: `${summary.avgDealCycle} days`, icon: Clock, color: "text-primary", bg: "bg-primary/10", change: `$${formatNumber(summary.avgDealSize)} avg size` },
-            ]
+  const revValues = revOverTime.map((point) => toNumber(point.revenue));
+  const hasRevenue = revValues.some((v) => v > 0);
+  const bestPoint = revOverTime.length
+    ? revOverTime.reduce((best, point) =>
+        toNumber(point.revenue) > toNumber(best.revenue) ? point : best,
       )
+    : null;
+  const repChartRows = repPerf.slice(0, 8);
+  const repLabels = uniqueLabels(repChartRows.map((rep) => rep.name));
+  const repBars = repChartRows.map((rep, i) => ({
+    label: repLabels[i],
+    v: isRevenueReport ? toNumber(rep.revenue) : toNumber(rep.winRate),
+  }));
+  const topBar = repBars.reduce(
+    (best, row, i) => (row.v > (repBars[best]?.v ?? -1) ? i : best),
+    0,
+  );
+
+  const kpis = summary
+    ? isRevenueReport
+      ? [
+          {
+            label: "Total revenue",
+            value: totalRevenueFromSeries,
+            format: k$,
+            icon: "dollar",
+            color: "var(--green)",
+            note: `${revOverTime.length} period${revOverTime.length === 1 ? "" : "s"}`,
+          },
+          {
+            label: "Won deals",
+            value: totalCompletedFromSeries,
+            format: (n: number) => num(Math.round(n)),
+            icon: "target",
+            color: "var(--accent)",
+            note: `${repPerf.filter((rep) => rep.revenue > 0).length} active reps`,
+          },
+          {
+            label: "Avg deal size",
+            value:
+              totalCompletedFromSeries > 0
+                ? totalRevenueFromSeries / totalCompletedFromSeries
+                : 0,
+            format: k$,
+            icon: "chart",
+            color: "var(--amber)",
+            note: `${summary.openProjects} open deals`,
+          },
+          {
+            label: "Top revenue rep",
+            value: topRevenueRep ? topRevenueRep.revenue : 0,
+            format: k$,
+            icon: "users",
+            color: "var(--blue)",
+            note: topRevenueRep?.name || "No revenue yet",
+          },
+        ]
+      : [
+          {
+            label: "Total deals",
+            value: summary.totalProjects,
+            format: (n: number) => num(Math.round(n)),
+            icon: "chart",
+            color: "var(--accent)",
+            note: `${summary.openProjects} open`,
+          },
+          {
+            label: "Revenue generated",
+            value: summary.totalRevenue,
+            format: k$,
+            icon: "dollar",
+            color: "var(--green)",
+            note: `${summary.completedProjects} won`,
+          },
+          {
+            label: "Win rate",
+            value: summary.winRate,
+            format: (n: number) => `${Math.round(n)}%`,
+            icon: "target",
+            color: "var(--amber)",
+            note: `${summary.cancelledProjects} lost`,
+          },
+          {
+            label: "Avg deal cycle",
+            value: summary.avgDealCycle,
+            format: (n: number) => `${Math.round(n)} days`,
+            icon: "clock",
+            color: "var(--blue)",
+            note: `${usd0(summary.avgDealSize)} avg size`,
+          },
+        ]
     : [];
 
-  // ─── Render ─────────────────────────────────────────────────────────────────
+  const title = isRevenueReport
+    ? "Revenue Report"
+    : isCustomReport
+      ? "Custom Sales Report"
+      : "Sales Performance";
+  const sub = isRevenueReport
+    ? "Revenue trends across won deals and top-producing reps"
+    : isCustomReport
+      ? "Build a report with date, owner, and reporting-granularity filters"
+      : "Real-time insights across your pipeline";
+  const repOptions = [
+    { value: "", label: "All sales reps" },
+    ...salesReps.map((rep) => ({ value: rep.id, label: rep.name })),
+  ];
 
   return (
-    <div className="min-h-full">
-      <div className="page-shell">
-        {/* Header */}
-        <div className="crm-page-header flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <CrmPageHeaderMeta
-            page="/reports"
-            title={isRevenueReport ? "Revenue Report" : isCustomReport ? "Custom Sales Report" : "Sales Performance"}
-            description={isRevenueReport ? "Revenue trends across won deals and top-producing reps" : isCustomReport ? "Build a report with date, owner, and reporting-granularity filters" : "Real-time insights across your pipeline"}
+    <div className="pl-tpl">
+      <div className="analytics">
+        <PageHead title={title} eyebrow="Reports" sub={sub}>
+          <Segmented
+            items={PRESETS}
+            value={datePreset}
+            onChange={setDatePreset}
+            label="Date range"
           />
-          <div className="flex items-center gap-2">
-            <button onClick={loadData} disabled={loading} className="inline-flex items-center gap-2 rounded-card border border-border bg-card px-3 py-2 text-sm font-medium text-foreground shadow-sm transition hover:shadow-md disabled:opacity-50">
-              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> Refresh
-            </button>
-            {canExport && (
-              <button onClick={handleExport} disabled={exporting} className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-brand-active disabled:opacity-50">
-                {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-                Export CSV
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <Filter size={14} /> Filters
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {presets.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setDatePreset(p.id)}
-                className={cn(
-                  "rounded-full px-3 py-1.5 text-xs font-medium transition",
-                  datePreset === p.id ? "bg-primary text-primary-foreground" : "bg-subtle text-muted-foreground hover:bg-sunken",
-                )}
-              >
-                {p.label}
-              </button>
-            ))}
+          <Select
+            value={selectedRep}
+            options={repOptions}
+            onChange={setSelectedRep}
+            icon="users"
+            label="Sales rep"
+            align="end"
+          />
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={() => void loadData()}
+            disabled={loading}
+            aria-label="Refresh"
+            data-tip="Refresh"
+          >
+            <Icon name="refresh" size={18} className={loading ? "spin" : ""} />
+          </button>
+          {canExport ? (
             <button
-              onClick={() => setDatePreset("custom")}
-              className={cn(
-                "rounded-full px-3 py-1.5 text-xs font-medium transition",
-                datePreset === "custom" ? "bg-primary text-primary-foreground" : "bg-subtle text-muted-foreground hover:bg-sunken",
-              )}
+              type="button"
+              className="btn outline"
+              onClick={handleExport}
+              disabled={exporting}
             >
-              Custom
+              <Icon
+                name={exporting ? "refresh" : "download"}
+                size={17}
+                className={exporting ? "spin" : ""}
+              />{" "}
+              Export CSV
             </button>
-          </div>
-          {datePreset === "custom" && (
-            <div className="flex items-center gap-2">
-              <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} className="rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground" />
-              <span className="text-xs text-muted-foreground">to</span>
-              <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)} className="rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground" />
+          ) : null}
+        </PageHead>
+
+        {datePreset === "custom" ? (
+          <Card className="an-range-card" d={60}>
+            <div className="an-range form">
+              <Field label="From">
+                <input
+                  type="date"
+                  className="input"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  aria-label="From date"
+                />
+              </Field>
+              <Field label="To">
+                <input
+                  type="date"
+                  className="input"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  aria-label="To date"
+                />
+              </Field>
             </div>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            <select
-              value={selectedRep}
-              onChange={(e) => setSelectedRep(e.target.value)}
-              className="rounded-md border border-border bg-background px-3 py-1.5 text-xs text-foreground"
-            >
-              <option value="">All Sales Reps</option>
-              {salesReps.map((r) => (
-                <option key={r.id} value={r.id}>{r.name}</option>
-              ))}
-            </select>
-          </div>
-        </div>
+          </Card>
+        ) : null}
 
-        {/* Loading state */}
-        {loading && (
-          <div className="flex items-center justify-center py-20">
-            <Loader2 size={32} className="animate-spin text-primary" />
-          </div>
-        )}
-
-        {!loading && summary && (
+        {loading && !summary ? (
+          <StateCard icon="chart" title="Loading report…" />
+        ) : loadError && !summary ? (
+          <StateCard
+            alert
+            icon="info"
+            title="Reports could not be loaded."
+            body="Check your connection and try again."
+            action={
+              <button
+                type="button"
+                className="btn accent sm"
+                onClick={() => void loadData()}
+              >
+                Retry
+              </button>
+            }
+          />
+        ) : summary ? (
           <>
-            {/* Stat Cards */}
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {statCards.map((card, idx) => (
-                <motion.div
-                  key={card.label}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.05 }}
-                  className="rounded-card border border-border bg-card p-5 shadow-sm transition-all hover:shadow-lg"
-                >
-                  <div className="flex items-center justify-between">
-                    <div className={cn("flex h-10 w-10 items-center justify-center rounded-md", card.bg)}>
-                      <card.icon size={20} className={card.color} />
-                    </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                      {card.change}
-                    </span>
-                  </div>
-                  <p className="mt-4 text-2xl font-bold text-foreground">{card.value}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{card.label}</p>
-                </motion.div>
+            <div className="an-kpis">
+              {kpis.map((kpi, i) => (
+                <AnKpi
+                  key={kpi.label}
+                  label={kpi.label}
+                  value={kpi.value}
+                  format={kpi.format}
+                  icon={kpi.icon}
+                  color={kpi.color}
+                  note={kpi.note}
+                  d={80 + i * 60}
+                />
               ))}
             </div>
 
-            {/* Charts Row */}
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-              {/* Revenue Over Time */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 }}
-                className="rounded-card border border-border bg-card p-6 shadow-sm transition-all hover:shadow-lg"
-              >
-                <div className="mb-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-sm font-semibold text-foreground">Revenue Over Time</h3>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {isRevenueReport ? "Recognized revenue from won deals by period" : "Won deal revenue by period"}
-                    </p>
-                  </div>
-                  <div className="flex gap-1 rounded-md border border-border p-0.5">
-                    <button onClick={() => setGranularity("week")} className={cn("rounded px-2 py-1 text-[10px] font-medium transition", granularity === "week" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-subtle")}>Week</button>
-                    <button onClick={() => setGranularity("month")} className={cn("rounded px-2 py-1 text-[10px] font-medium transition", granularity === "month" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-subtle")}>Month</button>
-                  </div>
-                </div>
-                {revOverTime.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={280}>
-                    <LineChart data={revOverTime}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.06)" />
-                      <XAxis dataKey="period" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
-                      <YAxis tickFormatter={(v: number) => formatCurrency(v)} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
-                      <Tooltip
-                        contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }}
-                        formatter={(value: number) => [`$${(Number.isFinite(value) ? value : 0).toLocaleString()}`, "Revenue"]}
-                      />
-                      <Line type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2.5} dot={{ r: 4, fill: "hsl(var(--primary))" }} activeDot={{ r: 6 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
+            <div className="an-row r1">
+              <Card className="an-rev" d={320}>
+                <CardHead
+                  title="Revenue over time"
+                  sub={`${isRevenueReport ? "Recognized revenue from won deals" : "Won deal revenue"} · ${PRESET_TEXT[datePreset]}`}
+                >
+                  <Segmented
+                    size="sm"
+                    items={[
+                      { value: "week", label: "Week" },
+                      { value: "month", label: "Month" },
+                    ]}
+                    value={granularity}
+                    onChange={setGranularity}
+                    label="Granularity"
+                  />
+                </CardHead>
+                {hasRevenue ? (
+                  <>
+                    <div className="an-rev-sum rv" style={{ "--i": 1 }}>
+                      <div>
+                        <small>Total</small>
+                        <strong>
+                          <CountUp
+                            value={totalRevenueFromSeries}
+                            format={k$}
+                            duration={900}
+                          />
+                        </strong>
+                      </div>
+                      <div>
+                        <small>Deals won</small>
+                        <strong>{num(totalCompletedFromSeries)}</strong>
+                      </div>
+                      <div>
+                        <small>Best period</small>
+                        <strong>{bestPoint?.period ?? "—"}</strong>
+                      </div>
+                      <div>
+                        <small>Average</small>
+                        <strong>
+                          {k$(
+                            totalRevenueFromSeries /
+                              Math.max(1, revOverTime.length),
+                          )}
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="rv" style={{ "--i": 2 }}>
+                      {revOverTime.length > 1 ? (
+                        <AreaChart
+                          labels={revOverTime.map((point) => point.period)}
+                          series={[
+                            {
+                              name: "Revenue",
+                              values: revValues,
+                              color: "var(--accent)",
+                              fill: true,
+                            },
+                          ]}
+                          height={260}
+                          format={k$}
+                        />
+                      ) : (
+                        <Bars
+                          data={revOverTime.map((point) => ({
+                            label: point.period,
+                            v: toNumber(point.revenue),
+                          }))}
+                          height={260}
+                          format={k$}
+                        />
+                      )}
+                    </div>
+                  </>
                 ) : (
-                  <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No revenue data for this period</div>
+                  <div className="an-chart-empty">
+                    <Empty
+                      icon="chart"
+                      title="No revenue data for this period"
+                      body="Won deals with a value appear here by period."
+                    />
+                  </div>
                 )}
-              </motion.div>
+              </Card>
 
-              {/* Win Rate by Rep */}
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.25 }}
-                className="rounded-card border border-border bg-card p-6 shadow-sm transition-all hover:shadow-lg"
-              >
-                <div className="mb-4">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isRevenueReport ? "Revenue by Sales Rep" : "Win Rate by Sales Rep"}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {isRevenueReport ? "Top-producing reps ranked by closed revenue" : "Percentage of closed deals won per rep"}
-                  </p>
-                </div>
-                {repPerf.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={280}>
-                    <BarChart data={repPerf.slice(0, 8)} layout="vertical" margin={{ left: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(15,23,42,0.06)" horizontal={false} />
-                      <XAxis
-                        type="number"
-                        domain={isRevenueReport ? [0, "auto"] : [0, 100]}
-                        tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }}
-                        tickLine={false}
-                        axisLine={false}
-                        tickFormatter={(v: number) => (isRevenueReport ? formatCurrency(v) : `${v}%`)}
-                      />
-                      <YAxis type="category" dataKey="name" tick={{ fontSize: 11, fill: "hsl(var(--body-text))" }} tickLine={false} axisLine={false} width={100} />
-                      <Tooltip
-                        contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }}
-                        formatter={(value: number) => [isRevenueReport ? `$${(Number.isFinite(value) ? value : 0).toLocaleString()}` : `${value}%`, isRevenueReport ? "Revenue" : "Win Rate"]}
-                      />
-                      <Bar dataKey={isRevenueReport ? "revenue" : "winRate"} radius={[0, 4, 4, 0]} barSize={20}>
-                        {repPerf.slice(0, 8).map((_, i) => (
-                          <Cell key={i} fill={BAR_COLORS[i % BAR_COLORS.length]} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
+              <Card className="an-ind" d={400}>
+                <CardHead
+                  title="Sales pipeline overview"
+                  sub="Deals in the selected scope"
+                >
+                  <Link to="/leads/pipeline" className="link-btn">
+                    View pipeline <Icon name="arrowRight" size={14} />
+                  </Link>
+                </CardHead>
+                {pipelineBreakdown.length ? (
+                  <DonutLegend
+                    items={pipelineBreakdown}
+                    active={activeStage}
+                    onActive={setActiveStage}
+                    centerLabel="Rep pipeline"
+                    centerNote={`${k$(repPipelineValue)} open value`}
+                    format={(v) => num(v)}
+                  />
                 ) : (
-                  <div className="flex h-[280px] items-center justify-center text-sm text-muted-foreground">No rep data available</div>
+                  <div className="an-chart-empty">
+                    <Empty icon="board" title="No deals in this period" />
+                  </div>
                 )}
-              </motion.div>
+              </Card>
             </div>
 
-            {/* Sales Pipeline Overview (donut) */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.28 }}
-              className="rounded-card border border-border bg-card p-6 shadow-sm transition-all hover:shadow-lg"
-            >
-              <div className="mb-4">
-                <h3 className="text-sm font-semibold text-foreground">Sales Pipeline Overview</h3>
-                <p className="mt-0.5 text-xs text-muted-foreground">Deals in the selected scope</p>
-              </div>
-              {pipelineBreakdown.length > 0 ? (
-                <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 sm:flex-row">
-                  <div className="relative h-[220px] w-full max-w-[220px] shrink-0">
-                    <ResponsiveContainer width="100%" height={220}>
-                      <PieChart>
-                        <Pie data={pipelineBreakdown} dataKey="value" nameKey="name" innerRadius={64} outerRadius={84} stroke="hsl(var(--card))" strokeWidth={3} paddingAngle={2}>
-                          {pipelineBreakdown.map((stage) => <Cell key={stage.name} fill={stage.color} />)}
-                        </Pie>
-                        <Tooltip contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 6, fontSize: 12 }} formatter={(value: number) => [(Number.isFinite(value) ? value : 0).toLocaleString(), "Deals"]} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-                      <strong className="text-lg font-bold text-foreground">{formatCurrency(repPipelineValue)}</strong>
-                      <span className="text-[10px] text-muted-foreground">Rep pipeline</span>
-                    </div>
-                  </div>
-                  <div className="w-full min-w-0 flex-1">
-                    {pipelineBreakdown.map((stage) => (
-                      <div key={stage.name} className="flex items-center gap-2 py-1.5 text-xs text-muted-foreground">
-                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: stage.color }} />
-                        <span>{stage.name}</span>
-                        <strong className="ml-auto font-semibold text-foreground">{stage.value}</strong>
-                      </div>
-                    ))}
-                  </div>
+            <Card d={480}>
+              <CardHead
+                title={
+                  isRevenueReport
+                    ? "Revenue by sales rep"
+                    : "Win rate by sales rep"
+                }
+                sub={
+                  isRevenueReport
+                    ? "Top-producing reps ranked by closed revenue"
+                    : "Percentage of closed deals won per rep"
+                }
+              />
+              {repBars.length ? (
+                <div className="rv" style={{ "--i": 1 }}>
+                  <Bars
+                    data={repBars}
+                    height={268}
+                    highlight={topBar}
+                    format={
+                      isRevenueReport ? k$ : (v: number) => `${Math.round(v)}%`
+                    }
+                  />
                 </div>
               ) : (
-                <div className="flex min-h-[220px] items-center justify-center text-xs text-muted-foreground">No deals in this period</div>
+                <div className="an-chart-empty">
+                  <Empty icon="users" title="No rep data available" />
+                </div>
               )}
-              <Link to="/leads/pipeline" className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline">
-                View Pipeline Details <ArrowUpRight size={14} />
-              </Link>
-            </motion.div>
+            </Card>
 
-            {/* Sales Rep Performance Table */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-              className="rounded-card border border-border bg-card shadow-sm transition-all hover:shadow-lg"
-            >
-              <div className="flex items-center justify-between border-b border-border px-6 py-4">
-                <div>
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isRevenueReport ? "Revenue by Sales Rep" : "Sales Rep Performance"}
-                  </h3>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {repPerf.length} reps · Sorted by {sortField}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <Users size={12} /> Click headers to sort
-                </div>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-border bg-background">
-                      {(
-                        [
-                          { key: "name", label: "Rep Name" },
-                          { key: "totalProjects", label: "Total" },
-                          { key: "wonProjects", label: "Won" },
-                          { key: "lostProjects", label: "Lost" },
-                          { key: "openProjects", label: "Open" },
-                          { key: "winRate", label: "Win Rate" },
-                          { key: "revenue", label: "Revenue" },
-                          { key: "avgDealSize", label: "Avg Size" },
-                          { key: "pipeline", label: "Pipeline" },
-                        ] as { key: keyof SalesRepPerformance; label: string }[]
-                      ).map((col) => (
-                        <th
-                          key={col.key}
-                          onClick={() => handleSort(col.key)}
-                          className="cursor-pointer whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition hover:text-primary"
-                        >
-                          <span className="inline-flex items-center gap-1">
-                            {col.label}
-                            {sortField === col.key && (
-                              <ChevronDown size={12} className={cn("transition", sortDir === "asc" && "rotate-180")} />
-                            )}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedReps.length === 0 ? (
+            <Card className="an-table-card" d={540}>
+              <CardHead
+                title={
+                  isRevenueReport
+                    ? "Revenue by sales rep"
+                    : "Sales rep performance"
+                }
+                sub={`${repPerf.length} reps · sorted by ${COLUMNS.find((c) => c.key === sortField)?.label.toLowerCase() ?? sortField}`}
+              />
+              {sortedReps.length ? (
+                <div className="table-wrap">
+                  <table className="table an-table">
+                    <thead>
                       <tr>
-                        <td colSpan={9} className="px-4 py-12 text-center text-sm text-muted-foreground">
-                          No sales rep data found for the selected filters.
-                        </td>
+                        {COLUMNS.map((col) => (
+                          <th
+                            key={col.key}
+                            className={cx(col.num && "num")}
+                            aria-sort={
+                              sortField === col.key
+                                ? sortDir === "asc"
+                                  ? "ascending"
+                                  : "descending"
+                                : undefined
+                            }
+                          >
+                            <button
+                              type="button"
+                              className={cx(
+                                "th-sort",
+                                sortField === col.key && "on",
+                              )}
+                              onClick={() => handleSort(col.key)}
+                            >
+                              {col.label}
+                              {sortField === col.key ? (
+                                <Icon
+                                  name={
+                                    sortDir === "asc" ? "chevUp" : "chevDown"
+                                  }
+                                  size={13}
+                                  stroke={2.4}
+                                />
+                              ) : null}
+                            </button>
+                          </th>
+                        ))}
                       </tr>
-                    ) : (
-                      sortedReps.map((rep) => (
-                        <tr key={rep.salesRepId} className="border-b border-border transition hover:bg-background">
-                          <td className="whitespace-nowrap px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-xs font-semibold text-primary">
-                                {rep.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()}
-                              </div>
-                              <span className="font-medium text-foreground">{rep.name}</span>
+                    </thead>
+                    <tbody>
+                      {sortedReps.map((rep, i) => (
+                        <tr key={rep.salesRepId} style={{ "--i": i }}>
+                          <td>
+                            <div className="person">
+                              <Avatar
+                                name={rep.name}
+                                hue={hueOf(rep.name)}
+                                size={30}
+                              />
+                              <strong>{rep.name}</strong>
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-muted-foreground">{rep.totalProjects}</td>
-                          <td className="px-4 py-3">
-                            <span className="inline-flex items-center gap-1 text-success">
-                              <ArrowUpRight size={12} /> {rep.wonProjects}
+                          <td className="num">{num(rep.totalProjects)}</td>
+                          <td className="num">{num(rep.wonProjects)}</td>
+                          <td className="num">{num(rep.lostProjects)}</td>
+                          <td className="num">{num(rep.openProjects)}</td>
+                          <td>
+                            <span className="lb-att">
+                              <Progress
+                                value={Math.min(toNumber(rep.winRate), 100)}
+                                thin
+                              />
+                              <b>{Math.round(toNumber(rep.winRate))}%</b>
                             </span>
                           </td>
-                          <td className="px-4 py-3">
-                            <span className="inline-flex items-center gap-1 text-destructive">
-                              <ArrowDownRight size={12} /> {rep.lostProjects}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-muted-foreground">{rep.openProjects}</td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-subtle">
-                                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.min(rep.winRate, 100)}%` }} />
-                              </div>
-                              <span className="text-xs font-semibold text-foreground">{rep.winRate}%</span>
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 font-semibold text-foreground">{formatCurrency(rep.revenue)}</td>
-                          <td className="px-4 py-3 text-muted-foreground">{formatCurrency(rep.avgDealSize)}</td>
-                          <td className="px-4 py-3 text-muted-foreground">{formatCurrency(rep.pipeline)}</td>
+                          <td className="num">{k$(rep.revenue)}</td>
+                          <td className="num">{k$(rep.avgDealSize)}</td>
+                          <td className="num">{k$(rep.pipeline)}</td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </motion.div>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <Empty
+                  icon="users"
+                  title="Nothing to show"
+                  body="No sales rep data found for the selected filters."
+                />
+              )}
+            </Card>
           </>
-        )}
+        ) : null}
       </div>
     </div>
   );

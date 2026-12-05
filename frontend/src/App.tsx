@@ -8,15 +8,13 @@ import { GlobalAiFloatingButton } from "@/components/ai/GlobalAiFloatingButton";
 import { GlobalCommandPalette } from "@/components/GlobalCommandPalette";
 import { GlobalFloatingCalculator } from "@/features/calculator/GlobalFloatingCalculator";
 import { useCalculatorStore } from "@/features/calculator/calculator-store";
-import { MobileBottomNav } from "@/components/MobileBottomNav";
-import { WorkspaceCommandBar } from "@/components/WorkspaceCommandBar";
 import { SessionTakeoverGuard } from "@/components/SessionTakeoverGuard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Routes, Route, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ThemeProvider, useTheme } from "next-themes";
-import { Calculator } from "lucide-react";
 import { CopilotContextProvider } from "@/contexts/CopilotContext";
-import { Sidebar, SidebarSuppressionContext } from "@/components/Sidebar";
+import { WorkspaceShell } from "@/components/shell/WorkspaceShell";
+import { SidebarSuppressionContext } from "@/components/shell/WorkspaceNavigation";
 import {
   AUTH_ACCESS_UPDATED_EVENT,
   AUTH_STORAGE_KEYS,
@@ -34,7 +32,6 @@ import {
   isRoofingPublicMarketingEnabled,
 } from "@/lib/public-product-config";
 import { toast } from "@/hooks/use-toast";
-import useIsMobile from "@/hooks/useIsMobile";
 import { publicRoutes } from "../../corporate-site/public-routes.mjs";
 import {
   closeAiShortcutPanel,
@@ -46,6 +43,7 @@ import {
 } from "@/lib/app-shortcuts";
 import {
   normalizeWorkspaceTheme,
+  isDeviceFollowingSystemTheme,
   readStoredWorkspaceTheme,
   syncLegacyThemeStorage,
   WORKSPACE_THEME_STORAGE_KEY,
@@ -62,6 +60,7 @@ import { AccessGuard } from "@/components/AccessGuard";
 // Route modules are lazy so finance, analytics, PDF, and legacy gated screens
 // do not inflate the initial authenticated bundle.
 const LandingPage = lazy(() => import("./pages/LandingPage"));
+const PlanoraReference = lazy(() => import("./pages/dev/PlanoraReference"));
 const ProductPage = lazy(() => import("./pages/ProductPage"));
 const ProductAiRoofEstimatorPage = lazy(() => import("./pages/ProductAiRoofEstimatorPage"));
 const ProductJobManagementPage = lazy(() => import("./pages/ProductJobManagementPage"));
@@ -234,6 +233,10 @@ const WorkspaceThemeSync = () => {
   const accessToken = getAccessToken();
 
   useEffect(() => {
+    if (isDeviceFollowingSystemTheme()) {
+      setTheme("system");
+      return;
+    }
     const storedTheme = readStoredWorkspaceTheme();
     if (!storedTheme) {
       return;
@@ -261,7 +264,7 @@ const WorkspaceThemeSync = () => {
     const loadWorkspaceTheme = async () => {
       try {
         const general = await getGeneralSettings();
-        if (cancelled) return;
+        if (cancelled || isDeviceFollowingSystemTheme()) return;
 
         const nextTheme = normalizeWorkspaceTheme(general.theme);
         setTheme(nextTheme);
@@ -373,9 +376,6 @@ const isPublicPath = (pathname: string): boolean => {
 const AppRoutes = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { isMobile } = useIsMobile();
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const openCalculator = useCalculatorStore((state) => state.openCalculator);
   const { branding } = useWorkspaceBranding();
@@ -510,14 +510,6 @@ const AppRoutes = () => {
     }
   }, []);
 
-  const toggleAppSidebar = useCallback(() => {
-    if (isMobile) {
-      setMobileOpen((current) => !current);
-      return;
-    }
-    setSidebarCollapsed((current) => !current);
-  }, [isMobile]);
-
   const handleOpenHelp = useCallback(() => {
     navigate("/help");
   }, [navigate]);
@@ -632,7 +624,6 @@ const AppRoutes = () => {
         if (event.key === "Escape") {
           setCommandPaletteOpen(false);
           closeAiShortcutPanel();
-          setMobileOpen(false);
         }
         return;
       }
@@ -654,12 +645,6 @@ const AppRoutes = () => {
       if (key === "n" && !event.shiftKey) {
         event.preventDefault();
         void handleCreateShortcut();
-        return;
-      }
-
-      if (key === "b" && !event.shiftKey) {
-        event.preventDefault();
-        toggleAppSidebar();
         return;
       }
 
@@ -703,7 +688,6 @@ const AppRoutes = () => {
     handleOpenHelp,
     handleSaveShortcut,
     showPersistentSidebar,
-    toggleAppSidebar,
   ]);
 
   if (onboardingLocked) {
@@ -1172,7 +1156,8 @@ const AppRoutes = () => {
         {/* ========== SETTINGS ROUTES ========== */}
         <Route path="/reports" element={<AccessGuard featureId="reports" permissionModule="reports" tenantModules={["reports"]} action="view"><ReportsPage /></AccessGuard>} />
         <Route path="/settings" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
-        <Route path="/settings/profile" element={<Navigate to="/profile" replace />} />
+        <Route path="/settings/profile" element={<SettingsPage />} />
+        <Route path="/settings/appearance" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/general" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/company" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
         <Route path="/settings/billing" element={<AccessGuard anyOf={SETTINGS_ROUTE_PERMISSIONS}><SettingsPage /></AccessGuard>} />
@@ -1291,6 +1276,9 @@ const AppRoutes = () => {
           }
         />
 
+        {/* Design kit reference, development builds only */}
+        {import.meta.env.DEV ? <Route path="/design/planora" element={<PlanoraReference />} /> : null}
+
         {/* ========== 404 CATCH-ALL ========== */}
           <Route path="*" element={<NotFound />} />
         </Routes>
@@ -1301,58 +1289,14 @@ const AppRoutes = () => {
   return (
     <>
       {showPersistentSidebar ? (
-        <div className="flex min-h-screen overflow-x-hidden bg-background">
-          {/* Mobile top navbar */}
-          <div className="zodo-crm-v2 mobile-navbar md:hidden">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt"
-              aria-label="Open menu"
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
-            </button>
-            <div className="flex min-w-0 items-center gap-2">
-              {companyLogoUrl ? (
-                <img src={companyLogoUrl} alt={companyName} className="h-8 w-8 rounded-md object-contain" />
-              ) : (
-                <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[#F0EEFF] text-[11px] font-bold uppercase text-[#6637F4]">
-                  {companyName.slice(0, 2).toUpperCase()}
-                </div>
-              )}
-              <span className="max-w-[180px] truncate text-sm font-bold text-[#0F172A] tracking-tight">{companyName}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setCommandPaletteOpen(true)} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Search">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              </button>
-              <button onClick={() => openCalculator()} className="p-2 rounded-md hover:bg-[#F1F5F9] text-[#475569] touch-exempt" aria-label="Open calculator">
-                <Calculator size={18} />
-              </button>
-            </div>
-          </div>
-
-          <Sidebar
-            collapsed={sidebarCollapsed}
-            setCollapsed={setSidebarCollapsed}
-            forceRender
-            mobileOpen={mobileOpen}
-            setMobileOpen={setMobileOpen}
-          />
-          <div
-            className="main-content min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-14 md:max-h-screen md:pt-0"
-            data-crm-route={location.pathname}
-            data-testid="crm-reference-workspace"
-          >
-            <WorkspaceCommandBar
-              onOpenSearch={() => setCommandPaletteOpen(true)}
-              onCreate={() => void handleCreateShortcut()}
-              onSave={() => void handleSaveShortcut()}
-              onExport={() => void handleExportShortcut()}
-            />
-            {routesContent}
-          </div>
-          <MobileBottomNav />
-        </div>
+        <WorkspaceShell
+          onOpenSearch={() => setCommandPaletteOpen(true)}
+          onCreate={() => void handleCreateShortcut()}
+          onSave={() => void handleSaveShortcut()}
+          onExport={() => void handleExportShortcut()}
+        >
+          {routesContent}
+        </WorkspaceShell>
       ) : (
         routesContent
       )}
@@ -1367,7 +1311,6 @@ const AppRoutes = () => {
             onOpenHelp={handleOpenHelp}
             onOpenAi={handleOpenAiAssistant}
             onOpenCalculator={() => openCalculator()}
-            onToggleSidebar={toggleAppSidebar}
           />
           <SessionTakeoverGuard />
           <GlobalAiFloatingButton />
@@ -1381,7 +1324,7 @@ const AppRoutes = () => {
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthScopedQueryCache />
-    <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey={WORKSPACE_THEME_STORAGE_KEY}>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem storageKey={WORKSPACE_THEME_STORAGE_KEY}>
       <TooltipProvider>
         <Toaster />
         <Sonner />

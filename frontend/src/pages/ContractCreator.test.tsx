@@ -169,7 +169,7 @@ describe("Contract creator", () => {
       clientId: "client-1", projectId: "deal-1", quoteId: "quote-1", showValue: true, value: 1200,
       description: "Implementation and support", terms: "Net 30",
     }));
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await vi.waitFor(() => expect(document.body.textContent?.replace(/\u00a0/g, " ")).toContain("Edit contract"));
   });
 
   it("creates a draft from the Contracts list without a preselected sales record", async () => {
@@ -243,7 +243,7 @@ describe("Contract creator", () => {
     const uploaded = { version: 2, sourceFileId: "4e4b9172-65b6-47c8-958b-fd10833c1771", fileName: "agreement.pdf", checksum: "a".repeat(64) };
     uploadReadyContractPdf.mockResolvedValue({ ...savedContract, design: uploaded });
     await renderAt("/contracts/contract-1/edit");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await vi.waitFor(() => expect(document.body.textContent?.replace(/\u00a0/g, " ")).toContain("Edit contract"));
     await click("Document");
     await click("Send ready PDF");
     expect(document.body.textContent).toContain("Its original pages and layout are preserved");
@@ -373,7 +373,7 @@ describe("Contract creator", () => {
   it("lets a custom design send after PDF review even when legacy text fields are empty", async () => {
     getContractById.mockResolvedValueOnce({ ...savedContract, description: null, terms: null, design: starterPresets[0].design });
     await renderAt("/contracts/contract-1/edit");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await vi.waitFor(() => expect(document.body.textContent?.replace(/\u00a0/g, " ")).toContain("Edit contract"));
     await click("Review");
     expect(button("Send for signature").disabled).toBe(true);
     await click("Save and preview PDF");
@@ -416,7 +416,7 @@ describe("Contract creator", () => {
   it("restores an existing agreement with its value hidden", async () => {
     getContractById.mockResolvedValueOnce({ ...savedContract, showValue: false, value: 0 });
     await renderAt("/contracts/contract-1/edit");
-    await vi.waitFor(() => expect(document.body.textContent).toContain("Edit contract"));
+    await vi.waitFor(() => expect(document.body.textContent?.replace(/\u00a0/g, " ")).toContain("Edit contract"));
     await click("Agreement");
     expect(document.body.querySelector("#contract-show-value")?.getAttribute("aria-checked")).toBe("false");
     expect(document.body.querySelector("#contract-value")).toBeNull();

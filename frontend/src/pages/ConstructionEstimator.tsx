@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft, ArrowRight, Building2, Calculator, CheckCircle2, ClipboardList,
-  DollarSign, FileText, Loader2, MapPin, Plus, Ruler, Save, Trash2, Truck,
+  Building2, Calculator, ClipboardList,
+  MapPin, Plus, Ruler, Trash2, Truck,
   Users, Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
+import { Card, Segmented } from "@/components/planora/tpl/ui";
+import { Icon, TplCard, TplEmpty, TplKpis, TplLoading, TplPage } from "@/pages/field/TplPage";
 import {
   type ConstructionEstimate, type EstimateMaterial, type EstimateLabour,
   type EstimateEquipment, type EstimateTransport,
@@ -32,6 +34,9 @@ const STEPS = [
   { label: "Transport", icon: Truck },
   { label: "Summary", icon: Calculator },
 ];
+
+/* Template icon per wizard step (same order as STEPS). */
+const STEP_ICONS = ["pin", "sliders", "building", "layers", "users", "gear", "send", "receipt"];
 
 const PROJECT_TYPES = ["RESIDENTIAL","COMMERCIAL","ROOFING","RENOVATION","NEW_CONSTRUCTION","REPAIR"];
 const CURRENCIES = ["CAD","USD","INR"];
@@ -60,6 +65,11 @@ const emptyTransport = (): EstimateTransport => ({
 /* ── currency formatter ── */
 const fmt = (v: number, c = "CAD") =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency: c }).format(v);
+
+const statusTone = (st: string) =>
+  st === "ACCEPTED" ? "var(--green)" : st === "SENT" ? "var(--amber)" : st === "REJECTED" ? "var(--red)" : "var(--accent)";
+const statusChip = (st: string) =>
+  st === "ACCEPTED" ? "green" : st === "SENT" ? "amber" : st === "REJECTED" ? "red" : "";
 
 /* ══════════════════════════════════════════════════════════════════════════ */
 export default function ConstructionEstimator() {
@@ -343,119 +353,134 @@ export default function ConstructionEstimator() {
     const next = [...transport]; (next[i] as any)[k] = v; setTransport(next);
   };
 
+  /* ── list actions ── */
+  const removeEstimate = async (e: ConstructionEstimate) => {
+    if (!window.confirm(`Delete estimate "${e.projectName}"?`)) return;
+    try {
+      await deleteEstimate(e.id);
+      setEstimates(prev => prev.filter(x => x.id !== e.id));
+      toast({ title: "Deleted", description: "Estimate deleted" });
+    } catch {
+      toast({ title: "Error", description: "Failed to delete estimate", variant: "destructive" });
+    }
+  };
+
+  const startNew = () => { setListMode(false); setEstimateId(null); setStep(0); };
+
   /* ── render ── */
   if (loading) return (
-    <div className="flex items-center justify-center h-[60vh]">
-      <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-    </div>
+    <TplPage page="/construction-estimator" eyebrow="Estimating" title="Construction Estimates">
+      <TplCard><TplLoading label="Loading estimate…" /></TplCard>
+    </TplPage>
   );
 
   /* ── LIST VIEW ── */
-  if (listMode) return (
-    <div className="p-6 max-w-6xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Construction Estimates</h1>
-          <p className="text-gray-500 text-sm mt-1">Create and manage cost estimates for construction projects</p>
-        </div>
-        <Button onClick={() => { setListMode(false); setEstimateId(null); setStep(0); }}
-          className="bg-blue-600 hover:bg-blue-700">
-          <Plus className="w-4 h-4 mr-2" /> New Estimate
-        </Button>
-      </div>
-      {estimates.length === 0 ? (
-        <div className="text-center py-20 bg-card dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
-          <Calculator className="w-12 h-12 mx-auto text-gray-300 mb-4" />
-          <h3 className="text-lg font-semibold text-gray-500">No estimates yet</h3>
-          <p className="text-gray-400 text-sm mt-1">Create your first construction cost estimate</p>
-        </div>
-      ) : (
-        <div className="grid gap-4">
-          {estimates.map(e => (
-            <div key={e.id} onClick={() => navigate(`/construction-estimator/${e.id}`)}
-              className="bg-card dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 hover:shadow-lg transition-all cursor-pointer group">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-semibold text-gray-900 dark:text-white group-hover:text-blue-600 transition-colors">
-                    {e.projectName}
-                  </h3>
-                  <p className="text-sm text-gray-500 mt-1">{e.address}</p>
-                  <div className="flex gap-3 mt-2">
-                    <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
-                      {e.projectType}
-                    </span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${
-                      e.status === "DRAFT" ? "bg-gray-100 text-gray-600" :
-                      e.status === "SENT" ? "bg-yellow-100 text-yellow-700" :
-                      e.status === "ACCEPTED" ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-600"
-                    }`}>{e.status}</span>
+  if (listMode) {
+    const totalValue = estimates.reduce((sum, e) => sum + (Number(e.grandTotal) || 0), 0);
+    const listCurrency = estimates[0]?.currency || "CAD";
+    const count = (st: string) => estimates.filter(e => e.status === st).length;
+    return (
+      <TplPage
+        page="/construction-estimator"
+        eyebrow="Estimating"
+        title="Construction Estimates"
+        sub="Create and manage cost estimates for construction projects"
+        actions={
+          <button type="button" className="btn accent" onClick={startNew}>
+            <Icon name="plus" size={17} /> New Estimate
+          </button>
+        }
+      >
+        <TplKpis
+          tiles={[
+            { id: "total", label: "Estimates", value: estimates.length, icon: "receipt" },
+            { id: "value", label: "Total value", value: fmt(totalValue, listCurrency), icon: "dollar", tone: "var(--green)" },
+            { id: "draft", label: "Drafts", value: count("DRAFT"), icon: "edit", tone: "var(--amber)" },
+            { id: "accepted", label: "Accepted", value: count("ACCEPTED"), icon: "checkCircle", tone: "var(--green)",
+              ring: estimates.length ? count("ACCEPTED") / estimates.length : 0 },
+          ]}
+        />
+        {estimates.length === 0 ? (
+          <TplCard>
+            <TplEmpty
+              icon="receipt"
+              title="No estimates yet"
+              body="Create your first construction cost estimate"
+              action={<button type="button" className="btn accent sm" onClick={startNew}><Icon name="plus" size={15} /> New Estimate</button>}
+            />
+          </TplCard>
+        ) : (
+          <div className="co-grid">
+            {estimates.map(e => (
+              <div key={e.id} className="card co-card" role="button" tabIndex={0}
+                style={{ "--lc": statusTone(e.status) } as React.CSSProperties}
+                onClick={() => navigate(`/construction-estimator/${e.id}`)}
+                onKeyDown={ev => { if (ev.key === "Enter") navigate(`/construction-estimator/${e.id}`); }}>
+                <div className="co-band" />
+                <div className="co-top">
+                  <div style={{ minWidth: 0 }}>
+                    <div className="co-name">{e.projectName}</div>
+                    <p className="fw-meta">{e.address}</p>
                   </div>
+                  <button type="button" className="btn ghost sm" aria-label={`Delete ${e.projectName}`} data-tip="Delete"
+                    onClick={ev => { ev.stopPropagation(); void removeEstimate(e); }}>
+                    <Icon name="trash" size={15} />
+                  </button>
                 </div>
-                <div className="text-right">
-                  <p className="text-xl font-bold text-gray-900 dark:text-white">{fmt(e.grandTotal, e.currency)}</p>
-                  <p className="text-xs text-gray-400 mt-1">{new Date(e.updatedAt).toLocaleDateString()}</p>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <span className="chip sm accent">{e.projectType}</span>
+                  <span className={`chip sm ${statusChip(e.status)}`}><span className="chip-dot" />{e.status}</span>
+                </div>
+                <div className="co-foot">
+                  <strong>{fmt(e.grandTotal, e.currency)}</strong>
+                  <span className="fw-meta">{new Date(e.updatedAt).toLocaleDateString()}</span>
                 </div>
               </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+            ))}
+          </div>
+        )}
+      </TplPage>
+    );
+  }
 
   /* ── WIZARD VIEW ── */
   return (
-    <div className="p-4 md:p-6 max-w-6xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => { setListMode(true); navigate("/construction-estimator"); }}>
-            <ArrowLeft className="w-4 h-4 mr-1" /> Back
-          </Button>
-          <h1 className="text-xl font-bold text-gray-900 dark:text-white">
-            {estimateId ? projectName || "Edit Estimate" : "New Estimate"}
-          </h1>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handlePrint} disabled={!estimateId}>
-            <FileText className="w-4 h-4 mr-1" /> PDF
-          </Button>
-          <Button size="sm" onClick={handleSave} disabled={saving}
-            className="bg-blue-600 hover:bg-blue-700">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <Save className="w-4 h-4 mr-1" />}
-            Save
-          </Button>
-        </div>
-      </div>
-
+    <TplPage
+      page="/construction-estimator"
+      eyebrow="Estimating"
+      title={estimateId ? projectName || "Edit Estimate" : "New Estimate"}
+      sub={`Step ${step + 1} of ${STEPS.length} · ${STEPS[step].label}`}
+      actions={
+        <>
+          <button type="button" className="btn outline" onClick={() => { setListMode(true); navigate("/construction-estimator"); }}>
+            <Icon name="arrowLeft" size={17} /> Back
+          </button>
+          <button type="button" className="btn outline" onClick={handlePrint} disabled={!estimateId}>
+            <Icon name="file" size={17} /> PDF
+          </button>
+          <button type="button" className="btn accent" onClick={handleSave} disabled={saving}>
+            <Icon name={saving ? "refresh" : "check"} size={17} className={saving ? "tpl-spin" : undefined} /> Save
+          </button>
+        </>
+      }
+    >
       {/* Step indicator */}
-      <div className="flex items-center gap-1 mb-6 overflow-x-auto pb-2">
-        {STEPS.map((s, i) => {
-          const Icon = s.icon;
-          const active = i === step;
-          return (
-            <button key={i} onClick={() => setStep(i)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-all ${
-                active
-                  ? "bg-blue-600 text-white shadow-md"
-                  : i < step
-                    ? "bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400"
-                    : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"
-              }`}>
-              <Icon className="w-3.5 h-3.5" />
-              {s.label}
-            </button>
-          );
-        })}
+      <div style={{ overflowX: "auto" }}>
+        <Segmented
+          label="Estimate steps"
+          value={String(step)}
+          onChange={(v: string) => setStep(Number(v))}
+          items={STEPS.map((s, i) => ({ value: String(i), label: s.label, icon: STEP_ICONS[i] }))}
+        />
       </div>
 
       {/* Step content */}
-      <div className="bg-card dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-6 min-h-[400px]">
+      <Card className="fw-legacy" d={420} style={{ minHeight: 400 }}>
 
         {/* STEP 0: Address */}
         {step === 0 && (
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2"><MapPin className="w-5 h-5 text-blue-500" /> Property Address</h2>
+            <h2 className="text-lg font-semibold flex items-center gap-2"><MapPin className="w-5 h-5 text-[color:var(--accent)]" /> Property Address</h2>
             <div className="relative">
               <Label>Search Address</Label>
               <Input value={address} onChange={e => onAddressChange(e.target.value)} placeholder="Start typing an address..." />
@@ -488,7 +513,7 @@ export default function ConstructionEstimator() {
         {/* STEP 1: Measurements */}
         {step === 1 && (
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2"><Ruler className="w-5 h-5 text-blue-500" /> Property Measurements</h2>
+            <h2 className="text-lg font-semibold flex items-center gap-2"><Ruler className="w-5 h-5 text-[color:var(--accent)]" /> Property Measurements</h2>
             <p className="text-sm text-gray-500">Enter measurements manually or fetch from EagleView report.</p>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div><Label>Roof Area (sq ft)</Label><Input type="number" value={mRoofArea} onChange={e => setMRoofArea(e.target.value)} /></div>
@@ -506,7 +531,7 @@ export default function ConstructionEstimator() {
         {/* STEP 2: Project Details */}
         {step === 2 && (
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2"><Building2 className="w-5 h-5 text-blue-500" /> Project Details</h2>
+            <h2 className="text-lg font-semibold flex items-center gap-2"><Building2 className="w-5 h-5 text-[color:var(--accent)]" /> Project Details</h2>
             <div className="grid grid-cols-2 gap-4">
               <div className="col-span-2"><Label>Project Name</Label><Input value={projectName} onChange={e => setProjectName(e.target.value)} placeholder="e.g. Smith Residence Roof Replacement" /></div>
               <div>
@@ -540,7 +565,7 @@ export default function ConstructionEstimator() {
         {step === 3 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2"><ClipboardList className="w-5 h-5 text-blue-500" /> Materials</h2>
+              <h2 className="text-lg font-semibold flex items-center gap-2"><ClipboardList className="w-5 h-5 text-[color:var(--accent)]" /> Materials</h2>
               <Button variant="outline" size="sm" onClick={() => setMaterials([...materials, emptyMaterial()])}>
                 <Plus className="w-4 h-4 mr-1" /> Add Material
               </Button>
@@ -575,7 +600,7 @@ export default function ConstructionEstimator() {
         {step === 4 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2"><Users className="w-5 h-5 text-blue-500" /> Labour</h2>
+              <h2 className="text-lg font-semibold flex items-center gap-2"><Users className="w-5 h-5 text-[color:var(--accent)]" /> Labour</h2>
               <Button variant="outline" size="sm" onClick={() => setLabour([...labour, emptyLabour()])}>
                 <Plus className="w-4 h-4 mr-1" /> Add Labour
               </Button>
@@ -614,7 +639,7 @@ export default function ConstructionEstimator() {
         {step === 5 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2"><Wrench className="w-5 h-5 text-blue-500" /> Equipment / Tools</h2>
+              <h2 className="text-lg font-semibold flex items-center gap-2"><Wrench className="w-5 h-5 text-[color:var(--accent)]" /> Equipment / Tools</h2>
               <Button variant="outline" size="sm" onClick={() => setEquipment([...equipment, emptyEquipment()])}>
                 <Plus className="w-4 h-4 mr-1" /> Add Equipment
               </Button>
@@ -646,7 +671,7 @@ export default function ConstructionEstimator() {
         {step === 6 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2"><Truck className="w-5 h-5 text-blue-500" /> Transport / Logistics</h2>
+              <h2 className="text-lg font-semibold flex items-center gap-2"><Truck className="w-5 h-5 text-[color:var(--accent)]" /> Transport / Logistics</h2>
               <Button variant="outline" size="sm" onClick={() => setTransport([...transport, emptyTransport()])}>
                 <Plus className="w-4 h-4 mr-1" /> Add Transport
               </Button>
@@ -670,7 +695,7 @@ export default function ConstructionEstimator() {
         {/* STEP 7: Summary */}
         {step === 7 && (
           <div className="space-y-6">
-            <h2 className="text-lg font-semibold flex items-center gap-2"><Calculator className="w-5 h-5 text-blue-500" /> Cost Summary</h2>
+            <h2 className="text-lg font-semibold flex items-center gap-2"><Calculator className="w-5 h-5 text-[color:var(--accent)]" /> Cost Summary</h2>
 
             {/* Cost breakdown */}
             <div className="bg-gray-50 dark:bg-gray-800/50 rounded-xl p-5">
@@ -707,7 +732,7 @@ export default function ConstructionEstimator() {
             </div>
 
             {/* Grand total */}
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 rounded-xl p-5 text-white">
+            <div className="rounded-xl p-5 text-white" style={{ background: "var(--accent)" }}>
               <div className="space-y-1 text-sm">
                 <div className="flex justify-between"><span>Tax ({taxPct}%)</span><span>{fmt(taxAmt, currency)}</span></div>
                 <div className="flex justify-between"><span>Overhead ({overheadPct}%)</span><span>{fmt(overheadAmt, currency)}</span></div>
@@ -730,24 +755,23 @@ export default function ConstructionEstimator() {
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
       {/* Navigation */}
-      <div className="flex justify-between mt-4">
-        <Button variant="outline" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0}>
-          <ArrowLeft className="w-4 h-4 mr-1" /> Previous
-        </Button>
+      <div className="fw-toolbar" style={{ justifyContent: "space-between" }}>
+        <button type="button" className="btn outline" onClick={() => setStep(Math.max(0, step - 1))} disabled={step === 0}>
+          <Icon name="arrowLeft" size={16} /> Previous
+        </button>
         {step < STEPS.length - 1 ? (
-          <Button onClick={() => setStep(step + 1)} className="bg-blue-600 hover:bg-blue-700">
-            Next <ArrowRight className="w-4 h-4 ml-1" />
-          </Button>
+          <button type="button" className="btn accent" onClick={() => setStep(step + 1)}>
+            Next <Icon name="arrowRight" size={16} />
+          </button>
         ) : (
-          <Button onClick={handleSave} disabled={saving} className="bg-green-600 hover:bg-green-700">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <CheckCircle2 className="w-4 h-4 mr-1" />}
-            Save Estimate
-          </Button>
+          <button type="button" className="btn accent" onClick={handleSave} disabled={saving}>
+            <Icon name={saving ? "refresh" : "checkCircle"} size={16} className={saving ? "tpl-spin" : undefined} /> Save Estimate
+          </button>
         )}
       </div>
-    </div>
+    </TplPage>
   );
 }

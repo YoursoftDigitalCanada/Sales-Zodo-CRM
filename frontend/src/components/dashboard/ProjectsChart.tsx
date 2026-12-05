@@ -5,6 +5,7 @@ import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend, Area, AreaChart, BarChart, Bar
 } from "recharts";
+import { ChartTooltip, type ChartTooltipProps, PL_CHART_COLORS, plAxisProps, plGridProps } from "@/components/planora";
 import {
   TrendingUp, TrendingDown, BarChart3, LineChartIcon,
   AreaChartIcon, MoreHorizontal, Download, RefreshCw,
@@ -66,36 +67,9 @@ const periods = [
 ];
 
 // Custom Tooltip Component
-const CustomTooltip = ({ active, payload, label }: any) => {
-  if (active && payload && payload.length) {
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-foreground border border-border rounded-md p-4 shadow-card"
-      >
-        <p className="text-primary font-semibold mb-3 text-sm">{label} {new Date().getFullYear()}</p>
-        <div className="space-y-2">
-          {payload.map((entry: any, index: number) => (
-            <div key={index} className="flex items-center justify-between gap-6">
-              <div className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: entry.color }}
-                />
-                <span className="text-muted-foreground text-xs">{entry.name}</span>
-              </div>
-              <span className="text-foreground font-semibold text-sm">
-                {entry.value}
-              </span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
-    );
-  }
-  return null;
-};
+const CustomTooltip = (props: ChartTooltipProps) => (
+  <ChartTooltip {...props} labelFormat={(label) => `${label} ${new Date().getFullYear()}`} />
+);
 
 // Custom Legend Component
 const CustomLegend = ({ payload, activeLines, toggleLine }: any) => {
@@ -119,7 +93,7 @@ const CustomLegend = ({ payload, activeLines, toggleLine }: any) => {
             <div
               className="w-3 h-3 rounded-full transition-all"
               style={{
-                backgroundColor: isActive ? entry.color : 'hsl(var(--border))',
+                backgroundColor: isActive ? entry.color : 'var(--pl-soft-3)',
               }}
             />
             <span className={cn(
@@ -187,9 +161,9 @@ export function ProjectsChart() {
   ];
 
   const chartColors = {
-    projects: 'hsl(var(--primary))',
-    completed: 'hsl(var(--success))',
-    pending: 'hsl(var(--accent))',
+    projects: PL_CHART_COLORS[0],
+    completed: PL_CHART_COLORS[1],
+    pending: PL_CHART_COLORS[2],
   };
 
   const renderChart = () => {
@@ -202,9 +176,9 @@ export function ProjectsChart() {
       case 'bar':
         return (
           <BarChart {...commonProps}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid {...plGridProps} />
+            <XAxis dataKey="month" {...plAxisProps} />
+            <YAxis {...plAxisProps} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Bar dataKey="projects" fill={chartColors.projects} radius={[4, 4, 0, 0]} name="Deals" />}
@@ -216,9 +190,9 @@ export function ProjectsChart() {
       case 'line':
         return (
           <LineChart {...commonProps}>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid {...plGridProps} />
+            <XAxis dataKey="month" {...plAxisProps} />
+            <YAxis {...plAxisProps} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Line type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} dot={{ fill: chartColors.projects, strokeWidth: 2, r: 4 }} activeDot={{ r: 6, fill: chartColors.projects }} name="Deals" />}
@@ -244,9 +218,9 @@ export function ProjectsChart() {
                 <stop offset="95%" stopColor={chartColors.pending} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" vertical={false} />
-            <XAxis dataKey="month" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-            <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
+            <CartesianGrid {...plGridProps} />
+            <XAxis dataKey="month" {...plAxisProps} />
+            <YAxis {...plAxisProps} />
             <Tooltip content={<CustomTooltip />} />
             <Legend content={(props) => <CustomLegend {...props} activeLines={activeLines} toggleLine={toggleLine} />} />
             {activeLines.includes('projects') && <Area type="monotone" dataKey="projects" stroke={chartColors.projects} strokeWidth={3} fill="url(#colorProjects)" name="Deals" />}

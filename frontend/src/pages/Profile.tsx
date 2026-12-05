@@ -1,29 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { endOfDay, format, startOfYear } from 'date-fns';
-import {
-  AlertTriangle,
-  BadgeCheck,
-  Briefcase,
-  Building2,
-  CalendarDays,
-  Clock3,
-  Download,
-  Edit,
-  HeartHandshake,
-  Loader2,
-  Mail,
-  MapPin,
-  Phone,
-  Shield,
-  UserCircle2,
-  Wallet,
-} from 'lucide-react';
 import { toast } from 'sonner';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
+import { Card, CardHead, Chip } from '@/components/planora/tpl/ui';
+import { Icon, TplEmpty, TplHead, TplKpis, TplLoading, TplPage } from '@/pages/workspace-tpl/parts';
+import { TplPhotoAvatar } from '@/components/employees/TplPhotoAvatar';
+import { EMPLOYEE_STATUS_TONE, LEAVE_STATUS_TONE } from '@/components/employees/tpl-tones';
 import {
   AddEmployeeDialog,
   Department,
@@ -242,32 +223,52 @@ const mapProfileToEmployee = (profile: EmployeeProfileEntity, departments: Depar
   };
 };
 
-const buildEmployeePayload = (data: EmployeeFormPayload, departmentName?: string) => ({
+const emptyToNull = (value?: string | null) => {
+  const trimmed = value?.trim() || '';
+  return trimmed ? trimmed : null;
+};
+
+/**
+ * PUT /employees/me (updateMyEmployeeSchema) only accepts these self-service fields;
+ * anything else is stripped by the backend validator, and empty strings fail its
+ * phone / postal-code / name refinements, so blanks are sent as null.
+ */
+const buildMyProfilePayload = (data: EmployeeFormPayload) => ({
   firstName: data.firstName.trim(),
   lastName: data.lastName.trim(),
-  email: data.email.trim().toLowerCase(),
-  phone: data.phone.trim(),
-  department: departmentName || null,
-  position: data.position.trim(),
-  hireDate: data.joinDate ? new Date(`${data.joinDate}T00:00:00.000Z`).toISOString() : null,
-  employmentType: data.employmentType,
-  employmentStatus: data.status,
-  isActive: data.status !== 'inactive',
-  salary: data.salary ? Number(data.salary) : null,
+  phone: emptyToNull(data.phone),
   skills: parseSkills(data.skills),
   address: {
-    street: data.street?.trim() || '',
-    city: data.city?.trim() || '',
-    state: data.state?.trim() || '',
-    zipCode: data.zipCode?.trim() || '',
-    country: data.country?.trim() || '',
+    street: emptyToNull(data.street),
+    city: emptyToNull(data.city),
+    state: emptyToNull(data.state),
+    zipCode: emptyToNull(data.zipCode),
+    country: emptyToNull(data.country),
   },
   emergencyContact: {
-    name: data.emergencyName?.trim() || '',
-    relationship: data.emergencyRelationship?.trim() || '',
-    phone: data.emergencyPhone?.trim() || '',
+    name: emptyToNull(data.emergencyName),
+    relationship: emptyToNull(data.emergencyRelationship),
+    phone: emptyToNull(data.emergencyPhone),
   },
 });
+
+const toDateInputValue = (value: Date) => {
+  const time = value.getTime();
+  return Number.isNaN(time) ? '' : value.toISOString().split('T')[0];
+};
+
+/** Fields shown in the edit dialog that only an administrator can change. */
+const getAdminManagedChanges = (data: EmployeeFormPayload, current: Employee): string[] => {
+  const changes: string[] = [];
+  if (data.email.trim().toLowerCase() !== current.email.trim().toLowerCase()) changes.push('email');
+  if (data.position.trim() !== current.position.trim()) changes.push('position');
+  if (data.departmentId !== current.departmentId) changes.push('department');
+  if (data.employmentType !== current.employmentType) changes.push('employment type');
+  if (data.status !== current.status) changes.push('status');
+  if (data.joinDate && data.joinDate !== toDateInputValue(current.joinDate)) changes.push('join date');
+  if (Number(data.salary || 0) !== Number(current.salary || 0)) changes.push('salary');
+  return changes;
+};
 
 const persistProfileSession = (profile: EmployeeProfileEntity) => {
   try {
@@ -402,16 +403,19 @@ const ProfilePage: React.FC = () => {
     : 0;
 
   const handleEditProfile = async (data: EmployeeFormPayload) => {
-    const selectedDepartment = ensureDepartmentOption(departments, profile).find(
-      (department) => department.id === data.departmentId,
-    );
+    const adminManagedChanges = editableEmployee ? getAdminManagedChanges(data, editableEmployee) : [];
 
     try {
-      const updatedProfile = await updateMyEmployeeProfile(buildEmployeePayload(data, selectedDepartment?.name));
+      const updatedProfile = await updateMyEmployeeProfile(buildMyProfilePayload(data));
       setProfile(updatedProfile);
       setDepartments((current) => ensureDepartmentOption(current, updatedProfile));
       persistProfileSession(updatedProfile);
       toast.success('Profile updated successfully');
+      if (adminManagedChanges.length > 0) {
+        toast.warning(
+          `Your ${adminManagedChanges.join(', ')} can only be changed by an administrator, so ${adminManagedChanges.length === 1 ? 'that change was' : 'those changes were'} not saved.`,
+        );
+      }
       return true;
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to update your profile'));
@@ -421,436 +425,198 @@ const ProfilePage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="page-shell">
-        <div className="flex min-h-[60vh] items-center justify-center rounded-card border border-border bg-card">
-          <div className="flex items-center gap-3 text-foreground">
-            <Loader2 className="h-5 w-5 animate-spin text-primary" />
-            <span className="text-sm font-medium">Loading profile...</span>
-          </div>
-        </div>
-      </div>
+      <TplPage rootClass="wtp-profile">
+        <Card className="wtp-card-sm"><TplLoading label="Loading profile..." /></Card>
+      </TplPage>
     );
   }
 
   if (!profile || !editableEmployee) {
     return (
-      <div className="page-shell">
-        <Card className="mx-auto max-w-3xl rounded-md border border-border shadow-sm">
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-md bg-destructive/10 text-destructive">
-              <AlertTriangle className="h-8 w-8" />
-            </div>
-            <div className="space-y-2">
-              <h1 className="crm-toolbar-title">Profile unavailable</h1>
-              <p className="max-w-xl text-sm text-muted-foreground">
-                We couldn&apos;t load the employee profile linked to this account. Please contact your administrator if this user is missing an employee record.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => { void loadProfile(true); }}
-            >
-              Try again
-            </Button>
-          </CardContent>
+      <TplPage rootClass="wtp-profile">
+        <Card className="wtp-card-sm">
+          <TplEmpty
+            icon="info"
+            title="Profile unavailable"
+            body="We couldn't load the employee profile linked to this account. Please contact your administrator if this user is missing an employee record."
+            action={(
+              <button type="button" className="btn outline" onClick={() => { void loadProfile(true); }}>
+                Try again
+              </button>
+            )}
+          />
         </Card>
-      </div>
+      </TplPage>
     );
   }
 
+  const fullName = `${editableEmployee.firstName} ${editableEmployee.lastName}`.trim();
+  const editButton = (
+    <button type="button" className="btn outline sm" onClick={() => setIsEditDialogOpen(true)}>
+      <Icon name="pencil" size={14} /> Edit
+    </button>
+  );
+  const infoTile = (icon: string, label: string, value: React.ReactNode) => (
+    <div className="wtp-item">
+      <span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 11 }}>
+        <Icon name={icon} size={16} stroke={2} />
+      </span>
+      <div>
+        <small>{label}</small>
+        <strong>{value}</strong>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="page-shell">
-      <div className="space-y-6">
-        <Card className="overflow-hidden rounded-md border border-border shadow-sm">
-          <div className="h-40 bg-[linear-gradient(135deg,hsl(var(--primary))_0%,#0F172A_100%)]" />
-          <CardContent className="relative -mt-16 px-6 pb-6 pt-0">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                <Avatar className="h-28 w-28 border-4 border-card shadow-lg">
-                  <AvatarImage src={editableEmployee.avatar} alt={`${editableEmployee.firstName} ${editableEmployee.lastName}`} />
-                  <AvatarFallback className="bg-primary text-2xl text-primary-foreground">
-                    {getInitials(editableEmployee.firstName, editableEmployee.lastName)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="space-y-2">
-                  <div>
-                    <h1 className="crm-toolbar-title">
-                      {editableEmployee.firstName} {editableEmployee.lastName}
-                    </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {editableEmployee.position || 'Team Member'}{editableEmployee.departmentName ? ` • ${editableEmployee.departmentName}` : ''}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge className={`${statusConfig.color} border-0`}>
-                      <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${statusConfig.dot}`} />
-                      {statusConfig.label}
-                    </Badge>
-                    <Badge className={`${employmentConfig.color} border-0`}>
-                      {employmentConfig.label}
-                    </Badge>
-                    <Badge variant="outline" className="border-border bg-card text-foreground">
-                      {roleLabel}
-                    </Badge>
-                    <Badge variant="outline" className="border-border bg-card text-muted-foreground">
-                      {editableEmployee.employeeId}
-                    </Badge>
-                  </div>
-                </div>
-              </div>
+    <TplPage rootClass="wtp-profile">
+      <TplHead page="/profile" title="My Profile" eyebrow="Account">
+        <button type="button" className="btn outline" onClick={() => { void loadProfile(false); }}>
+          <Icon name="refresh" size={16} className={isRefreshing ? 'wtp-spin' : undefined} /> Refresh
+        </button>
+        <button type="button" className="btn accent" onClick={() => setIsEditDialogOpen(true)}>
+          <Icon name="pencil" size={16} /> Edit Profile
+        </button>
+      </TplHead>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2"
-                  onClick={() => { void loadProfile(false); }}
-                >
-                  {isRefreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock3 className="h-4 w-4" />}
-                  Refresh
-                </Button>
-                <Button
-                  type="button"
-                  className="gap-2 bg-primary text-primary-foreground hover:bg-brand-active"
-                  onClick={() => setIsEditDialogOpen(true)}
-                >
-                  <Edit className="h-4 w-4" />
-                  Edit Profile
-                </Button>
-              </div>
+      {/* Identity card (template company card header + stat strip) */}
+      <Card className="co-card wtp-profile-card" d={120} style={{ '--lc': 'var(--accent)' }}>
+        <span className="co-band" aria-hidden="true" />
+        <div className="co-top rv" style={{ '--i': 0 }}>
+          <TplPhotoAvatar name={fullName || '?'} src={editableEmployee.avatar} size={72} />
+          <div className="co-name">
+            <h4 style={{ fontSize: 22 }}>{fullName}</h4>
+            <small>
+              {editableEmployee.position || 'Team Member'}{editableEmployee.departmentName ? ` • ${editableEmployee.departmentName}` : ''}
+            </small>
+          </div>
+        </div>
+        <div className="wtp-row rv" style={{ '--i': 1 }}>
+          <Chip tone={EMPLOYEE_STATUS_TONE[editableEmployee.status] ?? 'muted'} dot>{statusConfig.label}</Chip>
+          <Chip tone="muted">{employmentConfig.label}</Chip>
+          <Chip tone="accent">{roleLabel}</Chip>
+          <Chip tone="muted">{editableEmployee.employeeId}</Chip>
+        </div>
+        <dl className="co-stats rv" style={{ '--i': 2 }}>
+          <div><dt>Email</dt><dd className="wtp-ellipsis">{editableEmployee.email || 'Not added yet'}</dd></div>
+          <div><dt>Phone</dt><dd>{editableEmployee.phone || 'Not added yet'}</dd></div>
+          <div><dt>Hire Date</dt><dd>{formatMaybeDate(profile.hireDate)}</dd></div>
+          <div>
+            <dt>Address</dt>
+            <dd>{[editableEmployee.address.city, editableEmployee.address.state].filter(Boolean).join(', ') || 'Not added yet'}</dd>
+          </div>
+        </dl>
+      </Card>
+
+      <TplKpis
+        tiles={[
+          { id: 'worked', label: 'Days Worked This Year', value: daysWorked, icon: 'checkCircle', tone: 'accent', note: `${attendanceSummary.totalWorkingDays} scheduled work days tracked this year` },
+          { id: 'approved', label: 'Approved Leave Requests', value: approvedLeaveRequests.length, icon: 'calendar', tone: 'amber', note: `Pending requests: ${pendingLeaveRequests.length}` },
+          { id: 'taken', label: 'Leave Days Taken', value: leaveDaysTaken, icon: 'clock', tone: 'red', note: 'Based on approved leave requests' },
+          { id: 'rate', label: 'Attendance Rate', value: attendanceRate, unit: '%', icon: 'check', tone: 'green', note: `Avg. work hours: ${attendanceSummary.averageWorkHours.toFixed(1)} per day` },
+        ]}
+      />
+
+      <div className="wtp-split">
+        <div className="wtp-stack">
+          <Card d={240}>
+            <CardHead title="Work Profile" sub="Your role, compensation, reporting line, and employment setup.">{editButton}</CardHead>
+            <div className="wtp-grid" style={{ gap: 12 }}>
+              {infoTile('crown', 'Role', roleLabel)}
+              {infoTile('layers', 'Position', editableEmployee.position || 'Not added yet')}
+              {infoTile('building', 'Department', editableEmployee.departmentName || 'Not added yet')}
+              {infoTile('dollar', 'Annual Salary', editableEmployee.salary > 0 ? formatCurrency(editableEmployee.salary) : 'Not added yet')}
+              {infoTile('users', 'Manager', editableEmployee.managerName || 'Not assigned')}
+              {infoTile('clock', 'Average Check-In', attendanceSummary.averageCheckIn || 'No attendance yet')}
             </div>
+          </Card>
 
-            <div className="mt-6 grid gap-3 md:grid-cols-3 xl:grid-cols-4">
-              <div className="rounded-md border border-border bg-background p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Mail className="h-4 w-4 text-primary" />
-                  Email
-                </div>
-                <p className="mt-2 text-sm font-medium text-foreground">{editableEmployee.email || 'Not added yet'}</p>
-              </div>
-              <div className="rounded-md border border-border bg-background p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Phone className="h-4 w-4 text-primary" />
-                  Phone
-                </div>
-                <p className="mt-2 text-sm font-medium text-foreground">{editableEmployee.phone || 'Not added yet'}</p>
-              </div>
-              <div className="rounded-md border border-border bg-background p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <CalendarDays className="h-4 w-4 text-primary" />
-                  Hire Date
-                </div>
-                <p className="mt-2 text-sm font-medium text-foreground">
-                  {formatMaybeDate(profile.hireDate)}
-                </p>
-              </div>
-              <div className="rounded-md border border-border bg-background p-4">
-                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <MapPin className="h-4 w-4 text-primary" />
-                  Address
-                </div>
-                <p className="mt-2 text-sm font-medium text-foreground">
-                  {[editableEmployee.address.city, editableEmployee.address.state].filter(Boolean).join(', ') || 'Not added yet'}
-                </p>
-              </div>
+          <Card d={300}>
+            <CardHead title="Contact And Address" sub="Primary contact details and the address stored for this employee record.">{editButton}</CardHead>
+            <div className="wtp-grid" style={{ gap: 12 }}>
+              {infoTile('mail', 'Email Address', editableEmployee.email || 'Not added yet')}
+              {infoTile('phone', 'Phone Number', editableEmployee.phone || 'Not added yet')}
             </div>
-          </CardContent>
-        </Card>
-
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-          <Card className="rounded-md border border-border shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Days Worked This Year</p>
-                  <p className="mt-2 text-3xl font-bold text-foreground">{daysWorked}</p>
-                </div>
-                <div className="rounded-full bg-primary/10 p-3 text-primary">
-                  <BadgeCheck className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                {attendanceSummary.totalWorkingDays} scheduled work days tracked this year
+            <div className="wtp-box" style={{ marginTop: 12 }}>
+              <small className="wtp-muted">Street Address</small>
+              <p className="wtp-prose" style={{ margin: '6px 0 0' }}>
+                {editableEmployee.address.street || 'Not added yet'}
+                <br />
+                {[editableEmployee.address.city, editableEmployee.address.state, editableEmployee.address.zipCode].filter(Boolean).join(', ') || 'City, state, and postal code not added yet'}
+                <br />
+                {editableEmployee.address.country || 'Country not added yet'}
               </p>
-            </CardContent>
+            </div>
           </Card>
 
-          <Card className="rounded-md border border-border shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Approved Leave Requests</p>
-                  <p className="mt-2 text-3xl font-bold text-foreground">{approvedLeaveRequests.length}</p>
-                </div>
-                <div className="rounded-md bg-warning/10 p-3 text-warning">
-                  <CalendarDays className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                Pending requests: {pendingLeaveRequests.length}
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-md border border-border shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Leave Days Taken</p>
-                  <p className="mt-2 text-3xl font-bold text-foreground">{leaveDaysTaken}</p>
-                </div>
-                <div className="rounded-md bg-destructive/10 p-3 text-destructive">
-                  <HeartHandshake className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                Based on approved leave requests
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-md border border-border shadow-sm">
-            <CardContent className="p-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">Attendance Rate</p>
-                  <p className="mt-2 text-3xl font-bold text-foreground">{attendanceRate}%</p>
-                </div>
-                <div className="rounded-md bg-success/10 p-3 text-success">
-                  <Clock3 className="h-5 w-5" />
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">
-                Avg. work hours: {attendanceSummary.averageWorkHours.toFixed(1)} per day
-              </p>
-            </CardContent>
+          <Card d={360}>
+            <CardHead title="Emergency Contact" sub="Safety information used if someone needs to be reached urgently.">{editButton}</CardHead>
+            <div className="wtp-grid wtp-grid-3" style={{ gap: 12 }}>
+              {infoTile('users', 'Contact Name', editableEmployee.emergencyContact.name || 'Not added yet')}
+              {infoTile('link', 'Relationship', editableEmployee.emergencyContact.relationship || 'Not added yet')}
+              {infoTile('phone', 'Emergency Phone', editableEmployee.emergencyContact.phone || 'Not added yet')}
+            </div>
           </Card>
         </div>
 
-        <div className="grid gap-6 xl:grid-cols-[1.45fr_0.95fr]">
-          <div className="space-y-6">
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="text-lg text-foreground">Work Profile</CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Your role, compensation, reporting line, and employment setup.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Edit
-                </Button>
-              </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-2">
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <UserCircle2 className="h-4 w-4 text-primary" />
-                    Role
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">{roleLabel}</p>
-                </div>
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Briefcase className="h-4 w-4 text-primary" />
-                    Position
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.position || 'Not added yet'}</p>
-                </div>
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Building2 className="h-4 w-4 text-primary" />
-                    Department
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.departmentName || 'Not added yet'}</p>
-                </div>
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Wallet className="h-4 w-4 text-primary" />
-                    Annual Salary
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">
-                    {editableEmployee.salary > 0 ? formatCurrency(editableEmployee.salary) : 'Not added yet'}
-                  </p>
-                </div>
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Shield className="h-4 w-4 text-primary" />
-                    Manager
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.managerName || 'Not assigned'}</p>
-                </div>
-                <div className="rounded-md border border-border bg-background p-4">
-                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Clock3 className="h-4 w-4 text-primary" />
-                    Average Check-In
-                  </div>
-                  <p className="mt-2 font-medium text-foreground">{attendanceSummary.averageCheckIn || 'No attendance yet'}</p>
-                </div>
-              </CardContent>
-            </Card>
+        <div className="wtp-stack">
+          <Card d={280}>
+            <CardHead title="Skills" />
+            {editableEmployee.skills.length > 0 ? (
+              <div className="wtp-row">
+                {editableEmployee.skills.map((skill) => <Chip key={skill} tone="accent">{skill}</Chip>)}
+              </div>
+            ) : (
+              <p className="wtp-muted">No skills have been added to this profile yet.</p>
+            )}
+          </Card>
 
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="text-lg text-foreground">Contact And Address</CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Primary contact details and the address stored for this employee record.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Edit
-                </Button>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid gap-4 md:grid-cols-2">
-                  <div>
-                    <p className="text-sm text-muted-foreground">Email Address</p>
-                    <p className="mt-2 font-medium text-foreground">{editableEmployee.email || 'Not added yet'}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground">Phone Number</p>
-                    <p className="mt-2 font-medium text-foreground">{editableEmployee.phone || 'Not added yet'}</p>
-                  </div>
-                </div>
-                <Separator />
-                <div>
-                  <p className="text-sm text-muted-foreground">Street Address</p>
-                  <div className="mt-2 space-y-1 text-sm text-foreground">
-                    <p>{editableEmployee.address.street || 'Not added yet'}</p>
-                    <p>
-                      {[editableEmployee.address.city, editableEmployee.address.state, editableEmployee.address.zipCode].filter(Boolean).join(', ') || 'City, state, and postal code not added yet'}
-                    </p>
-                    <p>{editableEmployee.address.country || 'Country not added yet'}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          <Card d={340}>
+            <CardHead title="Leave Snapshot" />
+            {recentLeaveRequests.length > 0 ? (
+              <ul className="wtp-list">
+                {recentLeaveRequests.map((request) => (
+                  <li key={request.id} className="wtp-item">
+                    <div>
+                      <strong style={{ textTransform: 'capitalize' }}>{request.leaveType} leave</strong>
+                      <small>{formatRange(request)} · {request.totalDays} day(s)</small>
+                    </div>
+                    <Chip tone={LEAVE_STATUS_TONE[request.status] ?? 'muted'} dot>{request.status}</Chip>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="wtp-muted">No leave requests have been recorded for this employee yet.</p>
+            )}
+          </Card>
 
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="text-lg text-foreground">Emergency Contact</CardTitle>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Safety information used if someone needs to be reached urgently.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => setIsEditDialogOpen(true)}>
-                  <Edit className="mr-2 h-4 w-4" />
-                  Edit
-                </Button>
-              </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-3">
-                <div>
-                  <p className="text-sm text-muted-foreground">Contact Name</p>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.name || 'Not added yet'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Relationship</p>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.relationship || 'Not added yet'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Emergency Phone</p>
-                  <p className="mt-2 font-medium text-foreground">{editableEmployee.emergencyContact.phone || 'Not added yet'}</p>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="space-y-6">
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-lg text-foreground">Skills</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {editableEmployee.skills.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {editableEmployee.skills.map((skill) => (
-                      <Badge
-                        key={skill}
-                        variant="secondary"
-                        className="bg-primary/10 text-primary hover:bg-primary/15"
+          <Card d={400}>
+            <CardHead title="Documents" />
+            {profile.documents && profile.documents.length > 0 ? (
+              <ul className="wtp-list">
+                {profile.documents.map((document) => (
+                  <li key={document.id} className="wtp-item">
+                    <span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 11 }}><Icon name="file" size={16} /></span>
+                    <div>
+                      <strong>{document.name || 'Document'}</strong>
+                      <small>{document.uploadedAt ? `Uploaded ${formatMaybeDate(document.uploadedAt)}` : 'Upload date unavailable'}</small>
+                    </div>
+                    {document.fileUrl ? (
+                      <button
+                        type="button"
+                        className="btn outline sm"
+                        onClick={() => window.open(document.fileUrl, '_blank', 'noopener,noreferrer')}
                       >
-                        {skill}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">No skills have been added to this profile yet.</p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-lg text-foreground">Leave Snapshot</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {recentLeaveRequests.length > 0 ? (
-                  recentLeaveRequests.map((request) => (
-                    <div
-                      key={request.id}
-                      className="rounded-md border border-border bg-background p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="font-medium capitalize text-foreground">{request.leaveType} leave</p>
-                          <p className="mt-1 text-sm text-muted-foreground">{formatRange(request)}</p>
-                          <p className="mt-1 text-xs text-muted-foreground">{request.totalDays} day(s)</p>
-                        </div>
-                        <Badge
-                          variant="outline"
-                          className="border-border bg-card capitalize text-muted-foreground"
-                        >
-                          {request.status}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground">No leave requests have been recorded for this employee yet.</p>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-md border border-border shadow-sm">
-              <CardHeader>
-                <CardTitle className="text-lg text-foreground">Documents</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {profile.documents && profile.documents.length > 0 ? (
-                  profile.documents.map((document) => (
-                    <div
-                      key={document.id}
-                      className="flex items-center justify-between rounded-md border border-border bg-background p-4"
-                    >
-                      <div>
-                        <p className="font-medium text-foreground">{document.name || 'Document'}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {document.uploadedAt ? `Uploaded ${formatMaybeDate(document.uploadedAt)}` : 'Upload date unavailable'}
-                        </p>
-                      </div>
-                      {document.fileUrl ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => window.open(document.fileUrl, '_blank', 'noopener,noreferrer')}
-                        >
-                          <Download className="mr-2 h-4 w-4" />
-                          Open
-                        </Button>
-                      ) : null}
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-sm text-muted-foreground">No employee documents have been uploaded yet.</p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                        <Icon name="download" size={14} /> Open
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="wtp-muted">No employee documents have been uploaded yet.</p>
+            )}
+          </Card>
         </div>
       </div>
 
@@ -860,8 +626,9 @@ const ProfilePage: React.FC = () => {
         departments={ensureDepartmentOption(departments, profile)}
         onSubmit={handleEditProfile}
         editingEmployee={editableEmployee}
+        canManageStatus={false}
       />
-    </div>
+    </TplPage>
   );
 };
 

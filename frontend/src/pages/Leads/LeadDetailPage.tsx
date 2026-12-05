@@ -1,11 +1,14 @@
-import { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Card, CardHead, Chip, Empty, Menu, PageHead, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
+import { cx as cn } from "@/components/planora/tpl/format";
+import { KpiRow, TplLoading, TplNotice, TplPage, toneOfStatus } from "./tpl-kit";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import {
     Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -598,6 +601,7 @@ const LeadDetailPage = () => {
     const { toast } = useToast();
     const { isMobile } = useIsMobile();
     const canUpdateLeads = useCanPerformAction("leads", "update");
+    const canCreateLeads = useCanPerformAction("leads", "create");
     const canConvertLeads = useCanPerformAction("leads", "convert");
     const canViewDeals = useCanPerformAction("projects", "view") && canAccessFeature("projects");
     const canViewClients = useCanPerformAction("clients", "view") && canAccessFeature("clients");
@@ -605,6 +609,19 @@ const LeadDetailPage = () => {
     const canViewTasks = useCanPerformAction("tasks", "view") && canAccessFeature("tasks");
     const canViewSalesAssistant = useCanPerformAction("sales_assistant", "view") && canAccessFeature("aiAssistant");
     const canViewLeadScoring = useCanPerformAction("lead_scoring", "view") && canAccessFeature("aiAssistant");
+    // Shell top bar "Add Lead" on a lead's page opens the create form on the leads list.
+    useEffect(() => {
+        const onCreate = () => {
+            if (!canCreateLeads) {
+                toast({ title: "Access denied", description: "You do not have permission to create leads.", variant: "destructive" });
+                return;
+            }
+            navigate("/leads?create=1");
+        };
+        window.addEventListener("zodo:leads-create", onCreate);
+        return () => window.removeEventListener("zodo:leads-create", onCreate);
+    }, [canCreateLeads, navigate, toast]);
+
     const [lead, setLead] = useState<LeadData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -887,40 +904,39 @@ const LeadDetailPage = () => {
 
     if (isLoading) {
         return (
-            <div className="min-h-full flex items-center justify-center">
-                <Loader2 className="animate-spin text-primary" size={40} />
-            </div>
+            <TplPage root="lp-page lead-detail-page">
+                <TplLoading rows={6} />
+            </TplPage>
         );
     }
 
     if (loadError || !lead) {
         return (
-            <div className="page-shell sm:px-6 lg:px-8">
-                <div className="mx-auto max-w-3xl">
-                    <Button variant="ghost" className="mb-6 gap-2" onClick={handleBackNavigation}>
-                        <ArrowLeft size={16} /> Back to {backLabel}
-                    </Button>
-                    <div className="rounded-card border border-border bg-card px-6 py-12 text-center shadow-sm">
-                        <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-                            <AlertTriangle size={24} aria-hidden="true" />
-                        </div>
-                        <h1 className="crm-toolbar-title">Lead unavailable</h1>
-                        <p className="mx-auto mt-2 max-w-lg text-sm text-muted-foreground">
-                            {loadError || "This lead could not be found."}
-                        </p>
-                        <Button className="mt-6" onClick={() => navigate("/leads")}>
-                            View leads
-                        </Button>
-                    </div>
+            <TplPage root="lp-page lead-detail-page">
+                <div>
+                    <button type="button" className="btn sm ghost" onClick={handleBackNavigation}>
+                        <TplIcon name="arrowLeft" size={15} /> Back to {backLabel}
+                    </button>
                 </div>
-            </div>
+                <Card d={80}>
+                    <Empty
+                        icon="info"
+                        title="Lead unavailable"
+                        body={loadError || "This lead could not be found."}
+                        action={
+                            <button type="button" className="btn sm accent" onClick={() => navigate("/leads")}>
+                                View leads
+                            </button>
+                        }
+                    />
+                </Card>
+            </TplPage>
         );
     }
 
     const fullName = `${lead.firstName} ${lead.lastName}`;
     const statusCfg = STATUS_CONFIG[lead.status] || STATUS_CONFIG.NEW;
     const tempCfg = TEMP_CONFIG[lead.temperature] || TEMP_CONFIG.WARM;
-    const TempIcon = tempCfg.icon;
     const { hasDeal, isConverted, needsReview } = leadConversionState(lead);
     const canConvert = canConvertLeads && !lead.converted && lead.status !== "WON" && lead.status !== "LOST";
     const ownerName = lead.assignedTo
@@ -936,462 +952,469 @@ const LeadDetailPage = () => {
     const leadAge = Math.floor((Date.now() - new Date(lead.createdAt).getTime()) / 86400000);
     const companyAddress = [lead.location, lead.city, lead.state, lead.zipCode].filter(Boolean).join(", ");
     const openRelatedTasks = relatedTasks.filter((task) => !["DONE", "COMPLETED"].includes(String(task.status || "").toUpperCase())).length;
+    const stageIndex = PIPELINE_STAGES.indexOf(lead.status);
+    const tempTone = lead.temperature === "HOT" ? "red" : lead.temperature === "COLD" ? "blue" : "amber";
+    const subLine = [
+        lead.companyName,
+        ownerName !== "Unassigned" ? `Assigned to ${ownerName}` : null,
+        `Created by ${creatorName} · ${formatDate(lead.createdAt)}`,
+    ].filter(Boolean).join(" · ");
+
+    const kvItems = (rows: Array<{ l: string; v?: string | null; href?: string }>) =>
+        rows.filter((r) => r.v).map((r) => (
+            <div key={r.l}>
+                <dt>{r.l}</dt>
+                <dd>
+                    {r.href ? (
+                        <a href={r.href} className="lp-link" target={r.href.startsWith("http") ? "_blank" : undefined} rel={r.href.startsWith("http") ? "noreferrer" : undefined}>
+                            {r.v}
+                        </a>
+                    ) : r.v}
+                </dd>
+            </div>
+        ));
+    const listState = (loadingFlag: boolean, count: number, icon: string, emptyText: string) =>
+        loadingFlag ? <TplLoading rows={2} /> : count === 0 ? <Empty icon={icon} title={emptyText} /> : null;
 
     // ── Render ────────────────────────────────────────────────────────────
 
     return (
-        <div className="min-h-full pb-24 md:pb-0">
-            <style>{`
-                @keyframes fadeSlideUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
-            `}</style>
+        <TplPage root="lp-page lead-detail-page">
+            <div>
+                <button type="button" className="btn sm ghost" onClick={handleBackNavigation}>
+                    <TplIcon name="arrowLeft" size={15} /> Back to {backLabel}
+                </button>
+            </div>
 
-            {/* ═══════════ STICKY HEADER ═══════════ */}
-            <header className="crm-module-header sticky top-0 z-30 bg-card border-b border-border shadow-sm">
-                <div className="px-6 pt-3 pb-1">
-                    <Breadcrumb><BreadcrumbList>
-                        <BreadcrumbItem><BreadcrumbLink href="/dashboard" className="text-xs">Dashboard</BreadcrumbLink></BreadcrumbItem>
-                        <BreadcrumbSeparator />
-                        <BreadcrumbItem>
-                            <BreadcrumbLink
-                                href={sourcePath || "/leads"}
-                                className="text-xs"
-                                onClick={(event) => {
-                                    event.preventDefault();
-                                    handleBackNavigation();
-                                }}
-                            >
-                                {backLabel}
-                            </BreadcrumbLink>
-                        </BreadcrumbItem>
-                        <BreadcrumbSeparator />
-                        <BreadcrumbItem><BreadcrumbPage className="text-xs font-semibold text-primary">{fullName}</BreadcrumbPage></BreadcrumbItem>
-                    </BreadcrumbList></Breadcrumb>
-                </div>
-                <div className="px-4 pb-3 flex flex-col gap-3 sm:px-6 xl:flex-row xl:items-center xl:justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                        <button onClick={handleBackNavigation} className="p-1.5 rounded-lg hover:bg-background text-muted-foreground transition-colors flex-shrink-0"><ArrowLeft size={18} /></button>
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center text-primary-foreground font-bold text-sm flex-shrink-0 shadow-sm">
-                            {getInitials(lead.firstName, lead.lastName)}
+            <PageHead title={fullName} eyebrow={backLabel === "Pipeline" ? "Lead · Pipeline" : "Lead"} sub={subLine}>
+                <TSelect
+                    value={lead.status}
+                    label="Change stage"
+                    align="end"
+                    onChange={(value: string) => canUpdateLeads && !isUpdatingStage && value !== lead.status && handleManualStageChange(value)}
+                    options={(MANUAL_STAGE_OPTIONS.some((s) => s.value === lead.status) ? [...MANUAL_STAGE_OPTIONS] : [{ value: lead.status, label: statusCfg.label }, ...MANUAL_STAGE_OPTIONS]).map((s) => ({ value: s.value, label: s.label, icon: "tag" }))}
+                />
+                {canViewSalesAssistant ? (
+                    <button type="button" className="btn outline" onClick={() => navigate(`/ai/sales-assistant?leadId=${lead.id}`)}>
+                        <TplIcon name="sparkle" size={17} /> Ask AI
+                    </button>
+                ) : null}
+                {canViewLeadScoring ? (
+                    <button type="button" className="btn outline" onClick={() => navigate(`/ai/lead-scoring?leadId=${lead.id}`)}>
+                        <TplIcon name="target" size={17} /> Score lead
+                    </button>
+                ) : null}
+                {lead.phone ? (
+                    <a href={`tel:${lead.phone}`} className="btn outline">
+                        <TplIcon name="phone" size={17} /> Call
+                    </a>
+                ) : null}
+                {lead.email ? (
+                    <button type="button" className="btn outline" onClick={() => setShowComposeEmail(true)}>
+                        <TplIcon name="mail" size={17} /> Email
+                    </button>
+                ) : null}
+                <WhatsAppActionButton contactName={fullName} phoneNumber={lead.phone} className="h-auto px-3 py-2" />
+                <Menu
+                    label="More lead actions"
+                    items={[
+                        canViewTasks ? { label: "Tasks", icon: "checkCircle", run: () => navigate("/tasks") } : null,
+                        canViewMeetings ? { label: "Meetings", icon: "calendar", run: () => navigate("/meetings") } : null,
+                        canUpdateLeads ? { label: "Edit lead", icon: "edit", run: () => navigate("/leads", { state: { editLeadId: lead.id } }) } : null,
+                        hasDeal && canViewDeals && lead.convertedToDealId ? { label: "View deal", icon: "external", run: () => navigate(`/deals?dealId=${lead.convertedToDealId}`) } : null,
+                    ].filter(Boolean)}
+                />
+                {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" ? (
+                    <button type="button" className="btn soft" onClick={handleQualifyLead}>
+                        <TplIcon name="trend" size={17} /> Qualify lead
+                    </button>
+                ) : null}
+                {canConvert ? (
+                    <button type="button" className="btn accent" onClick={() => setShowConvertDialog(true)}>
+                        <TplIcon name="arrowRight" size={17} /> {hasDeal ? "Complete conversion" : "Convert"}
+                    </button>
+                ) : null}
+            </PageHead>
+
+            {canConvert ? (
+                <TplNotice
+                    tone="accent"
+                    action={
+                        <button type="button" className="btn sm accent" onClick={() => setShowConvertDialog(true)}>
+                            {hasDeal ? "Complete conversion" : "Convert to deal"}
+                        </button>
+                    }
+                >
+                    Ready to convert? {hasDeal ? "Complete the lead conversion using its linked account, contact, and deal." : "Turn this lead into an account, contact, and sales deal."}
+                </TplNotice>
+            ) : null}
+            {isConverted ? (
+                <TplNotice
+                    tone="accent"
+                    action={
+                        <span className="lp-acts">
+                            {canViewClients && lead.convertedToClientId ? (
+                                <Link to={`/client-list/${lead.convertedToClientId}`} className="btn sm outline">
+                                    <TplIcon name="external" size={14} /> Account
+                                </Link>
+                            ) : null}
+                            {canViewDeals && lead.convertedToDealId ? (
+                                <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="btn sm outline">
+                                    <TplIcon name="external" size={14} /> Deal
+                                </Link>
+                            ) : null}
+                        </span>
+                    }
+                >
+                    Lead converted — account, contact, and deal linked on {formatDate(lead.convertedAt)}.
+                </TplNotice>
+            ) : null}
+            {needsReview ? <TplNotice>This lead was marked converted, but its deal link is missing. Review the conversion before continuing.</TplNotice> : null}
+
+            <KpiRow
+                cards={[
+                    { id: "value", label: "Deal value", icon: "dollar", value: Number(lead.potentialValue) || 0, fmt: (n) => formatCurrency(n), note: "potential value", color: "var(--accent)" },
+                    { id: "temp", label: "Temperature", icon: "bolt", value: 0, display: tempCfg.label, note: `score ${formatLeadScore(lead.leadScore, lead.leadScoreScale)}`, color: `var(--${tempTone})` },
+                    { id: "source", label: "Lead source", icon: "globe", value: 0, display: lead.leadSource?.name || "Direct", note: sourcingOwnerName, color: "var(--teal)" },
+                    { id: "age", label: "Lead age", icon: "clock", value: leadAge, fmt: (n) => `${n} day${n !== 1 ? "s" : ""}`, note: `since ${formatDate(lead.createdAt)}`, color: "var(--amber)" },
+                ]}
+            />
+
+            {isMobile ? (
+                <Segmented
+                    size="sm"
+                    label="Lead sections"
+                    value={activeTab}
+                    onChange={(value: string) => scrollToSection(value as "overview" | "notes" | "activity")}
+                    items={[
+                        { value: "overview", label: "Info" },
+                        { value: "notes", label: "Notes" },
+                        { value: "activity", label: "Activity" },
+                    ]}
+                />
+            ) : null}
+
+            <div className="lp-detail">
+                <div className="lp-stack">
+                    <Card d={160}>
+                        <div className="dr-value">
+                            <strong>{formatCurrency(lead.potentialValue)}</strong>
+                            <span className="lp-chips" style={{ margin: 0 }}>
+                                <Chip tone={toneOfStatus(lead.status)} dot>{statusCfg.label}</Chip>
+                                <Chip tone={tempTone}>{tempCfg.label}</Chip>
+                                {isConverted ? <Chip tone="green">Converted</Chip> : null}
+                            </span>
                         </div>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <h1 className="text-lg font-bold text-foreground truncate">{fullName}</h1>
-                                <Badge variant="outline" className={`${statusCfg.bg} ${statusCfg.color} font-medium text-[10px]`}>{statusCfg.label}</Badge>
-                                <Badge variant="outline" className={`${tempCfg.bg} ${tempCfg.color} font-medium text-[10px] gap-0.5`}><TempIcon className="h-3 w-3" />{tempCfg.label}</Badge>
-                                {isConverted && <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-success/10 text-success">✓ Converted</span>}
+                        {!isConverted && lead.status !== "LOST" ? (
+                            <div className="stepper" role="group" aria-label="Move to stage">
+                                {PIPELINE_STAGES.map((stage, i) => (
+                                    <button
+                                        key={stage}
+                                        type="button"
+                                        className={cn("step", lead.status !== "WON" && stageIndex >= 0 && i <= stageIndex && "done", lead.status === "WON" && "done", stage === lead.status && "cur")}
+                                        style={{ "--i": i } as React.CSSProperties}
+                                        disabled={!canUpdateLeads || isUpdatingStage}
+                                        onClick={() => stage !== lead.status && handleManualStageChange(stage)}
+                                    >
+                                        <i />
+                                        <span>{STATUS_CONFIG[stage]?.label}</span>
+                                    </button>
+                                ))}
                             </div>
-                            <p className="text-[11px] text-muted-foreground mt-0.5">
-                                {lead.companyName && <><Building2 className="inline h-3 w-3 mr-0.5" />{lead.companyName} · </>}
-                                {ownerName !== "Unassigned" && <>Assigned to <span className="font-medium text-muted-foreground">{ownerName}</span> · </>}
-                                Created by <span className="font-medium text-muted-foreground">{creatorName}</span> · {formatDate(lead.createdAt)}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <div className="w-full min-w-[150px] sm:w-auto">
-                            <Select value={lead.status} onValueChange={handleManualStageChange} disabled={!canUpdateLeads || isUpdatingStage}>
-                                <SelectTrigger className="h-9 rounded-lg border-border bg-card text-xs font-medium">
-                                    <SelectValue placeholder="Change stage" />
-                                </SelectTrigger>
-                                <SelectContent align="end">
-                                    {MANUAL_STAGE_OPTIONS.map((stage) => (
-                                        <SelectItem key={stage.value} value={stage.value}>
-                                            {stage.label}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        {canViewSalesAssistant && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/sales-assistant?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Sparkles size={14} />Ask AI</Button>}
-                        {canViewLeadScoring && <Button variant="outline" size="sm" onClick={() => navigate(`/ai/lead-scoring?leadId=${lead.id}`)} className="hidden lg:inline-flex gap-1.5 text-xs"><Target size={14} />Score Lead</Button>}
-                        {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" && <Button size="sm" onClick={handleQualifyLead} className="inline-flex bg-primary text-primary-foreground hover:bg-brand-active gap-1.5 text-xs"><TrendingUp size={14} />Qualify Lead</Button>}
-                        {canViewTasks && <Button variant="outline" size="sm" onClick={() => navigate("/tasks")} className="hidden lg:inline-flex gap-1.5 text-xs"><CheckSquare size={14} />Tasks</Button>}
-                        {canViewMeetings && <Button variant="outline" size="sm" onClick={() => navigate("/meetings")} className="hidden lg:inline-flex gap-1.5 text-xs"><Calendar size={14} />Meetings</Button>}
-                        {lead.phone && <a href={`tel:${lead.phone}`} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-background transition-all"><Phone size={14} className="text-primary" />Call</a>}
-                        {lead.email && <button type="button" onClick={() => setShowComposeEmail(true)} className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-background transition-all"><Mail size={14} className="text-primary" />Email</button>}
-                        <WhatsAppActionButton
-                            contactName={fullName}
-                            phoneNumber={lead.phone}
-                            className="hidden sm:inline-flex h-auto px-3 py-2"
-                        />
-                        {hasDeal && canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 text-success border-success hover:bg-success text-xs"><ExternalLink size={14} />View Deal</Button></Link>}
-                        {canConvert && <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-success hover:bg-success text-success-foreground gap-1.5 text-xs shadow-sm"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert"}</Button>}
-                    </div>
-                </div>
-                {/* Pipeline Progress Bar */}
-                {!isConverted && lead.status !== "LOST" && (
-                    <div className="px-6 pb-3"><PipelineProgress currentStatus={lead.status} /></div>
-                )}
-            </header>
-
-            {/* ═══════════ MAIN CONTENT ═══════════ */}
-            <div className="page-shell max-w-[1400px]">
-
-                {/* Convert/Converted Banner */}
-                {canConvert && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-success bg-success p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                        <div><h3 className="font-semibold text-success text-sm">Ready to convert?</h3><p className="text-xs text-success mt-0.5">{hasDeal ? "Complete the lead conversion using its linked account, contact, and deal." : "Turn this lead into an account, contact, and sales deal."}</p></div>
-                        <Button size="sm" onClick={() => setShowConvertDialog(true)} className="bg-success hover:bg-success text-success-foreground gap-1.5 text-xs"><ArrowRightLeft size={14} />{hasDeal ? "Complete Conversion" : "Convert to Deal"}</Button>
-                    </div>
-                )}
-                {isConverted && (
-                    <div className="flex flex-col gap-3 rounded-xl border border-success bg-success p-4 sm:flex-row sm:items-center sm:justify-between" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                        <div className="flex items-center gap-2"><CheckCircle2 className="h-5 w-5 text-success" /><div><h3 className="font-semibold text-success text-sm">Lead Converted</h3><p className="text-xs text-success">Account, contact, and deal linked on {formatDate(lead.convertedAt)}</p></div></div>
-                        <div className="flex flex-wrap items-center gap-2">
-                            {canViewClients && lead.convertedToClientId && <Link to={`/client-list/${lead.convertedToClientId}`}><Button variant="outline" size="sm" className="gap-1.5 border-success text-success hover:bg-success text-xs"><ExternalLink size={14} />Account</Button></Link>}
-                            {canViewDeals && lead.convertedToDealId && <Link to={`/deals?dealId=${lead.convertedToDealId}`}><Button variant="outline" size="sm" className="gap-1.5 border-success text-success hover:bg-success text-xs"><ExternalLink size={14} />Deal</Button></Link>}
-                        </div>
-                    </div>
-                )}
-                {needsReview && (
-                    <div className="rounded-xl border border-warning bg-warning p-4 text-sm text-warning">
-                        This lead was marked converted, but its deal link is missing. Review the conversion before continuing.
-                    </div>
-                )}
-
-                <div className="rounded-xl border border-success/10 bg-card p-4 shadow-card" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                    <div className="mb-3 flex items-center justify-between">
-                        <div>
-                            <h3 className="text-sm font-semibold text-foreground">Automation Links</h3>
-                            <p className="text-xs text-muted-foreground">New leads prepare the account, lead contact, and first follow-up. A deal is created only after qualification.</p>
-                        </div>
-                        <span className="rounded-full bg-success/10 px-2.5 py-1 text-[10px] font-semibold uppercase text-brand-active">Sales flow</span>
-                    </div>
-                    <div className="grid gap-3 md:grid-cols-3">
-                        <div className="rounded-lg border border-border bg-background p-3">
-                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Organization</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToClient?.clientName || lead.companyName || "Preparing account"}</p>
-                            {lead.convertedToClientId && canViewClients ? <Link to={`/client-list/${lead.convertedToClientId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary"><ExternalLink size={12} />Open account</Link> : null}
-                        </div>
-                        <div className="rounded-lg border border-border bg-background p-3">
-                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Lead Contact</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToContact?.contactName || fullName || "Preparing contact"}</p>
-                            <p className="mt-2 text-xs text-muted-foreground">{lead.convertedToContact?.email || lead.email || "Linked to the organization"}</p>
-                        </div>
-                        <div className="rounded-lg border border-border bg-background p-3">
-                            <p className="text-[11px] font-semibold uppercase text-muted-foreground">Deal</p>
-                            <p className="mt-1 truncate text-sm font-semibold text-foreground">{lead.convertedToDeal?.name || (lead.status === "QUALIFIED" ? "Qualification deal ready" : "Not created yet")}</p>
-                            {lead.convertedToDealId && canViewDeals ? <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary"><ExternalLink size={12} />Open deal</Link> : !lead.convertedToDealId ? <p className="mt-2 text-xs text-muted-foreground">Created when qualified or converted.</p> : null}
-                        </div>
-                    </div>
-                </div>
-
-                {/* ═══════════ KPI STATS ROW ═══════════ */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4" style={{ animation: 'fadeSlideUp 0.35s ease both' }}>
-                    {[
-                        { icon: <DollarSign size={18} />, bg: "bg-success/10", color: "text-primary", label: "Deal Value", value: formatCurrency(lead.potentialValue) },
-                        { icon: <TempIcon size={18} />, bg: tempCfg.bg, color: tempCfg.color, label: "Temperature", value: tempCfg.label },
-                        { icon: <TrendingUp size={18} />, bg: "bg-primary/10", color: "text-primary", label: "Lead Source", value: lead.leadSource?.name || "Direct" },
-                        { icon: <Clock size={18} />, bg: "bg-info/10", color: "text-info", label: "Lead Age", value: `${leadAge} day${leadAge !== 1 ? 's' : ''}` },
-                    ].map((s, i) => (
-                        <div key={i} className="bg-card rounded-card border border-border p-4 shadow-card transition-all duration-200 hover:shadow-panel hover:-translate-y-0.5" style={{ animation: `fadeSlideUp 0.4s ease ${100 + i * 80}ms both` }}>
-                            <div className="flex items-center gap-3">
-                                <div className={`w-10 h-10 rounded-lg ${s.bg} flex items-center justify-center ${s.color}`}>{s.icon}</div>
-                                <div><div className="text-xl font-bold text-foreground">{s.value}</div><div className="text-[11px] text-muted-foreground font-medium">{s.label}</div></div>
+                        ) : null}
+                        <dl className="dr-grid" ref={infoSectionRef as unknown as React.RefObject<HTMLDListElement>}>
+                            {kvItems([
+                                { l: "Email", v: lead.email, href: lead.email ? `mailto:${lead.email}` : undefined },
+                                { l: "Phone", v: lead.phone, href: lead.phone ? `tel:${lead.phone}` : undefined },
+                                { l: "Secondary phone", v: lead.secondaryPhone },
+                                { l: "Company", v: lead.companyName },
+                                { l: "Job title", v: lead.jobTitle },
+                                { l: "Location", v: lead.location },
+                                { l: "Website", v: lead.website, href: lead.website || undefined },
+                                { l: "Preferred contact", v: lead.preferredContactMethod },
+                                { l: "Best time", v: lead.bestTimeToContact },
+                                { l: "Champion / influencer", v: lead.spouseCoOwnerName },
+                                { l: "Assigned to", v: ownerName },
+                                { l: "Lead owner", v: sourcingOwnerName },
+                                { l: "Created by", v: creatorName },
+                            ])}
+                        </dl>
+                        {lead.tags && lead.tags.length > 0 ? (
+                            <div className="lp-chips" style={{ margin: 0 }}>
+                                {lead.tags.map((tag) => (
+                                    <Chip key={tag.id} tone="accent">
+                                        <TplIcon name="tag" size={11} /> {tag.name}
+                                    </Chip>
+                                ))}
                             </div>
-                        </div>
-                    ))}
+                        ) : null}
+                    </Card>
+
+                    <Card d={220}>
+                        <CardHead title="Automation links" sub="New leads prepare the account, lead contact, and first follow-up. A deal is created only after qualification.">
+                            <Chip tone="green">Sales flow</Chip>
+                        </CardHead>
+                        <ul className="lp-rows">
+                            <li>
+                                <div className="lp-row" style={{ "--kc": "var(--blue)" } as React.CSSProperties}>
+                                    <span className="lp-ic"><TplIcon name="building" size={16} /></span>
+                                    <span>
+                                        <small>Organization</small>
+                                        <strong>{lead.convertedToClient?.clientName || lead.companyName || "Preparing account"}</strong>
+                                    </span>
+                                    {lead.convertedToClientId && canViewClients ? (
+                                        <Link to={`/client-list/${lead.convertedToClientId}`} className="btn sm ghost">Open</Link>
+                                    ) : null}
+                                </div>
+                            </li>
+                            <li>
+                                <div className="lp-row" style={{ "--kc": "var(--accent)" } as React.CSSProperties}>
+                                    <span className="lp-ic"><TplIcon name="user" size={16} /></span>
+                                    <span>
+                                        <small>Lead contact</small>
+                                        <strong>{lead.convertedToContact?.contactName || fullName || "Preparing contact"}</strong>
+                                        <small>{lead.convertedToContact?.email || lead.email || "Linked to the organization"}</small>
+                                    </span>
+                                </div>
+                            </li>
+                            <li>
+                                <div className="lp-row" style={{ "--kc": "var(--green)" } as React.CSSProperties}>
+                                    <span className="lp-ic"><TplIcon name="board" size={16} /></span>
+                                    <span>
+                                        <small>Deal</small>
+                                        <strong>{lead.convertedToDeal?.name || (lead.status === "QUALIFIED" ? "Qualification deal ready" : "Not created yet")}</strong>
+                                        {!lead.convertedToDealId ? <small>Created when qualified or converted.</small> : null}
+                                    </span>
+                                    {lead.convertedToDealId && canViewDeals ? (
+                                        <Link to={`/deals?dealId=${lead.convertedToDealId}`} className="btn sm ghost">Open</Link>
+                                    ) : null}
+                                </div>
+                            </li>
+                        </ul>
+                    </Card>
                 </div>
 
-                {isMobile && (
-                    <div className="sticky top-[78px] z-20 -mx-1 overflow-x-auto rounded-2xl bg-card px-1 py-2 shadow-sm backdrop-blur">
-                        <div className="flex gap-2 px-1">
-                            {[
-                                { id: "overview", label: "Info" },
-                                { id: "notes", label: "Notes" },
-                                { id: "activity", label: "Activity" },
-                            ].map((tab) => (
-                                <Button
-                                    key={tab.id}
-                                    type="button"
-                                    variant={activeTab === tab.id ? "default" : "outline"}
-                                    size="sm"
-                                    className={activeTab === tab.id ? "bg-primary hover:bg-primary" : ""}
-                                    onClick={() => scrollToSection(tab.id as "overview" | "notes" | "activity")}
-                                >
-                                    {tab.label}
-                                </Button>
+                <div className="lp-cards">
+                    <Card d={240}>
+                        <CardHead title="Company & sales need" sub={lead.industry || "What they need and how big they are"} />
+                        <dl className="lp-kv">
+                            {kvItems([
+                                { l: "Company address", v: companyAddress },
+                                { l: "Industry", v: lead.industry },
+                                { l: "Company size", v: lead.companySize },
+                                { l: "Sales need", v: lead.productInterest },
+                                { l: "Buying urgency", v: lead.urgencyLevel },
+                                { l: "Current solution", v: lead.currentSolution },
+                                { l: "Users / seats", v: lead.numberOfUsers != null ? String(lead.numberOfUsers) : undefined },
+                                { l: "Preferred contact", v: lead.preferredContactMethod },
+                            ])}
+                        </dl>
+                        {lead.useCase ? <div className="lp-quote"><small>Use case</small><p>{lead.useCase}</p></div> : null}
+                        {lead.issueDescription ? <div className="lp-quote"><small>Pain points</small><p>{lead.issueDescription}</p></div> : null}
+                    </Card>
+
+                    <Card d={300}>
+                        <CardHead title="Qualification & budget" sub="What has been confirmed so far" />
+                        <div className="lp-chips">
+                            {[{ k: lead.confirmedName, l: "Name" }, { k: lead.confirmedPhone, l: "Phone" }, { k: lead.confirmedEmail, l: "Email" }, { k: lead.confirmedAddress, l: "Address" }].map((item) => (
+                                <Chip key={item.l} tone={item.k ? "green" : "muted"}>
+                                    <TplIcon name={item.k ? "check" : "close"} size={11} /> {item.l}
+                                </Chip>
                             ))}
                         </div>
-                    </div>
-                )}
+                        <dl className="lp-kv">
+                            {kvItems([
+                                { l: "Budget range", v: lead.budgetRange },
+                                { l: "Timeline", v: lead.workTimeline },
+                                { l: "Decision maker?", v: lead.isDecisionMaker },
+                                { l: "Subscription approved?", v: lead.financingNeeded },
+                                { l: "Evaluating vendors?", v: lead.gettingOtherQuotes },
+                                { l: "# Vendors", v: lead.numberOfOtherQuotes != null ? String(lead.numberOfOtherQuotes) : undefined },
+                                { l: "Top priority", v: lead.topPriority },
+                                { l: "Procurement review?", v: lead.isHOA },
+                                { l: "Procurement notes", v: lead.hoaRestrictions },
+                            ])}
+                        </dl>
+                    </Card>
 
-                {/* ═══════════ CARD GRID ═══════════ */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <Card d={360}>
+                        <CardHead title="Sales assessment" sub="Score, next step and follow-up" />
+                        <dl className="lp-kv">
+                            {kvItems([
+                                { l: "Lead score", v: formatLeadScore(lead.leadScore, lead.leadScoreScale) },
+                                { l: "Next step", v: lead.nextStep },
+                                { l: "Follow-up", v: lead.followUpDateTime ? formatDate(lead.followUpDateTime) : undefined },
+                            ])}
+                        </dl>
+                        {lead.disqualifiedReason ? <TplNotice tone="red">Disqualified: {lead.disqualifiedReason}</TplNotice> : null}
+                        {lead.qualificationCallNotes ? <div className="lp-quote"><small>Qualification notes</small><p>{lead.qualificationCallNotes}</p></div> : null}
+                    </Card>
 
-                    {/* CARD 1: Contact & Lead Info */}
-                    <div ref={infoSectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 200ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><User size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Contact Information</h3></div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                            {[
-                                { l: "Full Name", v: fullName }, { l: "Email", v: lead.email, href: lead.email ? `mailto:${lead.email}` : undefined },
-                                { l: "Phone", v: lead.phone, href: lead.phone ? `tel:${lead.phone}` : undefined }, { l: "Secondary Phone", v: lead.secondaryPhone },
-                                { l: "Company", v: lead.companyName }, { l: "Job Title", v: lead.jobTitle },
-                                { l: "Location", v: lead.location }, { l: "Website", v: lead.website, href: lead.website || undefined },
-                                { l: "Preferred Contact", v: lead.preferredContactMethod }, { l: "Best Time", v: lead.bestTimeToContact },
-                                { l: "Champion / Influencer", v: lead.spouseCoOwnerName }, { l: "Assigned To", v: ownerName },
-                                { l: "Lead Owner", v: sourcingOwnerName }, { l: "Created By", v: creatorName },
-                            ].filter(r => r.v).map((r, i) => (
-                                <div key={i} className="py-1"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{r.l}</p>
-                                    {r.href ? <a href={r.href} className="text-primary hover:underline font-medium text-sm" target={r.href.startsWith('http') ? '_blank' : undefined} rel={r.href.startsWith('http') ? 'noreferrer' : undefined}>{r.v}</a> : <p className="font-medium text-foreground">{r.v}</p>}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* CARD 2: Company & Sales Need */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 280ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/15 flex items-center justify-center"><Building2 size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Company & Sales Need</h3></div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-                            {[
-                                { l: "Company Address", v: companyAddress }, { l: "Industry", v: lead.industry },
-                                { l: "Company Size", v: lead.companySize }, { l: "Sales Need", v: lead.productInterest },
-                                { l: "Buying Urgency", v: lead.urgencyLevel }, { l: "Current Solution", v: lead.currentSolution },
-                                { l: "Users / Seats", v: lead.numberOfUsers != null ? String(lead.numberOfUsers) : undefined },
-                                { l: "Preferred Contact", v: lead.preferredContactMethod },
-                            ].filter(r => r.v).map((r, i) => (
-                                <div key={i} className="py-1"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium">{r.l}</p><p className="font-medium text-foreground">{r.v}</p></div>
-                            ))}
-                        </div>
-                        {lead.useCase && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Use Case</p><p className="text-sm text-foreground bg-background p-3 rounded-lg">{lead.useCase}</p></div>}
-                        {lead.issueDescription && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Pain Points</p><p className="text-sm text-foreground bg-background p-3 rounded-lg">{lead.issueDescription}</p></div>}
-                    </div>
-
-                    {/* CARD 3: Qualification & Budget */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 360ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/15 flex items-center justify-center"><ClipboardList size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Qualification & Budget</h3></div>
-                        </div>
-                        {/* Verification badges */}
-                        <div className="flex flex-wrap gap-2 mb-3">
-                            {[{ k: lead.confirmedName, l: "Name" }, { k: lead.confirmedPhone, l: "Phone" }, { k: lead.confirmedEmail, l: "Email" }, { k: lead.confirmedAddress, l: "Address" }].map(item => (
-                                <span key={item.l} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${item.k ? "bg-success/10 text-success" : "bg-subtle text-muted-foreground"}`}>
-                                    {item.k ? <CheckCircle2 size={10} /> : <X size={10} />}{item.l}
-                                </span>
-                            ))}
-                        </div>
-                        <div className="space-y-0">
-                            {[
-                                { l: "Budget Range", v: lead.budgetRange }, { l: "Timeline", v: lead.workTimeline },
-                                { l: "Decision Maker?", v: lead.isDecisionMaker }, { l: "Subscription Approved?", v: lead.financingNeeded },
-                                { l: "Evaluating Vendors?", v: lead.gettingOtherQuotes }, { l: "# Vendors", v: lead.numberOfOtherQuotes != null ? String(lead.numberOfOtherQuotes) : undefined },
-                                { l: "Top Priority", v: lead.topPriority }, { l: "Procurement Review?", v: lead.isHOA },
-                                { l: "Procurement Notes", v: lead.hoaRestrictions },
-                            ].filter(r => r.v).map((r, i, arr) => (
-                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-border' : ''}`}>
-                                    <span className="text-xs text-muted-foreground">{r.l}</span><span className="text-sm font-medium text-foreground">{r.v}</span>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-
-                    {/* CARD 4: Sales Assessment */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 440ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center"><Shield size={14} className="text-[#DB2777]" /></div><h3 className="text-sm font-semibold text-foreground">Sales Assessment</h3></div>
-                        </div>
-                        <div className="space-y-0">
-                            {[
-                                { l: "Lead Score", v: formatLeadScore(lead.leadScore, lead.leadScoreScale) },
-                                { l: "Next Step", v: lead.nextStep }, { l: "Follow-Up", v: lead.followUpDateTime ? formatDate(lead.followUpDateTime) : undefined },
-                            ].filter(r => r.v).map((r, i, arr) => (
-                                <div key={i} className={`flex items-center justify-between py-2.5 ${i < arr.length - 1 ? 'border-b border-dashed border-border' : ''}`}>
-                                    <span className="text-xs text-muted-foreground">{r.l}</span><span className="text-sm font-medium text-foreground">{r.v}</span>
-                                </div>
-                            ))}
-                        </div>
-                        {lead.disqualifiedReason && <div className="mt-3 p-2 rounded-lg bg-destructive/15 text-xs text-destructive font-medium">⚠️ Disqualified: {lead.disqualifiedReason}</div>}
-                        {lead.qualificationCallNotes && <div className="mt-3 pt-3 border-t border-border"><p className="text-[10px] text-muted-foreground uppercase tracking-wider font-medium mb-1">Qualification Notes</p><p className="text-sm text-foreground bg-background p-3 rounded-lg whitespace-pre-wrap">{lead.qualificationCallNotes}</p></div>}
-                    </div>
-
-                    {/* CARD 5: Related Deals */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 520ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><DollarSign size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Related Deals</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{relatedProjects.length}</span></div>
-                            <button onClick={() => navigate('/deals')} className="text-xs font-medium text-primary hover:text-primary">View All →</button>
-                        </div>
-                        {loadingProjects ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
-                            relatedProjects.length === 0 ? <div className="text-center py-8"><DollarSign size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No deals linked to this lead yet</p></div> :
-                                <div className="space-y-2">{relatedProjects.slice(0, 4).map((project: any) => {
-                                    const status = String(project.status || 'PENDING').toUpperCase();
-                                    const statusColor = status === 'COMPLETED' ? 'bg-success/10 text-success' : status === 'ON_HOLD' ? 'bg-warning/15 text-warning' : status === 'CANCELLED' ? 'bg-destructive/15 text-destructive' : 'bg-info/15 text-info';
+                    <Card d={420}>
+                        <CardHead title="Related deals" sub={`${relatedProjects.length} linked`}>
+                            <button type="button" className="btn sm ghost" onClick={() => navigate("/deals")}>View all</button>
+                        </CardHead>
+                        {listState(loadingProjects, relatedProjects.length, "board", "No deals linked to this lead yet") ?? (
+                            <ul className="lp-rows">
+                                {relatedProjects.slice(0, 4).map((project: any) => {
+                                    const status = String(project.status || "PENDING").toUpperCase();
                                     const value = Number(project.contractValue || project.budget || 0);
                                     return (
-                                        <div key={project.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-background transition-colors cursor-pointer" onClick={() => navigate(`/deals?dealId=${project.id}`)}>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-sm font-medium text-foreground truncate">{project.name}</p>
-                                                <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                                    {project.projectNumber && <span>{project.projectNumber}</span>}
-                                                    {value > 0 && <span>{formatCurrency(value)}</span>}
-                                                    {project._count?.projectTasks ? <span>{project._count.projectTasks} tasks</span> : null}
-                                                </div>
-                                            </div>
-                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusColor}`}>{status.replace(/_/g, ' ')}</span>
-                                        </div>
+                                        <li key={project.id}>
+                                            <button type="button" className="lp-row" onClick={() => navigate(`/deals?dealId=${project.id}`)}>
+                                                <span>
+                                                    <strong>{project.name}</strong>
+                                                    <small>{[project.projectNumber, value > 0 ? formatCurrency(value) : null, project._count?.projectTasks ? `${project._count.projectTasks} tasks` : null].filter(Boolean).join(" · ")}</small>
+                                                </span>
+                                                <Chip tone={status === "COMPLETED" ? "green" : status === "ON_HOLD" ? "amber" : status === "CANCELLED" ? "red" : "blue"}>{status.replace(/_/g, " ")}</Chip>
+                                            </button>
+                                        </li>
                                     );
-                                })}</div>}
-                    </div>
+                                })}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 6: Related Tasks */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 600ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-accent/5 flex items-center justify-center"><CheckSquare size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Deal Tasks</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{relatedTasks.length}</span></div>
-                            <button onClick={() => navigate('/tasks')} className="text-xs font-medium text-primary hover:text-primary">{openRelatedTasks} open</button>
-                        </div>
-                        {loadingTasks ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
-                            relatedTasks.length === 0 ? <div className="text-center py-8"><CheckSquare size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No deal tasks linked to this lead yet</p></div> :
-                                <div className="space-y-2">{relatedTasks.slice(0, 4).map((task: any) => (
-                                    <div key={task.id} className="py-2 px-2 rounded-lg hover:bg-background transition-colors">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <p className="text-sm font-medium text-foreground truncate">{task.title}</p>
-                                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${String(task.status || '').toUpperCase() === 'DONE' ? 'bg-success/10 text-success' : 'bg-info/15 text-info'}`}>{String(task.status || 'TODO').replace(/_/g, ' ')}</span>
+                    <Card d={480}>
+                        <CardHead title="Deal tasks" sub={`${relatedTasks.length} linked`}>
+                            <button type="button" className="btn sm ghost" onClick={() => navigate("/tasks")}>{openRelatedTasks} open</button>
+                        </CardHead>
+                        {listState(loadingTasks, relatedTasks.length, "checkCircle", "No deal tasks linked to this lead yet") ?? (
+                            <ul className="lp-rows">
+                                {relatedTasks.slice(0, 4).map((task: any) => (
+                                    <li key={task.id}>
+                                        <div className="lp-row">
+                                            <span>
+                                                <strong>{task.title}</strong>
+                                                <small>{[task.project?.name, task.dueDate ? `Due ${formatDate(task.dueDate)}` : null].filter(Boolean).join(" · ")}</small>
+                                            </span>
+                                            <Chip tone={String(task.status || "").toUpperCase() === "DONE" ? "green" : "blue"}>{String(task.status || "TODO").replace(/_/g, " ")}</Chip>
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                            {task.project?.name && <span>{task.project.name}</span>}
-                                            {task.dueDate && <span>Due {formatDate(task.dueDate)}</span>}
-                                        </div>
-                                    </div>
-                                ))}</div>}
-                    </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 7: Quotes */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 680ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/10 flex items-center justify-center"><FileText size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Quotes</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{quotes.length}</span></div>
-                            <button onClick={() => navigate('/quotes')} className="text-xs font-medium text-primary hover:text-primary">View All →</button>
-                        </div>
-                        {loadingQuotes ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
-                            quotes.length === 0 ? <div className="text-center py-8"><FileText size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No quotes linked to this lead yet</p></div> :
-                                <div className="space-y-2">{quotes.slice(0, 4).map((quote: any) => (
-                                    <div key={quote.id} className="flex items-center justify-between py-2 px-2 rounded-lg hover:bg-background transition-colors cursor-pointer" onClick={() => navigate('/quotes')}>
-                                        <div className="min-w-0 flex-1">
-                                            <p className="text-sm font-medium text-foreground truncate">{quote.quoteNumber}</p>
-                                            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                                <span>{formatCurrency(quote.total)}</span>
-                                                {quote.validUntil && <span>Valid until {formatDate(quote.validUntil)}</span>}
-                                            </div>
-                                        </div>
-                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-primary/10 text-primary">{String(quote.status || 'DRAFT').replace(/_/g, ' ')}</span>
-                                    </div>
-                                ))}</div>}
-                    </div>
+                    <Card d={540}>
+                        <CardHead title="Quotes" sub={`${quotes.length} linked`}>
+                            <button type="button" className="btn sm ghost" onClick={() => navigate("/quotes")}>View all</button>
+                        </CardHead>
+                        {listState(loadingQuotes, quotes.length, "file", "No quotes linked to this lead yet") ?? (
+                            <ul className="lp-rows">
+                                {quotes.slice(0, 4).map((quote: any) => (
+                                    <li key={quote.id}>
+                                        <button type="button" className="lp-row" onClick={() => navigate(`/proposals?quoteId=${encodeURIComponent(String(quote.id))}`)}>
+                                            <span>
+                                                <strong>{quote.quoteNumber}</strong>
+                                                <small>{[formatCurrency(quote.total), quote.validUntil ? `Valid until ${formatDate(quote.validUntil)}` : null].filter(Boolean).join(" · ")}</small>
+                                            </span>
+                                            <Chip tone="accent">{String(quote.status || "DRAFT").replace(/_/g, " ")}</Chip>
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 8: Emails */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 760ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/10 flex items-center justify-center"><Mail size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Emails</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{emails.length}</span></div>
-                            <button onClick={() => navigate('/letterbox')} className="text-xs font-medium text-primary hover:text-primary">Open Zodo Mail →</button>
-                        </div>
-                        {loadingEmails ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
-                            emails.length === 0 ? <div className="text-center py-8"><Mail size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No mailbox emails linked to this lead yet</p></div> :
-                                <div className="space-y-2">{emails.slice(0, 4).map((email: any) => (
-                                    <div key={email.id} className="py-2 px-2 rounded-lg hover:bg-background transition-colors">
-                                        <div className="flex items-center justify-between gap-2">
-                                            <p className="text-sm font-medium text-foreground truncate">{email.subject || "(No subject)"}</p>
-                                            {!email.isRead && <span className="w-2 h-2 rounded-full bg-primary flex-shrink-0" />}
+                    <Card d={600}>
+                        <CardHead title="Emails" sub={`${emails.length} linked`}>
+                            <button type="button" className="btn sm ghost" onClick={() => navigate("/mail")}>Open Zodo Mail</button>
+                        </CardHead>
+                        {listState(loadingEmails, emails.length, "mail", "No mailbox emails linked to this lead yet") ?? (
+                            <ul className="lp-rows">
+                                {emails.slice(0, 4).map((email: any) => (
+                                    <li key={email.id}>
+                                        <div className="lp-row">
+                                            <span>
+                                                <strong>{email.subject || "(No subject)"}</strong>
+                                                <small>{email.fromAddress || email.fromName || "Unknown sender"}</small>
+                                            </span>
+                                            {!email.isRead ? <i className="lp-dot" style={{ background: "var(--accent)", borderRadius: 99 }} /> : null}
+                                            <em>{timeAgo(email.sentAt || email.receivedAt || email.createdAt)}</em>
                                         </div>
-                                        <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                                            <span className="truncate">{email.fromAddress || email.fromName || "Unknown sender"}</span>
-                                            <span>{timeAgo(email.sentAt || email.receivedAt || email.createdAt)}</span>
-                                        </div>
-                                    </div>
-                                ))}</div>}
-                    </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 11: Documents */}
-                    <div className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1000ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center"><FolderOpen size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Documents</h3><span className="text-xs bg-subtle text-muted-foreground px-2 py-0.5 rounded-full font-medium">{documents.length}</span></div>
-                        </div>
-                        {loadingDocs ? <div className="flex justify-center py-8"><Loader2 className="animate-spin text-primary" size={20} /></div> :
-                            documents.length === 0 ? <div className="text-center py-8"><FolderOpen size={24} className="text-border mx-auto mb-2" /><p className="text-xs text-muted-foreground">No documents linked to this lead yet</p></div> :
-                                <div className="space-y-2">{documents.slice(0, 4).map((doc: any) => {
-                                    const ext = doc.extension || doc.name?.split('.').pop() || '';
-                                    const sizeKb = doc.size ? (Number(doc.size) / 1024).toFixed(1) : '—';
+                    <Card d={660}>
+                        <CardHead title="Documents" sub={`${documents.length} files`} />
+                        {listState(loadingDocs, documents.length, "file", "No documents linked to this lead yet") ?? (
+                            <ul className="lp-rows">
+                                {documents.slice(0, 4).map((doc: any) => {
+                                    const ext = doc.extension || doc.name?.split(".").pop() || "";
+                                    const sizeKb = doc.size ? (Number(doc.size) / 1024).toFixed(1) : "—";
                                     return (
-                                        <div key={doc.id} className="flex items-center gap-3 py-2 px-2 rounded-lg hover:bg-background transition-colors">
-                                            <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                                                <FileText size={14} className="text-primary" />
+                                        <li key={doc.id}>
+                                            <div className="lp-row">
+                                                <span className="lp-ic"><TplIcon name="file" size={16} /></span>
+                                                <span>
+                                                    <strong>{doc.originalName || doc.name}</strong>
+                                                    <small>{sizeKb} KB · {String(ext).toUpperCase()} · {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : ""}</small>
+                                                </span>
+                                                <a href={getDownloadUrl(doc.id)} target="_blank" rel="noreferrer" className="icon-btn sm" aria-label={`Download ${doc.originalName || doc.name}`}>
+                                                    <TplIcon name="download" size={15} />
+                                                </a>
                                             </div>
-                                            <div className="flex-1 min-w-0">
-                                                <p className="text-sm font-medium text-foreground truncate">{doc.originalName || doc.name}</p>
-                                                <p className="text-[10px] text-muted-foreground">{sizeKb} KB · {String(ext).toUpperCase()} · {doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : ''}</p>
-                                            </div>
-                                            <a href={getDownloadUrl(doc.id)} target="_blank" rel="noreferrer" className="text-primary hover:text-primary p-1"><Download size={14} /></a>
-                                        </div>
+                                        </li>
                                     );
-                                })}</div>}
-                    </div>
+                                })}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 12: Notes */}
-                    <div ref={notesSectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1080ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-warning/10 flex items-center justify-center"><FileText size={14} className="text-warning" /></div><h3 className="text-sm font-semibold text-foreground">Notes</h3></div>
+                    <Card d={720}>
+                        <div ref={notesSectionRef}>
+                            <CardHead title="Notes" sub={`${notes.length} note${notes.length === 1 ? "" : "s"}`} />
                         </div>
-                        <div className="bg-background p-3 rounded-lg mb-3 border border-border">
-                            <Textarea placeholder="Type your note here..." className="resize-none min-h-[60px] bg-card text-sm" value={newNote} onChange={(e) => setNewNote(e.target.value)} disabled={!canUpdateLeads} />
-                            <div className="flex justify-end mt-2"><Button size="sm" className="bg-primary text-primary-foreground hover:bg-primary text-xs" onClick={handleAddNote} disabled={!canUpdateLeads || !newNote.trim() || isSavingNote}>{isSavingNote && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}Save Note</Button></div>
+                        <div className="lp-note-box">
+                            <textarea className="input" placeholder="Type your note here…" value={newNote} onChange={(e) => setNewNote(e.target.value)} disabled={!canUpdateLeads} rows={3} />
+                            <button type="button" className="btn sm accent" onClick={handleAddNote} disabled={!canUpdateLeads || !newNote.trim() || isSavingNote}>
+                                {isSavingNote ? "Saving…" : "Save note"}
+                            </button>
                         </div>
-                        {notes.length === 0 ? <p className="text-center text-xs text-muted-foreground py-4">No notes yet</p> :
-                            <div className="space-y-2 max-h-[200px] overflow-y-auto">{notes.map(note => (
-                                <div key={note.id} className="bg-warning/10 p-3 rounded-lg border border-warning/50"><p className="text-sm text-foreground whitespace-pre-wrap">{getVisibleLeadNotes(note.content)}</p><p className="text-[10px] text-muted-foreground mt-1">{note.author} · {note.date}</p></div>
-                            ))}</div>}
-                    </div>
+                        {notes.length === 0 ? (
+                            <p className="lp-muted">No notes yet</p>
+                        ) : (
+                            <ul className="lp-notes">
+                                {notes.map((note) => (
+                                    <li key={note.id}>
+                                        <p>{getVisibleLeadNotes(note.content)}</p>
+                                        <small>{note.author} · {note.date}</small>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </Card>
 
-                    {/* CARD 13: Activity Timeline */}
-                    <div ref={activitySectionRef} className="bg-card rounded-card border border-border p-5 shadow-card hover:shadow-panel hover:-translate-y-0.5 transition-all" style={{ animation: 'fadeSlideUp 0.4s ease 1160ms both' }}>
-                        <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                            <div className="flex items-center gap-2"><div className="w-7 h-7 rounded-lg bg-info/10 flex items-center justify-center"><Clock size={14} className="text-info" /></div><h3 className="text-sm font-semibold text-foreground">Recent Activity</h3></div>
+                    <Card d={780}>
+                        <div ref={activitySectionRef}>
+                            <CardHead title="Recent activity" sub="Everything that happened on this lead" />
                         </div>
-                        <div className="max-h-[280px] overflow-y-auto -mx-1 px-1"><ActivityTimeline entityType="Lead" entityId={id!} /></div>
-                    </div>
-
-                    {/* Tags card (full width) */}
-                    {lead.tags && lead.tags.length > 0 && (
-                        <div className="bg-card rounded-card border border-border p-5 shadow-card lg:col-span-2" style={{ animation: 'fadeSlideUp 0.4s ease 840ms both' }}>
-                            <div className="flex items-center gap-2 mb-3"><div className="w-7 h-7 rounded-lg bg-success/10 flex items-center justify-center"><Tag size={14} className="text-primary" /></div><h3 className="text-sm font-semibold text-foreground">Tags</h3></div>
-                            <div className="flex flex-wrap gap-2">{lead.tags.map((tag) => <span key={tag.id} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-primary/10 text-primary"><Tag size={10} className="mr-1" />{tag.name}</span>)}</div>
+                        <div className="lp-scroll">
+                            <ActivityTimeline entityType="Lead" entityId={id!} />
                         </div>
-                    )}
+                    </Card>
                 </div>
             </div>
 
-            {isMobile && (
-                <div className="fixed inset-x-4 bottom-4 z-40 grid grid-cols-3 gap-2 rounded-2xl border border-border bg-card p-2 shadow-panel backdrop-blur">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="rounded-xl"
-                        disabled={!lead.phone}
-                        onClick={() => lead.phone && (window.location.href = `tel:${lead.phone}`)}
-                    >
-                        <Phone size={15} className="mr-1.5" />
-                        Call
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="rounded-xl"
-                        disabled={!lead.email}
-                        onClick={() => setShowComposeEmail(true)}
-                    >
-                        <Mail size={15} className="mr-1.5" />
-                        Email
-                    </Button>
-                    {canUpdateLeads && <Button
-                        type="button"
-                        className="rounded-xl bg-primary hover:bg-primary"
-                        onClick={() => navigate("/leads", { state: { editLeadId: lead.id } })}
-                    >
-                        <Pencil size={15} className="mr-1.5" />
-                        Edit
-                    </Button>}
+            {isMobile ? (
+                <div className="bulkbar lp-mobile-bulk">
+                    <button type="button" className="btn sm outline" disabled={!lead.phone} onClick={() => lead.phone && (window.location.href = `tel:${lead.phone}`)}>
+                        <TplIcon name="phone" size={15} /> Call
+                    </button>
+                    <button type="button" className="btn sm outline" disabled={!lead.email} onClick={() => setShowComposeEmail(true)}>
+                        <TplIcon name="mail" size={15} /> Email
+                    </button>
+                    {canUpdateLeads ? (
+                        <button type="button" className="btn sm accent" onClick={() => navigate("/leads", { state: { editLeadId: lead.id } })}>
+                            <TplIcon name="edit" size={15} /> Edit
+                        </button>
+                    ) : null}
                 </div>
-            )}
+            ) : null}
 
             {/* Convert Dialog */}
             {showConvertDialog && lead && (
@@ -1406,7 +1429,7 @@ const LeadDetailPage = () => {
                 leadId={lead.id}
                 onSent={fetchEmails}
             />
-        </div>
+        </TplPage>
     );
 };
 

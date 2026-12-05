@@ -1,0 +1,188 @@
+/* Deals — CRM-only parts that the Planora template Deals page has no class for.
+   Everything else on the page uses the template's own classes (pages-deals.css,
+   modals.css, ui.css). Values follow the template's scale and tokens. */
+
+/* next action line on a deal card */
+.pl-tpl .dl-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pl-tpl .dl-next span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-tpl .dl-next svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.pl-tpl .dl-next.is-empty {
+  color: var(--muted);
+}
+.pl-tpl .dl-next.is-empty svg {
+  color: var(--muted);
+}
+
+/* unassigned owner mark */
+.pl-tpl .avatar.dl-unassigned {
+  background: var(--soft);
+  color: var(--muted);
+}
+
+/* active filter chips under the toolbar */
+.pl-tpl .dl-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+}
+.pl-tpl .dl-filters .filter-chip {
+  padding: 0 12px;
+}
+
+/* filter popover */
+.pl-tpl .pop.dl-filter-pop {
+  padding: 16px;
+}
+.pl-tpl .dl-filter-pop .seg {
+  width: 100%;
+}
+.pl-tpl .dl-filter-pop .seg button {
+  flex: 1;
+}
+.pl-tpl .dl-filter-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* list cells */
+.pl-tpl .dl-prob {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+.pl-tpl .dl-prob .progress {
+  flex: 1;
+}
+.pl-tpl .dl-prob b {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.pl-tpl .dl-links {
+  display: inline-flex;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.pl-tpl .dl-links span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.pl-tpl .pager .dl-gap {
+  min-width: 20px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* group view: one card per stage, rows in the template's drawer-list style */
+.pl-tpl .dl-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.pl-tpl .dl-group {
+  position: relative;
+  display: grid;
+  gap: 14px;
+  padding: 20px 16px 16px;
+  border-radius: 24px;
+}
+.pl-tpl .dl-group::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22px;
+  right: 22px;
+  height: 4px;
+  border-radius: 0 0 6px 6px;
+  background: var(--sc);
+}
+.pl-tpl .dr-deals .logo,
+.pl-tpl .dr-deals .avatar {
+  flex: none;
+}
+.pl-tpl .dr-deals .dl-group-val {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+.pl-tpl .dr-deals .dl-group-val b {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.pl-tpl .dr-deals .dl-group-val small.is-late {
+  color: var(--red);
+  font-weight: 650;
+}
+
+/* static (non-clickable) rows in drawer lists */
+.pl-tpl .dr-deals .dl-static {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+.pl-tpl .dr-deals b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pl-tpl .dl-linked-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.pl-tpl .dl-linked-empty.is-alert {
+  color: var(--red);
+}
+.pl-tpl .dl-timeline {
+  min-width: 0;
+}
+
+/* inline notice (load errors, permission and linked-record problems) */
+.pl-tpl .dl-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
+  border-radius: 14px;
+  background: var(--amber-bg);
+  color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+  font-size: 13px;
+  font-weight: 650;
+}
+.pl-tpl .dl-notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .pl-tpl .dl-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

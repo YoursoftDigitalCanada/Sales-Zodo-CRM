@@ -7,13 +7,9 @@ import { extractApiArray } from "@/types/api";
 import { getUsers } from "@/features/users";
 import { useNavigate, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { AiInsightBadge, getTaskInsights } from "@/components/ai/AiInsightBadge";
-import { motion, AnimatePresence, Reorder } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
@@ -26,15 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
-  DropdownMenuLabel,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -58,97 +45,43 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
-  CheckSquare,
-  Square,
   CheckCircle2,
   Circle,
   Clock,
   Calendar as CalendarIcon,
-  CalendarDays,
   CalendarClock,
   Plus,
   Search,
-  Filter,
-  SortAsc,
-  SortDesc,
-  MoreHorizontal,
-  MoreVertical,
-  Eye,
   Pencil,
   Trash2,
-  Copy,
   Check,
   X,
-  ChevronRight,
-  ChevronDown,
-  ChevronUp,
-  LayoutGrid,
-  List,
-  Columns,
   Flag,
   Tag,
-  Paperclip,
   MessageSquare,
   Users,
-  User,
-  UserPlus,
   Star,
-  StarOff,
-  Bell,
-  BellOff,
   Repeat,
-  ArrowRight,
-  ArrowUpRight,
-  ArrowDownRight,
   RefreshCw,
   Play,
-  Pause,
-  RotateCcw,
   Target,
-  Zap,
-  Sparkles,
-  Flame,
-  AlertCircle,
-  AlertTriangle,
-  Info,
-  CheckCheck,
-  ListTodo,
-  ListChecks,
-  KanbanSquare,
-  GripVertical,
   Briefcase,
   FolderOpen,
   FileText,
-  Hash,
-  AtSign,
-  Link as LinkIcon,
   ExternalLink,
-  Download,
-  Upload,
-  Settings,
   Inbox,
-  Send,
-  Archive,
   type LucideIcon,
 } from "lucide-react";
 import { format } from "date-fns";
-import "./tasks-reference.css";
+import Icon from "@/components/planora/tpl/Icon";
+import { AvatarStack, Card, Checkbox as TplCheckbox, Chip, CountUp, Empty, Menu, MenuItem, PageHead, Popover as TplPopover, Priority, Progress as TplProgress, Ring, SearchInput, Segmented, Select as TplSelect } from "@/components/planora/tpl/ui";
+import { cx, dateShort, duration, hueOf, until } from "@/components/planora/tpl/format";
+import { useNow } from "@/components/planora/tpl/hooks";
+import "./Tasks.css";
 import { CoachMark } from "@/features/guidance/CoachMark";
 
 // ============================================
@@ -271,10 +204,6 @@ const DEFAULT_TASK_CATEGORY = "follow_up";
 
 const formatDate = (date: Date): string => {
   return format(date, "MMM d, yyyy");
-};
-
-const formatShortDate = (date: Date): string => {
-  return format(date, "MMM d");
 };
 
 const formatTime = (minutes: number): string => {
@@ -453,870 +382,6 @@ const getSubtaskProgress = (subtasks?: SubTask[]): number => {
 };
 
 // ============================================
-// STAT CARD COMPONENT
-// ============================================
-
-const StatCard = ({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-  color,
-  trend,
-  delay = 0,
-}: {
-  title: string;
-  value: number | string;
-  subtitle?: string;
-  icon: LucideIcon;
-  color: string;
-  trend?: { value: number; label: string };
-  delay?: number;
-}) => {
-  const tone = title === "Total Tasks" ? "purple" : title === "To Do" || title === "Completed" ? "green" : title === "In Progress" ? "blue" : "red";
-  const ring = title === "To Do" || title === "In Progress";
-  const line = title === "To Do" || title === "In Progress" || title === "Overdue";
-  const squiggle = title === "Total Tasks" || title === "Completed";
-  return (
-    <motion.article initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay }} className="tk-stat-card">
-      <div className="tk-stat-top">
-        <span className={`tk-stat-icon ${tone}`}><Icon size={16} strokeWidth={2.2} /></span>
-        <div className="tk-stat-text">
-          <span className="tk-stat-title">{title}</span>
-          <strong className="tk-stat-value">{value}</strong>
-          {subtitle && <span className="tk-stat-sub">{subtitle}</span>}
-          {trend && <span className="tk-stat-trend"><ArrowUpRight size={11} />{Math.abs(trend.value)}% {trend.label}</span>}
-        </div>
-        {ring && <svg className="tk-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16" fill="none" stroke="#e9e9f2" strokeWidth="3.5"/><circle cx="20" cy="20" r="16" fill="none" stroke={color} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={title === "To Do" ? "75 100" : "28 100"} transform="rotate(-90 20 20)"/></svg>}
-      </div>
-      {line && <span className={`tk-line ${tone}`} />}
-      {squiggle && <svg className="tk-squiggle" viewBox="0 0 200 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 Q 10 2 20 8 T 40 8 T 60 8 T 80 8 T 100 8 T 120 8 T 140 8 T 160 8 T 180 8 T 200 8" fill="none" stroke={color} strokeWidth="2"/></svg>}
-    </motion.article>
-  );
-};
-
-const TaskOverview = ({
-  tasks,
-  total,
-  todo,
-  inProgress,
-  overdue,
-  completed,
-}: {
-  tasks: Task[];
-  total: number;
-  todo: number;
-  inProgress: number;
-  overdue: number;
-  completed: number;
-}) => {
-  const safeTotal = Math.max(total, 1);
-  const stops = [
-    { label: "To Do", value: todo, color: "#3f8cf3" },
-    { label: "In Progress", value: inProgress, color: "#5b4bd5" },
-    { label: "Overdue", value: overdue, color: "#e5484d" },
-    { label: "Completed", value: completed, color: "#28c76f" },
-  ];
-  const chartStops = [
-    { value: tasks.filter(isOverdue).length, color: "#e5484d" },
-    { value: tasks.filter((task) => task.status === "todo" && !isOverdue(task)).length, color: "#3f8cf3" },
-    { value: tasks.filter((task) => task.status === "in_progress" && !isOverdue(task)).length, color: "#5b4bd5" },
-    { value: tasks.filter((task) => task.status === "backlog" && !isOverdue(task)).length, color: "#8b5cf6" },
-    { value: completed, color: "#28c76f" },
-  ];
-  const chartTotal = Math.max(1, chartStops.reduce((sum, item) => sum + item.value, 0));
-  let cursor = 0;
-  const gradient = total === 0 ? "#e8e8f0 0deg 360deg" : chartStops.map((item) => {
-    const start = cursor;
-    cursor += (item.value / chartTotal) * 360;
-    return `${item.color} ${start}deg ${cursor}deg`;
-  }).join(", ");
-
-  return (
-    <section className="tk-side-card tk-overview">
-      <div className="tk-side-head tk-overview-head">
-        <h2>Task Overview</h2>
-        <span className="tk-mini-select">All Tasks</span>
-      </div>
-      <div className="tk-overview-body">
-        <div className="tk-donut" style={{ "--tk-donut": `conic-gradient(${gradient || "#e8e8f0 0deg 360deg"})` } as React.CSSProperties} role="img" aria-label={`Task overview chart: ${total} tasks`}>
-          <strong className="tk-donut-value">{total}</strong><span className="tk-donut-label">Tasks</span>
-        </div>
-        <ul className="tk-legend">{stops.map((item) => <li key={item.label}><i className="tk-dot" style={{backgroundColor:item.color}}/><span>{item.label}</span><strong className="tk-legend-val">{item.value} ({Math.round((item.value / safeTotal) * 100)}%)</strong></li>)}</ul>
-      </div>
-    </section>
-  );
-};
-
-// ============================================
-// TASK LIST ITEM COMPONENT
-// ============================================
-
-const TaskListItem = ({
-  task,
-  onToggleComplete,
-  onToggleStar,
-  onDuplicate,
-  onArchive,
-  onClick,
-  onEdit,
-  onDelete,
-  canCreate = true,
-  canUpdate = true,
-  canDelete = true,
-}: {
-  task: Task;
-  onToggleComplete: () => void;
-  onToggleStar: () => void;
-  onDuplicate: () => void;
-  onArchive: () => void;
-  onClick: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  canCreate?: boolean;
-  canUpdate?: boolean;
-  canDelete?: boolean;
-}) => {
-  const statusInfo = getStatusInfo(task.status);
-  const priorityInfo = getPriorityInfo(task.priority);
-  const categoryInfo = getCategoryInfo(task.category);
-  const CategoryIcon = categoryInfo.icon;
-  const subtaskProgress = getSubtaskProgress(task.subtasks);
-  const overdue = isOverdue(task);
-  const dueToday = isDueToday(task);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, x: -20 }}
-      whileHover={{ backgroundColor: "hsl(var(--subtle))" }}
-      className={cn(
-        "group flex items-start gap-4 p-4 border-b border-border cursor-pointer transition-all",
-        task.status === "completed" && "opacity-60"
-      )}
-      onClick={onClick}
-    >
-      {/* Checkbox */}
-      <div className="pt-0.5" onClick={(e) => e.stopPropagation()}>
-        <button
-          onClick={onToggleComplete}
-          disabled={!canUpdate}
-          className={cn(
-            "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all",
-            task.status === "completed"
-              ? "bg-success border-success text-foreground"
-              : canUpdate
-                ? "border-border hover:border-primary"
-                : "border-border cursor-default"
-          )}
-        >
-          {task.status === "completed" && <Check size={12} />}
-        </button>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 min-w-0">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            {/* Title & Star */}
-            <div className="flex items-center gap-2">
-              <h3
-                className={cn(
-                  "font-medium text-foreground truncate",
-                  task.status === "completed" && "line-through text-muted-foreground"
-                )}
-              >
-                {task.title}
-              </h3>
-              {canUpdate ? (
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleStar();
-                  }}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity"
-                >
-                  {task.isStarred ? (
-                    <Star size={16} className="text-warning fill-warning" />
-                  ) : (
-                    <Star size={16} className="text-muted-foreground hover:text-warning" />
-                  )}
-                </button>
-              ) : null}
-              {task.isRecurring && (
-                <Repeat size={14} className="text-muted-foreground" />
-              )}
-            </div>
-
-            {/* Meta Info */}
-            <div className="flex items-center flex-wrap gap-3 mt-2">
-              {/* Deal */}
-              {task.project && (
-                <span
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium"
-                  style={{
-                    backgroundColor: `${task.projectColor}15`,
-                    color: task.projectColor,
-                  }}
-                >
-                  <Hash size={10} />
-                  {task.project}
-                </span>
-              )}
-
-              {/* Priority */}
-              <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium"
-                style={{
-                  backgroundColor: priorityInfo.bgColor,
-                  color: priorityInfo.color,
-                }}
-              >
-                <Flag size={10} />
-                {priorityInfo.name}
-              </span>
-
-              {/* Due Date */}
-              {task.dueDate && (
-                <span
-                  className={cn(
-                    "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium",
-                    overdue && "bg-destructive text-destructive",
-                    dueToday && !overdue && "bg-warning text-warning",
-                    !overdue && !dueToday && "bg-subtle text-muted-foreground"
-                  )}
-                >
-                  <CalendarIcon size={10} />
-                  {overdue ? "Overdue" : dueToday ? "Today" : formatShortDate(task.dueDate)}
-                </span>
-              )}
-
-              {/* Subtasks */}
-              {task.subtasks && task.subtasks.length > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <ListChecks size={12} />
-                  {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
-                </span>
-              )}
-
-              {/* Attachments */}
-              {task.attachments && task.attachments > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Paperclip size={12} />
-                  {task.attachments}
-                </span>
-              )}
-
-              {/* Comments */}
-              {task.comments && task.comments > 0 && (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <MessageSquare size={12} />
-                  {task.comments}
-                </span>
-              )}
-            </div>
-
-            {/* AI Insight Badges */}
-            {(() => {
-              const insights = getTaskInsights(task);
-              return insights.length > 0 ? (
-                <div className="flex flex-wrap gap-1 mt-2">
-                  {insights.map((type) => (
-                    <AiInsightBadge key={type} type={type} size="sm" />
-                  ))}
-                </div>
-              ) : null;
-            })()}
-
-            {/* Subtask Progress */}
-            {task.subtasks && task.subtasks.length > 0 && (
-              <div className="mt-2 max-w-[200px]">
-                <Progress value={subtaskProgress} className="h-1.5" />
-              </div>
-            )}
-          </div>
-
-          {/* Right Side */}
-          <div className="flex items-center gap-3">
-            {/* Assignees */}
-            {task.assignees && task.assignees.length > 0 && (
-              <div className="flex -space-x-2">
-                {task.assignees.slice(0, 3).map((assignee) => (
-                  <Avatar key={assignee.id} className="h-7 w-7 border-2 border-card">
-                    <AvatarImage src={assignee.avatar} />
-                    <AvatarFallback className="text-xs bg-border">
-                      {getInitials(assignee.name)}
-                    </AvatarFallback>
-                  </Avatar>
-                ))}
-                {task.assignees.length > 3 && (
-                  <div className="h-7 w-7 rounded-full bg-subtle border-2 border-card flex items-center justify-center text-xs font-medium text-muted-foreground">
-                    +{task.assignees.length - 3}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Actions */}
-            <div
-              className="opacity-0 group-hover:opacity-100 transition-opacity"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
-                    <MoreHorizontal size={16} />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 rounded-md">
-                  <DropdownMenuItem onClick={onClick} className="rounded-md">
-                    <Eye size={14} className="mr-2" /> View Details
-                  </DropdownMenuItem>
-                  {canUpdate ? (
-                    <DropdownMenuItem onClick={onEdit} className="rounded-md">
-                      <Pencil size={14} className="mr-2" /> Edit Task
-                    </DropdownMenuItem>
-                  ) : null}
-                  {canUpdate ? (
-                    <DropdownMenuItem onClick={onToggleStar} className="rounded-md">
-                      <Star size={14} className="mr-2" />
-                      {task.isStarred ? "Remove Star" : "Add Star"}
-                    </DropdownMenuItem>
-                  ) : null}
-                  {canUpdate || canCreate || canDelete ? <DropdownMenuSeparator /> : null}
-                  {canCreate ? (
-                    <DropdownMenuItem onClick={onDuplicate} className="rounded-md">
-                      <Copy size={14} className="mr-2" /> Duplicate
-                    </DropdownMenuItem>
-                  ) : null}
-                  {canUpdate ? (
-                    <DropdownMenuItem onClick={onArchive} className="rounded-md">
-                      <Archive size={14} className="mr-2" /> Archive
-                    </DropdownMenuItem>
-                  ) : null}
-                  {(canDelete && (canUpdate || canCreate)) ? <DropdownMenuSeparator /> : null}
-                  {canDelete ? (
-                    <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive">
-                      <Trash2 size={14} className="mr-2" /> Delete
-                    </DropdownMenuItem>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
-// ============================================
-// TASK CARD COMPONENT (GRID VIEW)
-// ============================================
-
-const TaskCard = ({
-  task,
-  onToggleComplete,
-  onToggleStar,
-  onClick,
-  onEdit,
-  onDelete,
-  canUpdate = true,
-  canDelete = true,
-  delay = 0,
-}: {
-  task: Task;
-  onToggleComplete: () => void;
-  onToggleStar: () => void;
-  onClick: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-  canUpdate?: boolean;
-  canDelete?: boolean;
-  delay?: number;
-}) => {
-  const statusInfo = getStatusInfo(task.status);
-  const priorityInfo = getPriorityInfo(task.priority);
-  const categoryInfo = getCategoryInfo(task.category);
-  const CategoryIcon = categoryInfo.icon;
-  const subtaskProgress = getSubtaskProgress(task.subtasks);
-  const overdue = isOverdue(task);
-  const dueToday = isDueToday(task);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay }}
-      whileHover={{ y: -4 }}
-      className={cn(
-        "relative bg-card rounded-md border overflow-hidden transition-all group cursor-pointer",
-        task.status === "completed"
-          ? "border-border opacity-70"
-          : "border-border hover:border-primary/30 hover:shadow-lg "
-      )}
-      onClick={onClick}
-    >
-      {/* Priority Indicator */}
-      <div
-        className="absolute top-0 left-0 right-0 h-1"
-        style={{ backgroundColor: priorityInfo.color }}
-      />
-
-      {/* Actions */}
-      <div
-        className="absolute top-3 right-3 z-10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {canUpdate ? (
-          <button
-            onClick={onToggleStar}
-            className="p-1.5 rounded-md bg-card backdrop-blur-sm hover:bg-card"
-          >
-            {task.isStarred ? (
-              <Star size={14} className="text-warning fill-warning" />
-            ) : (
-              <Star size={14} className="text-muted-foreground" />
-            )}
-          </button>
-        ) : null}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md bg-card backdrop-blur-sm hover:bg-card">
-              <MoreHorizontal size={14} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-44 rounded-md">
-            <DropdownMenuItem onClick={onClick} className="rounded-md text-sm">
-              <Eye size={14} className="mr-2" /> View
-            </DropdownMenuItem>
-            {canUpdate ? (
-              <DropdownMenuItem onClick={onEdit} className="rounded-md text-sm">
-                <Pencil size={14} className="mr-2" /> Edit
-              </DropdownMenuItem>
-            ) : null}
-            {canDelete ? <DropdownMenuSeparator /> : null}
-            {canDelete ? (
-              <DropdownMenuItem onClick={onDelete} className="rounded-md text-sm text-destructive">
-                <Trash2 size={14} className="mr-2" /> Delete
-              </DropdownMenuItem>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-
-      <div className="p-4 pt-5">
-        {/* Deal & Category */}
-        <div className="flex items-center gap-2 mb-3">
-          {task.project && (
-            <span
-              className="text-xs font-medium px-2 py-0.5 rounded-md"
-              style={{
-                backgroundColor: `${task.projectColor}15`,
-                color: task.projectColor,
-              }}
-            >
-              {task.project}
-            </span>
-          )}
-          <span
-            className="text-xs font-medium px-2 py-0.5 rounded-md"
-            style={{
-              backgroundColor: `${categoryInfo.color}15`,
-              color: categoryInfo.color,
-            }}
-          >
-            <CategoryIcon size={10} className="inline mr-1" />
-            {categoryInfo.name}
-          </span>
-        </div>
-
-        {/* Title */}
-        <div className="flex items-start gap-3 mb-3">
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleComplete();
-            }}
-            className={cn(
-              "w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0 mt-0.5",
-              task.status === "completed"
-                ? "bg-success border-success text-foreground"
-                : "border-border hover:border-primary"
-            )}
-          >
-            {task.status === "completed" && <Check size={12} />}
-          </button>
-          <h3
-            className={cn(
-              "font-semibold text-foreground line-clamp-2",
-              task.status === "completed" && "line-through text-muted-foreground"
-            )}
-          >
-            {task.title}
-          </h3>
-        </div>
-
-        {/* Description */}
-        {task.description && (
-          <p className="text-sm text-muted-foreground line-clamp-2 mb-3">
-            {task.description}
-          </p>
-        )}
-
-        {/* Subtasks Progress */}
-        {task.subtasks && task.subtasks.length > 0 && (
-          <div className="mb-3">
-            <div className="flex items-center justify-between text-xs mb-1">
-              <span className="text-muted-foreground">Subtasks</span>
-              <span className="font-medium text-foreground">
-                {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
-              </span>
-            </div>
-            <Progress value={subtaskProgress} className="h-1.5" />
-          </div>
-        )}
-
-        {/* Due Date & Priority */}
-        <div className="flex items-center gap-2 mb-3">
-          {task.dueDate && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium",
-                overdue && "bg-destructive text-destructive",
-                dueToday && !overdue && "bg-warning text-warning",
-                !overdue && !dueToday && "bg-subtle text-muted-foreground"
-              )}
-            >
-              <CalendarIcon size={12} />
-              {overdue ? "Overdue" : dueToday ? "Today" : formatShortDate(task.dueDate)}
-            </span>
-          )}
-          <span
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium"
-            style={{
-              backgroundColor: priorityInfo.bgColor,
-              color: priorityInfo.color,
-            }}
-          >
-            <Flag size={12} />
-            {priorityInfo.name}
-          </span>
-        </div>
-
-        {/* AI Insight Badges */}
-        {(() => {
-          const insights = getTaskInsights(task);
-          return insights.length > 0 ? (
-            <div className="flex flex-wrap gap-1 mb-3">
-              {insights.map((type) => (
-                <AiInsightBadge key={type} type={type} />
-              ))}
-            </div>
-          ) : null;
-        })()}
-
-        {/* Footer */}
-        <div className="flex items-center justify-between pt-3 border-t border-border">
-          {/* Assignees */}
-          <div className="flex -space-x-2">
-            {task.assignees?.slice(0, 4).map((assignee) => (
-              <Avatar key={assignee.id} className="h-6 w-6 border-2 border-card">
-                <AvatarImage src={assignee.avatar} />
-                <AvatarFallback className="text-[10px] bg-border">
-                  {getInitials(assignee.name)}
-                </AvatarFallback>
-              </Avatar>
-            ))}
-            {task.assignees && task.assignees.length > 4 && (
-              <div className="h-6 w-6 rounded-full bg-subtle border-2 border-card flex items-center justify-center text-[10px] font-medium text-muted-foreground">
-                +{task.assignees.length - 4}
-              </div>
-            )}
-          </div>
-
-          {/* Meta */}
-          <div className="flex items-center gap-3 text-muted-foreground">
-            {task.attachments && task.attachments > 0 && (
-              <span className="flex items-center gap-1 text-xs">
-                <Paperclip size={12} />
-                {task.attachments}
-              </span>
-            )}
-            {task.comments && task.comments > 0 && (
-              <span className="flex items-center gap-1 text-xs">
-                <MessageSquare size={12} />
-                {task.comments}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-    </motion.div>
-  );
-};
-
-// ============================================
-// KANBAN COLUMN COMPONENT
-// ============================================
-
-const KanbanColumn = ({
-  status,
-  tasks,
-  onTaskClick,
-  onToggleComplete,
-  onToggleStar,
-  onEdit,
-  onDelete,
-  onStatusChange,
-  canUpdate = true,
-  canDelete = true,
-}: {
-  status: typeof taskStatuses[0];
-  tasks: Task[];
-  onTaskClick: (task: Task) => void;
-  onToggleComplete: (task: Task) => void;
-  onToggleStar: (task: Task) => void;
-  onEdit: (task: Task) => void;
-  onDelete: (task: Task) => void;
-  onStatusChange: (taskId: string, newStatus: string) => void;
-  canUpdate?: boolean;
-  canDelete?: boolean;
-}) => {
-  const StatusIcon = status.icon;
-  const [isDragOver, setIsDragOver] = useState(false);
-
-  return (
-    <div className="flex-shrink-0 w-[320px]">
-      {/* Column Header */}
-      <div
-        className="rounded-t-xl p-4 border border-b-0"
-        style={{ backgroundColor: status.bgColor, borderColor: `${status.color}30` }}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div
-              className="w-8 h-8 rounded-md flex items-center justify-center"
-              style={{ backgroundColor: `${status.color}20` }}
-            >
-              <StatusIcon size={16} style={{ color: status.color }} />
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground text-sm">{status.name}</h3>
-              <p className="text-xs text-muted-foreground">{tasks.length} tasks</p>
-            </div>
-          </div>
-          <span
-            className="px-2 py-1 rounded-md text-xs font-bold"
-            style={{ backgroundColor: `${status.color}20`, color: status.color }}
-          >
-            {tasks.length}
-          </span>
-        </div>
-      </div>
-
-      {/* Column Body */}
-      <div
-        className={cn(
-          "min-h-[400px] max-h-[calc(100vh-350px)] overflow-y-auto p-3 space-y-3 rounded-b-xl border border-t-0 transition-all duration-200",
-          isDragOver ? "bg-primary/5 ring-2 ring-primary ring-inset" : "bg-background/50"
-        )}
-        style={{ borderColor: `${status.color}20` }}
-        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setIsDragOver(true); }}
-        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setIsDragOver(false); }}
-        onDrop={(e) => {
-          e.preventDefault();
-          setIsDragOver(false);
-          const taskId = e.dataTransfer.getData("text/plain");
-          if (taskId) onStatusChange(taskId, status.id);
-        }}
-      >
-        <AnimatePresence>
-          {tasks.map((task, index) => {
-            const priorityInfo = getPriorityInfo(task.priority);
-            const overdue = isOverdue(task);
-            const dueToday = isDueToday(task);
-
-            return (
-              <div
-                key={task.id}
-                draggable={canUpdate}
-                onDragStart={(e) => {
-                  if (!canUpdate) return;
-                  e.dataTransfer.setData("text/plain", task.id);
-                  e.dataTransfer.effectAllowed = "move";
-                }}
-                className="cursor-grab active:cursor-grabbing"
-              >
-                <motion.div
-                  layout
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  transition={{ delay: index * 0.05 }}
-                  whileHover={{ y: -2 }}
-                  onClick={() => onTaskClick(task)}
-                  className="bg-card rounded-card border border-border p-3 hover:shadow-md hover:border-border transition-all group"
-                >
-                  {/* Priority Bar */}
-                  <div
-                    className="w-full h-1 rounded-full mb-3"
-                    style={{ backgroundColor: priorityInfo.color }}
-                  />
-
-                  {/* Title */}
-                  <div className="flex items-start gap-2 mb-2">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onToggleComplete(task);
-                      }}
-                      className={cn(
-                        "w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all flex-shrink-0 mt-0.5",
-                        task.status === "completed"
-                          ? "bg-success border-success text-foreground"
-                          : canUpdate
-                            ? "border-border hover:border-primary"
-                            : "border-border cursor-default"
-                      )}
-                    >
-                      {task.status === "completed" && <Check size={10} />}
-                    </button>
-                    <h4
-                      className={cn(
-                        "font-medium text-foreground text-sm line-clamp-2",
-                        task.status === "completed" && "line-through text-muted-foreground"
-                      )}
-                    >
-                      {task.title}
-                    </h4>
-                  </div>
-                  {/* Deal */}
-                  {task.project && (
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium mb-2"
-                      style={{
-                        backgroundColor: `${task.projectColor}15`,
-                        color: task.projectColor,
-                      }}
-                    >
-                      <Hash size={10} />
-                      {task.project}
-                    </span>
-                  )}
-
-                  {/* Due Date */}
-                  {task.dueDate && (
-                    <div className="mb-2">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium",
-                          overdue && "bg-destructive text-destructive",
-                          dueToday && !overdue && "bg-warning text-warning",
-                          !overdue && !dueToday && "bg-subtle text-muted-foreground"
-                        )}
-                      >
-                        <CalendarIcon size={10} />
-                        {overdue ? "Overdue" : dueToday ? "Today" : formatShortDate(task.dueDate)}
-                      </span>
-                    </div>
-                  )}
-
-                  {/* Subtasks */}
-                  {task.subtasks && task.subtasks.length > 0 && (
-                    <div className="mb-2">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <ListChecks size={12} />
-                        <span>
-                          {task.subtasks.filter((st) => st.completed).length}/{task.subtasks.length}
-                        </span>
-                        <Progress
-                          value={getSubtaskProgress(task.subtasks)}
-                          className="h-1 flex-1"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Footer */}
-                  <div className="flex items-center justify-between pt-2 border-t border-border">
-                    {/* Assignees */}
-                    <div className="flex -space-x-1">
-                      {task.assignees?.slice(0, 3).map((assignee) => (
-                        <Avatar key={assignee.id} className="h-5 w-5 border border-card">
-                          <AvatarImage src={assignee.avatar} />
-                          <AvatarFallback className="text-[8px] bg-border">
-                            {getInitials(assignee.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                      ))}
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {canUpdate ? (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onToggleStar(task);
-                          }}
-                          className="p-1 rounded hover:bg-brand-hover"
-                        >
-                          {task.isStarred ? (
-                            <Star size={12} className="text-warning fill-warning" />
-                          ) : (
-                            <Star size={12} className="text-muted-foreground" />
-                          )}
-                        </button>
-                      ) : null}
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                          <button className="p-1 rounded hover:bg-brand-hover">
-                            <MoreHorizontal size={12} className="text-muted-foreground" />
-                          </button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40 rounded-md">
-                          {canUpdate ? (
-                            <DropdownMenuItem onClick={() => onEdit(task)} className="rounded-md text-sm">
-                              <Pencil size={12} className="mr-2" /> Edit
-                            </DropdownMenuItem>
-                          ) : null}
-                          {canDelete ? (
-                            <DropdownMenuItem onClick={() => onDelete(task)} className="rounded-md text-sm text-destructive">
-                              <Trash2 size={12} className="mr-2" /> Delete
-                            </DropdownMenuItem>
-                          ) : null}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </div>
-                </motion.div>
-              </div>
-            );
-          })}
-        </AnimatePresence>
-
-        {tasks.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <StatusIcon size={24} className="text-muted-foreground mb-2" />
-            <p className="text-sm text-muted-foreground">No tasks</p>
-            <p className="text-xs text-muted-foreground mt-0.5">Drag tasks here</p>
-          </div>
-        )}
-
-        {/* Drop indicator */}
-        {isDragOver && (
-          <div className="border-2 border-dashed border-primary rounded-lg p-3 flex items-center justify-center">
-            <p className="text-xs text-primary font-medium">Drop to move to {status.name}</p>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-// ============================================
 // TASK FORM DIALOG
 // ============================================
 
@@ -1327,6 +392,7 @@ const TaskFormDialog = ({
   onSubmit,
   projects = [],
   initialReference,
+  initialStatus,
   canAssign = false,
 }: {
   isOpen: boolean;
@@ -1335,6 +401,7 @@ const TaskFormDialog = ({
   onSubmit: (data: Partial<Task>) => boolean | Promise<boolean>;
   projects?: Project[];
   initialReference?: TaskReferenceContext | null;
+  initialStatus?: Task["status"];
   canAssign?: boolean;
 }) => {
   const [formData, setFormData] = useState({
@@ -1413,7 +480,7 @@ const TaskFormDialog = ({
       setFormData({
         title: "",
         description: "",
-        status: "todo",
+        status: initialStatus || "todo",
         priority: "medium",
         category: DEFAULT_TASK_CATEGORY,
         project: "none",
@@ -1427,7 +494,7 @@ const TaskFormDialog = ({
       setSelectedAssignees([]);
       setSubtasks([]);
     }
-  }, [initialReference, task, isOpen]);
+  }, [initialReference, initialStatus, task, isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -2248,205 +1315,490 @@ const TaskDetailsDialog = ({
 };
 
 // ============================================
-// SIDEBAR FILTERS COMPONENT
+// PLANORA TEMPLATE PARTS (copied from the template Tasks page)
 // ============================================
 
-const TaskSidebar = ({
-  selectedProject,
-  onSelectProject,
-  selectedCategory,
-  onSelectCategory,
-  showCompleted,
-  onToggleShowCompleted,
-  showStarredOnly,
-  onToggleStarredOnly,
-  taskCounts,
-  quickFilter,
-  onSelectQuickFilter,
-  projects,
-  onCreateProject,
-}: {
-  selectedProject: string;
-  onSelectProject: (projectId: string) => void;
-  selectedCategory: string;
-  onSelectCategory: (categoryId: string) => void;
-  showCompleted: boolean;
-  onToggleShowCompleted: () => void;
-  showStarredOnly: boolean;
-  onToggleStarredOnly: () => void;
-  taskCounts: {
-    all: number;
-    today: number;
-    upcoming: number;
-    overdue: number;
-    starred: number;
-    completed: number;
-  };
-  quickFilter: "" | "today" | "upcoming" | "overdue";
-  onSelectQuickFilter: (filter: "" | "today" | "upcoming" | "overdue") => void;
-  projects: Project[];
-  onCreateProject: () => void;
-}) => {
+type TplStatus = { id: Task["status"]; label: string; color: string; icon: string; tone: string };
+
+/** Board columns, in template order. Canceled tasks are archived and only shown through the status filter. */
+const BOARD_STATUSES: TplStatus[] = [
+  { id: "backlog", label: "Backlog", color: "var(--muted)", icon: "inbox", tone: "muted" },
+  { id: "todo", label: "To do", color: "var(--blue)", icon: "note", tone: "blue" },
+  { id: "in_progress", label: "In progress", color: "var(--accent)", icon: "clock", tone: "accent" },
+  { id: "completed", label: "Done", color: "var(--green)", icon: "checkCircle", tone: "green" },
+];
+const ARCHIVED_STATUS: TplStatus = { id: "cancelled", label: "Canceled", color: "var(--red)", icon: "archive", tone: "red" };
+const ALL_STATUSES = [...BOARD_STATUSES, ARCHIVED_STATUS];
+const tplStatusOf = (id: Task["status"]) => ALL_STATUSES.find((s) => s.id === id) ?? BOARD_STATUSES[1];
+
+const PRI_RANK: Record<Task["priority"], number> = { high: 0, medium: 1, low: 2 };
+
+const VIEWS = [
+  { value: "board", label: "Board", icon: "board" },
+  { value: "list", label: "List", icon: "list" },
+  { value: "grid", label: "Grid", icon: "grid" },
+];
+
+const SORTS: { value: "dueDate" | "priority" | "created" | "title"; label: string; icon: string }[] = [
+  { value: "priority", label: "Priority", icon: "flag" },
+  { value: "dueDate", label: "Due date", icon: "calendar" },
+  { value: "created", label: "Created date", icon: "clock" },
+  { value: "title", label: "Title", icon: "sort" },
+];
+
+type TaskFilter = "all" | "today" | "upcoming" | "overdue" | "starred" | "done";
+
+const taskProgress = (t: Task) =>
+  t.subtasks && t.subtasks.length ? getSubtaskProgress(t.subtasks) : t.status === "completed" ? 100 : 0;
+const isClosed = (t: Task) => t.status === "completed" || t.status === "cancelled";
+const taskPeople = (t: Task) => (t.assignees || []).map((a) => ({ id: a.id, name: a.name, hue: hueOf(a.name) }));
+const taskTag = (t: Task) => (t.tags && t.tags[0]) || getCategoryInfo(t.category).name.toLowerCase();
+
+type TaskActions = {
+  open: (t: Task) => void;
+  complete: (t: Task) => void;
+  menu: (t: Task) => (string | { label: string; icon: string; tone?: string; run: () => void })[];
+};
+
+/* ---------------- summary ---------------- */
+function Summary({ tasks, overdue, today }: { tasks: Task[]; overdue: number; today: number }) {
+  const total = tasks.length || 1;
+  const done = tasks.filter((t) => t.status === "completed").length;
+  const stats = [
+    ...BOARD_STATUSES.filter((s) => s.id !== "completed").map((s) => ({ id: s.id as string, label: s.label, icon: s.icon, color: s.color, value: tasks.filter((t) => t.status === s.id).length })),
+    { id: "overdue", label: "Overdue", icon: "flag", color: "var(--red)", value: overdue },
+  ];
   return (
-    <div className="space-y-6">
-      {/* Quick Filters */}
-      <div className="bg-card rounded-card border border-border p-4">
-        <h3 className="font-semibold text-foreground mb-3">Quick Filters</h3>
-        <div className="space-y-1">
-          <button
-            onClick={() => {
-              onSelectProject("");
-              onSelectCategory("");
-              onSelectQuickFilter("");
+    <section className="tsum">
+      <Card className="tsum-main" d={0}>
+        <Ring className="" value={done / total} size={92} stroke={9} color="var(--green)">
+          <strong className="tsum-pct">
+            <CountUp value={Math.round((done / total) * 100)} format={(n: number) => `${Math.round(n)}%`} />
+          </strong>
+        </Ring>
+        <div className="rv" style={{ "--i": 0 }}>
+          <span className="eyebrow">Overall progress</span>
+          <h3>
+            {done} of {tasks.length} tasks done
+          </h3>
+          <p>
+            {today ? `${today} due today` : "Nothing else due today"}
+            {overdue ? ` · ${overdue} overdue` : ""}
+          </p>
+        </div>
+      </Card>
+      {stats.map((s, i) => (
+        <Card key={s.id} className={cx("tstat", s.id === "overdue" && s.value && "alert")} d={70 + i * 70} style={{ "--tc": s.color }} data-testid={`task-stat-${s.id}`}>
+          <span className="tstat-ic rv" style={{ "--i": 0 }}>
+            <Icon name={s.icon} size={17} stroke={2} />
+          </span>
+          <strong className="rv" style={{ "--i": 1 }}>
+            <CountUp value={s.value} delay={i * 80} />
+          </strong>
+          <small className="rv" style={{ "--i": 2 }}>
+            {s.label}
+          </small>
+          <TplProgress value={(s.value / total) * 100} color={s.color} thin />
+        </Card>
+      ))}
+    </section>
+  );
+}
+
+/* ---------------- a task on the board ---------------- */
+function TplTaskCard({ t, i, now, hl, isNew, dragging, draggable, onDragStart, onDragEnd, actions }: {
+  t: Task; i: number; now: number; hl: boolean; isNew: boolean; dragging: boolean; draggable: boolean;
+  onDragStart: (id: string) => void; onDragEnd: () => void; actions: TaskActions;
+}) {
+  const done = t.status === "completed";
+  const due = t.dueDate ? t.dueDate.getTime() : null;
+  const late = isOverdue(t);
+  const progress = taskProgress(t);
+  return (
+    <article
+      id={`task-${t.id}`}
+      className={cx("tcard", done && "done", hl && "hl", isNew && "is-new", dragging && "is-drag")}
+      style={{ "--i": i }}
+      draggable={draggable}
+      tabIndex={0}
+      aria-label={t.title}
+      onClick={() => actions.open(t)}
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && e.key === "Enter") actions.open(t);
+      }}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", t.id);
+        onDragStart(t.id);
+      }}
+      onDragEnd={onDragEnd}
+    >
+      <div className="tcard-top">
+        <Chip tone="muted" className="sm">
+          #{taskTag(t)}
+        </Chip>
+        <Priority value={t.priority} />
+        <span className="grow" />
+        {t.isRecurring ? (
+          <span className="tcard-flag" aria-label="Recurring" title="Recurring">
+            <Icon name="replay" size={15} stroke={2} />
+          </span>
+        ) : null}
+        {t.isStarred ? (
+          <span className="tcard-star" aria-label="Starred" title="Starred">
+            <Icon name="star" size={15} stroke={2} />
+          </span>
+        ) : null}
+        <Menu icon="dotsV" size={18} label={`Actions for ${t.title}`} items={actions.menu(t)} />
+      </div>
+      <div className="tcard-title">
+        <TplCheckbox checked={done} onChange={() => actions.complete(t)} label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} />
+        <strong>{t.title}</strong>
+      </div>
+      {t.project ? (
+        <span className="tcard-deal">
+          <Icon name="briefcase" size={13} /> {t.project}
+        </span>
+      ) : null}
+      <div className={cx("tcard-due", late && "late")}>
+        <Icon name={late ? "flag" : "calendar"} size={13} />
+        {due == null ? "No due date" : done ? `Done · ${dateShort(due)}` : `${until(due, now)} · ${dateShort(due)}`}
+        {typeof t.estimatedTime === "number" ? (
+          <span className="tcard-est">
+            <Icon name="clock" size={13} /> {duration(t.estimatedTime)}
+          </span>
+        ) : null}
+      </div>
+      <div className="tcard-prog">
+        <TplProgress value={progress} color={done ? "var(--green)" : progress >= 60 ? "var(--accent)" : "var(--accent-2)"} thin />
+        <span>{progress}%</span>
+      </div>
+      <div className="tcard-foot">
+        <AvatarStack people={taskPeople(t)} size={26} max={3} />
+        <span className="tcard-counts">
+          {t.subtasks && t.subtasks.length ? (
+            <span title="Subtasks">
+              <Icon name="checkCircle" size={13} /> {t.subtasks.filter((st) => st.completed).length}/{t.subtasks.length}
+            </span>
+          ) : null}
+          <span>
+            <Icon name="comment" size={13} /> {t.comments ?? 0}
+          </span>
+          <span>
+            <Icon name="paperclip" size={13} /> {t.attachments ?? 0}
+          </span>
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function TplBoard({ rows, statuses, now, hl, initial, actions, loading, canCreate, canMove, onAdd, onMove }: {
+  rows: Task[]; statuses: TplStatus[]; now: number; hl: string | null; initial: Set<string> | null; actions: TaskActions; loading: boolean;
+  canCreate: boolean; canMove: boolean; onAdd: (status: Task["status"]) => void; onMove: (id: string, status: Task["status"]) => void;
+}) {
+  const [drag, setDrag] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const end = () => {
+    setDrag(null);
+    setOver(null);
+  };
+  return (
+    <div className="tboard" data-testid="tasks-board">
+      {statuses.map((s, ci) => {
+        const items = rows.filter((t) => t.status === s.id);
+        return (
+          <Card
+            key={s.id}
+            className={cx("tcol", over === s.id && "over", drag && "armed")}
+            d={300 + ci * 80}
+            style={{ "--sc": s.color }}
+            onDragOver={(e: React.DragEvent) => {
+              if (!drag) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (over !== s.id) setOver(s.id);
             }}
-            className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-              !selectedProject && !selectedCategory && !quickFilter && !showStarredOnly
-                ? "bg-primary/10 text-primary"
-                : "hover:bg-background text-muted-foreground"
-            )}
+            onDragLeave={(e: React.DragEvent<HTMLElement>) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver((o) => (o === s.id ? null : o));
+            }}
+            onDrop={(e: React.DragEvent) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData("text/plain") || drag;
+              end();
+              if (id) onMove(id, s.id);
+            }}
           >
-            <div className="flex items-center gap-2">
-              <Inbox size={16} />
-              <span className="font-medium">All Tasks</span>
-            </div>
-            <span className="text-sm">{taskCounts.all}</span>
-          </button>
-          <button
-            onClick={onToggleStarredOnly}
-            className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-              showStarredOnly
-                ? "bg-warning text-warning"
-                : "hover:bg-background text-muted-foreground"
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <Star size={16} />
-              <span className="font-medium">Starred</span>
-            </div>
-            <span className="text-sm">{taskCounts.starred}</span>
-          </button>
-          <button
-            onClick={() => onSelectQuickFilter("today")}
-            className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-              quickFilter === "today"
-                ? "bg-primary/10 text-primary"
-                : "hover:bg-background text-muted-foreground"
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <CalendarIcon size={16} />
-              <span className="font-medium">Today</span>
-            </div>
-            <span className="text-sm">{taskCounts.today}</span>
-          </button>
-          <button
-            onClick={() => onSelectQuickFilter("upcoming")}
-            className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-              quickFilter === "upcoming"
-                ? "bg-primary/10 text-primary"
-                : "hover:bg-background text-muted-foreground"
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <CalendarDays size={16} />
-              <span className="font-medium">Upcoming</span>
-            </div>
-            <span className="text-sm">{taskCounts.upcoming}</span>
-          </button>
-          <button
-            onClick={() => onSelectQuickFilter("overdue")}
-            className={cn(
-              "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-              quickFilter === "overdue"
-                ? "bg-destructive text-destructive"
-                : "hover:bg-destructive text-destructive"
-            )}
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle size={16} />
-              <span className="font-medium">Overdue</span>
-            </div>
-            <span className="text-sm">{taskCounts.overdue}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Deals */}
-      <div className="bg-card rounded-card border border-border p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-semibold text-foreground">Deals</h3>
-          <Button variant="ghost" size="icon" className="h-7 w-7 rounded-md" onClick={onCreateProject}>
-            <Plus size={14} />
-          </Button>
-        </div>
-        <div className="space-y-1">
-          {projects.map((project) => (
-            <button
-              key={project.id}
-              onClick={() => onSelectProject(project.id === selectedProject ? "" : project.id)}
-              className={cn(
-                "w-full flex items-center justify-between px-3 py-2 rounded-md transition-colors",
-                selectedProject === project.id
-                  ? "bg-primary/10 text-primary"
-                  : "hover:bg-background text-muted-foreground"
-              )}
-            >
-              <div className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: project.color }}
+            <header className="tcol-head rv" style={{ "--i": 0 }}>
+              <span className="tcol-name">
+                <i />
+                {s.label}
+                <em>{items.length}</em>
+              </span>
+              {canCreate ? (
+                <button type="button" className="icon-btn sm" onClick={() => onAdd(s.id)} aria-label={`Add task to ${s.label}`} data-tip="Add task">
+                  <Icon name="plus" size={16} stroke={2.4} />
+                </button>
+              ) : null}
+            </header>
+            <div className="tcol-body">
+              {items.map((t, i) => (
+                <TplTaskCard
+                  key={t.id}
+                  t={t}
+                  i={i}
+                  now={now}
+                  hl={hl === t.id}
+                  isNew={initial ? !initial.has(t.id) : false}
+                  dragging={drag === t.id}
+                  draggable={canMove}
+                  onDragStart={setDrag}
+                  onDragEnd={end}
+                  actions={actions}
                 />
-                <span className="font-medium text-sm truncate">{project.name}</span>
-              </div>
-              <span className="text-xs text-muted-foreground">{project.taskCount}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Categories */}
-      <div className="bg-card rounded-card border border-border p-4">
-        <h3 className="font-semibold text-foreground mb-3">Categories</h3>
-        <div className="space-y-1">
-          {taskCategories.map((category) => (
-            <button
-              key={category.id}
-              onClick={() => onSelectCategory(category.id === selectedCategory ? "" : category.id)}
-              className={cn(
-                "w-full flex items-center gap-2 px-3 py-2 rounded-md transition-colors",
-                selectedCategory === category.id
-                  ? "bg-primary/10 text-primary"
-                  : "hover:bg-background text-muted-foreground"
-              )}
-            >
-              <category.icon size={16} style={{ color: category.color }} />
-              <span className="font-medium text-sm">{category.name}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Options */}
-      <div className="bg-card rounded-card border border-border p-4">
-        <h3 className="font-semibold text-foreground mb-3">Options</h3>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted-foreground">Show Completed</span>
-            <Switch
-              checked={showCompleted}
-              onCheckedChange={onToggleShowCompleted}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-        </div>
-      </div>
+              ))}
+              {!items.length ? (
+                <div className="tcol-empty">
+                  <Icon name={loading ? "refresh" : s.icon} size={18} />
+                  {loading ? "Loading tasks…" : drag ? "Drop here" : "No tasks here"}
+                </div>
+              ) : null}
+              {drag && over === s.id && items.length ? <div className="tcol-drop">Drop to move to {s.label}</div> : null}
+            </div>
+            {canCreate ? (
+              <button type="button" className="tcol-add" onClick={() => onAdd(s.id)}>
+                <Icon name="plus" size={15} stroke={2.4} /> Add task
+              </button>
+            ) : null}
+          </Card>
+        );
+      })}
     </div>
   );
-};
+}
+
+function TplGrid({ rows, now, hl, initial, actions, loading }: {
+  rows: Task[]; now: number; hl: string | null; initial: Set<string> | null; actions: TaskActions; loading: boolean;
+}) {
+  if (!rows.length) {
+    return (
+      <Card className="tlist" d={300}>
+        {loading ? <Empty icon="refresh" title="Loading tasks…" /> : <Empty icon="checkCircle" title="No tasks match" body="Try another filter, or add a new task." />}
+      </Card>
+    );
+  }
+  return (
+    <div className="tgrid" data-testid="tasks-grid">
+      {rows.map((t, i) => (
+        <TplTaskCard
+          key={t.id}
+          t={t}
+          i={i}
+          now={now}
+          hl={hl === t.id}
+          isNew={initial ? !initial.has(t.id) : false}
+          dragging={false}
+          draggable={false}
+          onDragStart={() => undefined}
+          onDragEnd={() => undefined}
+          actions={actions}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TplList({ rows, now, hl, actions, loading }: { rows: Task[]; now: number; hl: string | null; actions: TaskActions; loading: boolean }) {
+  if (!rows.length) {
+    return (
+      <Card className="tlist" d={300}>
+        {loading ? <Empty icon="refresh" title="Loading tasks…" /> : <Empty icon="checkCircle" title="No tasks match" body="Try another filter, or add a new task." />}
+      </Card>
+    );
+  }
+  return (
+    <Card className="tlist" d={300}>
+      <div className="table-wrap">
+        <table className="table tasks-table" data-testid="tasks-table">
+          <thead>
+            <tr>
+              <th className="col-check" />
+              <th>Task</th>
+              <th>Status</th>
+              <th className="hide-sm">Priority</th>
+              <th>Due</th>
+              <th className="hide-md">Progress</th>
+              <th className="hide-sm">Assignees</th>
+              <th className="col-menu" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((t, i) => {
+              const done = t.status === "completed";
+              const late = isOverdue(t);
+              const due = t.dueDate ? t.dueDate.getTime() : null;
+              const status = tplStatusOf(t.status);
+              const progress = taskProgress(t);
+              return (
+                <tr key={t.id} id={`task-${t.id}`} className={cx("tl-row", done && "is-done", hl === t.id && "hl")} style={{ "--i": i }} onClick={() => actions.open(t)}>
+                  <td className="col-check">
+                    <TplCheckbox checked={done} onChange={() => actions.complete(t)} label={done ? `Reopen ${t.title}` : `Complete ${t.title}`} />
+                  </td>
+                  <td>
+                    <span className="tl-title">
+                      <strong>
+                        {t.isStarred ? <Icon name="star" size={13} stroke={2} className="tl-star" /> : null}
+                        {t.title}
+                      </strong>
+                      <small>
+                        #{taskTag(t)}
+                        {typeof t.estimatedTime === "number" ? ` · ${duration(t.estimatedTime)}` : ""}
+                        {t.project ? ` · ${t.project}` : ""}
+                      </small>
+                    </span>
+                  </td>
+                  <td>
+                    <Chip tone={status.tone} dot>
+                      {status.label}
+                    </Chip>
+                  </td>
+                  <td className="hide-sm">
+                    <Priority value={t.priority} />
+                  </td>
+                  <td className={cx("tl-due", late && "late")}>
+                    {due == null ? "No due date" : done ? dateShort(due) : until(due, now)}
+                    {due == null ? null : <small>{dateShort(due)}</small>}
+                  </td>
+                  <td className="hide-md">
+                    <span className="tl-prog">
+                      <TplProgress value={progress} color={done ? "var(--green)" : undefined} thin />
+                      <b>{progress}%</b>
+                    </span>
+                  </td>
+                  <td className="hide-sm">
+                    <AvatarStack people={taskPeople(t)} size={26} max={3} />
+                  </td>
+                  <td className="col-menu" onClick={(e) => e.stopPropagation()}>
+                    <Menu icon="dotsV" size={18} label={`Actions for ${t.title}`} items={actions.menu(t)} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** "Filters" button: the CRM filters the template toolbar has no room for (status, category, deal, sort, completed). */
+function FiltersPopover({
+  status, onStatus, category, onCategory, project, onProject, projects, sortBy, onSortBy, sortOrder, onSortOrder, showCompleted, onShowCompleted,
+}: {
+  status: string; onStatus: (v: string) => void; category: string; onCategory: (v: string) => void; project: string; onProject: (v: string) => void;
+  projects: Project[]; sortBy: string; onSortBy: (v: "dueDate" | "priority" | "created" | "title") => void; sortOrder: "asc" | "desc"; onSortOrder: (v: "asc" | "desc") => void;
+  showCompleted: boolean; onShowCompleted: (v: boolean) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const active = [status !== "all", category !== "", project !== "", !showCompleted].filter(Boolean).length;
+  return (
+    <>
+      <button ref={anchor} type="button" className={cx("btn", "outline", open && "on")} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} data-testid="tasks-filters">
+        <Icon name="sliders" size={16} /> Filters
+        {active ? <span className="badge">{active}</span> : null}
+      </button>
+      <TplPopover open={open} onClose={close} anchor={anchor} width={290} className="tfilters-pop">
+        <p className="pop-label">Status</p>
+        <MenuItem icon="layers" active={status === "all"} onClick={() => onStatus("all")}>Any status</MenuItem>
+        {ALL_STATUSES.map((s) => (
+          <MenuItem key={s.id} icon={s.icon} active={status === s.id} onClick={() => onStatus(s.id)}>
+            {s.label}
+          </MenuItem>
+        ))}
+        <hr />
+        <p className="pop-label">Category</p>
+        <MenuItem icon="tag" active={category === ""} onClick={() => onCategory("")}>All categories</MenuItem>
+        {taskCategories.map((c) => (
+          <MenuItem key={c.id} icon="tag" active={category === c.id} onClick={() => onCategory(c.id)}>
+            {c.name}
+          </MenuItem>
+        ))}
+        {projects.length ? (
+          <>
+            <hr />
+            <p className="pop-label">Deal</p>
+            <MenuItem icon="briefcase" active={project === ""} onClick={() => onProject("")}>All deals</MenuItem>
+            {projects.map((p) => (
+              <MenuItem key={p.id} icon="briefcase" active={project === p.id} onClick={() => onProject(p.id)}>
+                {p.name}
+                {p.taskCount ? ` (${p.taskCount})` : ""}
+              </MenuItem>
+            ))}
+          </>
+        ) : null}
+        <hr />
+        <p className="pop-label">Sort by</p>
+        {SORTS.map((s) => (
+          <MenuItem key={s.value} icon={s.icon} active={sortBy === s.value} onClick={() => onSortBy(s.value)}>
+            {s.label}
+          </MenuItem>
+        ))}
+        <MenuItem icon={sortOrder === "asc" ? "arrowUp" : "arrowDown"} onClick={() => onSortOrder(sortOrder === "asc" ? "desc" : "asc")}>
+          {sortOrder === "asc" ? "Ascending" : "Descending"}
+        </MenuItem>
+        <hr />
+        <MenuItem icon="checkCircle" active={showCompleted} onClick={() => onShowCompleted(!showCompleted)}>
+          Show completed tasks
+        </MenuItem>
+      </TplPopover>
+    </>
+  );
+}
+
+/** "Insights" button: the overdue suggestion and weekly focus time from the old side column. */
+function InsightsPopover({ suggested, focusHours, focusPercent, onAccept, onReschedule }: {
+  suggested?: Task; focusHours: number; focusPercent: number; onAccept: () => void; onReschedule: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const anchor = React.useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  return (
+    <>
+      <button ref={anchor} type="button" className={cx("btn", open && "on")} onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}>
+        <Icon name="sparkle" size={16} /> Insights
+        {suggested ? <span className="badge">1</span> : null}
+      </button>
+      <TplPopover open={open} onClose={close} anchor={anchor} width={320} className="tins-pop">
+        <div className="pop-head">
+          <strong>Suggestions</strong>
+          <Chip tone="accent" className="sm">AI</Chip>
+        </div>
+        <p className="tins-text">
+          {suggested
+            ? `“${suggested.title}” is overdue. Review it or choose a new due date.`
+            : `You have ${focusHours.toFixed(1)}h of focus time available this week. Schedule deep work sessions.`}
+        </p>
+        <div className="tins-actions">
+          <button type="button" className="btn accent sm" onClick={() => { close(); onAccept(); }}>Accept</button>
+          <button type="button" className="btn sm" onClick={() => { close(); onReschedule(); }}>Reschedule</button>
+        </div>
+        <hr />
+        <p className="pop-label">Focus time</p>
+        <div className="tins-focus">
+          <Ring className="" value={focusPercent / 100} size={58} stroke={6} color="var(--green)">
+            <strong className="tins-pct">{focusPercent}%</strong>
+          </Ring>
+          <div>
+            <strong>{focusHours.toFixed(1)}h</strong> / 10h
+            <small>available this week</small>
+          </div>
+        </div>
+      </TplPopover>
+    </>
+  );
+}
 
 // ============================================
 // MAIN TASKS PAGE COMPONENT
@@ -2462,12 +1814,13 @@ const TasksPage = () => {
   const canDeleteTasks = useCanPerformAction("tasks", "delete");
   const canAssignTasks = useCanPerformAction("tasks", "assign");
   const canViewDeals = useCanPerformAction("projects", "view");
+  const now = useNow(60000);
 
   // State
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch deals from API for sidebar
+  // Deals, for the deal filter and the task form
   const [apiProjects, setApiProjects] = useState<Project[]>([]);
   useEffect(() => {
     if (!canViewDeals) {
@@ -2489,20 +1842,22 @@ const TasksPage = () => {
     fetchProjects();
   }, [canViewDeals]);
   const projects = apiProjects;
-  const [viewMode, setViewMode] = useState<"list" | "grid" | "kanban">("list");
-  const [activeTab, setActiveTab] = useState("all");
+  const [view, setView] = useState<"board" | "list" | "grid">("board");
+  const [filter, setFilter] = useState<TaskFilter>("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [priority, setPriority] = useState("all");
+  const [who, setWho] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedProject, setSelectedProject] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
   const [showCompleted, setShowCompleted] = useState(true);
-  const [showStarredOnly, setShowStarredOnly] = useState(false);
-  const [quickFilter, setQuickFilter] = useState<"" | "today" | "upcoming" | "overdue">("");
-  const [sortBy, setSortBy] = useState<"dueDate" | "priority" | "created" | "title">("dueDate");
+  const [sortBy, setSortBy] = useState<"dueDate" | "priority" | "created" | "title">("priority");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("asc");
-  const [showMobileSidebar, setShowMobileSidebar] = useState(false);
+  const [initialIds, setInitialIds] = useState<Set<string> | null>(null);
 
   // Dialog states
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formStatus, setFormStatus] = useState<Task["status"] | undefined>(undefined);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   const [currentTask, setCurrentTask] = useState<Task | null>(null);
@@ -2559,9 +1914,9 @@ const TasksPage = () => {
           || "Contact";
         setContactContext({ type: "Contact", id: linkedContactId, label });
         setTasks((Array.isArray(contactTasks) ? contactTasks : []).map(mapApiTaskToTask));
-        setActiveTab("all");
+        setFilter("all");
+        setStatusFilter("all");
         setSelectedProject("");
-        setQuickFilter("");
       })
       .catch((error: any) => {
         if (cancelled) return;
@@ -2617,6 +1972,18 @@ const TasksPage = () => {
     return () => { cancelled = true; };
   }, [currentTask?.id, isDetailsOpen, isLoading, linkedTaskId, searchParams, setSearchParams, tasks, toast]);
 
+  /* ?taskId=… scrolls to and highlights that task, as #/tasks/t4 does in the template */
+  useEffect(() => {
+    if (!linkedTaskId || isLoading) return undefined;
+    const t = window.setTimeout(() => document.getElementById(`task-${linkedTaskId}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 900);
+    return () => window.clearTimeout(t);
+  }, [linkedTaskId, isLoading]);
+
+  /* tasks present after the first load don't play the "new" entrance */
+  useEffect(() => {
+    if (!isLoading && !initialIds) setInitialIds(new Set(tasks.map((t) => t.id)));
+  }, [isLoading, initialIds, tasks]);
+
   const syncTaskIntoState = useCallback((nextTask: Task) => {
     setTasks((prev) => prev.map((task) => (task.id === nextTask.id ? nextTask : task)));
     setCurrentTask((prev) => (prev?.id === nextTask.id ? nextTask : prev));
@@ -2626,89 +1993,56 @@ const TasksPage = () => {
     setTasks((prev) => [nextTask, ...prev.filter((task) => task.id !== nextTask.id)]);
   }, []);
 
-  // Calculate task counts
-  const taskCounts = useMemo(() => {
-    return {
-      all: tasks.filter((t) => t.status !== "cancelled").length,
-      today: tasks.filter((t) => t.dueDate && isDueToday(t) && t.status !== "completed").length,
-      upcoming: tasks.filter((t) => t.dueDate && isDueSoon(t) && t.status !== "completed").length,
-      overdue: tasks.filter((t) => isOverdue(t)).length,
-      starred: tasks.filter((t) => t.isStarred && t.status !== "completed").length,
-      completed: tasks.filter((t) => t.status === "completed").length,
-    };
+  const activeTasks = useMemo(() => tasks.filter((t) => t.status !== "cancelled"), [tasks]);
+  const overdueCount = activeTasks.filter(isOverdue).length;
+  const dueTodayCount = activeTasks.filter((t) => isDueToday(t) && !isClosed(t)).length;
+
+  // Assignees that appear on tasks, for the assignee filter
+  const assigneeOptions = useMemo(() => {
+    const seen = new Map<string, string>();
+    tasks.forEach((t) => (t.assignees || []).forEach((a) => { if (!seen.has(a.id)) seen.set(a.id, a.name); }));
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1]));
   }, [tasks]);
 
-  // Filter and sort tasks
+  // Everything but the quick filter, so its counts follow the other filters (template behaviour)
+  const baseTasks = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return tasks
+      .filter((t) => (statusFilter === "all" ? t.status !== "cancelled" : t.status === statusFilter))
+      .filter((t) => priority === "all" || t.priority === priority)
+      .filter((t) => who === "all" || (who === "none" ? !(t.assignees || []).length : (t.assignees || []).some((a) => a.id === who)))
+      .filter((t) => !selectedProject || t.projectId === selectedProject)
+      .filter((t) => !selectedCategory || t.category === selectedCategory)
+      .filter((t) => showCompleted || t.status !== "completed")
+      .filter((t) => !query
+        || t.title.toLowerCase().includes(query)
+        || t.description?.toLowerCase().includes(query)
+        || t.project?.toLowerCase().includes(query)
+        || t.tags?.some((tag) => tag.toLowerCase().includes(query)));
+  }, [tasks, statusFilter, priority, who, selectedProject, selectedCategory, showCompleted, searchQuery]);
+
+  const tests = useMemo<Record<TaskFilter, (t: Task) => boolean>>(() => ({
+    all: () => true,
+    today: (t) => isDueToday(t) && t.status !== "completed",
+    upcoming: (t) => isDueSoon(t) && t.status !== "completed",
+    overdue: (t) => isOverdue(t),
+    starred: (t) => t.isStarred,
+    done: (t) => t.status === "completed",
+  }), []);
+
   const filteredTasks = useMemo(() => {
-    let result = [...tasks];
-
-    // Filter by tab
-    if (activeTab === "todo") {
-      result = result.filter((t) => t.status === "todo");
-    } else if (activeTab === "in_progress") {
-      result = result.filter((t) => t.status === "in_progress");
-    } else if (activeTab === "backlog") {
-      result = result.filter((t) => t.status === "backlog");
-    } else if (activeTab === "completed") {
-      result = result.filter((t) => t.status === "completed");
-    }
-
-    // Quick filter (sidebar)
-    if (quickFilter === "today") {
-      result = result.filter((t) => isDueToday(t) && t.status !== "completed");
-    } else if (quickFilter === "upcoming") {
-      result = result.filter((t) => isDueSoon(t) && t.status !== "completed");
-    } else if (quickFilter === "overdue") {
-      result = result.filter((t) => isOverdue(t));
-    }
-
-    // Filter by search
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      result = result.filter(
-        (t) =>
-          t.title.toLowerCase().includes(query) ||
-          t.description?.toLowerCase().includes(query) ||
-          t.project?.toLowerCase().includes(query) ||
-          t.tags?.some((tag) => tag.toLowerCase().includes(query))
-      );
-    }
-
-    // Filter by deal
-    if (selectedProject) {
-      result = result.filter((t) => t.projectId === selectedProject);
-    }
-
-    // Filter by category
-    if (selectedCategory) {
-      result = result.filter((t) => t.category === selectedCategory);
-    }
-
-    // Filter completed
-    if (!showCompleted) {
-      result = result.filter((t) => t.status !== "completed");
-    }
-
-    // Filter starred
-    if (showStarredOnly) {
-      result = result.filter((t) => t.isStarred);
-    }
-
-    // Sort
+    const result = baseTasks.filter(tests[filter]);
+    const dueOf = (t: Task) => (t.dueDate ? t.dueDate.getTime() : Number.POSITIVE_INFINITY);
     result.sort((a, b) => {
       let comparison = 0;
       switch (sortBy) {
         case "dueDate":
-          if (!a.dueDate && !b.dueDate) comparison = 0;
-          else if (!a.dueDate) comparison = 1;
-          else if (!b.dueDate) comparison = -1;
-          else comparison = a.dueDate.getTime() - b.dueDate.getTime();
+          comparison = dueOf(a) - dueOf(b);
+          if (Number.isNaN(comparison)) comparison = 0;
           break;
-        case "priority": {
-          const priorityOrder = { high: 0, medium: 1, low: 2 };
-          comparison = priorityOrder[a.priority] - priorityOrder[b.priority];
+        case "priority":
+          comparison = PRI_RANK[a.priority] - PRI_RANK[b.priority] || (dueOf(a) === dueOf(b) ? 0 : dueOf(a) < dueOf(b) ? -1 : 1);
           break;
-        }
         case "created":
           comparison = a.createdAt.getTime() - b.createdAt.getTime();
           break;
@@ -2718,19 +2052,24 @@ const TasksPage = () => {
       }
       return sortOrder === "asc" ? comparison : -comparison;
     });
-
     return result;
-  }, [tasks, activeTab, searchQuery, selectedProject, selectedCategory, showCompleted, showStarredOnly, quickFilter, sortBy, sortOrder]);
+  }, [baseTasks, tests, filter, sortBy, sortOrder]);
 
-  // Group tasks by status for Kanban view
-  const tasksByStatus = useMemo(() => {
-    return taskStatuses.reduce((acc, status) => {
-      acc[status.id] = filteredTasks.filter((t) => t.status === status.id);
-      return acc;
-    }, {} as Record<string, Task[]>);
-  }, [filteredTasks]);
+  const count = (k: TaskFilter) => baseTasks.filter(tests[k]).length;
+  const FILTERS = [
+    { value: "all", label: "All", count: count("all") },
+    { value: "today", label: "Today", count: count("today") },
+    { value: "upcoming", label: "Upcoming", count: count("upcoming") },
+    { value: "overdue", label: "Overdue", count: count("overdue") },
+    { value: "starred", label: "Starred", count: count("starred") },
+    { value: "done", label: "Done", count: count("done") },
+  ];
 
-  // Kanban drag-and-drop status change
+  const boardStatuses = statusFilter === "all"
+    ? BOARD_STATUSES.filter((s) => showCompleted || s.id !== "completed")
+    : ALL_STATUSES.filter((s) => s.id === statusFilter);
+
+  // Status change (drag on the board, "Move to" in a menu)
   const handleKanbanStatusChange = async (taskId: string, newStatusId: string) => {
     if (!canUpdateTasks) return;
     const task = tasks.find((t) => t.id === taskId);
@@ -2963,378 +2302,197 @@ const TasksPage = () => {
     });
   };
 
-  // Stats
-  const todoCount = tasks.filter((t) => t.status === "todo").length;
-  const inProgressCount = tasks.filter((t) => t.status === "in_progress").length;
-  const backlogCount = tasks.filter((t) => t.status === "backlog").length;
-  const completedCount = tasks.filter((t) => t.status === "completed").length;
+  const openCreate = (status?: Task["status"]) => {
+    setCurrentTask(null);
+    setFormStatus(status);
+    setIsFormOpen(true);
+  };
 
+  /* Shell top bar "Add Task" */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateTasks) {
+        toast({ title: "Access denied", description: "You do not have permission to create tasks.", variant: "destructive" });
+        return;
+      }
+      setCurrentTask(null);
+      setFormStatus(undefined);
+      setIsFormOpen(true);
+    };
+    window.addEventListener("zodo:tasks-create", onCreate);
+    return () => window.removeEventListener("zodo:tasks-create", onCreate);
+  }, [canCreateTasks, toast]);
+
+  /* ?create=1 (e.g. "New task" on the dashboard) opens the create form once */
+  const createRequested = searchParams.get("create") === "1";
+  useEffect(() => {
+    if (!createRequested) return;
+    if (canCreateTasks) {
+      setCurrentTask(null);
+      setFormStatus(undefined);
+      setIsFormOpen(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [canCreateTasks, createRequested, searchParams, setSearchParams]);
+
+  const actions: TaskActions = {
+    open: (t) => {
+      setCurrentTask(t);
+      setIsDetailsOpen(true);
+    },
+    complete: (t) => { void handleToggleComplete(t); },
+    menu: (t) => {
+      const hasRelated = Boolean(t.projectId || (t.referenceDoctype && t.referenceDocname));
+      return [
+        { label: "Open task", icon: "eye", run: () => { setCurrentTask(t); setIsDetailsOpen(true); } },
+        ...(canUpdateTasks ? [
+          { label: "Edit", icon: "edit", run: () => { setCurrentTask(t); setIsFormOpen(true); } },
+          { label: t.isStarred ? "Remove star" : "Star", icon: "star", run: () => { void handleToggleStar(t); } },
+          ...BOARD_STATUSES.filter((s) => s.id !== t.status).map((s) => ({ label: `Move to ${s.label}`, icon: s.icon, run: () => { void handleKanbanStatusChange(t.id, s.id); } })),
+        ] : []),
+        ...(canCreateTasks ? [{ label: "Duplicate", icon: "copy", run: () => { void handleDuplicateTask(t); } }] : []),
+        ...(hasRelated ? [{ label: "Open related record", icon: "external", run: () => handleOpenRelatedRecord(t) }] : []),
+        ...((canUpdateTasks && t.status !== "cancelled") || canDeleteTasks ? ["divider"] : []),
+        ...(canUpdateTasks && t.status !== "cancelled" ? [{ label: "Archive", icon: "archive", run: () => { void handleArchiveTask(t); } }] : []),
+        ...(canDeleteTasks ? [{ label: "Delete", icon: "trash", tone: "danger", run: () => { setCurrentTask(t); setIsDeleteAlertOpen(true); } }] : []),
+      ];
+    },
+  };
+
+  // Insights
   const suggestedTask = tasks.filter(isOverdue).sort((a, b) => (a.dueDate?.getTime() || 0) - (b.dueDate?.getTime() || 0))[0];
-  const weekStart = new Date();
+  const weekStart = new Date(now);
   weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
   weekStart.setHours(0, 0, 0, 0);
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekStart.getDate() + 7);
-  const plannedFocusMinutes = tasks.filter((task) => task.status !== "completed" && task.status !== "cancelled" && task.dueDate && task.dueDate >= weekStart && task.dueDate < weekEnd)
+  const plannedFocusMinutes = tasks.filter((task) => !isClosed(task) && task.dueDate && task.dueDate >= weekStart && task.dueDate < weekEnd)
     .reduce((minutes, task) => minutes + (task.estimatedTime || 0), 0);
   const availableFocusHours = Math.max(0, (600 - plannedFocusMinutes) / 60);
   const availableFocusPercent = Math.round(availableFocusHours * 10);
 
+  const clearContact = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete("contactId");
+    setSearchParams(next, { replace: true });
+  };
+
   return (
-    <div className="tasks-reference min-h-full bg-[#f0f2f8]">
-
-      <main className="tk-page">
-        <div className="tk-page-content">
-          <div className="tk-head">
-            <div><h1 className="tk-title">Tasks</h1><p className="tk-subtitle">Manage and track your tasks efficiently</p></div>
-            <div className="tk-head-actions">
-              <div className="tk-view-switch" role="group" aria-label="View mode">
-                <button type="button" className={cn("tk-view-btn", viewMode === "list" && "active")} aria-pressed={viewMode === "list"} onClick={() => setViewMode("list")}><List size={14}/> List</button>
-                <button type="button" className={cn("tk-view-btn", viewMode === "grid" && "active")} aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}><LayoutGrid size={14}/> Grid</button>
-                <button type="button" className={cn("tk-view-btn", viewMode === "kanban" && "active")} aria-pressed={viewMode === "kanban"} onClick={() => setViewMode("kanban")}><KanbanSquare size={14}/> Kanban</button>
-              </div>
-              <button type="button" className="tk-mobile-filter" onClick={() => setShowMobileSidebar(!showMobileSidebar)}><Filter size={15}/> Filters</button>
-              <span className="tk-coachmark"><CoachMark label="About follow-up tasks">Choose an owner and a due date, then save the task. A click on Add Task alone does not create a record.</CoachMark></span>
-              {canCreateTasks ? (
-                <button type="button" data-testid="demo-add-task" className="tk-addtask-btn md:hidden" onClick={() => { setCurrentTask(null); setIsFormOpen(true); }}><Plus size={15}/> Add Task <ChevronDown size={12}/></button>
-              ) : null}
-            </div>
-          </div>
-          {contactContext ? (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-info/10 bg-brand-hover px-4 py-3 text-sm text-success">
-              <span>Showing tasks linked to <strong>{contactContext.label}</strong>.</span>
-              <div className="flex gap-2">
-                {canCreateTasks ? <Button variant="outline" size="sm" onClick={() => { setCurrentTask(null); setIsFormOpen(true); }}>Add contact task</Button> : null}
-                <Button variant="ghost" size="sm" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("contactId"); setSearchParams(next, { replace: true }); }}>Clear filter</Button>
-              </div>
-            </div>
+    <div className="pl-tpl">
+      <div className="tasks-page">
+        <PageHead title="Tasks" eyebrow="Follow-ups" sub="Plan the day, drag work across the board and never miss a follow-up.">
+          <span className="tasks-coach">
+            <CoachMark label="About follow-up tasks">Choose an owner and a due date, then save the task. A click on Add Task alone does not create a record.</CoachMark>
+          </span>
+          <InsightsPopover
+            suggested={suggestedTask}
+            focusHours={availableFocusHours}
+            focusPercent={availableFocusPercent}
+            onAccept={() => {
+              if (suggestedTask) { setCurrentTask(suggestedTask); setIsDetailsOpen(true); } else openCreate();
+            }}
+            onReschedule={() => {
+              if (suggestedTask) { setCurrentTask(suggestedTask); setIsFormOpen(true); } else navigate("/calendar?create=1");
+            }}
+          />
+          <Segmented iconOnly items={VIEWS} value={view} onChange={setView} label="Task view" />
+          {canCreateTasks ? (
+            <button type="button" className="btn accent" data-testid="demo-add-task" onClick={() => openCreate()}>
+              <Icon name="plus" size={17} stroke={2.4} /> New task
+            </button>
           ) : null}
-          {/* Stats Cards */}
-          <div className="tk-stats">
-            <StatCard
-              title="Total Tasks"
-              value={taskCounts.all}
-              subtitle={`${taskCounts.completed} completed`}
-              icon={ListTodo}
-              color="#6637F4"
-            />
-            <StatCard
-              title="To Do"
-              value={todoCount}
-              icon={Circle}
-              color="#28c76f"
-              delay={0.1}
-            />
-            <StatCard
-              title="In Progress"
-              value={inProgressCount}
-              icon={Play}
-              color="#3B82F6"
-              delay={0.2}
-            />
-            <StatCard
-              title="Overdue"
-              value={taskCounts.overdue}
-              icon={AlertCircle}
-              color="#EF4444"
-              delay={0.3}
-            />
-            <StatCard
-              title="Completed"
-              value={completedCount}
-              icon={CheckCircle2}
-              color="#10B981"
-              delay={0.4}
-            />
-          </div>
+        </PageHead>
 
-          <div className="tk-layout">
-            {/* Sidebar — hidden on mobile unless toggled */}
-            <div className={cn(
-              "tk-left-col",
-              showMobileSidebar && "tk-mobile-open"
-            )}>
-              <TaskSidebar
-                selectedProject={selectedProject}
-                onSelectProject={setSelectedProject}
-                selectedCategory={selectedCategory}
-                onSelectCategory={setSelectedCategory}
-                showCompleted={showCompleted}
-                onToggleShowCompleted={() => setShowCompleted(!showCompleted)}
-                showStarredOnly={showStarredOnly}
-                onToggleStarredOnly={() => setShowStarredOnly(!showStarredOnly)}
-                taskCounts={taskCounts}
-                quickFilter={quickFilter}
-                onSelectQuickFilter={(f) => setQuickFilter(f === quickFilter ? "" : f)}
-                projects={projects}
-                onCreateProject={() => navigate("/deals?create=1")}
-              />
-            </div>
+        {contactContext ? (
+          <Card className="tctx" d={0}>
+            <span className="tctx-ic">
+              <Icon name="user" size={17} />
+            </span>
+            <p>
+              Showing tasks linked to <strong>{contactContext.label}</strong>.
+            </p>
+            <span className="grow" />
+            {canCreateTasks ? (
+              <button type="button" className="btn sm" onClick={() => openCreate()}>
+                <Icon name="plus" size={15} stroke={2.4} /> Add contact task
+              </button>
+            ) : null}
+            <button type="button" className="btn ghost sm" onClick={clearContact}>
+              Clear filter
+            </button>
+          </Card>
+        ) : null}
 
-            {/* Main Content */}
-            <div className="tk-center-col">
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={cn("tk-list-card", viewMode === "grid" && "tk-view-grid")}
-              >
-                {/* Tabs & Filters */}
-                <div className="tk-list-header">
-                  <Tabs value={activeTab} onValueChange={setActiveTab}>
-                    <div className="tk-tabs-wrap">
-                      <TabsList className="tk-tabs">
-                        <TabsTrigger value="all" className="tk-tab">
-                          All ({taskCounts.all})
-                        </TabsTrigger>
-                        <TabsTrigger value="backlog" className="tk-tab">
-                          Backlog ({backlogCount})
-                        </TabsTrigger>
-                        <TabsTrigger value="todo" className="tk-tab">
-                          To Do ({todoCount})
-                        </TabsTrigger>
-                        <TabsTrigger value="in_progress" className="tk-tab">
-                          In Progress ({inProgressCount})
-                        </TabsTrigger>
-                        <TabsTrigger value="completed" className="tk-tab">
-                          Completed ({completedCount})
-                        </TabsTrigger>
-                      </TabsList>
-                    </div>
+        <Summary tasks={activeTasks} overdue={overdueCount} today={dueTodayCount} />
 
-                    {/* Search & Sort */}
-                    <div className="tk-list-tools">
-                      <div className="tk-list-search">
-                        <Search size={15} />
-                        <Input
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          placeholder="Search tasks..."
-                          className="tk-list-search-input"
-                        />
-                      </div>
-
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="outline" className="tk-sort-btn">
-                            {sortOrder === "asc" ? <SortAsc size={16} /> : <SortDesc size={16} />}
-                            Sort
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-48 rounded-md">
-                          <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuCheckboxItem
-                            checked={sortBy === "dueDate"}
-                            onCheckedChange={() => setSortBy("dueDate")}
-                            className="rounded-md"
-                          >
-                            Due Date
-                          </DropdownMenuCheckboxItem>
-                          <DropdownMenuCheckboxItem
-                            checked={sortBy === "priority"}
-                            onCheckedChange={() => setSortBy("priority")}
-                            className="rounded-md"
-                          >
-                            Priority
-                          </DropdownMenuCheckboxItem>
-                          <DropdownMenuCheckboxItem
-                            checked={sortBy === "created"}
-                            onCheckedChange={() => setSortBy("created")}
-                            className="rounded-md"
-                          >
-                            Created Date
-                          </DropdownMenuCheckboxItem>
-                          <DropdownMenuCheckboxItem
-                            checked={sortBy === "title"}
-                            onCheckedChange={() => setSortBy("title")}
-                            className="rounded-md"
-                          >
-                            Title
-                          </DropdownMenuCheckboxItem>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
-                            className="rounded-md"
-                          >
-                            {sortOrder === "asc" ? "Descending" : "Ascending"}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </Tabs>
-                </div>
-
-                {/* Content */}
-                <AnimatePresence mode="wait">
-                  {viewMode === "list" && (
-                    <motion.div
-                      key="list"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                    >
-                      {isLoading ? (
-                        <div className="p-12 text-center">
-                          <RefreshCw size={32} className="text-muted-foreground mx-auto mb-3 animate-spin" />
-                          <p className="text-muted-foreground font-medium">Loading tasks...</p>
-                        </div>
-                      ) : filteredTasks.length === 0 ? (
-                        <div className="p-12 text-center">
-                          <ListTodo size={48} className="text-muted-foreground mx-auto mb-3" />
-                          <p className="text-muted-foreground font-medium">No tasks found</p>
-                          <p className="text-muted-foreground text-sm">Try adjusting your filters or create a new task</p>
-                        </div>
-                      ) : (
-                        <div>
-                          {filteredTasks.map((task) => (
-                            <TaskListItem
-                              key={task.id}
-                              task={task}
-                              onToggleComplete={() => handleToggleComplete(task)}
-                              onToggleStar={() => handleToggleStar(task)}
-                              onDuplicate={() => handleDuplicateTask(task)}
-                              onArchive={() => handleArchiveTask(task)}
-                              onClick={() => {
-                                setCurrentTask(task);
-                                setIsDetailsOpen(true);
-                              }}
-                              onEdit={() => {
-                                setCurrentTask(task);
-                                setIsFormOpen(true);
-                              }}
-                              onDelete={() => {
-                                setCurrentTask(task);
-                                setIsDeleteAlertOpen(true);
-                              }}
-                              canCreate={canCreateTasks}
-                              canUpdate={canUpdateTasks}
-                              canDelete={canDeleteTasks}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-
-                  {viewMode === "grid" && (
-                    <motion.div
-                      key="grid"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="p-6"
-                    >
-                      {isLoading ? (
-                        <div className="text-center py-12">
-                          <RefreshCw size={32} className="text-muted-foreground mx-auto mb-3 animate-spin" />
-                          <p className="text-muted-foreground font-medium">Loading tasks...</p>
-                        </div>
-                      ) : filteredTasks.length === 0 ? (
-                        <div className="text-center py-12">
-                          <ListTodo size={48} className="text-muted-foreground mx-auto mb-3" />
-                          <p className="text-muted-foreground font-medium">No tasks found</p>
-                          <p className="text-muted-foreground text-sm">Try adjusting your filters</p>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                          {filteredTasks.map((task, index) => (
-                            <TaskCard
-                              key={task.id}
-                              task={task}
-                              onToggleComplete={() => handleToggleComplete(task)}
-                              onToggleStar={() => handleToggleStar(task)}
-                              onClick={() => {
-                                setCurrentTask(task);
-                                setIsDetailsOpen(true);
-                              }}
-                              onEdit={() => {
-                                setCurrentTask(task);
-                                setIsFormOpen(true);
-                              }}
-                              onDelete={() => {
-                                setCurrentTask(task);
-                                setIsDeleteAlertOpen(true);
-                              }}
-                              canUpdate={canUpdateTasks}
-                              canDelete={canDeleteTasks}
-                              delay={index * 0.05}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </motion.div>
-                  )}
-
-                  {viewMode === "kanban" && (
-                    <motion.div
-                      key="kanban"
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      className="p-6 overflow-x-auto"
-                    >
-                      <div className="flex gap-6 min-w-max">
-                        {taskStatuses.slice(0, -1).map((status) => (
-                          <KanbanColumn
-                            key={status.id}
-                            status={status}
-                            tasks={tasksByStatus[status.id] || []}
-                            onTaskClick={(task) => {
-                              setCurrentTask(task);
-                              setIsDetailsOpen(true);
-                            }}
-                            onToggleComplete={handleToggleComplete}
-                            onToggleStar={handleToggleStar}
-                            onEdit={(task) => {
-                              setCurrentTask(task);
-                              setIsFormOpen(true);
-                            }}
-                            onDelete={(task) => {
-                              setCurrentTask(task);
-                              setIsDeleteAlertOpen(true);
-                            }}
-                            onStatusChange={handleKanbanStatusChange}
-                            canUpdate={canUpdateTasks}
-                            canDelete={canDeleteTasks}
-                          />
-                        ))}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            </div>
-
-            <div className="tk-right-col">
-              <TaskOverview
-                tasks={tasks.filter((task) => task.status !== "cancelled")}
-                total={taskCounts.all}
-                todo={todoCount}
-                inProgress={inProgressCount}
-                overdue={taskCounts.overdue}
-                completed={completedCount}
-              />
-              <section className="tk-ai-card">
-                <div className="tk-ai-head"><Sparkles size={17}/> AI Suggestions <span className="tk-ai-badge">AI</span></div>
-                <p>{suggestedTask ? `“${suggestedTask.title}” is overdue. Review it or choose a new due date.` : `You have ${availableFocusHours.toFixed(1)}h of focus time available this week. Schedule deep work sessions.`}</p>
-                <div className="tk-ai-actions">
-                  <button type="button" className="tk-ai-accept" onClick={() => { if (suggestedTask) { setCurrentTask(suggestedTask); setIsDetailsOpen(true); } else { setCurrentTask(null); setIsFormOpen(true); } }}>Accept</button>
-                  <button type="button" className="tk-ai-resched" onClick={() => { if (suggestedTask) { setCurrentTask(suggestedTask); setIsFormOpen(true); } else navigate("/calendar"); }}>Reschedule</button>
-                </div>
-              </section>
-              <section className="tk-side-card tk-focus-card">
-                <h2 className="tk-side-head">Focus Time</h2>
-                <div className="tk-focus-body">
-                  <div><div className="tk-focus-value"><strong>{availableFocusHours.toFixed(1)}h</strong> / 10h</div><span className="tk-focus-sub">available this week</span></div>
-                  <svg className="tk-ring big" viewBox="0 0 60 60" role="img" aria-label={`${availableFocusPercent}% focus time available`}><circle cx="30" cy="30" r="26" fill="none" stroke="#e9e9f2" strokeWidth="5"/><circle cx="30" cy="30" r="26" fill="none" stroke="#28c76f" strokeWidth="5" strokeLinecap="round" strokeDasharray={`${availableFocusPercent * 1.634} 163.4`} transform="rotate(-90 30 30)"/><text x="30" y="34" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="12" fontWeight="700" fill="#141428">{availableFocusPercent}%</text></svg>
-                </div>
-                <div className="tk-focus-bar"><span style={{ width: `${availableFocusPercent}%` }}/></div>
-                <div className="tk-focus-quote"><span>“Focus on progress, not perfection.”</span></div>
-              </section>
-            </div>
-          </div>
+        <div className="toolbar tasks-toolbar rv" style={{ "--i": 6 }}>
+          <Segmented items={FILTERS} value={filter} onChange={setFilter} label="Filter tasks" className="tfilter" />
+          <span className="grow" />
+          <TplSelect
+            value={priority}
+            onChange={setPriority}
+            icon="flag"
+            label="Filter by priority"
+            options={[
+              { value: "all", label: "Any priority", icon: "flag" },
+              { value: "high", label: "High", icon: "flag" },
+              { value: "medium", label: "Medium", icon: "flag" },
+              { value: "low", label: "Low", icon: "flag" },
+            ]}
+          />
+          <TplSelect
+            value={who}
+            onChange={setWho}
+            icon="users"
+            label="Filter by assignee"
+            options={[
+              { value: "all", label: "Everyone", icon: "users" },
+              ...assigneeOptions.map(([id, name]) => ({ value: id, label: name, icon: "user" })),
+              { value: "none", label: "Unassigned", icon: "user" },
+            ]}
+          />
+          <FiltersPopover
+            status={statusFilter}
+            onStatus={setStatusFilter}
+            category={selectedCategory}
+            onCategory={setSelectedCategory}
+            project={selectedProject}
+            onProject={setSelectedProject}
+            projects={projects}
+            sortBy={sortBy}
+            onSortBy={setSortBy}
+            sortOrder={sortOrder}
+            onSortOrder={setSortOrder}
+            showCompleted={showCompleted}
+            onShowCompleted={setShowCompleted}
+          />
+          <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search tasks…" />
         </div>
-      </main>
+
+        <div key={view} className="tasks-view">
+          {view === "board" ? (
+            <TplBoard
+              rows={filteredTasks}
+              statuses={boardStatuses}
+              now={now}
+              hl={linkedTaskId}
+              initial={initialIds}
+              actions={actions}
+              loading={isLoading}
+              canCreate={canCreateTasks}
+              canMove={canUpdateTasks}
+              onAdd={(status) => openCreate(status)}
+              onMove={(id, status) => { void handleKanbanStatusChange(id, status); }}
+            />
+          ) : view === "grid" ? (
+            <TplGrid rows={filteredTasks} now={now} hl={linkedTaskId} initial={initialIds} actions={actions} loading={isLoading} />
+          ) : (
+            <TplList rows={filteredTasks} now={now} hl={linkedTaskId} actions={actions} loading={isLoading} />
+          )}
+        </div>
+      </div>
 
       {/* Dialogs */}
       <TaskFormDialog
@@ -3342,11 +2500,13 @@ const TasksPage = () => {
         onClose={() => {
           setIsFormOpen(false);
           setCurrentTask(null);
+          setFormStatus(undefined);
         }}
         task={currentTask}
         onSubmit={currentTask ? handleEditTask : handleAddTask}
         projects={projects}
         initialReference={contactContext}
+        initialStatus={formStatus}
         canAssign={canAssignTasks}
       />
 

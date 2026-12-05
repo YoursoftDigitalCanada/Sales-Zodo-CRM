@@ -10,7 +10,10 @@ import { formatLeadScore, getLeadScorePercent, getStoredLeadScore } from "@/feat
 import { LeadFormDialog } from "@/pages/Leads/AllLeads";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
-import "./pipeline-reference.css";
+import TplIcon from "@/components/planora/tpl/Icon";
+import { Avatar as TAvatar, Card, Chip, Empty, Menu, PageHead, Progress as TProgress, SearchInput, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
+import { hueOf } from "@/components/planora/tpl/format";
+import { KpiRow, TplError, TplLoading, TplPage } from "./tpl-kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -143,13 +146,13 @@ type LeadFormLead = React.ComponentProps<typeof LeadFormDialog>["lead"];
 // ============================================
 
 const pipelineStageConfig: Omit<PipelineStage, "leads">[] = [
-  { id: "new", name: "New Leads", color: "hsl(var(--info))", bgColor: "hsl(var(--info) / 0.1)", icon: Sparkles },
-  { id: "contacted", name: "Contacted", color: "hsl(var(--primary))", bgColor: "hsl(var(--primary) / 0.1)", icon: Mail },
-  { id: "qualified", name: "Qualified", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Target },
-  { id: "proposal", name: "Proposal Sent", color: "hsl(var(--primary))", bgColor: "#F0EEFF", icon: Clock },
-  { id: "negotiation", name: "Negotiation", color: "#EC4899", bgColor: "hsl(var(--primary) / 0.1)", icon: TrendingUp },
-  { id: "won", name: "Won", color: "hsl(var(--success))", bgColor: "hsl(var(--success) / 0.1)", icon: CheckCircle2 },
-  { id: "lost", name: "Lost", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: XCircle },
+  { id: "new", name: "New Leads", color: "var(--accent)", bgColor: "var(--accent-soft)", icon: Sparkles },
+  { id: "contacted", name: "Contacted", color: "var(--blue)", bgColor: "var(--blue-bg)", icon: Mail },
+  { id: "qualified", name: "Qualified", color: "var(--teal)", bgColor: "var(--teal-bg)", icon: Target },
+  { id: "proposal", name: "Proposal Sent", color: "var(--amber)", bgColor: "var(--amber-bg)", icon: Clock },
+  { id: "negotiation", name: "Negotiation", color: "var(--pink)", bgColor: "var(--pink-bg)", icon: TrendingUp },
+  { id: "won", name: "Won", color: "var(--green)", bgColor: "var(--green-bg)", icon: CheckCircle2 },
+  { id: "lost", name: "Lost", color: "var(--red)", bgColor: "var(--red-bg)", icon: XCircle },
 ];
 
 const statusToStageId: Record<string, string> = {
@@ -387,13 +390,14 @@ const parseTagNames = (input: string[] | string | undefined): string[] => {
 };
 
 // ============================================
-// LEAD CARD COMPONENT (Draggable)
+// LEAD CARD COMPONENT (Draggable) — Planora template Deals.jsx `.dcard`
 // ============================================
 
 const PipelineLeadCard = ({
-  lead, stageColor, onOpenRecord, onPreview, onEdit, onDelete, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
+  lead, stageColor, index = 0, onOpenRecord, onPreview, onEdit, onDelete, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
 }: {
   lead: Lead; stageColor: string;
+  index?: number;
   onOpenRecord: () => void;
   onPreview: () => void;
   onEdit: () => void;
@@ -404,132 +408,77 @@ const PipelineLeadCard = ({
   enableNativeDrag?: boolean;
 }) => {
   const tempInfo = getTemperatureInfo(lead.temperature);
-  const TempIcon = tempInfo.icon;
+  const [dragging, setDragging] = useState(false);
+  const name = `${lead.firstName || ""} ${lead.lastName || ""}`.trim() || lead.email || "Lead";
   const scoreLabel =
     lead.scorePercent !== null ? `${Math.round(lead.scorePercent)}%` : formatLeadScore(lead.score, lead.scoreScale);
+  const menu = [
+    { label: "View", icon: "eye", run: onPreview },
+    canEdit ? { label: "Edit", icon: "edit", run: onEdit } : null,
+    ...(canDelete ? ["divider", { label: "Delete", icon: "trash", tone: "danger", run: onDelete }] : []),
+  ].filter(Boolean);
 
   const handleDragStart = (e: React.DragEvent) => {
     e.dataTransfer.setData("application/lead-id", lead.id);
     e.dataTransfer.effectAllowed = "move";
-    // Add a slight delay to allow the drag image to form
-    (e.target as HTMLElement).style.opacity = "0.5";
+    setDragging(true);
   };
 
-  const handleDragEnd = (e: React.DragEvent) => {
-    (e.target as HTMLElement).style.opacity = "1";
+  const handleDragEnd = () => {
+    setDragging(false);
   };
 
   const content = (
-    <div
+    <article
+      className={cn("dcard", dragging && "is-drag")}
+      style={{ "--i": index } as React.CSSProperties}
       draggable={enableNativeDrag}
       onDragStart={enableNativeDrag ? handleDragStart : undefined}
       onDragEnd={enableNativeDrag ? handleDragEnd : undefined}
-      className={cn(
-        "pipeline-reference-card group rounded-xl border border-border bg-card p-3.5 shadow-sm transition-all hover:border-primary/30 hover:shadow-md",
-        enableNativeDrag ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"
-      )}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open ${name}, ${formatCurrency(lead.value, lead.currency)}`}
       onClick={onOpenRecord}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpenRecord();
+      }}
     >
-      {/* Header */}
-      <div className="flex items-start gap-2.5">
-        <Avatar className="h-9 w-9 shrink-0 border border-border">
-          <AvatarImage src={lead.avatar} />
-          <AvatarFallback className="bg-subtle text-[11px] font-semibold text-foreground">
-            {getInitials(lead.firstName, lead.lastName)}
-          </AvatarFallback>
-        </Avatar>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start gap-1.5">
-            <h4 className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-5 text-foreground transition-colors group-hover:text-primary">
-              {lead.firstName} {lead.lastName}
-            </h4>
-            <span
-              className="inline-flex h-5 shrink-0 items-center gap-0.5 rounded px-1.5 text-[10px] font-semibold"
-              style={{ backgroundColor: tempInfo.bg, color: tempInfo.color }}
-              title={tempInfo.label}
-            >
-              <TempIcon size={10} />
-            </span>
-            {!isMobile && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild onClick={(e) => e.stopPropagation()}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 rounded-md text-muted-foreground opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
-                  >
-                    <MoreVertical size={13} />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-40 rounded-md">
-                  <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onPreview(); }} className="rounded-md text-sm">
-                    <Eye size={14} className="mr-2" /> View
-                  </DropdownMenuItem>
-                  {canEdit ? <DropdownMenuItem onClick={(e) => { e.stopPropagation(); onEdit(); }} className="rounded-md text-sm">
-                    <Pencil size={14} className="mr-2" /> Edit
-                  </DropdownMenuItem> : null}
-                  {canDelete ? <><DropdownMenuSeparator /><DropdownMenuItem onClick={(e) => { e.stopPropagation(); onDelete(); }} className="rounded-md text-sm text-destructive">
-                    <Trash2 size={14} className="mr-2" /> Delete
-                  </DropdownMenuItem></> : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </div>
-          {lead.company ? (
-            <p className="truncate text-[11px] leading-4 text-muted-foreground">{lead.company}</p>
+      <div className="dcard-top">
+        <TAvatar name={name} hue={hueOf(name)} size={36} />
+        <span className="dcard-title">
+          <strong>{name}</strong>
+          <small>{[lead.company, lead.email || lead.phone].filter(Boolean).join(" · ") || "—"}</small>
+        </span>
+        {!isMobile ? (
+          <span onClick={(e) => e.stopPropagation()}>
+            <Menu icon="dotsV" size={18} label={`Actions for ${name}`} items={menu} />
+          </span>
+        ) : null}
+      </div>
+      <div className="dcard-mid">
+        <b>{formatCurrency(lead.value, lead.currency)}</b>
+        <span className="dcard-prob" style={{ color: getScoreColor(lead.scorePercent) }}>{scoreLabel}</span>
+      </div>
+      <TProgress value={lead.scorePercent ?? 0} color={stageColor} thin />
+      <div className="dcard-foot">
+        <span className="dcard-close">
+          <TplIcon name="clock" size={13} />
+          {lead.daysInStage}d in stage
+          {TEMP_TONE_PL[lead.temperature] ? (
+            <Chip tone={TEMP_TONE_PL[lead.temperature]} className="sm">{tempInfo.label}</Chip>
           ) : null}
-          <div className="mt-1 space-y-0.5">
-            {lead.email ? (
-              <p className="flex items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-                <Mail size={11} className="shrink-0" />
-                <span className="truncate">{lead.email}</span>
-              </p>
-            ) : null}
-            {lead.phone ? (
-              <p className="flex items-center gap-1.5 text-[11px] leading-4 text-muted-foreground">
-                <Phone size={11} className="shrink-0" />
-                <span className="truncate">{lead.phone}</span>
-              </p>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {/* Value */}
-      <p className="mt-2.5 text-[15px] font-bold leading-5 text-foreground">
-        {formatCurrency(lead.value, lead.currency)}
-      </p>
-
-      {/* Score Bar */}
-      <div className="mt-2 flex items-center gap-2">
-        <span className="text-[11px] font-medium text-muted-foreground">Score</span>
-        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-subtle">
-          <div
-            className="h-full rounded-full transition-all"
-            style={{
-              width: `${lead.scorePercent ?? 0}%`,
-              backgroundColor: getScoreColor(lead.scorePercent),
-            }}
-          />
-        </div>
-        <span className="text-[11px] font-semibold" style={{ color: getScoreColor(lead.scorePercent) }}>
-          {scoreLabel}
         </span>
+        {lead.assignedTo && lead.assignedTo !== "Unassigned" ? (
+          <span data-tip={lead.assignedTo}>
+            <TAvatar name={lead.assignedTo} hue={hueOf(lead.assignedTo)} size={26} />
+          </span>
+        ) : (
+          <span className="muted" style={{ fontSize: 12 }}>Unassigned</span>
+        )}
       </div>
-
-      {/* Meta */}
-      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1">
-          <User size={11} className="shrink-0" />
-          <span className="truncate">{lead.assignedTo || "Unassigned"}</span>
-        </span>
-        <span className="flex shrink-0 items-center gap-1">
-          <Clock size={11} />
-          {lead.daysInStage}d
-        </span>
-      </div>
-    </div>
+    </article>
   );
 
   if (isMobile && !enableNativeDrag && canDelete) {
@@ -539,14 +488,17 @@ const PipelineLeadCard = ({
   return content;
 };
 
+const TEMP_TONE_PL: Record<string, string> = { hot: "red", warm: "amber", cold: "blue" };
+
 // ============================================
-// PIPELINE COLUMN COMPONENT (Drop Target)
+// PIPELINE COLUMN COMPONENT (Drop Target) — template `.lane`
 // ============================================
 
 const PipelineColumn = ({
-  stage, onLeadOpenRecord, onLeadPreview, onLeadEdit, onLeadDelete, onAddLead, onDropLead, canCreate = true, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
+  stage, index = 0, onLeadOpenRecord, onLeadPreview, onLeadEdit, onLeadDelete, onAddLead, onDropLead, canCreate = true, canEdit = true, canDelete = true, isMobile = false, enableNativeDrag = true,
 }: {
   stage: PipelineStage;
+  index?: number;
   onLeadOpenRecord: (lead: Lead) => void;
   onLeadPreview: (lead: Lead) => void;
   onLeadEdit: (lead: Lead) => void;
@@ -559,7 +511,6 @@ const PipelineColumn = ({
   isMobile?: boolean;
   enableNativeDrag?: boolean;
 }) => {
-  const StageIcon = stage.icon;
   const totalValue = stage.leads.reduce((acc, lead) => acc + lead.value, 0);
   const [isDragOver, setIsDragOver] = useState(false);
 
@@ -586,62 +537,30 @@ const PipelineColumn = ({
   };
 
   return (
-    <div
-      className={cn("pipeline-reference-column flex-shrink-0 flex flex-col overflow-hidden", isMobile ? "w-full" : "w-[264px]")}
+    <Card
+      className={cn("lane", isDragOver && "over")}
+      d={260 + index * 70}
       data-stage-id={stage.id}
-      style={{ "--pipeline-stage-color": stage.color } as React.CSSProperties}
+      style={{ "--sc": stage.color }}
+      onDragOver={enableNativeDrag ? handleDragOver : undefined}
+      onDragLeave={enableNativeDrag ? handleDragLeave : undefined}
+      onDrop={enableNativeDrag ? handleDrop : undefined}
     >
-      {/* Column Header */}
-      <div
-        className="pipeline-reference-column-header rounded-t-xl p-4 border border-b-0"
-        style={{ backgroundColor: withAlpha(stage.color, 0.08), borderColor: `${stage.color}30` }}
-      >
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-md flex items-center justify-center" style={{ backgroundColor: withAlpha(stage.color, 0.12) }}>
-              <StageIcon size={16} style={{ color: stage.color }} />
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground text-sm">{stage.name}</h3>
-              <p className="text-xs text-muted-foreground">{stage.leads.length} leads</p>
-            </div>
-          </div>
-          <span className="px-2 py-1 rounded-md text-xs font-bold" style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}>
-            {stage.leads.length}
-          </span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-semibold text-foreground">{formatCurrency(totalValue)}</span>
-          {canCreate ? (
-            <Button size="icon" variant="ghost" className="h-7 w-7 rounded-md hover:bg-card/60" onClick={() => onAddLead(stage.id)}>
-              <Plus size={14} style={{ color: stage.color }} />
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Column Body (Drop Zone) */}
-      <div
-        className={cn(
-          "pipeline-reference-column-body min-h-[420px] space-y-2.5 overflow-y-auto p-2.5 rounded-b-xl border border-t-0 transition-all duration-200",
-          isMobile ? "max-h-none" : "max-h-[calc(100vh-350px)]",
-          isDragOver ? "bg-info/10 ring-2 ring-inset ring-info" : "bg-subtle"
-        )}
-        onDragOver={enableNativeDrag ? handleDragOver : undefined}
-        onDragLeave={enableNativeDrag ? handleDragLeave : undefined}
-        onDrop={enableNativeDrag ? handleDrop : undefined}
-      >
-        {isDragOver && (
-          <div className="flex items-center justify-center rounded-lg border-2 border-dashed border-info bg-info/10 px-3 py-3 text-xs font-medium text-info">
-            Drop here to move to {stage.name}
-          </div>
-        )}
-
+      <header className="lane-head rv" style={{ "--i": 0 } as React.CSSProperties}>
+        <span className="lane-name">
+          <i />
+          {stage.name}
+          <em>{stage.leads.length}</em>
+        </span>
+        <b>{formatCurrency(totalValue)}</b>
+      </header>
+      <div className="lane-body">
         <AnimatePresence>
-          {stage.leads.map((lead) => (
+          {stage.leads.map((lead, i) => (
             <PipelineLeadCard
               key={lead.id}
               lead={lead}
+              index={i}
               stageColor={stage.color}
               onOpenRecord={() => onLeadOpenRecord(lead)}
               onPreview={() => onLeadPreview(lead)}
@@ -654,25 +573,25 @@ const PipelineColumn = ({
             />
           ))}
         </AnimatePresence>
-
-        {stage.leads.length === 0 && !isDragOver && (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <div
-              className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-md"
-              style={{ backgroundColor: withAlpha(stage.color, 0.12), color: stage.color }}
-            >
-              <StageIcon size={18} />
-            </div>
-            <p className="text-xs text-muted-foreground">No leads in this stage</p>
+        {stage.leads.length === 0 ? (
+          <div className="lane-empty">
+            <TplIcon name={stage.id === "won" ? "trophy" : "board"} size={18} />
+            {isDragOver ? "Drop here" : "No leads in this stage"}
           </div>
-        )}
+        ) : null}
+        {isDragOver && stage.leads.length ? <div className="lane-drop">Drop to move to {stage.name}</div> : null}
       </div>
-    </div>
+      {canCreate ? (
+        <button type="button" className="lane-add" onClick={() => onAddLead(stage.id)}>
+          <TplIcon name="plus" size={15} stroke={2.4} /> Add lead
+        </button>
+      ) : null}
+    </Card>
   );
 };
 
 // ============================================
-// LEAD DETAIL PANEL
+// LEAD DETAIL PANEL — template Drawer (ui.tsx)
 // ============================================
 
 const LeadDetailPanel = ({
@@ -689,158 +608,71 @@ const LeadDetailPanel = ({
   stageColor: string;
 }) => {
   const tempInfo = getTemperatureInfo(lead.temperature);
-  const TempIcon = tempInfo.icon;
+  const name = `${lead.firstName || ""} ${lead.lastName || ""}`.trim() || lead.email || "Lead";
+  const rows: Array<[string, React.ReactNode]> = [
+    ["Email", lead.email ? <a className="lp-link" href={`mailto:${lead.email}`}>{lead.email}</a> : "—"],
+    ["Phone", lead.phone ? <a className="lp-link" href={`tel:${lead.phone}`}>{lead.phone}</a> : "—"],
+    ["Company", lead.company || "—"],
+    ["Job title", lead.jobTitle || "—"],
+    ["Lead source", lead.source || "—"],
+    ["Assigned to", lead.assignedTo || "Unassigned"],
+    ["Created", formatDate(lead.createdAt)],
+    ["Days in stage", `${lead.daysInStage} days`],
+  ];
 
   return (
-    <motion.div
+    <motion.aside
       initial={{ x: "100%" }}
       animate={{ x: 0 }}
       exit={{ x: "100%" }}
       transition={{ type: "spring", damping: 25, stiffness: 300 }}
-      className="fixed top-0 right-0 h-full w-full sm:w-[420px] glass-2xl border-l border-border z-50 flex flex-col"
+      className="pl-tpl fixed top-0 right-0 h-full w-full sm:w-[440px] z-50"
+      aria-label="Lead details"
     >
-      {/* Header */}
-      <div className="p-6 border-b border-border" style={{ background: `linear - gradient(135deg, ${stageColor}10, transparent)` }}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-foreground">Lead Details</h2>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onClose}>
-            <X size={18} />
-          </Button>
+      <div className="card" style={{ height: "100%", borderRadius: 0, display: "flex", flexDirection: "column", padding: 0 }}>
+        <div style={{ padding: "22px 24px 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Lead details</h3>
+          <button type="button" className="icon-btn sm" onClick={onClose} aria-label="Close lead details">
+            <TplIcon name="close" size={18} />
+          </button>
         </div>
-
-        <div className="flex items-center gap-4">
-          <Avatar className="h-16 w-16 border-2 shadow-md" style={{ borderColor: stageColor }}>
-            <AvatarImage src={lead.avatar} />
-            <AvatarFallback className="bg-subtle/70 text-foreground font-bold text-xl">
-              {getInitials(lead.firstName, lead.lastName)}
-            </AvatarFallback>
-          </Avatar>
-          <div>
-            <h3 className="text-xl font-bold text-foreground">{lead.firstName} {lead.lastName}</h3>
-            <p className="text-sm text-muted-foreground">{lead.jobTitle}</p>
-            <div className="flex items-center gap-2 mt-1">
-              <Badge variant="outline" className="text-xs capitalize px-2 py-0.5 rounded-full" style={{ borderColor: stageColor, color: stageColor }}>
-                {lead.status}
-              </Badge>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium" style={{ backgroundColor: tempInfo.bg, color: tempInfo.color }}>
-                <TempIcon size={10} /> {tempInfo.label}
-              </span>
+        <div style={{ flex: 1, overflowY: "auto", padding: "18px 24px" }}>
+          <div className="lp-profile">
+            <TAvatar name={name} hue={hueOf(name)} size={64} />
+            <h2>{name}</h2>
+            <p>{lead.jobTitle || lead.company || "—"}</p>
+            <div className="lp-chips">
+              <Chip tone="accent" dot>
+                <span style={{ color: stageColor, textTransform: "capitalize" }}>{lead.status}</span>
+              </Chip>
+              {TEMP_TONE_PL[lead.temperature] ? <Chip tone={TEMP_TONE_PL[lead.temperature]}>{tempInfo.label}</Chip> : null}
             </div>
           </div>
+          <div className="dr-value" style={{ marginTop: 18 }}>
+            <strong>{formatCurrency(lead.value, lead.currency)}</strong>
+            <Chip tone="muted">
+              Score <b style={{ color: getScoreColor(lead.scorePercent) }}>{formatLeadScore(lead.score, lead.scoreScale)}</b>
+            </Chip>
+          </div>
+          <dl className="lp-kv" style={{ marginTop: 18 }}>
+            {rows.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd style={label === "Lead source" ? { textTransform: "capitalize" } : undefined}>{value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-      </div>
-
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6">
-        {/* Value & Score */}
-        <div className="grid grid-cols-2 gap-4">
-          <div className="r from-success to-success rounded-md p-4 border border-success">
-            <div className="flex items-center gap-2 mb-1">
-              <DollarSign size={14} className="text-success" />
-              <span className="text-xs text-success font-medium">Deal Value</span>
-            </div>
-            <p className="text-xl font-bold text-success">{formatCurrency(lead.value, lead.currency)}</p>
-          </div>
-          <div className="r from-info to-primary rounded-md p-4 border border-info">
-            <div className="flex items-center gap-2 mb-1">
-              <Target size={14} className="text-primary" />
-              <span className="text-xs text-primary font-medium">Lead Score</span>
-            </div>
-            <p className="text-xl font-bold" style={{ color: getScoreColor(lead.scorePercent) }}>{formatLeadScore(lead.score, lead.scoreScale)}</p>
-          </div>
-        </div>
-
-        {/* Contact Info */}
-        <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-foreground mb-3">Contact Information</h4>
-          <div className="space-y-3">
-            {lead.email && (
-              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-                <Mail size={16} className="text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Email</p>
-                  <a href={`mailto:${lead.email} `} className="text-sm text-primary hover:underline">{lead.email}</a>
-                </div>
-              </div>
-            )}
-            {lead.phone && (
-              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-                <Phone size={16} className="text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Phone</p>
-                  <a href={`tel:${lead.phone} `} className="text-sm text-foreground">{lead.phone}</a>
-                </div>
-              </div>
-            )}
-            {lead.company && (
-              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-                <Building2 size={16} className="text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Company</p>
-                  <p className="text-sm text-foreground">{lead.company}</p>
-                </div>
-              </div>
-            )}
-            {lead.jobTitle && (
-              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-                <Briefcase size={16} className="text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Job Title</p>
-                  <p className="text-sm text-foreground">{lead.jobTitle}</p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Additional Details */}
-        <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-foreground mb-3">Details</h4>
-          <div className="space-y-3">
-            {lead.source && (
-              <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-                <Globe size={16} className="text-muted-foreground flex-shrink-0" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Lead Source</p>
-                  <p className="text-sm text-foreground capitalize">{lead.source}</p>
-                </div>
-              </div>
-            )}
-            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-              <User size={16} className="text-muted-foreground flex-shrink-0" />
-              <div>
-                <p className="text-xs text-muted-foreground">Assigned To</p>
-                <p className="text-sm text-foreground">{lead.assignedTo}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-              <Calendar size={16} className="text-muted-foreground flex-shrink-0" />
-              <div>
-                <p className="text-xs text-muted-foreground">Created</p>
-                <p className="text-sm text-foreground">{formatDate(lead.createdAt)}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3 p-3 bg-background rounded-md">
-              <Clock size={16} className="text-muted-foreground flex-shrink-0" />
-              <div>
-                <p className="text-xs text-muted-foreground">Days in Stage</p>
-                <p className="text-sm text-foreground">{lead.daysInStage} days</p>
-              </div>
-            </div>
-          </div>
+        <div style={{ padding: "16px 24px", borderTop: "1px solid var(--line)", display: "flex", gap: 10 }}>
+          <button type="button" className="btn accent" style={{ flex: 1 }} onClick={onEmail}>
+            <TplIcon name="mail" size={16} /> Send email
+          </button>
+          <button type="button" className="btn outline" style={{ flex: 1 }} onClick={onCall}>
+            <TplIcon name="phone" size={16} /> Call
+          </button>
         </div>
       </div>
-
-      {/* Footer Actions */}
-      <div className="p-4 border-t border-border flex gap-3">
-        <Button className="flex-1 bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2" onClick={onEmail}>
-          <Mail size={16} /> Send Email
-        </Button>
-        <Button variant="outline" className="flex-1 rounded-md gap-2" onClick={onCall}>
-          <Phone size={16} /> Call
-        </Button>
-      </div>
-    </motion.div>
+    </motion.aside>
   );
 };
 
@@ -1185,6 +1017,30 @@ const Pipeline = () => {
       qualificationCallNotes: opt(data.qualificationCallNotes),
     };
   };
+
+  /* Shell top bar on /leads/pipeline: "Add Lead" and the priority (temperature) filter */
+  useEffect(() => {
+    const onCreate = () => {
+      if (!canCreateLeads) {
+        toast({ title: "Access denied", description: "You do not have permission to create leads.", variant: "destructive" });
+        return;
+      }
+      setLeadDialogMode("create");
+      setEditingLead(null);
+      setPendingAddStageId(null);
+      setIsAddLeadDialogOpen(true);
+    };
+    const onPriority = (event: Event) => {
+      const value = String((event as CustomEvent<string>).detail || "all").toLowerCase();
+      setFilterTemperature(value === "hot" || value === "warm" || value === "cold" ? value : "all");
+    };
+    window.addEventListener("zodo:leads-create", onCreate);
+    window.addEventListener("zodo:leads-priority", onPriority);
+    return () => {
+      window.removeEventListener("zodo:leads-create", onCreate);
+      window.removeEventListener("zodo:leads-priority", onPriority);
+    };
+  }, [canCreateLeads, toast]);
 
   const openAddLeadDialog = (stageId?: string | null) => {
     if (!canCreateLeads) {
@@ -1603,300 +1459,162 @@ const Pipeline = () => {
   };
 
   return (
-    <div className="sales-pipeline-reference min-h-full overflow-x-hidden">
-
-      <main className="flex-1">
-        {/* Header */}
-        <header className="pipeline-reference-header crm-module-header sticky top-0 z-30 bg-card">
-          <div className="px-4 py-3 sm:px-6 sm:py-4 lg:px-8">
-            <div className="crm-toolbar-row">
-              <div className="crm-toolbar-meta">
-                <div className="crm-toolbar-breadcrumb hidden sm:flex mb-1">
-                  <Link to="/dashboard" className="hover:text-primary">Dashboard</Link>
-                  <ChevronRight size={14} />
-                  <Link to="/leads" className="hover:text-primary">Leads</Link>
-                  <ChevronRight size={14} />
-                  <span className="crm-toolbar-breadcrumb-current">Pipeline</span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <h1 className="crm-toolbar-title">Sales <span className="pipeline-title-accent">Pipeline</span></h1>
-                  <span className="crm-toolbar-status-chip">LIVE</span>
-                </div>
-              </div>
-
-              <div className="crm-toolbar-actions">
-                <div className={cn("hidden md:flex items-center gap-4 mr-4", isMobile && "hidden")}>
-                  <div className="text-center">
-                    <p className="text-xs text-muted-foreground">Total Leads</p>
-                    <p className="text-lg font-bold text-foreground">{totalLeads}</p>
-                  </div>
-                  <div className="w-px h-8 bg-border" />
-                  <div className="text-center">
-                    <p className="text-xs text-muted-foreground">Pipeline Value</p>
-                    <p className="text-lg font-bold text-primary">{formatCurrency(totalValue)}</p>
-                  </div>
-                  <div className="w-px h-8 bg-border" />
-                  <div className="text-center">
-                    <p className="text-xs text-muted-foreground">Won</p>
-                    <p className="text-lg font-bold text-success">{formatCurrency(wonValue)}</p>
-                  </div>
-                </div>
-
-                <div className="crm-toolbar-search">
-                  <Search size={16} className="crm-toolbar-search-icon" />
-                  <Input
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search leads..."
-                    className="crm-toolbar-search-input w-full sm:w-64"
-                  />
-                </div>
-
-                {isMobile ? (
-                  <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2" onClick={() => setFiltersOpen(true)}>
-                    <Filter size={16} />
-                    {activeFilterCount > 0 && (
-                      <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </Button>
-                ) : (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" className="crm-toolbar-button crm-toolbar-button-secondary gap-2">
-                        <Filter size={16} />
-                        Filter
-                        {activeFilterCount > 0 && (
-                          <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
-                            {activeFilterCount}
-                          </span>
-                        )}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" className="w-72 rounded-md p-4 space-y-4">
-                      <div className="space-y-1">
-                        <h3 className="text-sm font-semibold text-foreground">Filter Pipeline</h3>
-                        <p className="text-xs text-muted-foreground">Narrow the board by temperature or source.</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-xs font-medium text-muted-foreground">Temperature</Label>
-                        <Select value={filterTemperature} onValueChange={setFilterTemperature}>
-                          <SelectTrigger className="rounded-md">
-                            <SelectValue placeholder="All temperatures" />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-md">
-                            <SelectItem value="all" className="rounded-md">All Temperatures</SelectItem>
-                            <SelectItem value="hot" className="rounded-md">Hot</SelectItem>
-                            <SelectItem value="warm" className="rounded-md">Warm</SelectItem>
-                            <SelectItem value="cold" className="rounded-md">Cold</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label className="text-xs font-medium text-muted-foreground">Lead Source</Label>
-                        <Select value={filterSource} onValueChange={setFilterSource}>
-                          <SelectTrigger className="rounded-md">
-                            <SelectValue placeholder="All sources" />
-                          </SelectTrigger>
-                          <SelectContent className="rounded-md">
-                            <SelectItem value="all" className="rounded-md">All Sources</SelectItem>
-                            {sourceOptions.map((source) => (
-                              <SelectItem key={source} value={source} className="rounded-md">
-                                {source}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        className="w-full justify-center rounded-md"
-                        onClick={() => {
-                          setFilterTemperature("all");
-                          setFilterSource("all");
-                        }}
-                      >
-                        Clear Filters
-                      </Button>
-                    </PopoverContent>
-                  </Popover>
-                )}
-
-                <Button
-                  className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md gap-2"
-                  onClick={() => openAddLeadDialog(null)}
-                  size={isMobile ? "icon" : "default"}
-                  disabled={!canCreateLeads}
-                >
-                  <Plus size={18} />
-                  {!isMobile && "Add Lead"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </header>
-
-        {/* Pipeline Board */}
-        <div className="page-shell">
-          {/* Pipeline summary (mobile — the shared header hides its stats below md) */}
-          <section
-            aria-label="Pipeline summary"
-            className="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-border bg-border md:hidden"
+    <TplPage root="lp-page deals-page" testId="sales-pipeline-page">
+        <PageHead
+          eyebrow="Leads"
+          title="Sales pipeline"
+          sub={`${totalLeads.toLocaleString("en-US")} leads across ${displayedPipeline.length} stages · ${formatCurrency(totalValue)} in play`}
+        >
+          <Link to="/leads" className="btn outline">
+            <TplIcon name="list" size={16} /> All leads
+          </Link>
+          <button
+            type="button"
+            className="btn accent"
+            onClick={() => openAddLeadDialog(null)}
+            disabled={!canCreateLeads}
           >
-            {[
-              {
-                label: "Total Leads",
-                value: String(totalLeads),
-                hint: `${displayedPipeline.length} stages in view`,
-                icon: Users,
-                tile: "bg-primary/10 text-primary",
-              },
-              {
-                label: "Pipeline Value",
-                value: formatCurrency(totalValue),
-                hint: "Across every stage",
-                icon: DollarSign,
-                tile: "bg-info/10 text-info",
-              },
-              {
-                label: "Won Deals",
-                value: String(wonCount),
-                hint: `${formatCurrency(wonValue)} closed`,
-                icon: Trophy,
-                tile: "bg-success/10 text-success",
-              },
-            ].map((kpi, index) => {
-              const KpiIcon = kpi.icon;
-              return (
-                <div
-                  key={kpi.label}
-                  className={cn(
-                    "flex items-center gap-3 bg-card px-4 py-3.5",
-                    index === 2 && "col-span-2"
-                  )}
-                >
-                  <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-md", kpi.tile)}>
-                    <KpiIcon size={16} />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{kpi.label}</p>
-                    <p className="mt-0.5 truncate text-lg font-bold leading-6 text-foreground">{kpi.value}</p>
-                    <p className="truncate text-[11px] leading-4 text-muted-foreground">{kpi.hint}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
+            <TplIcon name="plus" size={17} stroke={2.4} /> Add lead
+          </button>
+        </PageHead>
 
-          {/* Pipeline flow (desktop) */}
-          <div className="pipeline-reference-flow mb-4 hidden items-center justify-center md:flex">
-            <div className="flex items-center gap-2 px-4 py-2 bg-card rounded-md border border-border shadow-sm">
-              {displayedPipeline.map((stage, index) => {
-                const StageIcon = stage.icon;
-                return (
-                  <React.Fragment key={stage.id}>
-                    <div className="pipeline-flow-stage">
-                      <div className="pipeline-flow-icon" style={{ backgroundColor: stage.color }}>
-                        <StageIcon size={17} />
-                      </div>
-                      <div className="pipeline-flow-copy">
-                        <span>{stage.name}</span>
-                        <strong>{stage.leads.length}</strong>
-                      </div>
-                    </div>
-                    {index < displayedPipeline.length - 1 ? <ArrowRight size={16} className="pipeline-flow-arrow" /> : null}
-                  </React.Fragment>
-                );
-              })}
-            </div>
-          </div>
+        <KpiRow
+          cards={[
+            {
+              id: "total",
+              label: "Total leads",
+              icon: "users",
+              value: totalLeads,
+              note: `${displayedPipeline.length} stages in view`,
+              color: "var(--accent)",
+              bars: displayedPipeline.map((stage) => stage.leads.length),
+            },
+            {
+              id: "value",
+              label: "Pipeline value",
+              icon: "dollar",
+              value: totalValue,
+              fmt: (n) => formatCurrency(n),
+              note: "Across every stage",
+              color: "var(--blue)",
+              bars: displayedPipeline.map((stage) => stage.leads.reduce((acc, lead) => acc + lead.value, 0)),
+            },
+            {
+              id: "won",
+              label: "Won",
+              icon: "trophy",
+              value: wonValue,
+              fmt: (n) => formatCurrency(n),
+              note: `${wonCount} won ${wonCount === 1 ? "lead" : "leads"}`,
+              color: "var(--green)",
+              ring: totalLeads ? wonCount / totalLeads : 0,
+            },
+          ]}
+        />
 
-          {/* Mobile stage filter */}
-          {isMobile ? (
-            <div
-              role="tablist"
-              aria-label="Filter pipeline stages"
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {[
-                { id: "all", name: "All Stages", count: totalLeads },
-                ...displayedPipeline.map((stage) => ({ id: stage.id, name: stage.name, count: stage.leads.length })),
-              ].map((chip) => {
-                const active = activeStageFilter === chip.id;
-                return (
+        <Card className="ct-table-card" d={200}>
+          <div className="toolbar" style={{ marginBottom: 0 }}>
+            <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search leads..." />
+            <span className="grow" />
+            {isMobile ? (
+              <button type="button" className="btn outline" onClick={() => setFiltersOpen(true)}>
+                <TplIcon name="filter" size={16} /> Filters
+                {activeFilterCount > 0 ? <Chip tone="accent">{activeFilterCount}</Chip> : null}
+              </button>
+            ) : (
+              <>
+                <TSelect
+                  value={filterTemperature}
+                  onChange={setFilterTemperature}
+                  icon="bolt"
+                  label="Temperature"
+                  options={[
+                    { value: "all", label: "All temperatures" },
+                    { value: "hot", label: "Hot" },
+                    { value: "warm", label: "Warm" },
+                    { value: "cold", label: "Cold" },
+                  ]}
+                />
+                <TSelect
+                  value={filterSource}
+                  onChange={setFilterSource}
+                  icon="globe"
+                  label="Lead source"
+                  align="right"
+                  options={[{ value: "all", label: "All sources" }, ...sourceOptions.map((source) => ({ value: source, label: source }))]}
+                />
+                {activeFilterCount > 0 ? (
                   <button
-                    key={chip.id}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setActiveStageFilter(chip.id)}
-                    className={cn(
-                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
-                      active
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                    )}
+                    className="btn ghost sm"
+                    onClick={() => {
+                      setFilterTemperature("all");
+                      setFilterSource("all");
+                    }}
                   >
-                    {chip.name}
-                    <span
-                      className={cn(
-                        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold",
-                        active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-subtle text-muted-foreground"
-                      )}
-                    >
-                      {chip.count}
-                    </span>
+                    Clear filters
                   </button>
-                );
-              })}
+                ) : null}
+              </>
+            )}
+          </div>
+          {isMobile ? (
+            <div style={{ marginTop: 14, overflowX: "auto" }}>
+              <Segmented
+                size="sm"
+                label="Filter pipeline stages"
+                value={activeStageFilter}
+                onChange={setActiveStageFilter}
+                items={[
+                  { value: "all", label: `All (${totalLeads})` },
+                  ...displayedPipeline.map((stage) => ({ value: stage.id, label: `${stage.name} (${stage.leads.length})` })),
+                ]}
+              />
             </div>
           ) : null}
+        </Card>
 
-          {/* Pipeline Columns */}
-          {loadError && !loading ? (
-            <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
-              <span className="flex-1">Pipeline data could not be loaded.</span>
-              <Button size="sm" variant="outline" className="rounded-md" onClick={() => void loadPipeline()}>Retry</Button>
-            </div>
-          ) : loading ? (
-            <div className="space-y-4">
-              <ListCardSkeleton rows={3} />
-            </div>
-          ) : (
-            <div className="pipeline-reference-board flex gap-4 overflow-x-auto custom-scrollbar pb-2">
-              {visiblePipeline.map((stage) => (
-                <PipelineColumn
-                  key={stage.id}
-                  stage={stage}
-                  onLeadOpenRecord={handleLeadOpenRecord}
-                  onLeadPreview={handleLeadPreview}
-                  onLeadEdit={handleLeadEdit}
-                  onLeadDelete={handleLeadDelete}
-                  onAddLead={handleAddLead}
-                  onDropLead={handleDropLead}
-                  canCreate={canCreateLeads}
-                  canEdit={canUpdateLeads}
-                  canDelete={canDeleteLeads}
-                  isMobile={isMobile}
-                  enableNativeDrag={enableNativePipelineDrag}
-                />
-              ))}
-            </div>
-          )}
+        {/* Pipeline Columns */}
+        {loadError && !loading ? (
+          <Card>
+            <TplError title="Pipeline data could not be loaded." body="Check your connection and try again." onRetry={() => void loadPipeline()} />
+          </Card>
+        ) : loading ? (
+          <Card>
+            <TplLoading rows={4} />
+          </Card>
+        ) : (
+          <div className="lanes">
+            {visiblePipeline.map((stage, index) => (
+              <PipelineColumn
+                key={stage.id}
+                stage={stage}
+                index={index}
+                onLeadOpenRecord={handleLeadOpenRecord}
+                onLeadPreview={handleLeadPreview}
+                onLeadEdit={handleLeadEdit}
+                onLeadDelete={handleLeadDelete}
+                onAddLead={handleAddLead}
+                onDropLead={handleDropLead}
+                canCreate={canCreateLeads}
+                canEdit={canUpdateLeads}
+                canDelete={canDeleteLeads}
+                isMobile={isMobile}
+                enableNativeDrag={enableNativePipelineDrag}
+              />
+            ))}
+          </div>
+        )}
 
-          {!hasDisplayedLeads && !loading && !loadError && (
-            <div className="rounded-xl border border-dashed border-primary/20 bg-card p-6 text-center">
-              <p className="text-sm font-medium text-foreground">No leads match your current search or filters.</p>
-              <p className="mt-1 text-xs text-muted-foreground">Try clearing the filters or searching with a different name, company, phone, or email.</p>
-            </div>
-          )}
-        </div>
-      </main>
+        {!hasDisplayedLeads && !loading && !loadError && (
+          <Card>
+            <Empty
+              icon="search"
+              title="No leads match your current search or filters."
+              body="Try clearing the filters or searching with a different name, company, phone, or email."
+            />
+          </Card>
+        )}
 
       {isMobile && (
         <MobileCreateFab
@@ -2277,7 +1995,7 @@ const Pipeline = () => {
           background: hsl(var(--muted-foreground));
         }
       `}</style>
-    </div>
+    </TplPage>
   );
 };
 

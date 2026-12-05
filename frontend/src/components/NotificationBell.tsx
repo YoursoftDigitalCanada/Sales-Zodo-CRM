@@ -16,6 +16,7 @@ import {
 
 import { useToast } from "@/components/ui/use-toast";
 import {
+  getNotificationCounts,
   getNotifications,
   markAllAsRead as markAllNotificationsAsRead,
   markNotificationAsRead,
@@ -32,6 +33,7 @@ import {
   type NotificationSettings,
 } from "@/features/settings/services/settings-service";
 import { cn } from "@/lib/utils";
+import { isLiveDataOn, isQuietHoursNow } from "@/lib/appearance-prefs";
 
 interface NotificationBellProps {
   className?: string;
@@ -163,6 +165,8 @@ export function NotificationBell({
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [notifications, setNotifications] = useState<BellNotification[]>([]);
+  // The dropdown shows the latest 10; the badge uses the server's unread total.
+  const [serverUnread, setServerUnread] = useState<number | null>(null);
   const [preferences, setPreferences] = useState<NotificationSettings>(() => readStoredNotificationPreferences());
 
   useEffect(() => {
@@ -219,10 +223,11 @@ export function NotificationBell({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [isOpen]);
 
-  const unreadCount = useMemo(
+  const loadedUnread = useMemo(
     () => notifications.filter((notification) => !notification.read).length,
     [notifications],
   );
+  const unreadCount = serverUnread === null ? loadedUnread : Math.max(serverUnread, loadedUnread);
 
   const openTarget = useCallback(
     (target?: string) => {
@@ -251,12 +256,18 @@ export function NotificationBell({
       return;
     }
 
+    // Settings › Notifications › Quiet hours: alerts stay in the bell but don't pop up.
+    const quiet = isQuietHoursNow();
+
     for (const item of items) {
       if (item.read || announcedIdsRef.current.has(item.id)) {
         continue;
       }
 
       announcedIdsRef.current.add(item.id);
+      if (quiet) {
+        continue;
+      }
 
       const browserNotification = new Notification(item.title, {
         body: item.message,
@@ -278,9 +289,13 @@ export function NotificationBell({
       }
 
       try {
-        const data = await getNotifications({ limit: 10 });
+        const [data, counts] = await Promise.all([
+          getNotifications({ limit: 10 }),
+          getNotificationCounts().catch(() => null),
+        ]);
         const nextNotifications = data.map(normalizeNotification);
         setNotifications(nextNotifications);
+        setServerUnread(counts && typeof counts.unread === "number" ? counts.unread : null);
 
         if (hasLoadedRef.current) {
           maybeShowDesktopNotifications(nextNotifications);
@@ -309,6 +324,8 @@ export function NotificationBell({
     void loadNotifications(true);
 
     const intervalId = window.setInterval(() => {
+      // Settings › Appearance › Live data turns background refreshes off.
+      if (!isLiveDataOn()) return;
       void loadNotifications(true);
     }, 60000);
 
@@ -331,6 +348,7 @@ export function NotificationBell({
       try {
         if (!notification.read) {
           await markNotificationAsRead(notification.id);
+          setServerUnread((current) => (current === null ? current : Math.max(0, current - 1)));
         }
       } catch {
         // Keep the optimistic UI state.
@@ -352,14 +370,17 @@ export function NotificationBell({
 
     try {
       await markAllNotificationsAsRead();
+      setServerUnread(0);
     } catch {
       toast({
         title: "Could not update notifications",
         description: "Please try again in a moment.",
         variant: "destructive",
       });
+      // Show the real read state again instead of the optimistic one.
+      void loadNotifications(true);
     }
-  }, [toast]);
+  }, [loadNotifications, toast]);
 
   return (
     <div ref={containerRef} className={cn("relative", className)}>

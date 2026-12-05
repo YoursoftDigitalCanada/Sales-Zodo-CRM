@@ -1,63 +1,16 @@
 // src/pages/Calendar.tsx
+//
+// Calendar and Meetings. A copy of the Planora template's Calendar page
+// (template-reference/src/pages/Calendar.jsx) fed by the CRM calendar API.
+// CRM features the template has no part for (day view, search and priority
+// filters, schedule alerts, focus time, analytics, the full event form) live in
+// template-styled extras: a Segmented option, a Popover, side cards and an
+// analytics row.
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import "./calendar-reference.css";
-// import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
-import { motion, AnimatePresence } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-  DropdownMenuCheckboxItem,
-} from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import "./calendar-planora.css";
 import { useToast } from "@/components/ui/use-toast";
-import { cn } from "@/lib/utils";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import {
   createCalendarEvent,
@@ -71,75 +24,47 @@ import { getEmployees } from "@/features/users";
 import { getLeads } from "@/features/leads/services/leads-service";
 import { getClients } from "@/features/clients/services/clients-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import Icon from "@/components/planora/tpl/Icon";
 import {
-  Calendar as CalendarIcon,
-  ChevronLeft,
-  ChevronRight,
-  ChevronDown,
-  Plus,
-  Filter,
-  Search,
-  MoreHorizontal,
-  MoreVertical,
-  Clock,
-  MapPin,
-  Users,
-  Video,
-  Phone,
-  Link as LinkIcon,
-  Bell,
-  BellOff,
-  Repeat,
-  Tag,
-  Eye,
-  Pencil,
-  Trash2,
-  Copy,
-  Check,
-  X,
-  RefreshCw,
-  Settings,
-  Download,
-  Upload,
-  ExternalLink,
-  Briefcase,
-  User,
-  Building2,
-  Target,
-  CheckCircle2,
-  Circle,
-  AlertCircle,
-  Sparkles,
-  Zap,
-  Coffee,
-  Utensils,
-  Plane,
-  Car,
-  Home,
-  GraduationCap,
-  Heart,
-  PartyPopper,
-  Calendar,
-  CalendarDays,
-  CalendarRange,
-  CalendarClock,
-  LayoutGrid,
-  List,
-  Columns,
-  SlidersHorizontal,
-  ChartNoAxesColumn,
-  Flag,
-  FileText,
-  Bold,
-  Italic,
-  Underline,
-  ListOrdered,
-  Smile,
-  Image as ImageIcon,
-  ArrowRight,
-  CalendarCheck,
-  type LucideIcon,
-} from "lucide-react";
+  Avatar,
+  AvatarStack,
+  Card,
+  CardHead,
+  Chip,
+  CountUp,
+  Delta,
+  Drawer,
+  Empty,
+  Field,
+  Menu,
+  Modal,
+  PageHead,
+  Popover,
+  Ring,
+  SearchInput,
+  Segmented,
+  Select,
+  Toggle,
+} from "@/components/planora/tpl/ui";
+import { Bars, Donut } from "@/components/planora/tpl/Charts";
+import {
+  DAYS,
+  DAYS_LONG,
+  MONTHS,
+  MONTHS_LONG,
+  addDays,
+  ampm,
+  ampmShort,
+  cx,
+  fromIsoDay,
+  hhmm,
+  isoDay,
+  sameDay,
+  startOfDay,
+  startOfWeek,
+} from "@/components/planora/tpl/format";
+import { useNow } from "@/components/planora/tpl/hooks";
+import { hueFrom } from "@/components/planora/utils";
 
 // ============================================
 // TYPES
@@ -197,23 +122,26 @@ interface RecurrenceRule {
 interface EventCategory {
   id: string;
   name: string;
+  /** Saved with new events (the API stores a colour per event). */
   color: string;
-  icon: LucideIcon;
+  /** How the category shows on the page: a template token. */
+  tone: string;
+  icon: string;
 }
 
 // ============================================
-// CONSTANTS & DATA
+// CONSTANTS
 // ============================================
 
 const eventCategories: EventCategory[] = [
-  { id: "work", name: "Work", color: "#3B82F6", icon: Briefcase },
-  { id: "meeting", name: "Meeting", color: "#8B5CF6", icon: Users },
-  { id: "personal", name: "Personal", color: "#10B981", icon: User },
-  { id: "client", name: "Client", color: "#F59E0B", icon: Building2 },
-  { id: "deadline", name: "Deadline", color: "#EF4444", icon: Target },
-  { id: "holiday", name: "Holiday", color: "#EC4899", icon: PartyPopper },
-  { id: "travel", name: "Travel", color: "#5b4bd5", icon: Plane },
-  { id: "training", name: "Training", color: "#84CC16", icon: GraduationCap },
+  { id: "work", name: "Work", color: "#3B82F6", tone: "var(--accent)", icon: "briefcase" },
+  { id: "meeting", name: "Meeting", color: "#8B5CF6", tone: "var(--blue)", icon: "users" },
+  { id: "personal", name: "Personal", color: "#10B981", tone: "var(--green)", icon: "user" },
+  { id: "client", name: "Client", color: "#F59E0B", tone: "var(--red)", icon: "building" },
+  { id: "deadline", name: "Deadline", color: "#EF4444", tone: "var(--amber)", icon: "target" },
+  { id: "holiday", name: "Holiday", color: "#EC4899", tone: "var(--pink)", icon: "gift" },
+  { id: "travel", name: "Travel", color: "#5b4bd5", tone: "var(--teal)", icon: "globe" },
+  { id: "training", name: "Training", color: "#84CC16", tone: "var(--c5)", icon: "star" },
 ];
 
 const eventColors = [
@@ -226,6 +154,30 @@ const eventColors = [
   { id: "teal", color: "#6637F4", name: "Teal" },
   { id: "orange", color: "#F97316", name: "Orange" },
 ];
+
+const VIEWS = [
+  { value: "month", label: "Month", icon: "grid" },
+  { value: "week", label: "Week", icon: "board" },
+  { value: "day", label: "Day", icon: "clock" },
+  { value: "agenda", label: "Agenda", icon: "list" },
+];
+type ViewMode = "month" | "week" | "day" | "agenda";
+
+const PRIORITIES = [
+  { value: "all", label: "All" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+const H0 = 8;
+const H1 = 19;
+const ROW = 52;
+/** A working day, as the CRM has always counted focus time. */
+const WORKDAY_H = 8;
+const WEEK_TARGET_H = WORKDAY_H * 5;
+const NAV_STAGGER = 0.32;
 
 const toBackendEventType = (event: Partial<CalendarEvent>) => {
   if (event.type === "meeting") return "MEETING";
@@ -251,1910 +203,740 @@ const fromBackendEventType = (eventType?: string | null, category?: string | nul
   return "event";
 };
 
-
-
 // ============================================
-// UTILITY FUNCTIONS
+// HELPERS
 // ============================================
 
-const getDaysInMonth = (year: number, month: number): number => {
-  return new Date(year, month + 1, 0).getDate();
-};
+const categoryOf = (id: string): EventCategory => eventCategories.find((c) => c.id === id) || eventCategories[0];
+const isMeeting = (e: CalendarEvent) => e.type === "meeting" || e.category === "meeting";
+const minutesOfDate = (d: Date) => d.getHours() * 60 + d.getMinutes();
+/** Minutes after the start day's midnight; an event running past midnight ends at 24:00. */
+const endMinutes = (e: CalendarEvent) => (sameDay(e.start, e.end) ? minutesOfDate(e.end) : 24 * 60);
+const lenH = (e: CalendarEvent) => (e.allDay ? 0 : Math.max(0, e.end.getTime() - e.start.getTime()) / 3600000);
+const byStart = (a: CalendarEvent, b: CalendarEvent) => a.start.getTime() - b.start.getTime();
+const timeRange = (e: CalendarEvent) => (e.allDay ? "All day" : `${ampm(hhmm(e.start))} – ${ampm(hhmm(e.end))}`);
+const people = (list?: Attendee[]) => (list ?? []).map((a) => ({ id: a.id, name: a.name, hue: hueFrom(a.name) }));
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const getFirstDayOfMonth = (year: number, month: number): number => {
-  return new Date(year, month, 1).getDay();
-};
-
-const formatTime = (date: Date): string => {
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
-};
-
-const formatDate = (date: Date): string => {
-  return date.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
-};
-
-const formatShortDate = (date: Date): string => {
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-  });
-};
-
-const isSameDay = (date1: Date, date2: Date): boolean => {
-  return (
-    date1.getFullYear() === date2.getFullYear() &&
-    date1.getMonth() === date2.getMonth() &&
-    date1.getDate() === date2.getDate()
-  );
-};
-
-const isToday = (date: Date): boolean => {
-  return isSameDay(date, new Date());
-};
-
-const isPastDate = (date: Date): boolean => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return date < today;
-};
-
-const getEventDuration = (start: Date, end: Date): string => {
-  const diffMs = end.getTime() - start.getTime();
-  const diffMins = Math.round(diffMs / 60000);
+const formatDuration = (start: Date, end: Date): string => {
+  const diffMins = Math.round((end.getTime() - start.getTime()) / 60000);
   if (diffMins < 60) return `${diffMins}m`;
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 };
 
-const getCategoryInfo = (categoryId: string): EventCategory => {
-  return eventCategories.find((c) => c.id === categoryId) || eventCategories[0];
-};
-
-const getInitials = (name: string): string => {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase();
-};
-
-// ============================================
-// MINI CALENDAR COMPONENT
-// ============================================
-
-const MiniCalendar = ({
-  selectedDate,
-  onDateSelect,
-  events,
-}: {
-  selectedDate: Date;
-  onDateSelect: (date: Date) => void;
-  events: CalendarEvent[];
-}) => {
-  const [viewDate, setViewDate] = useState(selectedDate);
-  const year = viewDate.getFullYear();
-  const month = viewDate.getMonth();
-  const daysInMonth = getDaysInMonth(year, month);
-  const firstDay = getFirstDayOfMonth(year, month);
-
-  const days = [];
-  const dayNames = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-
-  // Previous month days
-  const prevMonthDays = getDaysInMonth(year, month - 1);
-  for (let i = firstDay - 1; i >= 0; i--) {
-    days.push({
-      day: prevMonthDays - i,
-      isCurrentMonth: false,
-      date: new Date(year, month - 1, prevMonthDays - i),
-    });
-  }
-
-  // Current month days
-  for (let i = 1; i <= daysInMonth; i++) {
-    days.push({
-      day: i,
-      isCurrentMonth: true,
-      date: new Date(year, month, i),
-    });
-  }
-
-  // Next month days
-  const remainingDays = 42 - days.length;
-  for (let i = 1; i <= remainingDays; i++) {
-    days.push({
-      day: i,
-      isCurrentMonth: false,
-      date: new Date(year, month + 1, i),
-    });
-  }
-
-  const hasEvents = (date: Date) => {
-    return events.some((event) => isSameDay(event.start, date));
-  };
-
-  return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-semibold text-[#0F172A]">
-          {viewDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-        </h3>
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
-            onClick={() => setViewDate(new Date(year, month - 1, 1))}
-          >
-            <ChevronLeft size={16} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 rounded-full hover:bg-gray-100 transition-colors duration-150"
-            onClick={() => setViewDate(new Date(year, month + 1, 1))}
-          >
-            <ChevronRight size={16} />
-          </Button>
-        </div>
-      </div>
-
-      {/* Day Names */}
-      <div className="grid grid-cols-7 gap-1 mb-2">
-        {dayNames.map((day) => (
-          <div
-            key={day}
-            className="text-center text-xs font-semibold text-[#475569] py-1"
-          >
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Days Grid */}
-      <div className="grid grid-cols-7 gap-1">
-        {days.map(({ day, isCurrentMonth, date }, index) => {
-          const isSelected = isSameDay(date, selectedDate);
-          const isTodayDate = isToday(date);
-          const hasEvent = hasEvents(date);
-
-          return (
-            <button
-              key={index}
-              onClick={() => onDateSelect(date)}
-              className={cn(
-                "relative h-8 w-8 rounded-full text-sm font-medium transition-all duration-150",
-                !isCurrentMonth && "text-[#CBD5E1]",
-                isCurrentMonth && !isSelected && !isTodayDate && "text-[#475569] hover:bg-gray-100",
-                isTodayDate && !isSelected && "bg-[#6637F4] text-white font-bold",
-                isSelected && !isTodayDate && "bg-[#6637F4]/15 text-[#6637F4] font-bold",
-                isSelected && isTodayDate && "bg-[#6637F4] text-white font-bold ring-2 ring-[#6637F4]/30 ring-offset-1"
-              )}
-            >
-              {day}
-              {hasEvent && !isSelected && !isTodayDate && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-[#6637F4]" />
-              )}
-              {hasEvent && isTodayDate && !isSelected && (
-                <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-white" />
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Quick Actions */}
-      <div className="mt-4 pt-4 border-t border-[rgba(15,23,42,0.06)]">
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-sm text-[#475569] hover:text-[#6637F4] rounded-md transition-colors duration-150"
-          onClick={() => onDateSelect(new Date())}
-        >
-          <CalendarIcon size={14} className="mr-2" />
-          Go to Today
-        </Button>
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// UPCOMING EVENTS COMPONENT
-// ============================================
-
-const UpcomingEvents = ({
-  events,
-  onEventClick,
-  onAddEvent,
-  onViewAll,
-  entityLabel = "Event",
-}: {
-  events: CalendarEvent[];
-  onEventClick: (event: CalendarEvent) => void;
-  onAddEvent: () => void;
-  onViewAll: () => void;
-  entityLabel?: "Event" | "Meeting";
-}) => {
-  const upcomingEvents = events
-    .filter((event) => event.start >= new Date() && event.status !== "cancelled")
-    .sort((first, second) => first.start.getTime() - second.start.getTime());
-
-  return (
-    <section className="calendar-reference-widget calendar-reference-upcoming">
-      <div className="calendar-reference-widget-head">
-        <h3>Upcoming {entityLabel}s</h3>
-        <button type="button" onClick={onViewAll}>View All</button>
-      </div>
-      {upcomingEvents.length === 0 ? (
-        <div className="calendar-reference-empty">
-          <p>No upcoming {entityLabel.toLowerCase()}s</p>
-          <button type="button" onClick={onAddEvent}><Plus size={13} /> Schedule {entityLabel}</button>
-        </div>
-      ) : (
-        <div className="calendar-reference-event-list">
-          {upcomingEvents.slice(0, 3).map((event) => (
-            <button type="button" key={event.id} onClick={() => onEventClick(event)} className="calendar-reference-event-item">
-              <span className="calendar-reference-event-dot" style={{ backgroundColor: event.color || "#6c5ce7" }} />
-              <span className="calendar-reference-event-copy">
-                <strong title={event.title}>{event.title}</strong>
-                <small>{isToday(event.start) ? "Today" : formatShortDate(event.start)} · {event.allDay ? "All day" : `${formatTime(event.start)} - ${formatTime(event.end)}`}</small>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-};
-
-// ============================================
-// CATEGORY FILTER COMPONENT
-// ============================================
-
-const CategoryFilter = ({
-  selectedCategories,
-  onToggleCategory,
-}: {
-  selectedCategories: Set<string>;
-  onToggleCategory: (categoryId: string) => void;
-}) => {
-  return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] p-4" style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 4px 12px rgba(15,23,42,0.04)' }}>
-      <h3 className="font-semibold text-[#0F172A] mb-4">Categories</h3>
-      <div className="space-y-2">
-        {eventCategories.map((category) => {
-          const CategoryIcon = category.icon;
-          const isSelected = selectedCategories.has(category.id);
-
-          return (
-            <button
-              key={category.id}
-              onClick={() => onToggleCategory(category.id)}
-              className={cn(
-                "w-full flex items-center gap-3 px-3 py-2 rounded-md transition-all duration-150",
-                isSelected
-                  ? "bg-white/5"
-                  : "hover:bg-[#F7F7FB] opacity-60 hover:opacity-100"
-              )}
-            >
-              <div
-                className="w-3 h-3 rounded-full"
-                style={{ backgroundColor: category.color }}
-              />
-              <CategoryIcon size={16} style={{ color: category.color }} />
-              <span className="text-sm font-medium text-[#0F172A] flex-1 text-left">
-                {category.name}
-              </span>
-              {isSelected && <Check size={14} className="text-[#6637F4]" />}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// EVENT CARD COMPONENT
-// ============================================
-
-const EventCard = ({
-  event,
-  onClick,
-  compact = false,
-}: {
-  event: CalendarEvent;
-  onClick: () => void;
-  compact?: boolean;
-}) => {
-  const categoryInfo = getCategoryInfo(event.category);
-  const CategoryIcon = categoryInfo.icon;
-
-  if (compact) {
-    return (
-      <div
-        onClick={onClick}
-        className="px-2 py-1 rounded text-xs font-medium truncate cursor-pointer hover:opacity-80 transition-opacity"
-        style={{ backgroundColor: `${event.color}20`, color: event.color }}
-      >
-        {!event.allDay && (
-          <span className="mr-1">{formatTime(event.start)}</span>
-        )}
-        {event.title}
-      </div>
-    );
-  }
-
-  return (
-    <motion.div
-      whileHover={{ scale: 1.02 }}
-      onClick={onClick}
-      className="p-3 rounded-md cursor-pointer transition-all hover:shadow-md"
-      style={{ backgroundColor: `${event.color}10`, borderLeft: `3px solid ${event.color}` }}
-    >
-      <div className="flex items-start gap-2">
-        <CategoryIcon size={14} style={{ color: event.color }} className="mt-0.5 flex-shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="font-medium text-[#0F172A] text-sm truncate">{event.title}</p>
-          {!event.allDay && (
-            <p className="text-xs text-[#94A3B8] mt-0.5">
-              {formatTime(event.start)} - {formatTime(event.end)}
-            </p>
-          )}
-          {event.location && (
-            <div className="flex items-center gap-1 text-xs text-[#475569] mt-1">
-              <MapPin size={10} />
-              <span className="truncate">{event.location}</span>
-            </div>
-          )}
-        </div>
-      </div>
-      {event.attendees && event.attendees.length > 0 && (
-        <div className="flex items-center gap-1 mt-2">
-          <div className="flex -space-x-2">
-            {event.attendees.slice(0, 3).map((attendee) => (
-              <Avatar key={attendee.id} className="h-5 w-5 border border-white">
-                <AvatarImage src={attendee.avatar} />
-                <AvatarFallback className="text-[8px] bg-slate-200">
-                  {getInitials(attendee.name)}
-                </AvatarFallback>
-              </Avatar>
-            ))}
-          </div>
-          {event.attendees.length > 3 && (
-            <span className="text-xs text-[#475569]">+{event.attendees.length - 3}</span>
-          )}
-        </div>
-      )}
-    </motion.div>
-  );
-};
-
-// ============================================
-// MONTH VIEW COMPONENT
-// ============================================
-
-const MonthView = ({
-  currentDate,
-  events,
-  onDateClick,
-  onEventClick,
-  onAddEvent,
-  selectedCategories,
-}: {
-  currentDate: Date;
-  events: CalendarEvent[];
-  onDateClick: (date: Date) => void;
-  onEventClick: (event: CalendarEvent) => void;
-  onAddEvent?: (date: Date) => void;
-  selectedCategories: Set<string>;
-}) => {
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
-  const daysInMonth = getDaysInMonth(year, month);
-  const firstDay = getFirstDayOfMonth(year, month);
-
-  const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-  const days = [];
-
-  // Previous month days
-  const prevMonthDays = getDaysInMonth(year, month - 1);
-  for (let i = firstDay - 1; i >= 0; i--) {
-    days.push({
-      day: prevMonthDays - i,
-      isCurrentMonth: false,
-      date: new Date(year, month - 1, prevMonthDays - i),
-    });
-  }
-
-  // Current month days
-  for (let i = 1; i <= daysInMonth; i++) {
-    days.push({
-      day: i,
-      isCurrentMonth: true,
-      date: new Date(year, month, i),
-    });
-  }
-
-  // Next month days to fill grid
-  const remainingDays = 42 - days.length;
-  for (let i = 1; i <= remainingDays; i++) {
-    days.push({
-      day: i,
-      isCurrentMonth: false,
-      date: new Date(year, month + 1, i),
-    });
-  }
-
-  const getEventsForDate = (date: Date) => {
-    return events.filter(
-      (event) =>
-        isSameDay(event.start, date) &&
-        selectedCategories.has(event.category) &&
-        event.status !== "cancelled"
-    );
-  };
-
-  return (
-    <div className="calendar-reference-month">
-      {/* Day Headers */}
-      <div className="calendar-reference-weekdays">
-        {dayNames.map((day) => (
-          <div
-            key={day}
-            className="calendar-reference-weekday"
-          >
-            {day}
-          </div>
-        ))}
-      </div>
-
-      {/* Calendar Grid */}
-      <div className="calendar-reference-days">
-        {days.map(({ day, isCurrentMonth, date }, index) => {
-          const dayEvents = getEventsForDate(date);
-          const isTodayDate = isToday(date);
-
-          return (
-            <div
-              key={index}
-              onClick={() => onDateClick(date)}
-              className={cn("calendar-reference-day group", !isCurrentMonth && "other", isTodayDate && "selected")}
-            >
-              {/* Day Number */}
-              <div className="calendar-reference-day-top">
-                <span
-                  className="calendar-reference-date"
-                >
-                  {day}
-                </span>
-                <div className="flex items-center gap-1">
-                  {dayEvents.length > 2 && (
-                    <span className="text-xs text-[#475569]">
-                      +{dayEvents.length - 2} more
-                    </span>
-                  )}
-                  {isCurrentMonth && onAddEvent && (
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onAddEvent(date); }}
-                      className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 w-6 h-6 rounded-md bg-[#6637F4]/10 hover:bg-[#6637F4]/20 flex items-center justify-center text-[#6637F4]"
-                      aria-label={`Add event on ${date.toDateString()}`}
-                    >
-                      <Plus size={12} />
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Events */}
-              <div className="calendar-reference-day-events">
-                {dayEvents.slice(0, 2).map((event) => (
-                  <button type="button" key={event.id} className="calendar-reference-chip" style={{ backgroundColor: `${event.color}18`, color: event.color }} onClick={(clickEvent) => { clickEvent.stopPropagation(); onEventClick(event); }} title={event.title}>
-                    <Clock size={9} />{event.allDay ? "All day" : formatTime(event.start)} {event.title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// WEEK VIEW COMPONENT
-// ============================================
-
-const WeekView = ({
-  currentDate,
-  events,
-  onEventClick,
-  selectedCategories,
-}: {
-  currentDate: Date;
-  events: CalendarEvent[];
-  onEventClick: (event: CalendarEvent) => void;
-  selectedCategories: Set<string>;
-}) => {
-  const startOfWeek = new Date(currentDate);
-  startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
-
-  const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(startOfWeek);
-    date.setDate(startOfWeek.getDate() + i);
-    return date;
+/** Side-by-side lanes for events that overlap in the week view. */
+function layout(list: CalendarEvent[]) {
+  const lanes: number[] = [];
+  const placed = list.map((e) => {
+    const s = minutesOfDate(e.start);
+    let lane = lanes.findIndex((end) => end <= s);
+    if (lane === -1) lane = lanes.length;
+    lanes[lane] = endMinutes(e);
+    return { e, lane };
   });
+  return placed.map((p) => ({ ...p, lanes: Math.max(1, lanes.length) }));
+}
 
-  const hours = Array.from({ length: 24 }, (_, i) => i);
-
-  const getEventsForDateAndHour = (date: Date, hour: number) => {
-    return events.filter((event) => {
-      if (!isSameDay(event.start, date)) return false;
-      if (!selectedCategories.has(event.category)) return false;
-      if (event.status === "cancelled") return false;
-      if (event.allDay) return false;
-      return event.start.getHours() === hour;
-    });
-  };
-
-  const getAllDayEvents = (date: Date) => {
-    return events.filter(
-      (event) =>
-        isSameDay(event.start, date) &&
-        event.allDay &&
-        selectedCategories.has(event.category) &&
-        event.status !== "cancelled"
-    );
-  };
-
-  return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
-      {/* Header */}
-      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="p-3 bg-[#F7F7FB]" />
-        {weekDays.map((date, index) => (
-          <div
-            key={index}
-            className={cn(
-              "p-3 text-center border-l border-[rgba(15,23,42,0.06)]",
-              isToday(date) && "bg-[#6637F4]/5"
-            )}
-          >
-            <p className="text-xs text-[#94A3B8]">
-              {date.toLocaleDateString("en-US", { weekday: "short" })}
-            </p>
-            <p
-              className={cn(
-                "text-lg font-semibold",
-                isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
-              )}
-            >
-              {date.getDate()}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* All Day Events Row */}
-      <div className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-        <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-center">
-          All Day
-        </div>
-        {weekDays.map((date, index) => {
-          const allDayEvents = getAllDayEvents(date);
-          return (
-            <div
-              key={index}
-              className="p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[40px]"
-            >
-              {allDayEvents.map((event) => (
-                <div
-                  key={event.id}
-                  onClick={() => onEventClick(event)}
-                  className="px-2 py-1 rounded text-xs font-medium truncate cursor-pointer hover:opacity-80"
-                  style={{ backgroundColor: `${event.color}20`, color: event.color }}
-                >
-                  {event.title}
-                </div>
-              ))}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Time Grid */}
-      <div className="max-h-[600px] overflow-y-auto">
-        {hours.map((hour) => (
-          <div key={hour} className="grid grid-cols-8 border-b border-[rgba(15,23,42,0.06)]">
-            <div className="p-2 bg-[#F7F7FB] text-xs text-[#94A3B8] text-right pr-3">
-              {hour === 0
-                ? "12 AM"
-                : hour < 12
-                  ? `${hour} AM`
-                  : hour === 12
-                    ? "12 PM"
-                    : `${hour - 12} PM`}
-            </div>
-            {weekDays.map((date, index) => {
-              const hourEvents = getEventsForDateAndHour(date, hour);
-              return (
-                <div
-                  key={index}
-                  className={cn(
-                    "p-1 border-l border-[rgba(15,23,42,0.06)] min-h-[50px]",
-                    isToday(date) && "bg-[#6637F4]/5"
-                  )}
-                >
-                  {hourEvents.map((event) => (
-                    <EventCard
-                      key={event.id}
-                      event={event}
-                      onClick={() => onEventClick(event)}
-                      compact
-                    />
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// DAY VIEW COMPONENT
-// ============================================
-
-const DayView = ({
-  currentDate,
-  events,
-  onEventClick,
-  selectedCategories,
-}: {
-  currentDate: Date;
-  events: CalendarEvent[];
-  onEventClick: (event: CalendarEvent) => void;
-  selectedCategories: Set<string>;
-}) => {
-  const hours = Array.from({ length: 24 }, (_, i) => i);
-
-  const dayEvents = events.filter(
-    (event) =>
-      isSameDay(event.start, currentDate) &&
-      selectedCategories.has(event.category) &&
-      event.status !== "cancelled"
-  );
-
-  const allDayEvents = dayEvents.filter((e) => e.allDay);
-  const timedEvents = dayEvents.filter((e) => !e.allDay);
-
-  const getEventsForHour = (hour: number) => {
-    return timedEvents.filter((event) => event.start.getHours() === hour);
-  };
-
-  return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
-      {/* Header */}
-      <div className="p-4 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
-        <div className="flex items-center justify-center gap-3">
-          <span
-            className={cn(
-              "w-12 h-12 flex items-center justify-center rounded-md text-xl sm:text-2xl font-bold",
-              isToday(currentDate)
-                ? "bg-[#6637F4] text-white"
-                : "bg-slate-200 text-[#0F172A]"
-            )}
-          >
-            {currentDate.getDate()}
-          </span>
-          <div>
-            <p className="font-semibold text-[#0F172A]">
-              {currentDate.toLocaleDateString("en-US", { weekday: "long" })}
-            </p>
-            <p className="text-sm text-[#94A3B8]">
-              {currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* All Day Events */}
-      {allDayEvents.length > 0 && (
-        <div className="p-3 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]/50">
-          <p className="text-xs text-[#94A3B8] mb-2">All Day</p>
-          <div className="space-y-2">
-            {allDayEvents.map((event) => (
-              <EventCard
-                key={event.id}
-                event={event}
-                onClick={() => onEventClick(event)}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Time Slots */}
-      <div className="max-h-[600px] overflow-y-auto">
-        {hours.map((hour) => {
-          const hourEvents = getEventsForHour(hour);
-
-          return (
-            <div
-              key={hour}
-              className="flex border-b border-[rgba(15,23,42,0.06)] min-h-[60px]"
-            >
-              <div className="w-20 p-3 bg-[#F7F7FB] text-sm text-[#94A3B8] text-right flex-shrink-0">
-                {hour === 0
-                  ? "12 AM"
-                  : hour < 12
-                    ? `${hour} AM`
-                    : hour === 12
-                      ? "12 PM"
-                      : `${hour - 12} PM`}
-              </div>
-              <div className="flex-1 p-2 space-y-1">
-                {hourEvents.map((event) => (
-                  <EventCard
-                    key={event.id}
-                    event={event}
-                    onClick={() => onEventClick(event)}
-                  />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
-// ============================================
-// AGENDA VIEW COMPONENT
-// ============================================
-
-const AgendaView = ({
-  events,
-  onEventClick,
-  selectedCategories,
-}: {
-  events: CalendarEvent[];
-  onEventClick: (event: CalendarEvent) => void;
-  selectedCategories: Set<string>;
-}) => {
-  const filteredEvents = events
-    .filter(
-      (event) =>
-        selectedCategories.has(event.category) && event.status !== "cancelled"
-    )
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-
-  // Group events by date
-  const groupedEvents = filteredEvents.reduce((groups, event) => {
-    const dateKey = event.start.toDateString();
-    if (!groups[dateKey]) {
-      groups[dateKey] = [];
+/** Keeps a template Modal/Drawer mounted long enough to play its exit animation. */
+function useMounted(open: boolean, ms = 320) {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return undefined;
     }
-    groups[dateKey].push(event);
-    return groups;
-  }, {} as { [key: string]: CalendarEvent[] });
+    const t = window.setTimeout(() => setMounted(false), ms);
+    return () => window.clearTimeout(t);
+  }, [open, ms]);
+  return mounted || open;
+}
 
-  const dateKeys = Object.keys(groupedEvents).sort(
-    (a, b) => new Date(a).getTime() - new Date(b).getTime()
-  );
+// ============================================
+// ONE EVENT ROW (side panel + agenda)
+// ============================================
 
-  return (
-    <div className="bg-white rounded-md border border-[rgba(15,23,42,0.06)] overflow-hidden">
-      <div className="max-h-[700px] overflow-y-auto">
-        {dateKeys.length === 0 ? (
-          <div className="p-12 text-center">
-            <CalendarIcon size={48} className="text-[#475569] mx-auto mb-3" />
-            <p className="text-[#94A3B8] font-medium">No events to display</p>
-            <p className="text-[#475569] text-sm">Try adjusting your filters</p>
-          </div>
-        ) : (
-          dateKeys.map((dateKey) => {
-            const date = new Date(dateKey);
-            const dayEvents = groupedEvents[dateKey];
-
-            return (
-              <div key={dateKey} className="border-b border-[rgba(15,23,42,0.06)] last:border-0">
-                {/* Date Header */}
-                <div
-                  className={cn(
-                    "sticky top-0 px-4 py-3 bg-[#F7F7FB] border-b border-[rgba(15,23,42,0.06)]",
-                    isToday(date) && "bg-[#6637F4]/10"
-                  )}
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={cn(
-                        "w-10 h-10 flex items-center justify-center rounded-md font-bold",
-                        isToday(date)
-                          ? "bg-[#6637F4] text-white"
-                          : "bg-white text-[#0F172A] border border-[rgba(15,23,42,0.06)]"
-                      )}
-                    >
-                      {date.getDate()}
-                    </span>
-                    <div>
-                      <p
-                        className={cn(
-                          "font-semibold",
-                          isToday(date) ? "text-[#6637F4]" : "text-[#0F172A]"
-                        )}
-                      >
-                        {isToday(date)
-                          ? "Today"
-                          : date.toLocaleDateString("en-US", { weekday: "long" })}
-                      </p>
-                      <p className="text-sm text-[#94A3B8]">
-                        {date.toLocaleDateString("en-US", {
-                          month: "long",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
-                      </p>
-                    </div>
-                    <span className="ml-auto text-sm text-[#475569]">
-                      {dayEvents.length} event{dayEvents.length !== 1 && "s"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Events List */}
-                <div className="p-4 space-y-3">
-                  {dayEvents.map((event) => {
-                    const categoryInfo = getCategoryInfo(event.category);
-                    const CategoryIcon = categoryInfo.icon;
-
-                    return (
-                      <motion.div
-                        key={event.id}
-                        whileHover={{ x: 4 }}
-                        onClick={() => onEventClick(event)}
-                        className="flex items-start gap-4 p-4 rounded-md hover:bg-[#F7F7FB] cursor-pointer transition-colors group"
-                      >
-                        {/* Time */}
-                        <div className="w-20 flex-shrink-0 text-right">
-                          {event.allDay ? (
-                            <span className="text-sm text-[#475569]">All Day</span>
-                          ) : (
-                            <>
-                              <p className="text-sm font-medium text-[#0F172A]">
-                                {formatTime(event.start)}
-                              </p>
-                              <p className="text-xs text-[#475569]">
-                                {formatTime(event.end)}
-                              </p>
-                            </>
-                          )}
-                        </div>
-
-                        {/* Color Bar */}
-                        <div
-                          className="w-1 h-full min-h-[60px] rounded-full flex-shrink-0"
-                          style={{ backgroundColor: event.color }}
-                        />
-
-                        {/* Content */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between">
-                            <div>
-                              <h4 className="font-semibold text-[#0F172A] group-hover:text-[#6637F4] transition-colors">
-                                {event.title}
-                              </h4>
-                              {event.description && (
-                                <p className="text-sm text-[#94A3B8] mt-1 line-clamp-2">
-                                  {event.description}
-                                </p>
-                              )}
-                            </div>
-                            {event.priority === "high" && (
-                              <span className="px-2 py-1 bg-red-100 text-red-600 text-xs font-medium rounded-md">
-                                High Priority
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Meta */}
-                          <div className="flex items-center flex-wrap gap-3 mt-3">
-                            {event.location && (
-                              <div className="flex items-center gap-1 text-sm text-[#94A3B8]">
-                                <MapPin size={14} />
-                                <span>{event.location}</span>
-                              </div>
-                            )}
-                            {event.meetingLink && (
-                              <div className="flex items-center gap-1 text-sm text-blue-500">
-                                <Video size={14} />
-                                <span>Video Call</span>
-                              </div>
-                            )}
-                            {!event.allDay && (
-                              <div className="flex items-center gap-1 text-sm text-[#475569]">
-                                <Clock size={14} />
-                                <span>{getEventDuration(event.start, event.end)}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Attendees */}
-                          {event.attendees && event.attendees.length > 0 && (
-                            <div className="flex items-center gap-2 mt-3">
-                              <div className="flex -space-x-2">
-                                {event.attendees.slice(0, 5).map((attendee) => (
-                                  <Avatar
-                                    key={attendee.id}
-                                    className="h-6 w-6 border-2 border-white"
-                                  >
-                                    <AvatarImage src={attendee.avatar} />
-                                    <AvatarFallback className="text-xs bg-slate-200">
-                                      {getInitials(attendee.name)}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                ))}
-                              </div>
-                              {event.attendees.length > 5 && (
-                                <span className="text-xs text-[#475569]">
-                                  +{event.attendees.length - 5} more
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Category Icon */}
-                        <div
-                          className="w-10 h-10 rounded-md flex items-center justify-center flex-shrink-0"
-                          style={{ backgroundColor: `${event.color}15` }}
-                        >
-                          <CategoryIcon size={18} style={{ color: event.color }} />
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
+type RowActions = {
+  open: (e: CalendarEvent) => void;
+  edit?: (e: CalendarEvent) => void;
+  reschedule?: (e: CalendarEvent) => void;
+  duplicate?: (e: CalendarEvent) => void;
+  remove?: (e: CalendarEvent) => void;
 };
 
+function EventRow({ e, i = 0, actions }: { e: CalendarEvent; i?: number; actions: RowActions }) {
+  const cat = categoryOf(e.category);
+  const items: any[] = [];
+  if (e.meetingLink) items.push({ label: "Join call", icon: "video", run: () => window.open(e.meetingLink, "_blank", "noopener,noreferrer") });
+  items.push({ label: "View details", icon: "eye", run: () => actions.open(e) });
+  if (actions.edit) items.push({ label: "Edit", icon: "edit", run: () => actions.edit(e) });
+  if (actions.reschedule) items.push({ label: "Reschedule", icon: "clock", run: () => actions.reschedule(e) });
+  if (actions.duplicate) items.push({ label: "Duplicate", icon: "copy", run: () => actions.duplicate(e) });
+  if (actions.remove) items.push("divider", { label: "Delete", icon: "trash", tone: "danger", run: () => actions.remove(e) });
+  return (
+    <div
+      className="cl-ev"
+      style={{ "--tc": cat.tone, "--i": i }}
+      role="button"
+      tabIndex={0}
+      onClick={() => actions.open(e)}
+      onKeyDown={(ev) => {
+        if (ev.target === ev.currentTarget && (ev.key === "Enter" || ev.key === " ")) {
+          ev.preventDefault();
+          actions.open(e);
+        }
+      }}
+      aria-label={`${e.title}, ${timeRange(e)}`}
+    >
+      <span className="cl-ev-ic">
+        <Icon name={cat.icon} size={18} />
+      </span>
+      <div className="cl-ev-main">
+        <strong>{e.title}</strong>
+        <small>
+          {timeRange(e)}
+          {e.location ? ` · ${e.location}` : ""}
+        </small>
+        <div className="cl-ev-foot">
+          <AvatarStack people={people(e.attendees)} size={24} max={4} />
+          <span className="cl-ev-tag">
+            <i /> {cat.name}
+            {e.priority === "high" ? " · High priority" : ""}
+          </span>
+        </div>
+      </div>
+      <Menu icon="dotsV" items={items} />
+    </div>
+  );
+}
+
 // ============================================
-// EVENT FORM DIALOG
+// EVENT FORM (create + edit)
 // ============================================
 
-type MeetingTabId = "meeting" | "event" | "task" | "reminder";
+type FormState = {
+  title: string;
+  description: string;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+  allDay: boolean;
+  category: string;
+  color: string;
+  location: string;
+  meetingLink: string;
+  attending: CalendarEvent["attending"];
+  referenceDoctype: CalendarEvent["referenceDoctype"];
+  referenceDocname: string;
+  priority: CalendarEvent["priority"];
+  isPrivate: boolean;
+  notes: string;
+  leadId: string;
+  clientId: string;
+};
 
-const meetingTabs: { id: MeetingTabId; label: string; icon: LucideIcon }[] = [
-  { id: "meeting", label: "Meeting", icon: Video },
-  { id: "event", label: "Event", icon: CalendarDays },
-  { id: "task", label: "Task", icon: CheckCircle2 },
-  { id: "reminder", label: "Reminder", icon: Bell },
-];
-
-const timeSlotOptions = Array.from({ length: 30 }, (_, index) => {
-  const minutes = 6 * 60 + index * 30; // 06:00 – 20:30 in 30-minute slots
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+const blankForm = (date: Date, meetingOnly: boolean): FormState => ({
+  title: "",
+  description: "",
+  startDate: isoDay(date),
+  startTime: "09:00",
+  endDate: isoDay(date),
+  endTime: "10:00",
+  allDay: false,
+  category: meetingOnly ? "meeting" : "work",
+  color: meetingOnly ? "hsl(var(--primary))" : "hsl(var(--info))",
+  location: "",
+  meetingLink: "",
+  attending: "Yes",
+  referenceDoctype: "",
+  referenceDocname: "",
+  priority: "medium",
+  isPrivate: false,
+  notes: "",
+  leadId: "",
+  clientId: "",
 });
 
-const formatSlotLabel = (value: string) => {
-  const [hours, minutes] = value.split(":").map(Number);
-  return new Date(2020, 0, 1, hours, minutes).toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: true,
-  });
-};
+const formFromEvent = (event: CalendarEvent): FormState => ({
+  title: event.title,
+  description: event.description || "",
+  startDate: isoDay(event.start),
+  startTime: hhmm(event.start),
+  endDate: isoDay(event.end),
+  endTime: hhmm(event.end),
+  allDay: event.allDay,
+  category: event.category,
+  color: event.color,
+  location: event.location || "",
+  meetingLink: event.meetingLink || "",
+  attending: event.attending || "Yes",
+  referenceDoctype: event.referenceDoctype || "",
+  referenceDocname: event.referenceDocname || "",
+  priority: event.priority,
+  isPrivate: event.isPrivate,
+  notes: event.notes || "",
+  leadId: event.leadId || "",
+  clientId: event.clientId || "",
+});
 
-const meetingTemplates = [
-  { id: "standup", label: "Team Standup", tab: "meeting" as MeetingTabId, title: "Team Standup", duration: 15 },
-  { id: "client-review", label: "Client Proposal Review", tab: "meeting" as MeetingTabId, title: "Client Proposal Review", duration: 60 },
-  { id: "kickoff", label: "Project Kickoff", tab: "meeting" as MeetingTabId, title: "Project Kickoff", duration: 90 },
-  { id: "inspection", label: "Site Inspection", tab: "event" as MeetingTabId, title: "Site Inspection", duration: 60 },
-  { id: "planning", label: "Weekly Planning", tab: "event" as MeetingTabId, title: "Weekly Planning", duration: 60 },
-];
-
-// ============================================
-// EVENT FORM DIALOG
-// ============================================
-
-const EventFormDialog = ({
-  isOpen,
+function EventFormModal({
+  open,
   onClose,
   event,
-  selectedDate,
+  date,
+  defaultCategory,
   onSubmit,
   meetingOnly = false,
 }: {
-  isOpen: boolean;
+  open: boolean;
   onClose: () => void;
   event: CalendarEvent | null;
-  selectedDate: Date;
+  date: Date;
+  defaultCategory: string;
   onSubmit: (data: Partial<CalendarEvent>) => void;
   meetingOnly?: boolean;
-}) => {
-  const [formData, setFormData] = useState({
-    title: "",
-    description: "",
-    startDate: "",
-    startTime: "09:00",
-    endDate: "",
-    endTime: "10:00",
-    allDay: false,
-    category: meetingOnly ? "meeting" : "work",
-    color: meetingOnly ? "hsl(var(--primary))" : "hsl(var(--info))",
-    location: "",
-    meetingLink: "",
-    attending: "Yes" as CalendarEvent["attending"],
-    referenceDoctype: "" as CalendarEvent["referenceDoctype"],
-    referenceDocname: "",
-    priority: "medium" as CalendarEvent["priority"],
-    isPrivate: false,
-    notes: "",
-    leadId: "",
-    clientId: "",
+}) {
+  const noun = meetingOnly ? "Meeting" : "Event";
+  const [form, setForm] = useState<FormState>(() => {
+    if (event) return formFromEvent(event);
+    const blank = blankForm(date, meetingOnly);
+    if (meetingOnly || defaultCategory === "work") return blank;
+    return { ...blank, category: defaultCategory, color: categoryOf(defaultCategory).color };
   });
-  const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>([]);
+  const [tried, setTried] = useState(false);
+  const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>(event?.attendees ?? []);
   const [teamMembers, setTeamMembers] = useState<Attendee[]>([]);
   const [linkedLeads, setLinkedLeads] = useState<{ id: string; name: string; email: string }[]>([]);
   const [linkedClients, setLinkedClients] = useState<{ id: string; name: string; email: string }[]>([]);
   const [searchAttendee, setSearchAttendee] = useState("");
-
-  // Fetch employees when dialog opens
-  useEffect(() => {
-    if (isOpen) {
-      getEmployees({ limit: 200 })
-        .then((employees: any[]) => {
-          setTeamMembers(
-            employees.map((emp: any) => ({
-              id: emp.id,
-              name: `${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim() || emp.email || "Employee",
-              email: emp.user?.email || emp.email || "",
-              avatar: emp.user?.profileImage || undefined,
-              status: "pending" as const,
-            }))
-          );
-        })
-        .catch(() => setTeamMembers([]));
-      getLeads({ limit: 100 })
-        .then((leads) => setLinkedLeads(leads.map((lead) => ({
-          id: String(lead.id),
-          name: `${String(lead.firstName || "")} ${String(lead.lastName || "")}`.trim() || String(lead.email || "Lead"),
-          email: String(lead.email || ""),
-        }))))
-        .catch(() => setLinkedLeads([]));
-      getClients({ limit: 100 })
-        .then((clients) => setLinkedClients(clients.filter((client) => client.id || client.Id).map((client) => ({
-          id: String(client.id || client.Id),
-          name: String(client.clientName || client.name || "Client"),
-          email: String(client.primaryEmail || ""),
-        }))))
-        .catch(() => setLinkedClients([]));
-    }
-  }, [isOpen]);
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   useEffect(() => {
-    if (event) {
-      setFormData({
-        title: event.title,
-        description: event.description || "",
-        startDate: event.start.toISOString().split("T")[0],
-        startTime: event.start.toTimeString().slice(0, 5),
-        endDate: event.end.toISOString().split("T")[0],
-        endTime: event.end.toTimeString().slice(0, 5),
-        allDay: event.allDay,
-        category: event.category,
-        color: event.color,
-        location: event.location || "",
-        meetingLink: event.meetingLink || "",
-        attending: event.attending || "Yes",
-        referenceDoctype: event.referenceDoctype || "",
-        referenceDocname: event.referenceDocname || "",
-        priority: event.priority,
-        isPrivate: event.isPrivate,
-        notes: event.notes || "",
-        leadId: event.leadId || "",
-        clientId: event.clientId || "",
-      });
-      setSelectedAttendees(event.attendees || []);
-    } else {
-      const dateStr = selectedDate.toISOString().split("T")[0];
-      setFormData({
-        title: "",
-        description: "",
-        startDate: dateStr,
-        startTime: "09:00",
-        endDate: dateStr,
-        endTime: "10:00",
-        allDay: false,
-        category: meetingOnly ? "meeting" : "work",
-        color: meetingOnly ? "hsl(var(--primary))" : "hsl(var(--info))",
-        location: "",
-        meetingLink: "",
-        attending: "Yes",
-        referenceDoctype: "",
-        referenceDocname: "",
-        priority: "medium",
-        isPrivate: false,
-        notes: "",
-        leadId: "",
-        clientId: "",
-      });
-      setSelectedAttendees([]);
-    }
-  }, [event, isOpen, meetingOnly, selectedDate]);
+    getEmployees({ limit: 200 })
+      .then((employees: any[]) => {
+        setTeamMembers(
+          employees.map((emp: any) => ({
+            id: emp.id,
+            name: `${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim() || emp.email || "Employee",
+            email: emp.user?.email || emp.email || "",
+            avatar: emp.user?.profileImage || undefined,
+            status: "pending" as const,
+          })),
+        );
+      })
+      .catch(() => setTeamMembers([]));
+    getLeads({ limit: 100 })
+      .then((leads) =>
+        setLinkedLeads(
+          leads.map((lead) => ({
+            id: String(lead.id),
+            name: `${String(lead.firstName || "")} ${String(lead.lastName || "")}`.trim() || String(lead.email || "Lead"),
+            email: String(lead.email || ""),
+          })),
+        ),
+      )
+      .catch(() => setLinkedLeads([]));
+    getClients({ limit: 100 })
+      .then((clients) =>
+        setLinkedClients(
+          clients
+            .filter((client) => client.id || client.Id)
+            .map((client) => ({
+              id: String(client.id || client.Id),
+              name: String(client.clientName || client.name || "Client"),
+              email: String(client.primaryEmail || ""),
+            })),
+        ),
+      )
+      .catch(() => setLinkedClients([]));
+  }, []);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const start = new Date(`${form.startDate}T${form.allDay ? "00:00" : form.startTime}`);
+  const end = new Date(`${form.endDate}T${form.allDay ? "23:59" : form.endTime}`);
+  const badRange = !(end.getTime() > start.getTime());
+
+  const shake = (el: Element | null) =>
+    el?.closest(".modal")?.animate(
+      [{ transform: "translateX(0)" }, { transform: "translateX(-8px)" }, { transform: "translateX(7px)" }, { transform: "translateX(-4px)" }, { transform: "translateX(0)" }],
+      { duration: 360, easing: "ease-out" },
+    );
+
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-
-    const start = new Date(`${formData.startDate}T${formData.startTime}`);
-    const end = new Date(`${formData.endDate}T${formData.endTime}`);
-
+    if (!form.title.trim() || badRange) {
+      setTried(true);
+      shake(e.currentTarget);
+      return;
+    }
     onSubmit({
-      title: formData.title,
-      description: formData.description,
+      title: form.title.trim(),
+      description: form.description,
       start,
       end,
-      allDay: formData.allDay,
-      category: formData.category,
-      color: formData.color,
-      location: formData.location,
-      meetingLink: formData.meetingLink,
-      attending: formData.attending,
-      referenceDoctype: formData.referenceDoctype,
-      referenceDocname: formData.referenceDocname.trim(),
-      priority: formData.priority,
-      isPrivate: formData.isPrivate,
-      notes: formData.notes,
+      allDay: form.allDay,
+      category: form.category,
+      color: form.color,
+      location: form.location,
+      meetingLink: form.meetingLink,
+      attending: form.attending,
+      referenceDoctype: form.referenceDoctype,
+      referenceDocname: form.referenceDocname.trim(),
+      priority: form.priority,
+      isPrivate: form.isPrivate,
+      notes: form.notes,
       attendees: selectedAttendees,
-      leadId: formData.leadId,
-      clientId: formData.clientId,
-      type: meetingOnly || formData.category === "meeting" ? "meeting" : "event",
+      leadId: form.leadId,
+      clientId: form.clientId,
+      type: meetingOnly || form.category === "meeting" ? "meeting" : "event",
       status: "scheduled",
     });
-
     onClose();
   };
 
-  const toggleAttendee = (attendee: Attendee) => {
-    setSelectedAttendees((prev) =>
-      prev.find((a) => a.id === attendee.id)
-        ? prev.filter((a) => a.id !== attendee.id)
-        : [...prev, { ...attendee, status: "pending" }]
-    );
-  };
+  const toggleAttendee = (attendee: Attendee) =>
+    setSelectedAttendees((prev) => (prev.find((a) => a.id === attendee.id) ? prev.filter((a) => a.id !== attendee.id) : [...prev, { ...attendee, status: "pending" }]));
+
+  const query = searchAttendee.trim().toLowerCase();
+  const available = teamMembers.filter((m) => !query || m.name.toLowerCase().includes(query) || m.email.toLowerCase().includes(query));
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="calendar-create-dialog p-0 overflow-hidden">
-        <div className="calendar-create-header">
-          <span className="calendar-create-header-icon" aria-hidden="true"><CalendarDays size={22} /></span>
-          <DialogHeader>
-            <DialogTitle className="calendar-create-title">
-              {event ? `Edit ${meetingOnly ? "Meeting" : "Event"}` : `Create ${meetingOnly ? "Meeting" : "Event"}`}
-            </DialogTitle>
-            <DialogDescription className="calendar-create-subtitle">
-              {event
-                ? `Update ${meetingOnly ? "meeting" : "event"} details`
-                : `Add a new ${meetingOnly ? "meeting" : "event"} to your schedule`}
-            </DialogDescription>
-          </DialogHeader>
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={event ? `Edit ${noun.toLowerCase()}` : `New ${noun.toLowerCase()}`}
+      sub={event ? `Update ${noun.toLowerCase()} details` : `Add a new ${noun.toLowerCase()} to your schedule`}
+      icon="calendar"
+      width={600}
+    >
+      <form className="form" onSubmit={submit} id="cl-event-form" noValidate>
+        <Field label={`${noun} title`}>
+          <input
+            className={cx("input", tried && !form.title.trim() && "invalid")}
+            value={form.title}
+            onChange={(e) => set("title", e.target.value)}
+            placeholder={`e.g. ${meetingOnly ? "Discovery call with a new lead" : "Quarterly pipeline review"}`}
+            autoFocus
+            required
+          />
+        </Field>
+        <Field label="Description">
+          <textarea className="input" rows={2} value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Add a description…" />
+        </Field>
+        <div className="cl-switch">
+          <span>
+            <strong>All-day {noun.toLowerCase()}</strong>
+            <small>No start or end time</small>
+          </span>
+          <Toggle on={form.allDay} onChange={(v: boolean) => set("allDay", v)} label="All-day" />
         </div>
-
-        <form onSubmit={handleSubmit} className="calendar-create-form">
-          {/* Title */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">
-              {meetingOnly ? "Meeting" : "Event"} Title <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder={`Enter ${meetingOnly ? "meeting" : "event"} title`}
-              required
-              className="h-11 rounded-md"
+        <div className="field-row">
+          <Field label="Start date">
+            <input className="input" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
+          </Field>
+          {!form.allDay ? (
+            <Field label="Starts">
+              <input className="input" type="time" value={form.startTime} onChange={(e) => set("startTime", e.target.value)} />
+            </Field>
+          ) : null}
+        </div>
+        <div className="field-row">
+          <Field label="End date" hint={tried && badRange && form.allDay ? "Must be on or after the start" : null}>
+            <input className={cx("input", tried && badRange && form.allDay && "invalid")} type="date" value={form.endDate} onChange={(e) => set("endDate", e.target.value)} />
+          </Field>
+          {!form.allDay ? (
+            <Field label="Ends" hint={tried && badRange ? "Must be after the start" : null}>
+              <input className={cx("input", tried && badRange && "invalid")} type="time" value={form.endTime} onChange={(e) => set("endTime", e.target.value)} />
+            </Field>
+          ) : null}
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <span className="field-label">Category</span>
+            <Select
+              block
+              label="Category"
+              value={form.category}
+              options={eventCategories.map((c) => ({ value: c.id, label: c.name, icon: c.icon }))}
+              onChange={(v: string) => setForm((f) => ({ ...f, category: v, color: categoryOf(v).color || f.color }))}
             />
           </div>
-
-          {/* Description */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
-            <Textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              placeholder="Add event description..."
-              rows={2}
-              className="rounded-md resize-none"
-            />
-          </div>
-
-          {/* All Day Toggle */}
-          <div className="flex items-center justify-between p-3 bg-background rounded-md">
-            <div className="flex items-center gap-3">
-              <CalendarDays size={18} className="text-muted-foreground" />
-              <span className="font-medium text-foreground">All Day Event</span>
-            </div>
-            <Switch
-              checked={formData.allDay}
-              onCheckedChange={(checked) => setFormData({ ...formData, allDay: checked })}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-
-          {/* Date & Time */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Start Date</Label>
-              <Input
-                type="date"
-                value={formData.startDate}
-                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
-                className="h-11 rounded-md"
-              />
-            </div>
-            {!formData.allDay && (
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-muted-foreground">Start Time</Label>
-                <Input
-                  type="time"
-                  value={formData.startTime}
-                  onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                  className="h-11 rounded-md"
+          <div className="field">
+            <span className="field-label">Colour</span>
+            <div className="cl-swatches">
+              {eventColors.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={cx("cl-swatch", form.color === c.color && "on")}
+                  style={{ background: c.color }}
+                  onClick={() => set("color", c.color)}
+                  aria-label={c.name}
+                  aria-pressed={form.color === c.color}
                 />
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">End Date</Label>
-              <Input
-                type="date"
-                value={formData.endDate}
-                onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
-                className="h-11 rounded-md"
-              />
+              ))}
             </div>
-            {!formData.allDay && (
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-muted-foreground">End Time</Label>
-                <Input
-                  type="time"
-                  value={formData.endTime}
-                  onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                  className="h-11 rounded-md"
-                />
-              </div>
-            )}
           </div>
+        </div>
+        <div className="field">
+          <span className="field-label">Location</span>
+          <AddressAutocompleteInput
+            value={form.location}
+            onValueChange={(value) => set("location", value)}
+            onSelectAddress={(details) => setForm((prev) => ({ ...prev, location: details.formattedAddress || details.addressLine1 || prev.location }))}
+            placeholder="Office, address or phone…"
+            className="input cl-addr"
+          />
+        </div>
+        <Field label="Meeting link">
+          <input className="input" value={form.meetingLink} onChange={(e) => set("meetingLink", e.target.value)} placeholder="https://meet.google.com/…" />
+        </Field>
+        <div className="field-row">
+          <div className="field">
+            <span className="field-label">Attending</span>
+            <Segmented items={["Yes", "Maybe", "No"]} value={form.attending || "Yes"} onChange={(v: CalendarEvent["attending"]) => set("attending", v)} label="Attending" />
+          </div>
+          <div className="field">
+            <span className="field-label">Priority</span>
+            <Segmented
+              items={[
+                { value: "low", label: "Low" },
+                { value: "medium", label: "Medium" },
+                { value: "high", label: "High" },
+              ]}
+              value={form.priority}
+              onChange={(v: CalendarEvent["priority"]) => set("priority", v)}
+              label="Priority"
+            />
+          </div>
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <span className="field-label">Reference type</span>
+            <Select
+              block
+              label="Reference type"
+              value={form.referenceDoctype || "none"}
+              options={[
+                { value: "none", label: "No reference" },
+                { value: "CRM Lead", label: "Lead" },
+                { value: "CRM Deal", label: "Deal" },
+                { value: "CRM Organization", label: "Organization" },
+                { value: "Contact", label: "Contact" },
+              ]}
+              onChange={(v: string) => set("referenceDoctype", (v === "none" ? "" : v) as CalendarEvent["referenceDoctype"])}
+            />
+          </div>
+          <Field label="Reference ID / name">
+            <input className="input" value={form.referenceDocname} onChange={(e) => set("referenceDocname", e.target.value)} placeholder="Linked record id or name" />
+          </Field>
+        </div>
+        <div className="field-row">
+          <div className="field">
+            <span className="field-label">Linked lead</span>
+            <Select
+              block
+              label="Linked lead"
+              value={form.leadId || "none"}
+              options={[{ value: "none", label: "No lead" }, ...linkedLeads.filter((l) => l.email).map((l) => ({ value: l.id, label: `${l.name} · ${l.email}` }))]}
+              onChange={(v: string) => set("leadId", v === "none" ? "" : v)}
+            />
+          </div>
+          <div className="field">
+            <span className="field-label">Linked customer</span>
+            <Select
+              block
+              label="Linked customer"
+              value={form.clientId || "none"}
+              options={[{ value: "none", label: "No customer" }, ...linkedClients.filter((c) => c.email).map((c) => ({ value: c.id, label: `${c.name} · ${c.email}` }))]}
+              onChange={(v: string) => set("clientId", v === "none" ? "" : v)}
+            />
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label">Team attendees</span>
+          <small className="field-hint">Confirmation emails go to you, selected teammates, and linked leads or customers.</small>
+          <SearchInput className="cl-people-search" value={searchAttendee} onChange={setSearchAttendee} placeholder="Search team members…" />
+          <div className="pick-people">
+            {available.map((m) => {
+              const on = selectedAttendees.some((a) => a.id === m.id);
+              return (
+                <button key={m.id} type="button" className={cx("pick-person", on && "on")} onClick={() => toggleAttendee(m)} aria-pressed={on} title={m.email}>
+                  <Avatar name={m.name} hue={hueFrom(m.name)} size={28} />
+                  <span>{m.name}</span>
+                </button>
+              );
+            })}
+            {selectedAttendees
+              .filter((a) => !teamMembers.some((m) => m.id === a.id))
+              .map((a) => (
+                <button key={a.id} type="button" className="pick-person on" onClick={() => toggleAttendee(a)} aria-pressed title={a.email}>
+                  <Avatar name={a.name} hue={hueFrom(a.name)} size={28} />
+                  <span>{a.name}</span>
+                </button>
+              ))}
+            {!available.length ? <p className="cl-people-empty">{teamMembers.length ? "No team members match." : "No team members to add."}</p> : null}
+          </div>
+        </div>
+        <div className="cl-switch">
+          <span>
+            <strong>Private {noun.toLowerCase()}</strong>
+            <small>Only you can see this {noun.toLowerCase()}</small>
+          </span>
+          <Toggle on={form.isPrivate} onChange={(v: boolean) => set("isPrivate", v)} label="Private" />
+        </div>
+        <Field label="Notes">
+          <textarea className="input" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Add any additional notes…" />
+        </Field>
+      </form>
+      <footer className="modal-foot flush">
+        <button type="button" className="btn ghost" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="submit" form="cl-event-form" className="btn accent">
+          <Icon name={event ? "check" : "calendar"} size={17} stroke={event ? 2.4 : 1.8} /> {event ? `Update ${noun.toLowerCase()}` : `Create ${noun.toLowerCase()}`}
+        </button>
+      </footer>
+    </Modal>
+  );
+}
 
-          {/* Category & Color */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Category</Label>
-              <Select
-                value={formData.category}
-                onValueChange={(val) => {
-                  const cat = eventCategories.find((c) => c.id === val);
-                  setFormData({
-                    ...formData,
-                    category: val,
-                    color: cat?.color || formData.color,
-                  });
-                }}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  {eventCategories.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.id} className="rounded-md">
-                      <div className="flex items-center gap-2">
-                        <cat.icon size={14} style={{ color: cat.color }} />
-                        {cat.name}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Color</Label>
-              <div className="flex items-center gap-2 h-11">
-                {eventColors.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, color: c.color })}
-                    className={cn(
-                      "w-7 h-7 rounded-md transition-all",
-                      formData.color === c.color && "ring-2 ring-offset-2 ring-primary"
-                    )}
-                    style={{ backgroundColor: c.color }}
-                  />
+// ============================================
+// RESCHEDULE (template RescheduleModal)
+// ============================================
+
+const SLOTS = ["09:00", "10:30", "13:00", "14:30", "16:00", "17:30"];
+
+function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onClose: () => void; event: CalendarEvent; onSave: (start: Date, end: Date) => void }) {
+  const [date, setDate] = useState(isoDay(event.start));
+  const [start, setStart] = useState(hhmm(event.start));
+  const len = event.end.getTime() - event.start.getTime();
+  const save = () => {
+    const s = new Date(`${date}T${event.allDay ? "00:00" : start}`);
+    onSave(s, new Date(s.getTime() + len));
+    onClose();
+  };
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Reschedule"
+      sub={`${event.title}${event.location ? ` · ${event.location}` : ""}`}
+      icon="clock"
+      width={480}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="button" className="btn accent" onClick={save}>
+            <Icon name="check" size={17} stroke={2.4} /> Save new time
+          </button>
+        </>
+      }
+    >
+      <div className="form">
+        <Field label="Date">
+          <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </Field>
+        {!event.allDay ? (
+          <>
+            <Field label="Suggested times">
+              <div className="slots">
+                {SLOTS.map((s, i) => (
+                  <button key={s} type="button" className={cx("slot", start === s && "on")} onClick={() => setStart(s)} style={{ "--i": i }}>
+                    {ampm(s)}
+                  </button>
                 ))}
               </div>
-            </div>
-          </div>
-
-          {/* Location */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Location</Label>
-            <AddressAutocompleteInput
-              value={formData.location}
-              onValueChange={(value) => setFormData({ ...formData, location: value })}
-              onSelectAddress={(details) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  location: details.formattedAddress || details.addressLine1 || prev.location,
-                }))
-              }
-              placeholder="Add location"
-              className="h-11 rounded-md"
-              iconClassName="text-muted-foreground"
-            />
-          </div>
-
-          {/* Meeting Link */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Meeting Link</Label>
-            <div className="relative">
-              <Video size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={formData.meetingLink}
-                onChange={(e) => setFormData({ ...formData, meetingLink: e.target.value })}
-                placeholder="https://meet.google.com/..."
-                className="h-11 pl-10 rounded-md"
-              />
-            </div>
-          </div>
-
-          {/* CRM Event Fields */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Attending</Label>
-              <Select
-                value={formData.attending || "Yes"}
-                onValueChange={(val) => setFormData({ ...formData, attending: val as CalendarEvent["attending"] })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  <SelectItem value="Yes" className="rounded-md">Yes</SelectItem>
-                  <SelectItem value="Maybe" className="rounded-md">Maybe</SelectItem>
-                  <SelectItem value="No" className="rounded-md">No</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
-              <Select
-                value={formData.referenceDoctype || "none"}
-                onValueChange={(val) => setFormData({ ...formData, referenceDoctype: val === "none" ? "" : val as CalendarEvent["referenceDoctype"] })}
-              >
-                <SelectTrigger className="h-11 rounded-md">
-                  <SelectValue placeholder="Select reference" />
-                </SelectTrigger>
-                <SelectContent className="rounded-md">
-                  <SelectItem value="none" className="rounded-md">No Reference</SelectItem>
-                  <SelectItem value="CRM Lead" className="rounded-md">Lead</SelectItem>
-                  <SelectItem value="CRM Deal" className="rounded-md">Deal</SelectItem>
-                  <SelectItem value="CRM Organization" className="rounded-md">Organization</SelectItem>
-                  <SelectItem value="Contact" className="rounded-md">Contact</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2 col-span-2">
-              <Label className="text-sm font-medium text-muted-foreground">Reference ID / Name</Label>
-              <Input
-                value={formData.referenceDocname}
-                onChange={(e) => setFormData({ ...formData, referenceDocname: e.target.value })}
-                placeholder="Linked record id or name"
-                className="h-11 rounded-md"
-              />
-            </div>
-          </div>
-
-          {/* Priority */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Priority</Label>
-            <Select
-              value={formData.priority}
-              onValueChange={(val) => setFormData({ ...formData, priority: val as CalendarEvent["priority"] })}
-            >
-              <SelectTrigger className="h-11 rounded-md">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="rounded-md">
-                <SelectItem value="low" className="rounded-md">
-                  <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-success fill-success" />
-                    Low
-                  </div>
-                </SelectItem>
-                <SelectItem value="medium" className="rounded-md">
-                  <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-warning fill-warning" />
-                    Medium
-                  </div>
-                </SelectItem>
-                <SelectItem value="high" className="rounded-md">
-                  <div className="flex items-center gap-2">
-                    <Circle size={12} className="text-destructive fill-destructive" />
-                    High
-                  </div>
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Linked lead</Label>
-              <Select value={formData.leadId || "none"} onValueChange={(leadId) => setFormData({ ...formData, leadId: leadId === "none" ? "" : leadId })}>
-                <SelectTrigger><SelectValue placeholder="No lead" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No lead</SelectItem>
-                  {linkedLeads.filter((lead) => lead.email).map((lead) => <SelectItem key={lead.id} value={lead.id}>{lead.name} · {lead.email}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Linked customer</Label>
-              <Select value={formData.clientId || "none"} onValueChange={(clientId) => setFormData({ ...formData, clientId: clientId === "none" ? "" : clientId })}>
-                <SelectTrigger><SelectValue placeholder="No customer" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">No customer</SelectItem>
-                  {linkedClients.filter((client) => client.email).map((client) => <SelectItem key={client.id} value={client.id}>{client.name} · {client.email}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Attendees */}
-          <div className="space-y-2 calendar-create-span">
-            <Label className="text-sm font-medium text-muted-foreground">Team attendees</Label>
-            <p className="text-xs text-muted-foreground">Confirmation emails go to you, selected teammates, and linked leads or customers.</p>
-            <div className="border border-border rounded-md p-3">
-              {/* Selected Attendees */}
-              {selectedAttendees.length > 0 && (
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {selectedAttendees.map((attendee) => (
-                    <div
-                      key={attendee.id}
-                      className="flex items-center gap-2 px-2 py-1 bg-primary/10 rounded-md"
-                    >
-                      <Avatar className="h-5 w-5">
-                        <AvatarImage src={attendee.avatar} />
-                        <AvatarFallback className="text-xs">
-                          {getInitials(attendee.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-sm text-foreground">{attendee.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleAttendee(attendee)}
-                        className="text-muted-foreground hover:text-destructive"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Available Attendees */}
-              <div className="mb-2">
-                <Input
-                  placeholder="Search team members..."
-                  value={searchAttendee}
-                  onChange={(e) => setSearchAttendee(e.target.value)}
-                  className="h-9 rounded-md text-sm"
-                />
-              </div>
-              <div className="space-y-1 max-h-[150px] overflow-y-auto">
-                {teamMembers
-                  .filter((m) => !selectedAttendees.find((a) => a.id === m.id))
-                  .filter((m) => !searchAttendee || m.name.toLowerCase().includes(searchAttendee.toLowerCase()) || m.email.toLowerCase().includes(searchAttendee.toLowerCase()))
-                  .map((member) => (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => toggleAttendee(member)}
-                      className="w-full flex items-center gap-3 p-2 rounded-md hover:bg-background transition-colors"
-                    >
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={member.avatar} />
-                        <AvatarFallback className="text-xs">
-                          {getInitials(member.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1 text-left">
-                        <p className="text-sm font-medium text-foreground">{member.name}</p>
-                        <p className="text-xs text-muted-foreground">{member.email}</p>
-                      </div>
-                      <Plus size={16} className="text-muted-foreground" />
-                    </button>
-                  ))}
-                {teamMembers.filter((m) => !selectedAttendees.find((a) => a.id === m.id)).length === 0 && (
-                  <p className="text-xs text-muted-foreground text-center py-3">No more team members to add</p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Private Event */}
-          <div className="flex items-center justify-between p-3 bg-background rounded-md">
-            <div className="flex items-center gap-3">
-              <Bell size={18} className="text-muted-foreground" />
-              <div>
-                <span className="font-medium text-foreground">Private Event</span>
-                <p className="text-xs text-muted-foreground">Only you can see this event</p>
-              </div>
-            </div>
-            <Switch
-              checked={formData.isPrivate}
-              onCheckedChange={(checked) => setFormData({ ...formData, isPrivate: checked })}
-              className="data-[state=checked]:bg-primary"
-            />
-          </div>
-
-          {/* Notes */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Notes</Label>
-            <Textarea
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              placeholder="Add any additional notes..."
-              rows={2}
-              className="rounded-md resize-none"
-            />
-          </div>
-
-          <DialogFooter className="calendar-create-footer">
-            <Button type="button" variant="outline" onClick={onClose} className="calendar-create-cancel">
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={!formData.title}
-              className="calendar-create-submit"
-            >
-              {event ? (
-                <>
-                  <Check size={16} className="mr-2" /> Update {meetingOnly ? "Meeting" : "Event"}
-                </>
-              ) : (
-                <>
-                  <Plus size={16} className="mr-2" /> Create {meetingOnly ? "Meeting" : "Event"}
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </Field>
+            <Field label="Or pick a time">
+              <input className="input" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
+            </Field>
+          </>
+        ) : null}
+      </div>
+    </Modal>
   );
-};
+}
 
 // ============================================
-// EVENT DETAILS DIALOG
+// EVENT DRAWER (details)
 // ============================================
 
-const EventDetailsDialog = ({
-  isOpen,
+function EventDrawer({
+  open,
   onClose,
   event,
   onEdit,
+  onReschedule,
   onDelete,
   canEdit,
   canDelete,
-  entityLabel = "Event",
+  entityLabel,
 }: {
-  isOpen: boolean;
+  open: boolean;
   onClose: () => void;
-  event: CalendarEvent | null;
+  event: CalendarEvent;
   onEdit: () => void;
+  onReschedule: () => void;
   onDelete: () => void;
   canEdit: boolean;
   canDelete: boolean;
-  entityLabel?: "Event" | "Meeting";
-}) => {
-  if (!event) return null;
-
-  const categoryInfo = getCategoryInfo(event.category);
-  const CategoryIcon = categoryInfo.icon;
-
+  entityLabel: "Event" | "Meeting";
+}) {
+  const cat = categoryOf(event.category);
+  const RSVP_TONE = { accepted: "green", pending: "amber", declined: "red", tentative: "blue" } as const;
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[500px] p-0 rounded-md overflow-hidden">
-        {/* Header with Color */}
-        <div
-          className="p-6 text-foreground"
-          style={{ backgroundColor: event.color }}
-        >
-          <div className="flex items-start justify-between">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-md bg-white/20 flex items-center justify-center">
-                <CategoryIcon size={24} className="text-foreground" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold">{event.title}</h2>
-                <p className="text-foreground/80 capitalize">{event.category}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {event.priority === "high" && (
-                <span className="px-2 py-1 bg-white/20 rounded-md text-xs font-medium">
-                  High Priority
-                </span>
-              )}
-              {event.isPrivate && (
-                <span className="px-2 py-1 bg-white/20 rounded-md text-xs font-medium">
-                  Private
-                </span>
-              )}
-            </div>
+    <Drawer
+      open={open}
+      onClose={onClose}
+      title={event.title}
+      width={480}
+      head={
+        <div className="dr-head">
+          <span className="cl-drawer-ic" style={{ "--tc": cat.tone }}>
+            <Icon name={cat.icon} size={22} />
+          </span>
+          <div>
+            <small>
+              {cat.name} · {entityLabel}
+            </small>
+            <h3>{event.title}</h3>
           </div>
         </div>
-
-        <div className="p-6 space-y-5">
-          {/* Date & Time */}
-          <div className="flex items-start gap-4">
-            <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-              <Clock size={18} className="text-muted-foreground" />
-            </div>
-            <div>
-              <p className="font-medium text-foreground">
-                {formatDate(event.start)}
-              </p>
-              {event.allDay ? (
-                <p className="text-sm text-muted-foreground">All Day</p>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {formatTime(event.start)} - {formatTime(event.end)} ({getEventDuration(event.start, event.end)})
-                </p>
-              )}
-              {event.recurrence && (
-                <div className="flex items-center gap-1 text-sm text-primary mt-1">
-                  <Repeat size={14} />
-                  <span className="capitalize">
-                    Repeats {event.recurrence.frequency}
-                  </span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Location */}
-          {event.location && (
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-                <MapPin size={18} className="text-muted-foreground" />
-              </div>
-              <div>
-                <p className="font-medium text-foreground">Location</p>
-                <p className="text-sm text-muted-foreground">{event.location}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Meeting Link */}
-          {event.meetingLink && (
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-info flex items-center justify-center">
-                <Video size={18} className="text-info" />
-              </div>
-              <div className="flex-1">
-                <p className="font-medium text-foreground">Meeting Link</p>
-                <a
-                  href={event.meetingLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-info hover:underline flex items-center gap-1"
-                >
-                  Join Meeting <ExternalLink size={12} />
-                </a>
-              </div>
-              <Button
-                size="sm"
-                className="bg-primary hover:bg-primary text-primary-foreground rounded-md"
-              >
-                <Video size={14} className="mr-1" />
-                Join
-              </Button>
-            </div>
-          )}
-
-          {/* Description */}
-          {event.description && (
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-                <AlertCircle size={18} className="text-muted-foreground" />
-              </div>
-              <div>
-                <p className="font-medium text-foreground">Description</p>
-                <p className="text-sm text-muted-foreground">{event.description}</p>
-              </div>
-            </div>
-          )}
-
-          {/* Attendees */}
-          {event.attendees && event.attendees.length > 0 && (
-            <div className="flex items-start gap-4">
-              <div className="w-10 h-10 rounded-md bg-subtle flex items-center justify-center">
-                <Users size={18} className="text-muted-foreground" />
-              </div>
-              <div className="flex-1">
-                <p className="font-medium text-foreground mb-2">
-                  Attendees ({event.attendees.length})
-                </p>
-                <div className="space-y-2">
-                  {event.attendees.map((attendee) => (
-                    <div key={attendee.id} className="flex items-center gap-3">
-                      <Avatar className="h-8 w-8">
-                        <AvatarImage src={attendee.avatar} />
-                        <AvatarFallback className="text-xs bg-border">
-                          {getInitials(attendee.name)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-foreground">
-                          {attendee.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{attendee.email}</p>
-                      </div>
-                      <span
-                        className={cn(
-                          "px-2 py-0.5 rounded-full text-xs font-medium capitalize",
-                          attendee.status === "accepted" && "bg-success text-success",
-                          attendee.status === "pending" && "bg-warning text-warning",
-                          attendee.status === "declined" && "bg-destructive text-destructive",
-                          attendee.status === "tentative" && "bg-info text-primary"
-                        )}
-                      >
-                        {attendee.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Notes */}
-          {event.notes && (
-            <div className="p-4 bg-background rounded-md">
-              <p className="text-xs text-muted-foreground mb-1">Notes</p>
-              <p className="text-sm text-muted-foreground">{event.notes}</p>
-            </div>
-          )}
-
-          {/* Created By */}
-          <div className="pt-4 border-t border-border">
-            <p className="text-xs text-muted-foreground">
-              Created by {event.createdBy}
-            </p>
-          </div>
-        </div>
-
-        {(canEdit || canDelete) && (
-          <DialogFooter className="p-6 pt-0 gap-3 border-t border-border">
-            {canDelete && (
-              <Button
-                variant="outline"
-                onClick={onDelete}
-                className="rounded-md text-destructive border-destructive hover:bg-destructive"
-              >
-                <Trash2 size={16} className="mr-2" />
-                Delete
-              </Button>
-            )}
-            {canEdit && (
-              <Button
-                onClick={onEdit}
-                className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
-              >
-                <Pencil size={16} className="mr-2" />
-                Edit {entityLabel}
-              </Button>
-            )}
-          </DialogFooter>
+      }
+      footer={
+        canEdit || canDelete ? (
+          <>
+            {canDelete ? (
+              <button type="button" className="btn soft" onClick={onDelete}>
+                <Icon name="trash" size={17} /> Delete
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button type="button" className="btn accent" onClick={onEdit}>
+                <Icon name="edit" size={17} /> Edit {entityLabel.toLowerCase()}
+              </button>
+            ) : null}
+          </>
+        ) : null
+      }
+    >
+      <div className="dr-tags">
+        {event.priority === "high" ? (
+          <Chip tone="red" dot>
+            High priority
+          </Chip>
+        ) : (
+          <Chip tone={event.priority === "low" ? "green" : "amber"} dot>
+            {event.priority === "low" ? "Low" : "Medium"} priority
+          </Chip>
         )}
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-// ============================================
-// CALENDAR SKELETON LOADER
-// ============================================
-
-const CalendarSkeleton = () => (
-  <div className="animate-pulse space-y-5">
-    {/* AI Bar Skeleton */}
-    <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-5">
-      <div className="h-4 w-40 bg-gray-200 rounded mb-4" />
-      <div className="grid grid-cols-6 gap-4">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="space-y-2">
-            <div className="h-3 w-16 bg-gray-100 rounded" />
-            <div className="h-6 w-10 bg-gray-200 rounded" />
-          </div>
-        ))}
+        {event.isPrivate ? (
+          <Chip tone="muted" dot>
+            Private
+          </Chip>
+        ) : null}
+        {event.recurrence ? (
+          <Chip tone="accent" dot>
+            Repeats {event.recurrence.frequency}
+          </Chip>
+        ) : null}
       </div>
-    </div>
-    {/* Grid Skeleton */}
-    <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-      <div className="lg:col-span-3 bg-white rounded-lg border border-[rgba(15,23,42,0.06)] overflow-hidden">
-        {/* Day headers */}
-        <div className="grid grid-cols-7 border-b border-[rgba(15,23,42,0.06)] bg-[#F7F7FB]">
-          {Array.from({ length: 7 }).map((_, i) => (
-            <div key={i} className="px-4 py-3 flex justify-center"><div className="h-4 w-16 bg-gray-200 rounded" /></div>
-          ))}
+
+      <dl className="dr-grid">
+        <div>
+          <dt>Date</dt>
+          <dd>{`${DAYS_LONG[event.start.getDay()]}, ${event.start.getDate()} ${MONTHS_LONG[event.start.getMonth()]} ${event.start.getFullYear()}`}</dd>
         </div>
-        {/* Calendar cells */}
-        <div className="grid grid-cols-7">
-          {Array.from({ length: 35 }).map((_, i) => (
-            <div key={i} className="min-h-[100px] p-3 border-b border-r border-[rgba(15,23,42,0.06)]">
-              <div className="h-5 w-5 bg-gray-200 rounded-full mb-2" />
-              {i % 4 === 0 && <div className="h-3 w-full bg-gray-100 rounded mb-1" />}
-              {i % 7 === 2 && <div className="h-3 w-3/4 bg-gray-100 rounded" />}
-            </div>
-          ))}
+        <div>
+          <dt>Time</dt>
+          <dd>{event.allDay ? "All day" : `${timeRange(event)} (${formatDuration(event.start, event.end)})`}</dd>
         </div>
+        <div>
+          <dt>Location</dt>
+          <dd>{event.location || "—"}</dd>
+        </div>
+        <div>
+          <dt>Attending</dt>
+          <dd>{event.attending || "Yes"}</dd>
+        </div>
+        <div>
+          <dt>Reference</dt>
+          <dd>{event.referenceDoctype ? `${event.referenceDoctype.replace(/^CRM /, "")} · ${event.referenceDocname || "—"}` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Colour</dt>
+          <dd>
+            <i className="cl-color" style={{ background: event.color }} />
+            {cat.name}
+          </dd>
+        </div>
+      </dl>
+
+      <div className="dr-actions">
+        {event.meetingLink ? (
+          <a className="btn accent sm" href={event.meetingLink} target="_blank" rel="noopener noreferrer">
+            <Icon name="video" size={16} /> Join meeting
+          </a>
+        ) : null}
+        {canEdit ? (
+          <button type="button" className="btn outline sm" onClick={onReschedule}>
+            <Icon name="clock" size={16} /> Reschedule
+          </button>
+        ) : null}
       </div>
-      {/* Sidebar skeleton */}
-      <div className="space-y-5">
-        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
-          <div className="h-4 w-20 bg-gray-200 rounded mb-3" />
-          <div className="grid grid-cols-2 gap-2.5">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="p-3 bg-gray-50 rounded-lg">
-                <div className="h-6 w-8 bg-gray-200 rounded mx-auto mb-1" />
-                <div className="h-3 w-12 bg-gray-100 rounded mx-auto" />
+
+      {event.description ? (
+        <>
+          <h4 className="dr-title">Description</h4>
+          <p className="cl-desc">{event.description}</p>
+        </>
+      ) : null}
+
+      <h4 className="dr-title">Attendees ({event.attendees?.length ?? 0})</h4>
+      {event.attendees?.length ? (
+        <ul className="mini-feed">
+          {event.attendees.map((a) => (
+            <li key={a.id}>
+              <Avatar name={a.name} hue={hueFrom(a.name)} size={30} />
+              <div>
+                {a.name}
+                <small>{a.email}</small>
               </div>
-            ))}
-          </div>
-        </div>
-        <div className="bg-white rounded-lg border border-[rgba(15,23,42,0.06)] p-4">
-          <div className="h-4 w-32 bg-gray-200 rounded mb-3" />
-          <div className="grid grid-cols-7 gap-1">
-            {Array.from({ length: 35 }).map((_, i) => (
-              <div key={i} className="h-8 w-8 bg-gray-50 rounded-full" />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-);
+              <Chip tone={RSVP_TONE[a.status] ?? "muted"} className="cl-rsvp">
+                {a.status}
+              </Chip>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="notes">
+          <li className="notes-empty">No attendees on this {entityLabel.toLowerCase()}.</li>
+        </ul>
+      )}
+
+      {event.notes ? (
+        <>
+          <h4 className="dr-title">Notes</h4>
+          <ul className="notes">
+            <li>{event.notes}</li>
+          </ul>
+        </>
+      ) : null}
+
+      <h4 className="dr-title">Created by</h4>
+      <p className="cl-desc">{event.createdBy}</p>
+    </Drawer>
+  );
+}
 
 // ============================================
-// MAIN CALENDAR PAGE COMPONENT
+// PAGE
 // ============================================
+
 const CalendarPage = () => {
   const { toast } = useToast();
   const location = useLocation();
@@ -2167,110 +949,181 @@ const CalendarPage = () => {
   const canUpdate = useCanPerformAction(permissionModule, "update");
   const canDelete = useCanPerformAction(permissionModule, "delete");
 
-  // State
+  const now = useNow(60000);
+  const today = new Date(now);
+  const todayIso = isoDay(today);
+
+  // "?date=2026-11-12" opens that month with the day selected (the template's #/calendar/<day>)
+  const dateParam = searchParams.get("date");
+  const initial = ISO_RE.test(dateParam ?? "") ? dateParam : null;
+
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<"month" | "week" | "day" | "agenda">("month");
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [selectedCategories, setSelectedCategories] = useState<Set<string>>(
-    new Set(eventCategories.map((c) => c.id))
-  );
+  const [sel, setSel] = useState(() => initial ?? isoDay(new Date()));
+  const [anchor, setAnchor] = useState(() => {
+    const d = initial ? fromIsoDay(initial) : new Date();
+    return new Date(d.getFullYear(), d.getMonth(), 1);
+  });
+  const [view, setView] = useState<ViewMode>("month");
+  const [dir, setDir] = useState(0);
+  const [hidden, setHidden] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("all");
+  const [showPast, setShowPast] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterAnchor = useRef<HTMLButtonElement>(null);
   const [dismissedAlerts, setDismissedAlerts] = useState<string[]>([]);
   const [dismissedSuggestions, setDismissedSuggestions] = useState<string[]>([]);
+  const [typeHover, setTypeHover] = useState<number | null>(null);
+  const [settled, setSettled] = useState(false);
 
-  // Dialog states
+  // Dialog state
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
+  const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [currentEvent, setCurrentEvent] = useState<CalendarEvent | null>(null);
+  /** The event the form edits (null = a new one); kept while the form plays its exit. */
+  const [formEvent, setFormEvent] = useState<CalendarEvent | null>(null);
+  const [formDate, setFormDate] = useState(() => new Date());
   const [newEventCategory, setNewEventCategory] = useState("work");
+  const [formKey, setFormKey] = useState(0);
   const fetchRequestIdRef = useRef(0);
 
-  const openNewEvent = useCallback((category = "work") => {
-    if (!canCreate) return;
-    setCurrentEvent(null);
-    setNewEventCategory(category);
-    setIsFormOpen(true);
-  }, [canCreate]);
+  const formMounted = useMounted(isFormOpen && (formEvent ? canUpdate : canCreate));
+  const detailsMounted = useMounted(isDetailsOpen);
+  const deleteMounted = useMounted(isDeleteAlertOpen && canDelete);
+  const rescheduleMounted = useMounted(isRescheduleOpen && canUpdate);
 
   useEffect(() => {
-    const onCreate = (action: Event) => openNewEvent((action as CustomEvent<string>).detail || "work");
+    const t = window.setTimeout(() => setSettled(true), 1700);
+    return () => window.clearTimeout(t);
+  }, []);
+
+  useEffect(() => {
+    if (!initial) return;
+    setSel(initial);
+    const d = fromIsoDay(initial);
+    setAnchor(new Date(d.getFullYear(), d.getMonth(), 1));
+  }, [initial]);
+
+  const openNewEvent = useCallback(
+    (category = "work", date?: Date) => {
+      if (!canCreate) return;
+      setFormEvent(null);
+      setNewEventCategory(category);
+      setFormDate(date ?? new Date());
+      setFormKey((k) => k + 1);
+      setIsFormOpen(true);
+    },
+    [canCreate],
+  );
+
+  /* ?create=1 (e.g. "New event" on the dashboard, "Schedule meeting" on a contact) opens the create form once */
+  const createRequested = searchParams.get("create") === "1";
+  useEffect(() => {
+    if (!createRequested) return;
+    openNewEvent(isMeetingsPage ? "meeting" : "work", initial ? fromIsoDay(initial) : undefined);
+    const next = new URLSearchParams(searchParams);
+    next.delete("create");
+    setSearchParams(next, { replace: true });
+  }, [createRequested, initial, isMeetingsPage, openNewEvent, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    const onCreate = (action: Event) => {
+      if (!canCreate) {
+        toast({ title: "Access denied", description: `You do not have permission to create ${entityLabel.toLowerCase()}s.`, variant: "destructive" });
+        return;
+      }
+      openNewEvent((action as CustomEvent<string>).detail || "work");
+    };
     const onPriority = (action: Event) => setPriorityFilter((action as CustomEvent<string>).detail || "all");
     window.addEventListener("zodo:calendar-create", onCreate);
     window.addEventListener("zodo:calendar-priority", onPriority);
-    return () => { window.removeEventListener("zodo:calendar-create", onCreate); window.removeEventListener("zodo:calendar-priority", onPriority); };
-  }, [openNewEvent]);
+    return () => {
+      window.removeEventListener("zodo:calendar-create", onCreate);
+      window.removeEventListener("zodo:calendar-priority", onPriority);
+    };
+  }, [canCreate, entityLabel, openNewEvent, toast]);
 
-  // Helper: map API response to frontend CalendarEvent type
-  const mapApiEvent = useCallback((e: any): CalendarEvent => ({
-    id: e.id,
-    title: e.title,
-    description: e.description || '',
-    start: new Date(e.startTime),
-    end: new Date(e.endTime),
-    allDay: e.isAllDay || false,
-    type: fromBackendEventType(e.eventType, e.category),
-    category: e.category || 'work',
-    color: e.color || '#3B82F6',
-    location: e.location || undefined,
-    meetingLink: e.meetingLink || undefined,
-    attending: e.attending || "Yes",
-    referenceDoctype: e.referenceDoctype || "",
-    referenceDocname: e.referenceDocname || "",
-    attendees: e.attendees?.map((a: any) => ({
-      id: a.employeeId || a.id,
-      name: a.employee
-        ? `${a.employee.user?.firstName || ''} ${a.employee.user?.lastName || ''}`.trim() || 'Unknown'
-        : a.name || 'Unknown',
-      email: a.employee?.user?.email || a.email || '',
-      avatar: a.employee?.user?.avatar || a.avatar || undefined,
-      status: a.status || 'pending',
-    })) || [],
-    status: 'scheduled',
-    priority: (e.priority?.toLowerCase() || 'medium') as CalendarEvent['priority'],
-    createdBy: e.createdBy ? `${e.createdBy.firstName} ${e.createdBy.lastName}` : 'System',
-    isPrivate: e.isPrivate || false,
-    notes: e.notes || undefined,
-    leadId: e.leadId || undefined,
-    clientId: e.clientId || undefined,
-  }), []);
+  // Map an API event onto the page's CalendarEvent
+  const mapApiEvent = useCallback(
+    (e: any): CalendarEvent => ({
+      id: e.id,
+      title: e.title,
+      description: e.description || "",
+      start: new Date(e.startTime),
+      end: new Date(e.endTime),
+      allDay: e.isAllDay || false,
+      type: fromBackendEventType(e.eventType, e.category),
+      category: e.category || "work",
+      color: e.color || "#3B82F6",
+      location: e.location || undefined,
+      meetingLink: e.meetingLink || undefined,
+      attending: e.attending || "Yes",
+      referenceDoctype: e.referenceDoctype || "",
+      referenceDocname: e.referenceDocname || "",
+      attendees:
+        e.attendees?.map((a: any) => ({
+          id: a.employeeId || a.id,
+          name: a.employee ? `${a.employee.user?.firstName || ""} ${a.employee.user?.lastName || ""}`.trim() || "Unknown" : a.name || "Unknown",
+          email: a.employee?.user?.email || a.email || "",
+          avatar: a.employee?.user?.avatar || a.avatar || undefined,
+          status: a.status || "pending",
+        })) || [],
+      status: "scheduled",
+      priority: (e.priority?.toLowerCase() || "medium") as CalendarEvent["priority"],
+      createdBy: e.createdBy ? `${e.createdBy.firstName} ${e.createdBy.lastName}` : "System",
+      isPrivate: e.isPrivate || false,
+      notes: e.notes || undefined,
+      leadId: e.leadId || undefined,
+      clientId: e.clientId || undefined,
+    }),
+    [],
+  );
 
-  // Fetch events from calendar API
   const fetchCalendarEvents = useCallback(async () => {
     const requestId = ++fetchRequestIdRef.current;
     try {
       setIsLoading(true);
-      const data = await getCalendarEvents({ limit: 200 }, apiSurface) as any[];
+      const data = (await getCalendarEvents({ limit: 200 }, apiSurface)) as any[];
       if (requestId !== fetchRequestIdRef.current) return;
-      const calendarEvents: CalendarEvent[] = data.map(mapApiEvent);
-      setEvents(calendarEvents);
+      setEvents(data.map(mapApiEvent));
     } catch (error) {
       if (requestId !== fetchRequestIdRef.current) return;
-      console.error('Failed to fetch calendar events:', error);
+      console.error("Failed to fetch calendar events:", error);
       setEvents([]);
+      toast({
+        title: isMeetingsPage ? "Meetings unavailable" : "Calendar unavailable",
+        description: "Events could not be loaded. Use Refresh to try again.",
+        variant: "destructive",
+      });
     } finally {
-      if (requestId === fetchRequestIdRef.current) {
-        setIsLoading(false);
-      }
+      if (requestId === fetchRequestIdRef.current) setIsLoading(false);
     }
-  }, [apiSurface, mapApiEvent]);
+  }, [apiSurface, isMeetingsPage, mapApiEvent, toast]);
 
   useEffect(() => {
     setEvents([]);
     setCurrentEvent(null);
+    setFormEvent(null);
     setIsFormOpen(false);
     setIsDetailsOpen(false);
     setIsDeleteAlertOpen(false);
+    setIsRescheduleOpen(false);
     fetchCalendarEvents();
     return () => {
       fetchRequestIdRef.current += 1;
     };
   }, [apiSurface, fetchCalendarEvents]);
 
+  const monthOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), 1);
+  const focusDay = useCallback((d: Date) => {
+    setSel(isoDay(d));
+    setAnchor(new Date(d.getFullYear(), d.getMonth(), 1));
+  }, []);
+
+  // ?event= / ?bookingId= deep links open the event's details
   const linkedEventId = searchParams.get("event") || searchParams.get("bookingId");
   useEffect(() => {
     if (!linkedEventId || isLoading || (isDetailsOpen && currentEvent?.id === linkedEventId)) return;
@@ -2278,7 +1131,7 @@ const CalendarPage = () => {
     const loadedEvent = events.find((event) => event.id === linkedEventId || event.referenceDocname === linkedEventId);
     if (loadedEvent) {
       setCurrentEvent(loadedEvent);
-      setCurrentDate(loadedEvent.start);
+      focusDay(loadedEvent.start);
       setIsDetailsOpen(true);
       return;
     }
@@ -2290,7 +1143,7 @@ const CalendarPage = () => {
         const mapped = mapApiEvent(event);
         setEvents((current) => [mapped, ...current.filter((item) => item.id !== mapped.id)]);
         setCurrentEvent(mapped);
-        setCurrentDate(mapped.start);
+        focusDay(mapped.start);
         setIsDetailsOpen(true);
       })
       .catch((error: any) => {
@@ -2306,89 +1159,19 @@ const CalendarPage = () => {
         setSearchParams(next, { replace: true });
       });
 
-    return () => { cancelled = true; };
-  }, [apiSurface, currentEvent?.id, events, isDetailsOpen, isLoading, linkedEventId, mapApiEvent, searchParams, setSearchParams, toast]);
+    return () => {
+      cancelled = true;
+    };
+  }, [apiSurface, currentEvent?.id, events, focusDay, isDetailsOpen, isLoading, linkedEventId, mapApiEvent, searchParams, setSearchParams, toast]);
 
   useEffect(() => {
-    const formActionAllowed = currentEvent ? canUpdate : canCreate;
-    if (isFormOpen && !formActionAllowed) {
-      setIsFormOpen(false);
-    }
-    if (isDeleteAlertOpen && !canDelete) {
-      setIsDeleteAlertOpen(false);
-    }
-  }, [canCreate, canDelete, canUpdate, currentEvent, isDeleteAlertOpen, isFormOpen]);
+    const formActionAllowed = formEvent ? canUpdate : canCreate;
+    if (isFormOpen && !formActionAllowed) setIsFormOpen(false);
+    if (isDeleteAlertOpen && !canDelete) setIsDeleteAlertOpen(false);
+    if (isRescheduleOpen && !canUpdate) setIsRescheduleOpen(false);
+  }, [canCreate, canDelete, canUpdate, formEvent, isDeleteAlertOpen, isFormOpen, isRescheduleOpen]);
 
-  // Navigation
-  const navigatePrevious = () => {
-    const newDate = new Date(currentDate);
-    if (viewMode === "month") newDate.setMonth(newDate.getMonth() - 1);
-    else if (viewMode === "week") newDate.setDate(newDate.getDate() - 7);
-    else if (viewMode === "day") newDate.setDate(newDate.getDate() - 1);
-    setCurrentDate(newDate);
-  };
-
-  const navigateNext = () => {
-    const newDate = new Date(currentDate);
-    if (viewMode === "month") newDate.setMonth(newDate.getMonth() + 1);
-    else if (viewMode === "week") newDate.setDate(newDate.getDate() + 7);
-    else if (viewMode === "day") newDate.setDate(newDate.getDate() + 1);
-    setCurrentDate(newDate);
-  };
-
-  const goToToday = () => {
-    setCurrentDate(new Date());
-    setSelectedDate(new Date());
-  };
-
-  // Get current period title
-  const getPeriodTitle = () => {
-    if (viewMode === "month") {
-      return currentDate.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-    } else if (viewMode === "week") {
-      const startOfWeek = new Date(currentDate);
-      startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
-      const endOfWeek = new Date(startOfWeek);
-      endOfWeek.setDate(startOfWeek.getDate() + 6);
-      return `${formatShortDate(startOfWeek)} - ${formatShortDate(endOfWeek)}, ${currentDate.getFullYear()}`;
-    } else if (viewMode === "day") {
-      return formatDate(currentDate);
-    }
-    return "Agenda";
-  };
-
-  // Category toggle
-  const toggleCategory = (categoryId: string) => {
-    setSelectedCategories((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(categoryId)) newSet.delete(categoryId);
-      else newSet.add(categoryId);
-      return newSet;
-    });
-  };
-
-  // Event handlers
-  const handleDateClick = (date: Date) => {
-    setSelectedDate(date);
-    if (viewMode === "month") { setCurrentDate(date); setViewMode("day"); }
-  };
-
-  const handleEventClick = (event: CalendarEvent) => {
-    setCurrentEvent(event);
-    setIsDetailsOpen(true);
-  };
-
-  const openEditEvent = () => {
-    if (!canUpdate || !currentEvent) return;
-    setIsDetailsOpen(false);
-    setIsFormOpen(true);
-  };
-
-  const openDeleteEvent = () => {
-    if (!canDelete || !currentEvent) return;
-    setIsDeleteAlertOpen(true);
-  };
-
+  // ---------- create / update / delete ----------
   const handleAddEvent = async (data: Partial<CalendarEvent>) => {
     if (!canCreate) return;
     try {
@@ -2399,11 +1182,11 @@ const CalendarPage = () => {
         endTime: data.end!.toISOString(),
         isAllDay: data.allDay || false,
         eventType: isMeetingsPage ? "MEETING" : toBackendEventType(data),
-        category: data.category || 'work',
-        color: data.color || '#3B82F6',
+        category: data.category || "work",
+        color: data.color || "#3B82F6",
         location: data.location || null,
         meetingLink: data.meetingLink || null,
-        priority: (data.priority || 'medium').toUpperCase(),
+        priority: (data.priority || "medium").toUpperCase(),
         isPrivate: data.isPrivate || false,
         notes: data.notes || null,
         attending: data.attending || "Yes",
@@ -2414,7 +1197,7 @@ const CalendarPage = () => {
         leadId: data.leadId || null,
         clientId: data.clientId || null,
       };
-      const created = await createCalendarEvent(payload, apiSurface) as any;
+      const created = (await createCalendarEvent(payload, apiSurface)) as any;
       if (created) setEvents((prev) => [...prev, mapApiEvent(created)]);
       const delivery = created?.mailDelivery;
       toast({
@@ -2427,13 +1210,13 @@ const CalendarPage = () => {
         variant: delivery?.failed ? "destructive" : "default",
       });
     } catch (error: any) {
-      console.error('Failed to create event:', error);
+      console.error("Failed to create event:", error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to create event.", variant: "destructive" });
     }
   };
 
-  const handleEditEvent = async (data: Partial<CalendarEvent>) => {
-    if (!currentEvent || !canUpdate) return;
+  const handleEditEvent = async (data: Partial<CalendarEvent>, target: CalendarEvent | null = currentEvent) => {
+    if (!target || !canUpdate) return;
     try {
       const payload: any = {};
       if (data.title !== undefined) payload.title = data.title;
@@ -2453,23 +1236,29 @@ const CalendarPage = () => {
       if (data.referenceDoctype !== undefined) payload.referenceDoctype = data.referenceDoctype || null;
       if (data.referenceDocname !== undefined) payload.referenceDocname = data.referenceDocname || null;
       if (isMeetingsPage) payload.eventType = "MEETING";
-      else if (data.type || data.category) payload.eventType = toBackendEventType({ ...currentEvent, ...data });
+      else if (data.type || data.category) payload.eventType = toBackendEventType({ ...target, ...data });
       if (data.attendees) payload.attendeeIds = data.attendees.map((a) => a.id);
       if (data.leadId !== undefined) payload.leadId = data.leadId || null;
       if (data.clientId !== undefined) payload.clientId = data.clientId || null;
 
-      const updated = await updateCalendarEvent(currentEvent.id, payload, apiSurface) as any;
-      if (updated) setEvents((prev) => prev.map((e) => (e.id === currentEvent.id ? mapApiEvent(updated) : e)));
+      const updated = (await updateCalendarEvent(target.id, payload, apiSurface)) as any;
+      if (updated) {
+        const mapped = mapApiEvent(updated);
+        setEvents((prev) => prev.map((e) => (e.id === target.id ? mapped : e)));
+        setCurrentEvent((cur) => (cur?.id === target.id ? mapped : cur));
+      }
       const delivery = updated?.mailDelivery;
       toast({
         title: delivery?.failed ? "Event Updated — Email Issue" : "Event Updated",
         description: delivery?.failed
           ? `The event was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
-          : delivery?.sent ? `The event was saved and ${delivery.sent} update email${delivery.sent === 1 ? "" : "s"} sent.` : "The event has been updated.",
+          : delivery?.sent
+            ? `The event was saved and ${delivery.sent} update email${delivery.sent === 1 ? "" : "s"} sent.`
+            : "The event has been updated.",
         variant: delivery?.failed ? "destructive" : "default",
       });
     } catch (error: any) {
-      console.error('Failed to update event:', error);
+      console.error("Failed to update event:", error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to update event.", variant: "destructive" });
     }
   };
@@ -2484,302 +1273,778 @@ const CalendarPage = () => {
       setCurrentEvent(null);
       toast({ title: "Event Deleted", description: "The event has been removed from your calendar.", variant: "destructive" });
     } catch (error: any) {
-      console.error('Failed to delete event:', error);
+      console.error("Failed to delete event:", error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to delete event.", variant: "destructive" });
     }
   };
 
-  // Filter events by search
-  const filteredEvents = events.filter((event) => {
-    if (priorityFilter !== "all" && event.priority !== priorityFilter) return false;
-    if (!searchQuery) return true;
-    const query = searchQuery.toLowerCase();
-    return event.title.toLowerCase().includes(query) || event.description?.toLowerCase().includes(query) || event.location?.toLowerCase().includes(query);
-  });
-
-  // Computed stats
-  const now = new Date();
-  const todayEvents = events.filter((e) => isSameDay(e.start, now) && e.status !== "cancelled");
-  const todayCount = todayEvents.length;
-  const upcomingEvents = events.filter((e) => e.start > now && e.status !== "cancelled");
-  const upcomingCount = upcomingEvents.length;
-
-  const weekStart = new Date(now); weekStart.setDate(now.getDate() - now.getDay());
-  const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 7);
-  const thisWeekEvents = events.filter((e) => e.start >= weekStart && e.start < weekEnd && e.status !== "cancelled");
-  const thisWeekCount = thisWeekEvents.length;
-
-  const highPriorityCount = events.filter((e) => e.priority === "high" && e.start >= now && e.status !== "cancelled").length;
-
-  const meetingCount = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").length;
-  const totalMeetingHours = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").reduce((sum, e) => sum + (e.end.getTime() - e.start.getTime()) / 3600000, 0);
-  const focusHours = Math.max(0, 8 - totalMeetingHours);
-  const activeEvents = events.filter((event) => event.status !== "cancelled");
-  const previousWeekStart = new Date(weekStart);
-  previousWeekStart.setDate(previousWeekStart.getDate() - 7);
-  const previousWeekCount = activeEvents.filter((event) => event.start >= previousWeekStart && event.start < weekStart).length;
-  const weeklyChange = previousWeekCount === 0 ? null : Math.round(((thisWeekCount - previousWeekCount) / previousWeekCount) * 100);
-  const weeklyActivity = Array.from({ length: 7 }, (_, day) => thisWeekEvents.filter((event) => event.start.getDay() === day).length);
-  const eventTypes = [
-    { label: "Meetings", color: "#6c5ce7", count: activeEvents.filter((event) => event.type === "meeting" || event.category === "meeting").length },
-    { label: "Tasks", color: "#ff9f43", count: activeEvents.filter((event) => event.type === "task" && event.category !== "meeting").length },
-    { label: "Calls", color: "#ea5455", count: activeEvents.filter((event) => event.category === "call" && event.type !== "meeting").length },
-  ];
-  eventTypes.push({ label: "Others", color: "#0ea5e9", count: Math.max(0, activeEvents.length - eventTypes.reduce((sum, item) => sum + item.count, 0)) });
-  const productivityScore = Math.round((focusHours / 8) * 100);
-  const weeklyLine = weeklyActivity.map((count, day) => `${day * 50},${65 - (count / Math.max(1, ...weeklyActivity)) * 48}`).join(" ");
-
-  // Detect back-to-back meetings (within 15 min gap)
-  const sortedTodayMeetings = todayEvents.filter((e) => e.type === "meeting" || e.category === "meeting").sort((a, b) => a.start.getTime() - b.start.getTime());
-  const backToBackCount = sortedTodayMeetings.reduce((count, meeting, i) => {
-    if (i === 0) return 0;
-    const gap = meeting.start.getTime() - sortedTodayMeetings[i - 1].end.getTime();
-    return gap <= 15 * 60 * 1000 ? count + 1 : count;
-  }, 0);
-
-  // Pending RSVPs
-  const pendingRsvpCount = events.filter((e) => e.start > now && e.attendees?.some((a) => a.status === "pending")).length;
-
-  // Smart scheduling alerts
-  type ScheduleAlert = { id: string; type: "warning" | "danger" | "info"; title: string; message: string; };
-  const scheduleAlerts: ScheduleAlert[] = [];
-  if (backToBackCount > 0) scheduleAlerts.push({ id: "b2b", type: "warning", title: "Back-to-Back Meetings", message: `${backToBackCount} consecutive meetings today with no break` });
-  if (totalMeetingHours > 5) scheduleAlerts.push({ id: "overload", type: "danger", title: "Meeting Overload", message: `${totalMeetingHours.toFixed(1)}h of meetings — consider declining non-essential ones` });
-  if (pendingRsvpCount > 0) scheduleAlerts.push({ id: "rsvp", type: "info", title: "Pending RSVPs", message: `${pendingRsvpCount} event${pendingRsvpCount > 1 ? 's' : ''} awaiting attendee responses` });
-  if (highPriorityCount > 0) scheduleAlerts.push({ id: "highpri", type: "warning", title: "High Priority", message: `${highPriorityCount} high-priority event${highPriorityCount > 1 ? 's' : ''} coming up` });
-  const visibleAlerts = scheduleAlerts.filter((a) => !dismissedAlerts.includes(a.id));
-
-  // Next free slot (simplified: first 1h gap in today's schedule after now)
-  const getNextFreeSlot = (): string => {
-    const currentHour = now.getHours();
-    const sortedToday = todayEvents.sort((a, b) => a.start.getTime() - b.start.getTime());
-    for (let h = Math.max(currentHour, 9); h < 17; h++) {
-      const slotStart = new Date(now); slotStart.setHours(h, 0, 0, 0);
-      const slotEnd = new Date(now); slotEnd.setHours(h + 1, 0, 0, 0);
-      const hasConflict = sortedToday.some((e) => e.start < slotEnd && e.end > slotStart);
-      if (!hasConflict) return `${h > 12 ? h - 12 : h}:00 ${h >= 12 ? 'PM' : 'AM'}`;
+  const clearLinkParams = () => {
+    if (searchParams.has("event") || searchParams.has("bookingId")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("event");
+      next.delete("bookingId");
+      setSearchParams(next, { replace: true });
     }
-    return "Tomorrow 9:00 AM";
   };
 
-  // AI scheduling suggestions
-  const aiSuggestions: { icon: LucideIcon; text: string; action: string }[] = [];
-  if (focusHours < 2) aiSuggestions.push({ icon: Target, text: "Low focus time today. Block a deep work slot.", action: "Block Time" });
-  if (meetingCount > 4) aiSuggestions.push({ icon: Coffee, text: "Heavy meeting day. Schedule a coffee break.", action: "Add Break" });
-  if (pendingRsvpCount > 2) aiSuggestions.push({ icon: Users, text: `${pendingRsvpCount} events need RSVPs. Send reminders.`, action: "Remind" });
-  if (thisWeekCount === 0) aiSuggestions.push({ icon: CalendarDays, text: "Empty week ahead. Schedule planning sessions.", action: "Plan" });
-  if (aiSuggestions.length === 0) aiSuggestions.push({ icon: CheckCircle2, text: "Schedule looks balanced. No action needed.", action: "" });
-  const visibleSuggestions = aiSuggestions.filter((suggestion) => !dismissedSuggestions.includes(suggestion.text));
+  const rowActions: RowActions = {
+    open: (e) => {
+      setCurrentEvent(e);
+      setIsDetailsOpen(true);
+    },
+    edit: canUpdate
+      ? (e) => {
+          setFormEvent(e);
+          setFormKey((k) => k + 1);
+          setIsFormOpen(true);
+        }
+      : undefined,
+    reschedule: canUpdate
+      ? (e) => {
+          setCurrentEvent(e);
+          setIsRescheduleOpen(true);
+        }
+      : undefined,
+    duplicate: canCreate ? (e) => handleAddEvent({ ...e, title: `${e.title} (copy)` }) : undefined,
+    remove: canDelete
+      ? (e) => {
+          setCurrentEvent(e);
+          setIsDeleteAlertOpen(true);
+        }
+      : undefined,
+  };
+
+  // ---------- filtering ----------
+  const query = searchQuery.trim().toLowerCase();
+  const visible = useMemo(
+    () =>
+      events
+        .filter((e) => e.status !== "cancelled")
+        .filter((e) => !hidden.includes(e.category))
+        .filter((e) => priorityFilter === "all" || e.priority === priorityFilter)
+        .filter((e) => !query || e.title.toLowerCase().includes(query) || e.description?.toLowerCase().includes(query) || e.location?.toLowerCase().includes(query))
+        .sort(byStart),
+    [events, hidden, priorityFilter, query],
+  );
+  const byDay = useMemo(() => {
+    const m = new Map<string, CalendarEvent[]>();
+    visible.forEach((e) => {
+      const k = isoDay(e.start);
+      m.set(k, [...(m.get(k) ?? []), e]);
+    });
+    return m;
+  }, [visible]);
+  const filtersOn = (query ? 1 : 0) + (priorityFilter !== "all" ? 1 : 0);
+
+  const selDate = fromIsoDay(sel);
+  const weekStart = startOfWeek(selDate);
+  const weekDays: Date[] = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  const gridStart = startOfWeek(anchor);
+  const cells: Date[] = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i));
+  const columns = view === "day" ? [selDate] : weekDays;
+
+  // ---------- navigation ----------
+  const step = (s: number) => {
+    setDir(s);
+    if (view === "week" || view === "day") {
+      const next = addDays(selDate, s * (view === "week" ? 7 : 1));
+      setSel(isoDay(next));
+      setAnchor(monthOf(next));
+      return;
+    }
+    const next = new Date(anchor.getFullYear(), anchor.getMonth() + s, 1);
+    setAnchor(next);
+    setSel(next.getMonth() === today.getMonth() && next.getFullYear() === today.getFullYear() ? todayIso : isoDay(next));
+  };
+  const goToday = () => {
+    setDir(sel < todayIso ? 1 : -1);
+    setSel(todayIso);
+    setAnchor(monthOf(today));
+  };
+  const pick = (iso: string) => {
+    setSel(iso);
+    const d = fromIsoDay(iso);
+    if (d.getMonth() !== anchor.getMonth() || d.getFullYear() !== anchor.getFullYear()) {
+      setDir(iso < sel ? -1 : 1);
+      setAnchor(monthOf(d));
+    }
+  };
+  const newOn = (iso: string) => openNewEvent(isMeetingsPage ? "meeting" : "work", fromIsoDay(iso));
+
+  // ---------- numbers ----------
+  const active = events.filter((e) => e.status !== "cancelled");
+  const monthCount = visible.filter((e) => e.start.getMonth() === anchor.getMonth() && e.start.getFullYear() === anchor.getFullYear()).length;
+  const todayList = active.filter((e) => sameDay(e.start, today));
+  const todayCount = (byDay.get(todayIso) ?? []).length;
+  const weekIso = weekDays.map(isoDay);
+  const weekEvents = active.filter((e) => weekIso.includes(isoDay(e.start)));
+  const weekHours = weekEvents.reduce((s, e) => s + lenH(e), 0);
+  const dayList = byDay.get(sel) ?? [];
+  const upcomingCount = active.filter((e) => e.start.getTime() > now).length;
+  const highPriorityCount = active.filter((e) => e.priority === "high" && e.start.getTime() >= now).length;
+
+  // today: meetings and focus time (an 8h working day)
+  const todayMeetings = todayList.filter(isMeeting).sort(byStart);
+  const meetingCount = todayMeetings.length;
+  const totalMeetingHours = todayMeetings.reduce((s, e) => s + lenH(e), 0);
+  const focusHours = Math.max(0, WORKDAY_H - totalMeetingHours);
+  const focusShare = focusHours / WORKDAY_H;
+
+  // this calendar week (Mon–Sun) against the one before
+  const thisWeekStart = startOfWeek(today);
+  const thisWeekEnd = addDays(thisWeekStart, 7);
+  const prevWeekStart = addDays(thisWeekStart, -7);
+  const thisWeekEvents = active.filter((e) => e.start >= thisWeekStart && e.start < thisWeekEnd);
+  const prevWeekCount = active.filter((e) => e.start >= prevWeekStart && e.start < thisWeekStart).length;
+  const weeklyChange = prevWeekCount === 0 ? null : Math.round(((thisWeekEvents.length - prevWeekCount) / prevWeekCount) * 100);
+  const weeklyActivity = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(thisWeekStart, i);
+    return { label: DAYS[d.getDay()], v: thisWeekEvents.filter((e) => sameDay(e.start, d)).length };
+  });
+  const todayIndex = (today.getDay() + 6) % 7;
+
+  // by type, over everything booked
+  const eventTypes = [
+    { name: "Meetings", color: "var(--accent)", v: active.filter(isMeeting).length },
+    { name: "Tasks", color: "var(--amber)", v: active.filter((e) => e.type === "task" && e.category !== "meeting").length },
+    { name: "Calls", color: "var(--red)", v: active.filter((e) => e.category === "call" && e.type !== "meeting").length },
+  ];
+  eventTypes.push({ name: "Others", color: "var(--blue)", v: Math.max(0, active.length - eventTypes.reduce((s, t) => s + t.v, 0)) });
+  const typed = eventTypes.filter((t) => t.v > 0);
+
+  // back-to-back meetings (≤ 15 min apart), pending RSVPs
+  const backToBackCount = todayMeetings.reduce((count, m, i) => (i > 0 && m.start.getTime() - todayMeetings[i - 1].end.getTime() <= 15 * 60000 ? count + 1 : count), 0);
+  const pendingRsvpCount = active.filter((e) => e.start.getTime() > now && e.attendees?.some((a) => a.status === "pending")).length;
+
+  type ScheduleAlert = { id: string; tone: "amber" | "red" | "blue"; icon: string; title: string; message: string };
+  const scheduleAlerts: ScheduleAlert[] = [];
+  if (backToBackCount > 0) scheduleAlerts.push({ id: "b2b", tone: "amber", icon: "clock", title: "Back-to-back meetings", message: `${backToBackCount} consecutive meetings today with no break` });
+  if (totalMeetingHours > 5) scheduleAlerts.push({ id: "overload", tone: "red", icon: "info", title: "Meeting overload", message: `${totalMeetingHours.toFixed(1)}h of meetings — consider declining non-essential ones` });
+  if (pendingRsvpCount > 0) scheduleAlerts.push({ id: "rsvp", tone: "blue", icon: "users", title: "Pending RSVPs", message: `${plural(pendingRsvpCount, "event")} awaiting attendee responses` });
+  if (highPriorityCount > 0) scheduleAlerts.push({ id: "highpri", tone: "amber", icon: "flag", title: "High priority", message: `${plural(highPriorityCount, "high-priority event")} coming up` });
+  const visibleAlerts = scheduleAlerts.filter((a) => !dismissedAlerts.includes(a.id));
+
+  // the first free hour in today's 9–5 after now
+  const nextFreeSlot = (() => {
+    for (let h = Math.max(today.getHours() + (today.getMinutes() ? 1 : 0), 9); h < 17; h++) {
+      const s = new Date(today);
+      s.setHours(h, 0, 0, 0);
+      const e = new Date(today);
+      e.setHours(h + 1, 0, 0, 0);
+      if (!todayList.some((ev) => ev.start < e && ev.end > s)) return { label: ampmShort(`${h}:00`), when: "Today" };
+    }
+    return { label: "9 AM", when: "Tomorrow" };
+  })();
+
+  const suggestions: { icon: string; text: string }[] = [];
+  if (focusHours < 2) suggestions.push({ icon: "target", text: "Low focus time today. Block a deep work slot." });
+  if (meetingCount > 4) suggestions.push({ icon: "bolt", text: "Heavy meeting day. Schedule a break." });
+  if (pendingRsvpCount > 2) suggestions.push({ icon: "users", text: `${pendingRsvpCount} events need RSVPs. Send reminders.` });
+  if (thisWeekEvents.length === 0) suggestions.push({ icon: "calendar", text: "Empty week ahead. Schedule planning sessions." });
+  if (suggestions.length === 0) suggestions.push({ icon: "checkCircle", text: "Schedule looks balanced. No action needed." });
+  const suggestion = suggestions.find((s) => !dismissedSuggestions.includes(s.text));
+
+  // ---------- week/day grid hours: 8 AM – 7 PM, widened to fit what's booked ----------
+  const timed = columns.flatMap((d) => (byDay.get(isoDay(d)) ?? []).filter((e) => !e.allDay));
+  const h0 = Math.min(H0, ...timed.map((e) => Math.floor(minutesOfDate(e.start) / 60)));
+  const h1 = Math.max(H1, ...timed.map((e) => Math.ceil(endMinutes(e) / 60)));
+  const hours = Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i);
+
+  const label =
+    view === "week"
+      ? `${weekDays[0].getDate()} ${weekDays[0].getMonth() !== weekDays[6].getMonth() ? MONTHS[weekDays[0].getMonth()] : ""} – ${weekDays[6].getDate()} ${MONTHS[weekDays[6].getMonth()]} ${weekDays[6].getFullYear()}`.replace(/\s+/g, " ")
+      : view === "day"
+        ? `${DAYS_LONG[selDate.getDay()]}, ${selDate.getDate()} ${MONTHS_LONG[selDate.getMonth()]}`
+        : view === "agenda"
+          ? showPast
+            ? "All events"
+            : "Upcoming"
+          : `${MONTHS_LONG[anchor.getMonth()]} ${anchor.getFullYear()}`;
+
+  // agenda: from today on (or everything, with earlier events shown)
+  const fromIso = isoDay(startOfDay(new Date(now)));
+  const pastCount = visible.filter((e) => isoDay(e.start) < fromIso).length;
+  const agenda = useMemo(() => {
+    const groups: { date: string; items: CalendarEvent[] }[] = [];
+    visible
+      .filter((e) => showPast || isoDay(e.start) >= fromIso)
+      .forEach((e) => {
+        const k = isoDay(e.start);
+        const g = groups[groups.length - 1];
+        if (g && g.date === k) g.items.push(e);
+        else groups.push({ date: k, items: [e] });
+      });
+    return groups;
+  }, [visible, showPast, fromIso]);
+
+  const nowMin = today.getHours() * 60 + today.getMinutes();
+  const title = isMeetingsPage ? "Meetings" : "Calendar";
 
   return (
-    <div className="calendar-reference-page min-h-screen bg-[#F7F7FB]">
+    <div className="pl-tpl">
+      <div className={cx("main", "quick", settled && "settled")} style={{ "--base": "0ms", "--stagger": NAV_STAGGER }}>
+        <div className="cl">
+          <PageHead
+            title={title}
+            sub={`${plural(monthCount, entityLabel.toLowerCase())} in ${MONTHS_LONG[anchor.getMonth()]} · ${todayCount ? `${todayCount} today` : "nothing booked today"}`}
+          >
+            <button type="button" className="btn outline" onClick={goToday}>
+              <Icon name="target" size={17} /> Today
+            </button>
+            {canCreate ? (
+              <button type="button" className="btn accent" onClick={() => newOn(sel)}>
+                <Icon name="plus" size={17} stroke={2.4} /> New {entityLabel.toLowerCase()}
+              </button>
+            ) : null}
+          </PageHead>
 
-      <main className="flex-1">
-        <div className="calendar-reference-content page-enter">
-          <div className="calendar-reference-toolbar">
-            <div className="calendar-reference-nav">
-              <button type="button" aria-label="Previous period" onClick={navigatePrevious}><ChevronLeft size={16} /></button>
-              <button type="button" aria-label="Next period" onClick={navigateNext}><ChevronRight size={16} /></button>
-              <button type="button" onClick={goToToday}>Today</button>
-              <h1>{getPeriodTitle()}</h1>
-            </div>
-            <div className="calendar-reference-views">
-              {(["month", "week", "day", "agenda"] as const).map((mode) => {
-                const icons = { month: Columns, week: CalendarIcon, day: Clock, agenda: List };
-                const Icon = icons[mode];
-                return <button key={mode} type="button" onClick={() => setViewMode(mode)} className={viewMode === mode ? "active" : ""}><Icon size={14} /><span>{mode.charAt(0).toUpperCase() + mode.slice(1)}</span></button>;
-              })}
-              <button type="button" aria-label="Calendar filters and settings" className="calendar-reference-settings" onClick={() => setSettingsOpen(true)}><SlidersHorizontal size={16} /></button>
-            </div>
-          </div>
-
-          <section className="calendar-reference-stats" aria-label="Calendar statistics">
-            <article className="calendar-reference-stat"><div><span>Total Events</span><strong>{todayCount}</strong><small>Today</small></div><span className="calendar-reference-stat-icon purple"><CalendarIcon size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><rect x="10" y="8" width="40" height="36" rx="6" fill="#f3f0ff" /><rect x="18" y="4" width="6" height="8" rx="2" fill="#c4b5fd" /><rect x="36" y="4" width="6" height="8" rx="2" fill="#c4b5fd" /><line x1="10" y1="18" x2="50" y2="18" stroke="#c4b5fd" strokeWidth="2" /><circle cx="44" cy="38" r="8" fill="#6c5ce7" /><text x="44" y="41" fontSize="8" fill="#fff" fontWeight="700" textAnchor="middle">+</text></svg></article>
-            <article className="calendar-reference-stat"><div><span>Meetings</span><strong>{meetingCount}</strong><small>{totalMeetingHours.toFixed(1)}h Today</small></div><span className="calendar-reference-stat-icon green"><Users size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><circle cx="22" cy="22" r="10" fill="#e8f8ef" /><circle cx="38" cy="22" r="10" fill="#e8f8ef" /><circle cx="30" cy="34" r="10" fill="#e8f8ef" /></svg></article>
-            <article className="calendar-reference-stat"><div><span>Focus Time</span><strong>{focusHours.toFixed(1)}h</strong><small>Available</small></div><span className="calendar-reference-stat-ring" style={{ background: `conic-gradient(#28c76f ${(focusHours / 8) * 100}%, #e8f8ef 0)` }}><b>{Math.round((focusHours / 8) * 100)}%</b></span></article>
-            <article className="calendar-reference-stat"><div><span>This Week</span><strong>{thisWeekCount}</strong><small>Events</small></div><span className="calendar-reference-stat-icon orange"><ChartNoAxesColumn size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><rect x="8" y="30" width="8" height="14" rx="2" fill="#fff8eb" /><rect x="20" y="18" width="8" height="26" rx="2" fill="#fff8eb" /><rect x="32" y="24" width="8" height="20" rx="2" fill="#fff8eb" /><rect x="44" y="12" width="8" height="32" rx="2" fill="#ff9f43" /></svg></article>
-            <article className="calendar-reference-stat"><div><span>Next Free Slot</span><strong className="calendar-reference-free-slot">{getNextFreeSlot().replace(/^Tomorrow /, "")}</strong><small>{getNextFreeSlot().startsWith("Tomorrow") ? "Tomorrow" : "Today"}</small></div><span className="calendar-reference-stat-icon purple"><Clock size={19} /></span><svg className="calendar-reference-stat-decor" viewBox="0 0 60 50" aria-hidden="true"><circle cx="30" cy="26" r="16" fill="#f3f0ff" /><path d="M30 14 L30 26 L40 32" stroke="#6c5ce7" strokeWidth="3" fill="none" strokeLinecap="round" /></svg></article>
-          </section>
-
-          {/* ===== SMART ALERTS ===== */}
-          {visibleAlerts.length > 0 && (
-            <div className="space-y-2">
-              {visibleAlerts.map((alert) => (
-                <motion.div key={alert.id} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className={cn("flex items-center gap-3 px-4 py-2 rounded-lg border", alert.type === "danger" ? "bg-[#FF2E2D]/5 border-[#FF2E2D]/15" : alert.type === "warning" ? "bg-[#D97706]/5 border-[#D97706]/15" : "bg-[#6637F4]/5 border-[#6637F4]/15")}>
-                  <AlertCircle size={14} className={alert.type === "danger" ? "text-[#FF2E2D]" : alert.type === "warning" ? "text-[#D97706]" : "text-[#6637F4]"} />
-                  <span className="text-xs font-semibold text-[#0F172A]">{alert.title}</span>
-                  <span className="text-xs text-[#475569] flex-1">{alert.message}</span>
-                  <button onClick={() => setDismissedAlerts((p) => [...p, alert.id])} className="text-[#94A3B8] hover:text-[#475569]"><X size={14} /></button>
-                </motion.div>
-              ))}
-            </div>
-          )}
-
-          {/* ===== MAIN GRID ===== */}
-          {isLoading ? (
-            <CalendarSkeleton />
-          ) : (
-            <div className="calendar-reference-body">
-              <aside className="calendar-reference-left" aria-label="Schedule context">
-                <section className="calendar-reference-insight">
-                  <div><strong><Sparkles size={15} /> AI Schedule Intelligence</strong><span>AI</span></div>
-                  <p>{visibleAlerts.length > 0 ? visibleAlerts[0].message : "Your schedule looks balanced today."}</p>
-                  <div className="calendar-reference-ai-art" aria-hidden="true"><svg viewBox="0 0 100 90">
-                    <rect x="30" y="20" width="40" height="54" rx="12" fill="#fff" stroke="#a78bfa" strokeWidth="2" />
-                    <circle cx="50" cy="40" r="10" fill="#f3f0ff" stroke="#6c5ce7" strokeWidth="2" />
-                    <circle cx="46" cy="38" r="2" fill="#6c5ce7" /><circle cx="54" cy="38" r="2" fill="#6c5ce7" />
-                    <path d="M46 46 Q50 50 54 46" stroke="#6c5ce7" strokeWidth="2" fill="none" strokeLinecap="round" />
-                    <rect x="38" y="56" width="24" height="4" rx="2" fill="#a78bfa" />
-                    <rect x="38" y="64" width="16" height="4" rx="2" fill="#c4b5fd" />
-                    <path d="M20 55 Q16 45 22 38" stroke="#c4b5fd" strokeWidth="3" fill="none" strokeLinecap="round" />
-                    <circle cx="18" cy="36" r="4" fill="#a78bfa" />
-                    <path d="M80 55 Q84 45 78 38" stroke="#c4b5fd" strokeWidth="3" fill="none" strokeLinecap="round" />
-                    <circle cx="82" cy="36" r="4" fill="#a78bfa" />
-                  </svg></div>
-                </section>
-                <UpcomingEvents events={filteredEvents} onEventClick={handleEventClick} onAddEvent={() => openNewEvent()} onViewAll={() => setViewMode("agenda")} entityLabel={entityLabel} />
-                <section className="calendar-reference-focus">
-                  <h3>Focus Time</h3>
-                  <div className="calendar-reference-focus-row"><span className="calendar-reference-focus-ring" style={{ background: `conic-gradient(#28c76f ${(focusHours / 8) * 100}%, #e8f8ef 0)` }}><b>{Math.round((focusHours / 8) * 100)}%</b></span><div><span>{focusHours.toFixed(1)}h <em>/ 8h</em></span><small>Available today</small></div></div>
-                  <div className="calendar-reference-focus-track"><span style={{ width: `${Math.min(100, (focusHours / 8) * 100)}%` }} /></div>
-                  <p className="calendar-reference-focus-quote">“Focus on progress, not perfection.”</p>
-                </section>
-              </aside>
-              {/* Main Calendar View */}
-              <div className="calendar-reference-main overflow-x-auto">
-                <AnimatePresence mode="wait">
-                  {viewMode === "month" && (
-                    <motion.div key="month" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <MonthView currentDate={currentDate} events={filteredEvents} onDateClick={handleDateClick} onEventClick={handleEventClick} onAddEvent={(date) => { setSelectedDate(date); openNewEvent(); }} selectedCategories={selectedCategories} />
-                    </motion.div>
-                  )}
-                  {viewMode === "week" && (
-                    <motion.div key="week" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <WeekView currentDate={currentDate} events={filteredEvents} onEventClick={handleEventClick} selectedCategories={selectedCategories} />
-                    </motion.div>
-                  )}
-                  {viewMode === "day" && (
-                    <motion.div key="day" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <DayView currentDate={currentDate} events={filteredEvents} onEventClick={handleEventClick} selectedCategories={selectedCategories} />
-                    </motion.div>
-                  )}
-                  {viewMode === "agenda" && (
-                    <motion.div key="agenda" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -20 }}>
-                      <AgendaView events={filteredEvents} onEventClick={handleEventClick} selectedCategories={selectedCategories} />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+          <div className="cl-page">
+            <Card className="cl-main" d={0}>
+              <div className="cl-bar rv" style={{ "--i": 0 }}>
+                <div className="cl-nav">
+                  {view !== "agenda" ? (
+                    <>
+                      <button type="button" className="cl-arrow" onClick={() => step(-1)} aria-label={`Previous ${view}`}>
+                        <Icon name="chevLeft" size={17} stroke={2.2} />
+                      </button>
+                      <button type="button" className="cl-arrow" onClick={() => step(1)} aria-label={`Next ${view}`}>
+                        <Icon name="chevRight" size={17} stroke={2.2} />
+                      </button>
+                    </>
+                  ) : null}
+                  <h2 key={label} className="cl-label">
+                    {label}
+                  </h2>
+                </div>
+                <div className="card-actions">
+                  <button
+                    ref={filterAnchor}
+                    type="button"
+                    className={cx("icon-btn sm cl-filter-btn", filterOpen && "on")}
+                    onClick={() => setFilterOpen((o) => !o)}
+                    aria-label="Calendar filters"
+                    aria-haspopup="dialog"
+                    aria-expanded={filterOpen}
+                    data-tip="Filters"
+                  >
+                    <Icon name="sliders" size={17} />
+                    {filtersOn ? <i className="cl-filter-dot" /> : null}
+                  </button>
+                  <button type="button" className="icon-btn sm" onClick={fetchCalendarEvents} aria-label="Refresh calendar" data-tip="Refresh">
+                    <Icon name="refresh" size={17} />
+                  </button>
+                  <Segmented size="sm" items={VIEWS} value={view} onChange={(v: ViewMode) => setView(v)} label="Calendar view" />
+                </div>
               </div>
-
-              <aside className="calendar-reference-right" aria-label="Calendar overview and suggestions">
-                <section className="calendar-reference-widget calendar-reference-summary">
-                  <div className="calendar-reference-widget-head"><h3>Overview</h3><button type="button" onClick={fetchCalendarEvents} aria-label="Refresh calendar overview"><RefreshCw size={13} /></button></div>
-                  <div className="calendar-reference-overview-grid">
-                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon purple"><CalendarIcon size={15} /></span><span><strong>{todayCount}</strong><small>Today</small></span></div>
-                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon purple"><ChartNoAxesColumn size={15} /></span><span><strong>{thisWeekCount}</strong><small>This Week</small></span></div>
-                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon orange"><Clock size={15} /></span><span><strong>{upcomingCount}</strong><small>Upcoming</small></span></div>
-                    <div className="calendar-reference-overview-item"><span className="calendar-reference-overview-icon red"><Flag size={15} /></span><span><strong>{highPriorityCount}</strong><small>High Priority</small></span></div>
+              <Popover open={filterOpen} onClose={() => setFilterOpen(false)} anchor={filterAnchor} align="end" width={320}>
+                <div className="cl-filter">
+                  <div className="field">
+                    <span className="field-label">Search</span>
+                    <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search events…" />
                   </div>
-                </section>
+                  <div className="field">
+                    <span className="field-label">Priority</span>
+                    <Segmented size="sm" items={PRIORITIES} value={priorityFilter} onChange={setPriorityFilter} label="Priority" />
+                  </div>
+                  <Field label="Jump to date">
+                    <input
+                      className="input"
+                      type="date"
+                      value={sel}
+                      onChange={(e) => {
+                        if (ISO_RE.test(e.target.value)) pick(e.target.value);
+                      }}
+                    />
+                  </Field>
+                  {filtersOn ? (
+                    <button
+                      type="button"
+                      className="btn ghost sm"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setPriorityFilter("all");
+                      }}
+                    >
+                      <Icon name="close" size={15} /> Clear filters
+                    </button>
+                  ) : null}
+                </div>
+              </Popover>
 
-                {visibleSuggestions[0] && (
-                  <section className="calendar-reference-widget calendar-reference-suggestion">
-                    <div className="calendar-reference-widget-head">
-                      <h3><Sparkles size={14} /> AI Suggestions</h3>
-                      <span className="calendar-reference-suggestion-badge">AI</span>
-                      <button type="button" aria-label="Dismiss suggestion" onClick={() => setDismissedSuggestions((current) => [...current, visibleSuggestions[0].text])}><X size={13} /></button>
+              {isLoading ? (
+                <div className="cl-month rv" style={{ "--i": 1 }} aria-busy="true" aria-label="Loading calendar">
+                  <span className="pl-skeleton" style={{ display: "block", height: 420, width: "100%" }} />
+                </div>
+              ) : null}
+
+              {!isLoading && view === "month" ? (
+                <div className="cl-month rv" style={{ "--i": 1 }}>
+                  <div className="cl-mhead">
+                    {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+                      <span key={d}>{d}</span>
+                    ))}
+                  </div>
+                  <div key={isoDay(anchor)} className={cx("cl-mgrid", dir > 0 && "from-r", dir < 0 && "from-l")}>
+                    {cells.map((d, i) => {
+                      const iso = isoDay(d);
+                      const list = byDay.get(iso) ?? [];
+                      const out = d.getMonth() !== anchor.getMonth();
+                      return (
+                        <button
+                          key={iso}
+                          type="button"
+                          className={cx("cl-mc", out && "out", iso === todayIso && "today", iso === sel && "on", (d.getDay() === 0 || d.getDay() === 6) && "wkend")}
+                          onClick={() => pick(iso)}
+                          onDoubleClick={() => newOn(iso)}
+                          style={{ "--j": i }}
+                          aria-label={`${DAYS_LONG[d.getDay()]} ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}, ${plural(list.length, "event")}`}
+                          aria-pressed={iso === sel}
+                        >
+                          <span className="cl-num">{d.getDate()}</span>
+                          <span className="cl-chips">
+                            {list.slice(0, 2).map((e) => (
+                              <span key={e.id} className="cl-chip" style={{ "--tc": categoryOf(e.category).tone }}>
+                                <i />
+                                <span>
+                                  {e.allDay ? "" : `${ampmShort(hhmm(e.start)).replace(" ", "").toLowerCase()} `}
+                                  {e.title}
+                                </span>
+                              </span>
+                            ))}
+                            {list.length > 2 ? <em className="cl-more">+{list.length - 2} more</em> : null}
+                          </span>
+                          {list.length ? (
+                            <span className="cl-dots" aria-hidden="true">
+                              {list.slice(0, 3).map((e) => (
+                                <i key={e.id} style={{ background: categoryOf(e.category).tone }} />
+                              ))}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="cl-hint">
+                    <Icon name="info" size={14} /> {canCreate ? `Double-click a day to book ${entityLabel === "Meeting" ? "a meeting" : "an event"} there.` : "Pick a day to see what's booked."}
+                  </p>
+                </div>
+              ) : null}
+
+              {!isLoading && (view === "week" || view === "day") ? (
+                <div className="cl-week-wrap rv" style={{ "--i": 1 }}>
+                  <div key={`${view}-${isoDay(columns[0])}`} className={cx("cl-week", view === "day" && "is-day", dir > 0 && "from-r", dir < 0 && "from-l")}>
+                    <div className="cl-whead">
+                      <span />
+                      {columns.map((d) => {
+                        const iso = isoDay(d);
+                        const allDay = (byDay.get(iso) ?? []).filter((e) => e.allDay);
+                        return (
+                          <div key={iso} className="cl-allday-col">
+                            <button type="button" className={cx("cl-wd", iso === sel && "on", iso === todayIso && "today")} onClick={() => setSel(iso)} aria-pressed={iso === sel}>
+                              <small>{DAYS[d.getDay()]}</small>
+                              <strong>{d.getDate()}</strong>
+                            </button>
+                            {allDay.length ? (
+                              <span className="cl-allday">
+                                {allDay.map((e) => (
+                                  <button key={e.id} type="button" className="cl-chip" style={{ "--tc": categoryOf(e.category).tone }} onClick={() => rowActions.open(e)} title={`${e.title} · All day`}>
+                                    <i />
+                                    <span>{e.title}</span>
+                                  </button>
+                                ))}
+                              </span>
+                            ) : null}
+                          </div>
+                        );
+                      })}
                     </div>
-                    <p><CalendarIcon size={15} /> {visibleSuggestions[0].text}</p>
-                    <div className="calendar-reference-suggestion-actions">
-                      <button type="button" onClick={() => openNewEvent()}>Add Event</button>
-                      <button type="button" onClick={() => { setViewMode("agenda"); }}>View Agenda</button>
+                    <div className="cl-wbody" style={{ "--rows": h1 - h0, "--row": `${ROW}px` }}>
+                      <div className="cl-gutter" aria-hidden="true">
+                        {hours.map((h) => (
+                          <span key={h} style={{ top: (h - h0) * ROW }}>
+                            {ampmShort(`${h % 24}:00`)}
+                          </span>
+                        ))}
+                      </div>
+                      {columns.map((d) => {
+                        const iso = isoDay(d);
+                        const list = layout((byDay.get(iso) ?? []).filter((e) => !e.allDay));
+                        return (
+                          <div
+                            key={iso}
+                            className={cx("cl-wcol", iso === todayIso && "today", iso === sel && "on")}
+                            onDoubleClick={(ev) => ev.target === ev.currentTarget && newOn(iso)}
+                          >
+                            {list.map(({ e, lane, lanes }, k) => {
+                              const s = Math.max(minutesOfDate(e.start), h0 * 60);
+                              const en = Math.min(endMinutes(e), h1 * 60);
+                              return (
+                                <button
+                                  key={e.id}
+                                  type="button"
+                                  className={cx("cl-wev", en - s <= 35 && "short")}
+                                  style={{
+                                    top: ((s - h0 * 60) / 60) * ROW,
+                                    height: Math.max(22, ((en - s) / 60) * ROW - 4),
+                                    left: `calc(${(lane / lanes) * 100}% + 3px)`,
+                                    width: `calc(${100 / lanes}% - 6px)`,
+                                    "--tc": categoryOf(e.category).tone,
+                                    "--k": k,
+                                  }}
+                                  onClick={() => {
+                                    setSel(iso);
+                                    rowActions.open(e);
+                                  }}
+                                  title={`${e.title} · ${timeRange(e)}`}
+                                >
+                                  <strong>{e.title}</strong>
+                                  <small>
+                                    {hhmm(e.start)} – {sameDay(e.start, e.end) ? hhmm(e.end) : "24:00"}
+                                  </small>
+                                </button>
+                              );
+                            })}
+                            {iso === todayIso && nowMin > h0 * 60 && nowMin < h1 * 60 ? <i className="cl-now" style={{ top: ((nowMin - h0 * 60) / 60) * ROW }} data-time={hhmm(today)} /> : null}
+                          </div>
+                        );
+                      })}
                     </div>
-                  </section>
+                  </div>
+                </div>
+              ) : null}
+
+              {!isLoading && view === "agenda" ? (
+                <div className="cl-agenda rv" style={{ "--i": 1 }}>
+                  {agenda.length ? (
+                    agenda.map((g, gi) => {
+                      const d = fromIsoDay(g.date);
+                      const rel = g.date === todayIso ? "Today" : sameDay(d, addDays(today, 1)) ? "Tomorrow" : DAYS_LONG[d.getDay()];
+                      return (
+                        <section key={g.date} className={cx("cl-agroup", g.date === todayIso && "today")} style={{ "--i": gi }}>
+                          <button type="button" className="cl-adate" onClick={() => pick(g.date)}>
+                            <strong>{d.getDate()}</strong>
+                            <small>
+                              {MONTHS[d.getMonth()]}
+                              {d.getFullYear() !== today.getFullYear() ? ` ${d.getFullYear()}` : ""} · {rel}
+                            </small>
+                          </button>
+                          <div className="cl-alist">
+                            {g.items.map((e, i) => (
+                              <EventRow key={e.id} e={e} i={i} actions={rowActions} />
+                            ))}
+                          </div>
+                        </section>
+                      );
+                    })
+                  ) : (
+                    <Empty
+                      icon="calendar"
+                      title={query || priorityFilter !== "all" ? "Nothing matches these filters" : "Nothing coming up"}
+                      body={query || priorityFilter !== "all" ? "Try another search or priority." : `Book ${entityLabel === "Meeting" ? "a meeting" : "an event"} and it will show up here.`}
+                      action={
+                        canCreate ? (
+                          <button type="button" className="btn sm accent" onClick={() => newOn(todayIso)}>
+                            New {entityLabel.toLowerCase()}
+                          </button>
+                        ) : null
+                      }
+                    />
+                  )}
+                  {pastCount ? (
+                    <button type="button" className="link-btn cl-agenda-more" onClick={() => setShowPast((v) => !v)}>
+                      <Icon name={showPast ? "chevUp" : "chevDown"} size={14} /> {showPast ? "Hide earlier events" : `Show ${plural(pastCount, "earlier event")}`}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </Card>
+
+            <aside className="cl-side">
+              <Card className="cl-day" d={80}>
+                <CardHead
+                  title={`${DAYS_LONG[selDate.getDay()]}, ${selDate.getDate()} ${MONTHS_LONG[selDate.getMonth()]}`}
+                  sub={sel === todayIso ? `Today · ${plural(dayList.length, entityLabel.toLowerCase())}` : plural(dayList.length, entityLabel.toLowerCase())}
+                >
+                  {canCreate ? (
+                    <button type="button" className="icon-btn sm on" onClick={() => newOn(sel)} aria-label={`Add ${entityLabel.toLowerCase()} on this day`} data-tip={`Add ${entityLabel.toLowerCase()}`}>
+                      <Icon name="plus" size={17} stroke={2.4} />
+                    </button>
+                  ) : null}
+                </CardHead>
+                <div key={sel} className="cl-daylist">
+                  {dayList.length ? (
+                    dayList.map((e, i) => <EventRow key={e.id} e={e} i={i} actions={rowActions} />)
+                  ) : (
+                    <div className="cl-free">
+                      <span>
+                        <Icon name="sparkle" size={18} />
+                      </span>
+                      <p>
+                        <strong>A free day</strong>
+                        No {entityLabel.toLowerCase()}s booked — perfect for deep work.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              </Card>
+
+              <Card className="cl-stats" d={160}>
+                <CardHead title="This week" sub={`${weekDays[0].getDate()} ${MONTHS[weekDays[0].getMonth()]} – ${weekDays[6].getDate()} ${MONTHS[weekDays[6].getMonth()]}`} />
+                <div className="cl-stats-body rv" style={{ "--i": 1 }}>
+                  <Ring value={weekHours / WEEK_TARGET_H} size={104} stroke={10}>
+                    <span className="cl-ring-txt">
+                      <strong>
+                        <CountUp value={weekHours} format={(n: number) => `${n.toFixed(1)}h`} duration={900} />
+                      </strong>
+                      <small>booked</small>
+                    </span>
+                  </Ring>
+                  <ul>
+                    <li>
+                      <small>{entityLabel}s</small>
+                      <strong>
+                        <CountUp value={weekEvents.length} duration={800} />
+                      </strong>
+                    </li>
+                    <li>
+                      <small>Free focus</small>
+                      <strong>{Math.max(0, WEEK_TARGET_H - weekHours).toFixed(1)}h</strong>
+                    </li>
+                  </ul>
+                </div>
+                <div className="cl-split rv" style={{ "--i": 2 }}>
+                  {eventCategories.map((t) => {
+                    const n = weekEvents.filter((e) => e.category === t.id).length;
+                    return n ? <i key={t.id} style={{ flex: n, background: t.tone }} data-tip={`${t.name} · ${n}`} /> : null;
+                  })}
+                  {!weekEvents.length ? <i style={{ flex: 1, background: "var(--soft-2)" }} /> : null}
+                </div>
+              </Card>
+
+              <Card className="cl-stats" d={200}>
+                <CardHead title="Today" sub={`${plural(todayList.length, entityLabel.toLowerCase())} · ${plural(meetingCount, "meeting")}`} />
+                <div className="cl-stats-body rv" style={{ "--i": 1 }}>
+                  <Ring value={focusShare} size={104} stroke={10} color="var(--green)">
+                    <span className="cl-ring-txt">
+                      <strong>{Math.round(focusShare * 100)}%</strong>
+                      <small>{focusShare >= 0.7 ? "balanced" : "busy"}</small>
+                    </span>
+                  </Ring>
+                  <ul>
+                    <li>
+                      <small>Focus time</small>
+                      <strong>
+                        {focusHours.toFixed(1)}h / {WORKDAY_H}h
+                      </strong>
+                    </li>
+                    <li>
+                      <small>Next free slot</small>
+                      <strong>
+                        {nextFreeSlot.label} · {nextFreeSlot.when}
+                      </strong>
+                    </li>
+                  </ul>
+                </div>
+                <div className="cl-split rv" style={{ "--i": 2 }}>
+                  {focusHours > 0 ? <i style={{ flex: focusHours, background: "var(--green)" }} data-tip={`Focus · ${focusHours.toFixed(1)}h`} /> : null}
+                  {totalMeetingHours > 0 ? <i style={{ flex: totalMeetingHours, background: "var(--accent)" }} data-tip={`Meetings · ${totalMeetingHours.toFixed(1)}h`} /> : null}
+                </div>
+              </Card>
+
+              <Card className="cl-types" d={240}>
+                <CardHead title="Calendars" sub="Show or hide categories" />
+                <ul>
+                  {eventCategories.map((t, i) => {
+                    const on = !hidden.includes(t.id);
+                    return (
+                      <li key={t.id} className={cx("rv", !on && "off")} style={{ "--i": i + 1, "--tc": t.tone }}>
+                        <span className="cl-type-ic">
+                          <Icon name={t.icon} size={16} />
+                        </span>
+                        <span className="cl-type-txt">
+                          <strong>{t.name}</strong>
+                          <small>{plural(active.filter((e) => e.category === t.id).length, entityLabel.toLowerCase())}</small>
+                        </span>
+                        <Toggle size="sm" on={on} onChange={(v: boolean) => setHidden((h) => (v ? h.filter((x) => x !== t.id) : [...h, t.id]))} label={`Show ${t.name} events`} />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Card>
+
+              <Card className="cl-insights" d={300}>
+                <CardHead title="Schedule insights" sub={`${upcomingCount} upcoming · ${highPriorityCount} high priority`} />
+                {visibleAlerts.length ? (
+                  <ul className="mini-feed">
+                    {visibleAlerts.map((a, i) => (
+                      <li key={a.id} className="rv" style={{ "--i": i + 1 }}>
+                        <span className={cx("mf-ic", a.tone)}>
+                          <Icon name={a.icon} size={16} />
+                        </span>
+                        <div>
+                          {a.title}
+                          <small>{a.message}</small>
+                        </div>
+                        <button type="button" className="icon-btn sm" onClick={() => setDismissedAlerts((p) => [...p, a.id])} aria-label={`Dismiss ${a.title}`}>
+                          <Icon name="close" size={15} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ul className="mini-feed">
+                    <li className="rv" style={{ "--i": 1 }}>
+                      <span className="mf-ic green">
+                        <Icon name="checkCircle" size={16} />
+                      </span>
+                      <div>
+                        Your schedule looks balanced
+                        <small>No clashes or pending responses today.</small>
+                      </div>
+                    </li>
+                  </ul>
                 )}
-
-                <button type="button" className="calendar-reference-quick-add" onClick={() => openNewEvent()}>
-                  <span><strong>Quick Add Event</strong><small>Create a new event in seconds</small><span><Plus size={14} /> Add Event</span></span>
-                  <svg viewBox="0 0 90 90" aria-hidden="true">
-                    <rect x="20" y="18" width="56" height="56" rx="10" fill="#f3f0ff" stroke="#c4b5fd" strokeWidth="2" />
-                    <rect x="28" y="12" width="8" height="12" rx="3" fill="#a78bfa" /><rect x="60" y="12" width="8" height="12" rx="3" fill="#a78bfa" />
-                    <line x1="20" y1="32" x2="76" y2="32" stroke="#c4b5fd" strokeWidth="2" />
-                    <circle cx="72" cy="68" r="14" fill="#6c5ce7" />
-                    <line x1="72" y1="62" x2="72" y2="74" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-                    <line x1="66" y1="68" x2="78" y2="68" stroke="#fff" strokeWidth="3" strokeLinecap="round" />
-                  </svg>
-                </button>
-
-              </aside>
-            </div>
-          )}
-          <section className="calendar-reference-analytics" aria-label="Calendar analytics">
-            <article className="calendar-reference-analytics-card">
-              <div className="calendar-reference-analytics-head"><h3>Weekly Activity</h3>{weeklyChange !== null && <span>{weeklyChange >= 0 ? "+" : ""}{weeklyChange}% <small>vs last week</small></span>}</div>
-              <div className="calendar-reference-line-chart"><svg viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Events by day this week">
-                <defs><linearGradient id="calendarActivityFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#6c5ce7" stopOpacity=".2" /><stop offset="100%" stopColor="#6c5ce7" stopOpacity="0" /></linearGradient></defs>
-                <polygon points={`0,80 ${weeklyLine} 300,80`} fill="url(#calendarActivityFill)" /><polyline points={weeklyLine} fill="none" stroke="#6c5ce7" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-              </svg></div>
-            </article>
-            <article className="calendar-reference-analytics-card">
-              <div className="calendar-reference-analytics-head"><h3>Events By Type</h3></div>
-              <div className="calendar-reference-donut" style={{ background: activeEvents.length ? `conic-gradient(${eventTypes.map((item, index) => `${item.color} ${eventTypes.slice(0, index).reduce((sum, value) => sum + value.count, 0) / activeEvents.length * 100}% ${(eventTypes.slice(0, index).reduce((sum, value) => sum + value.count, 0) + item.count) / activeEvents.length * 100}%`).join(", ")})` : "#f0f0f5" }}><div><strong>{activeEvents.length}</strong><small>Total</small></div></div>
-              <ul className="calendar-reference-legend">{eventTypes.map((item) => <li key={item.label}><i style={{ background: item.color }} />{item.label}<b>{item.count} ({activeEvents.length ? Math.round(item.count / activeEvents.length * 100) : 0}%)</b></li>)}</ul>
-            </article>
-            <article className="calendar-reference-analytics-card">
-              <div className="calendar-reference-analytics-head"><h3>Productivity Score</h3></div>
-              <div className="calendar-reference-score"><div className="calendar-reference-score-ring" style={{ background: `conic-gradient(#6c5ce7 ${productivityScore}%, #f0f0f5 0)` }}><div><strong>{productivityScore}</strong><small>{productivityScore >= 70 ? "Balanced" : "Busy"}</small></div></div><p>Focus time available today</p></div>
-            </article>
-            <article className="calendar-reference-analytics-card">
-              <div className="calendar-reference-analytics-head"><h3>Time Distribution</h3></div>
-              <div className="calendar-reference-donut" style={{ background: `conic-gradient(#28c76f ${productivityScore}%, #6c5ce7 0)` }}><div><strong>{focusHours.toFixed(1)}h</strong><small>Available</small></div></div>
-              <ul className="calendar-reference-legend"><li><i style={{ background: "#28c76f" }} />Focus Time<b>{focusHours.toFixed(1)}h ({productivityScore}%)</b></li><li><i style={{ background: "#6c5ce7" }} />Meetings<b>{totalMeetingHours.toFixed(1)}h ({100 - productivityScore}%)</b></li></ul>
-            </article>
-          </section>
-        </div>
-      </main>
-
-      {/* Dialogs */}
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="max-w-[640px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Calendar settings</DialogTitle><DialogDescription>Choose a date and filter event categories.</DialogDescription></DialogHeader>
-          <label className="calendar-reference-dialog-search"><Search size={15} /><Input aria-label="Filter calendar events" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search events..." /></label>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <MiniCalendar selectedDate={selectedDate} onDateSelect={(date) => { setSelectedDate(date); setCurrentDate(date); setSettingsOpen(false); }} events={events} />
-            <CategoryFilter selectedCategories={selectedCategories} onToggleCategory={toggleCategory} />
+                {suggestion ? (
+                  <div className="cl-suggest rv" style={{ "--i": visibleAlerts.length + 2 }}>
+                    <span>
+                      <Icon name={suggestion.icon} size={15} /> {suggestion.text}
+                    </span>
+                    <div className="cl-suggest-actions">
+                      {canCreate ? (
+                        <button type="button" className="btn accent sm" onClick={() => newOn(sel)}>
+                          <Icon name="plus" size={15} stroke={2.4} /> Add {entityLabel.toLowerCase()}
+                        </button>
+                      ) : null}
+                      <button type="button" className="btn outline sm" onClick={() => setView("agenda")}>
+                        View agenda
+                      </button>
+                      <button type="button" className="btn ghost sm" onClick={() => setDismissedSuggestions((c) => [...c, suggestion.text])}>
+                        Dismiss
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </Card>
+            </aside>
           </div>
-        </DialogContent>
-      </Dialog>
-      <EventFormDialog
-        isOpen={isFormOpen && (currentEvent ? canUpdate : canCreate)}
-        onClose={() => { setIsFormOpen(false); setCurrentEvent(null); }}
-        event={currentEvent}
-        selectedDate={selectedDate}
-        onSubmit={currentEvent ? handleEditEvent : handleAddEvent}
-        meetingOnly={isMeetingsPage}
-      />
-      <EventDetailsDialog isOpen={isDetailsOpen} onClose={() => {
-        setIsDetailsOpen(false);
-        setCurrentEvent(null);
-        if (searchParams.has("event") || searchParams.has("bookingId")) {
-          const next = new URLSearchParams(searchParams);
-          next.delete("event");
-          next.delete("bookingId");
-          setSearchParams(next, { replace: true });
-        }
-      }} event={currentEvent} onEdit={openEditEvent} onDelete={openDeleteEvent} canEdit={canUpdate} canDelete={canDelete} entityLabel={entityLabel} />
-      <AlertDialog open={isDeleteAlertOpen && canDelete} onOpenChange={setIsDeleteAlertOpen}>
-        <AlertDialogContent className="rounded-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {entityLabel}</AlertDialogTitle>
-            <AlertDialogDescription>Are you sure you want to delete "{currentEvent?.title}"? This action cannot be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteEvent} className="bg-red-500 hover:bg-red-600 rounded-md">Delete</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div >
+
+          <div className="an-row r2">
+            <Card className="cl-activity" d={340}>
+              <CardHead title="Weekly activity" sub={`${plural(thisWeekEvents.length, entityLabel.toLowerCase())} this week`}>
+                {weeklyChange !== null ? <Delta value={weeklyChange} /> : null}
+              </CardHead>
+              <div className="rv" style={{ "--i": 1 }}>
+                {thisWeekEvents.length ? (
+                  <Bars data={weeklyActivity} height={200} highlight={todayIndex} format={(v: number) => plural(v, entityLabel.toLowerCase())} />
+                ) : (
+                  <Empty icon="chart" title="A quiet week" body={`No ${entityLabel.toLowerCase()}s booked this week yet.`} />
+                )}
+              </div>
+            </Card>
+            <Card className="cl-bytype" d={400}>
+              <CardHead title={`${entityLabel}s by type`} sub="Everything on this calendar" />
+              {typed.length ? (
+                <div className="ind-body">
+                  <Donut data={typed} colors={typed.map((t) => t.color)} size={186} stroke={24} active={typeHover} onActive={setTypeHover}>
+                    <span key={typeHover ?? "all"} className="ind-center">
+                      <small>{typeHover != null ? typed[typeHover].name : "Total"}</small>
+                      <strong>{typeHover != null ? typed[typeHover].v : active.length}</strong>
+                      <em>{typeHover != null ? `${Math.round((typed[typeHover].v / active.length) * 100)}% of all` : plural(typed.length, "type")}</em>
+                    </span>
+                  </Donut>
+                  <ul className="ind-legend">
+                    {typed.map((t, i) => (
+                      <li
+                        key={t.name}
+                        className={cx(typeHover === i && "on", typeHover != null && typeHover !== i && "dim")}
+                        onMouseEnter={() => setTypeHover(i)}
+                        onMouseLeave={() => setTypeHover(null)}
+                        style={{ "--i": i }}
+                      >
+                        <i className="sw" style={{ background: t.color }} />
+                        <span>{t.name}</span>
+                        <b>
+                          {t.v} ({Math.round((t.v / active.length) * 100)}%)
+                        </b>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <Empty icon="pie" title="No events yet" body="Types show up here once something is booked." />
+              )}
+            </Card>
+          </div>
+        </div>
+      </div>
+
+      {formMounted ? (
+        <EventFormModal
+          key={formKey}
+          open={isFormOpen && (formEvent ? canUpdate : canCreate)}
+          onClose={() => setIsFormOpen(false)}
+          event={formEvent}
+          date={formDate}
+          defaultCategory={newEventCategory}
+          onSubmit={(data) => (formEvent ? handleEditEvent(data, formEvent) : handleAddEvent(data))}
+          meetingOnly={isMeetingsPage}
+        />
+      ) : null}
+
+      {detailsMounted && currentEvent ? (
+        <EventDrawer
+          open={isDetailsOpen}
+          onClose={() => {
+            setIsDetailsOpen(false);
+            clearLinkParams();
+          }}
+          event={currentEvent}
+          onEdit={() => {
+            if (!canUpdate) return;
+            setIsDetailsOpen(false);
+            setFormEvent(currentEvent);
+            setFormKey((k) => k + 1);
+            setIsFormOpen(true);
+          }}
+          onReschedule={() => canUpdate && setIsRescheduleOpen(true)}
+          onDelete={() => canDelete && setIsDeleteAlertOpen(true)}
+          canEdit={canUpdate}
+          canDelete={canDelete}
+          entityLabel={entityLabel}
+        />
+      ) : null}
+
+      {rescheduleMounted && currentEvent ? (
+        <RescheduleModal
+          key={currentEvent.id}
+          open={isRescheduleOpen && canUpdate}
+          onClose={() => setIsRescheduleOpen(false)}
+          event={currentEvent}
+          onSave={(start, end) => handleEditEvent({ start, end }, currentEvent)}
+        />
+      ) : null}
+
+      {deleteMounted ? (
+        <Modal
+          open={isDeleteAlertOpen && canDelete}
+          onClose={() => setIsDeleteAlertOpen(false)}
+          title={`Delete ${entityLabel.toLowerCase()}?`}
+          sub={`“${currentEvent?.title ?? ""}” will be removed. This action cannot be undone.`}
+          icon="trash"
+          width={420}
+          footer={
+            <>
+              <button type="button" className="btn ghost" onClick={() => setIsDeleteAlertOpen(false)}>
+                Cancel
+              </button>
+              <button type="button" className="btn danger" onClick={handleDeleteEvent}>
+                <Icon name="trash" size={17} /> Delete
+              </button>
+            </>
+          }
+        />
+      ) : null}
+    </div>
   );
 };
 

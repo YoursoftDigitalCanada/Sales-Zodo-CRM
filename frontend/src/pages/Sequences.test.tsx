@@ -27,8 +27,9 @@ describe("Sequences page", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     try {
       await act(async () => root.render(<QueryClientProvider client={client}><SequencesPage /></QueryClientProvider>));
-      expect(container.textContent).toContain("Sales Sequences");
-      expect(container.textContent).toContain("Create a sequence to automate your sales follow-up.");
+      // The template page head joins title words with a non-breaking space.
+      expect(container.textContent?.replace(/\u00a0/g, " ")).toContain("Sales Sequences");
+      await vi.waitFor(() => expect(container.textContent).toContain("Create a sequence to automate your sales follow-up."));
     } finally {
       await act(async () => root.unmount());
       container.remove();

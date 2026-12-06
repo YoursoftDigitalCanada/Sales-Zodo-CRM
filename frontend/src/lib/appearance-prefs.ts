@@ -4,7 +4,19 @@
 // They are applied as attributes on <html>, which the copied template CSS reads
 // ([data-accent], [data-motion], [data-density]).
 
-export type AccentId = "violet" | "blue" | "teal" | "rose" | "orange";
+export type AccentId =
+  | "violet"
+  | "indigo"
+  | "grape"
+  | "magenta"
+  | "rose"
+  | "red"
+  | "orange"
+  | "amber"
+  | "green"
+  | "teal"
+  | "sky"
+  | "blue";
 
 export interface AppearancePrefs {
   accent: AccentId;
@@ -25,10 +37,17 @@ export const QUIET_HOURS: { value: QuietHours; label: string }[] = [
 
 export const ACCENTS: { id: AccentId; label: string; hex: string }[] = [
   { id: "violet", label: "Violet", hex: "#6c63f0" },
-  { id: "blue", label: "Blue", hex: "#3d7bf5" },
-  { id: "teal", label: "Teal", hex: "#12a39b" },
+  { id: "indigo", label: "Indigo", hex: "#4f5bd5" },
+  { id: "grape", label: "Grape", hex: "#8b4fd8" },
+  { id: "magenta", label: "Magenta", hex: "#c447c8" },
   { id: "rose", label: "Rose", hex: "#e5487f" },
+  { id: "red", label: "Red", hex: "#e0453a" },
   { id: "orange", label: "Orange", hex: "#f0743a" },
+  { id: "amber", label: "Amber", hex: "#c4850b" },
+  { id: "green", label: "Green", hex: "#22a05a" },
+  { id: "teal", label: "Teal", hex: "#12a39b" },
+  { id: "sky", label: "Sky", hex: "#1a9bd8" },
+  { id: "blue", label: "Blue", hex: "#3d7bf5" },
 ];
 
 const STORAGE_KEY = "zodo-appearance-prefs";

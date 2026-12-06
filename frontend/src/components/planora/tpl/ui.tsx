@@ -409,6 +409,24 @@ export function Select({ value, options, onChange, icon, label, className, align
    Modal + Drawer. `open` false plays the exit animation; the
    store unmounts the content a moment later.
    ============================================================ */
+/**
+ * Keeps a popup on the page while it is open and for its closing animation,
+ * then takes it off. A popup that was never opened is not drawn at all, so
+ * loading a page never flashes its closed popups.
+ */
+function usePresence(open, exitMs = 280) {
+  const [present, setPresent] = useState(open)
+  useEffect(() => {
+    if (open) {
+      setPresent(true)
+      return undefined
+    }
+    const timer = window.setTimeout(() => setPresent(false), exitMs)
+    return () => window.clearTimeout(timer)
+  }, [open, exitMs])
+  return open || present
+}
+
 function useEscape(open, onClose) {
   useEffect(() => {
     if (!open) return undefined
@@ -425,6 +443,8 @@ function useEscape(open, onClose) {
 
 export function Modal({ open, onClose, title, sub, icon, width = 480, children, footer, className }: any) {
   useEscape(open, onClose)
+  const present = usePresence(open)
+  if (!present) return null
   return createPortal(
     <div className={cx('veil', !open && 'out')} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={cx('modal', className)} style={{ width }} role="dialog" aria-modal="true" aria-label={title}>
@@ -452,6 +472,8 @@ export function Modal({ open, onClose, title, sub, icon, width = 480, children, 
 
 export function Drawer({ open, onClose, title, children, footer, width = 460, head }: any) {
   useEscape(open, onClose)
+  const present = usePresence(open)
+  if (!present) return null
   return createPortal(
     <div className={cx('veil drawer-veil', !open && 'out')} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <aside className="drawer" style={{ width }} role="dialog" aria-modal="true" aria-label={title}>

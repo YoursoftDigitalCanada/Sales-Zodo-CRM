@@ -116,3 +116,29 @@ export function parseGaps(text: string): number[] | null {
   if (!parts.length || parts.some((p) => !/^\d+$/.test(p))) return null;
   return parts.map(Number);
 }
+
+/** An enrollment that is still being worked (not finished or stopped). */
+export const isLiveStatus = (status: string | null | undefined): boolean =>
+  status === "PENDING_APPROVAL" || status === "ACTIVE" || status === "PAUSED" || status === "WAITING_HUMAN";
+
+/** One sentence for the result of "Assign to AI Sales Rep" on several leads. */
+export function enrollSummary(results: Array<{ enrolled: boolean; reason?: string }>): { title: string; description?: string } {
+  const added = results.filter((r) => r.enrolled).length;
+  const skipped = results.filter((r) => !r.enrolled);
+  const reasons = Array.from(new Set(skipped.map((r) => r.reason).filter((r): r is string => !!r)));
+  const title = added === 0 ? "No leads were added" : `${added} ${added === 1 ? "lead" : "leads"} added to the AI Sales Rep`;
+  if (skipped.length === 0) return { title };
+  const skippedText = `${skipped.length} skipped`;
+  return { title, description: reasons.length ? `${skippedText}: ${reasons.slice(0, 3).join("; ")}` : skippedText };
+}
+
+/** True when the text is an IANA time zone name this browser knows, for example "America/Toronto". */
+export function isValidTimeZone(value: string): boolean {
+  if (!value.trim()) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value.trim() });
+    return true;
+  } catch {
+    return false;
+  }
+}

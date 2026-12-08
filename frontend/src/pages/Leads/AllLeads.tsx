@@ -201,7 +201,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { AiRepLeadChip, useAiRepEnabled, useAiRepStatuses } from "@/features/ai-rep/components";
+import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
+import { enrollSummary, errorText as aiRepErrorText } from "@/features/ai-rep/ai-rep-format";
 
 // ============================================
 // TYPES
@@ -610,6 +614,7 @@ type LeadActionProps = {
   canCreate: boolean;
   canUpdate: boolean;
   canDelete: boolean;
+  aiStatus?: string;
 };
 
 const leadMenuItems = (p: LeadActionProps) =>
@@ -648,6 +653,7 @@ const LeadRow = (p: LeadActionProps & { index: number }) => {
           <div>
             <strong>{name}</strong>
             <small>{lead.email || "—"}</small>
+            {p.aiStatus ? <AiRepLeadChip status={p.aiStatus} /> : null}
           </div>
         </div>
       </td>
@@ -762,6 +768,7 @@ const LeadCard = (p: LeadActionProps & { index: number }) => {
           {statusInfo.name}
         </Chip>
         {TEMP_TONE[lead.temperature] ? <Chip tone={TEMP_TONE[lead.temperature]}>{TEMP_LABEL[lead.temperature]}</Chip> : null}
+        {p.aiStatus ? <AiRepLeadChip status={p.aiStatus} /> : null}
         {(lead.tags || []).slice(0, 3).map((tag) => (
           <Chip key={tag} tone="muted">
             {tag}
@@ -3605,7 +3612,7 @@ const AllLeads = () => {
   const [leadSources, setLeadSources] = useState<{ id: string; name: string }[]>([]);
   const [availableTags, setAvailableTags] = useState<TagOption[]>([]);
   const [emailComposerTarget, setEmailComposerTarget] = useState<{ to: string; name: string; leadId?: string } | null>(null);
-  const [bulkActionLoading, setBulkActionLoading] = useState<null | "assign" | "tags" | "status" | "temperature" | "export" | "delete" | "import" | "duplicate">(null);
+  const [bulkActionLoading, setBulkActionLoading] = useState<null | "assign" | "tags" | "status" | "temperature" | "export" | "delete" | "import" | "duplicate" | "airep">(null);
   const [isBulkAssignOpen, setIsBulkAssignOpen] = useState(false);
   const [bulkAssignedToId, setBulkAssignedToId] = useState("");
   const [isBulkTagsOpen, setIsBulkTagsOpen] = useState(false);
@@ -3816,6 +3823,9 @@ const AllLeads = () => {
   );
 
   const filteredLeads = leads;
+  const queryClient = useQueryClient();
+  const aiRepEnabled = useAiRepEnabled();
+  const aiRepStatuses = useAiRepStatuses(leads.map((lead) => lead.id));
 
   useEffect(() => { setPage(1); }, [activeTab, searchQuery, selectedSource, selectedStatus,
     selectedTemperature, selectedLeadOwner, selectedAssignee, selectedCreator, sortBy, sortOrder]);
@@ -4590,6 +4600,27 @@ const AllLeads = () => {
     }
   }, [bulkAssignedToId, canAssignLeads, employees, selectedLeads, showPermissionDenied, toast]);
 
+  const handleBulkAiRep = useCallback(async () => {
+    if (!canUpdateLeads) {
+      showPermissionDenied("assign leads to the AI Sales Rep");
+      return;
+    }
+    const leadIds = Array.from(selectedLeads);
+    if (leadIds.length === 0) return;
+    try {
+      setBulkActionLoading("airep");
+      const { results } = await aiRepApi.enroll(leadIds);
+      const summary = enrollSummary(results);
+      toast({ title: summary.title, description: summary.description, variant: results.some((r) => r.enrolled) ? "default" : "destructive" });
+      void queryClient.invalidateQueries({ queryKey: ["ai-rep"] });
+      if (results.some((r) => r.enrolled)) setSelectedLeads(new Set());
+    } catch (error) {
+      toast({ title: "Could not assign to the AI Sales Rep", description: aiRepErrorText(error), variant: "destructive" });
+    } finally {
+      setBulkActionLoading(null);
+    }
+  }, [canUpdateLeads, queryClient, selectedLeads, showPermissionDenied, toast]);
+
   const handleBulkStatusUpdate = useCallback(async (status: Lead["status"]) => {
     if (!canUpdateLeads) {
       showPermissionDenied("You no longer have permission to update leads.");
@@ -4923,6 +4954,7 @@ const AllLeads = () => {
     onStatusChange: (status: Lead["status"]) => handleStatusChange(lead, status),
     canCreate: canCreateLeads,
     canUpdate: canUpdateLeads,
+    aiStatus: aiRepStatuses.get(lead.id),
     canDelete: canDeleteLeads,
   });
   const quickTabs = [
@@ -5265,6 +5297,11 @@ const AllLeads = () => {
                   <TplIcon name="userPlus" size={15} /> Assign
                 </button>
               ) : null}
+              {aiRepEnabled && canUpdateLeads ? (
+                <button type="button" className="btn sm outline" disabled={bulkActionLoading === "airep"} onClick={() => void handleBulkAiRep()}>
+                  <TplIcon name="sparkle" size={15} /> Assign to AI Sales Rep
+                </button>
+              ) : null}
               {canUpdateLeads ? (
                 <TSelect
                   value=""
@@ -5420,6 +5457,11 @@ const AllLeads = () => {
               {canUpdateLeads ? (
                 <button type="button" className="btn sm outline" onClick={() => setIsBulkAssignOpen(true)}>
                   <TplIcon name="userPlus" size={15} /> Assign
+                </button>
+              ) : null}
+              {aiRepEnabled && canUpdateLeads ? (
+                <button type="button" className="btn sm outline" disabled={bulkActionLoading === "airep"} onClick={() => void handleBulkAiRep()}>
+                  <TplIcon name="sparkle" size={15} /> AI Rep
                 </button>
               ) : null}
               {canDeleteLeads ? (

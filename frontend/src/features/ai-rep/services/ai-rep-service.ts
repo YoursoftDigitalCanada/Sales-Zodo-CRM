@@ -24,7 +24,8 @@ export const aiRepApi = {
     return unwrap(await api.get("/ai-rep/overview"));
   },
   async list(params: ListParams = {}): Promise<EnrollmentList> {
-    return unwrap(await api.get("/ai-rep/enrollments", { params }));
+    const { leadIds, ...rest } = params;
+    return unwrap(await api.get("/ai-rep/enrollments", { params: { ...rest, ...(leadIds?.length ? { leadIds: leadIds.join(",") } : {}) } }));
   },
   async enroll(leadIds: string[]): Promise<{ results: EnrollResult[] }> {
     return unwrap(await api.post("/ai-rep/enrollments", { leadIds }));

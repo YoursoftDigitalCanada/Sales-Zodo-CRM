@@ -106,6 +106,7 @@ export interface EnrollResult {
 export interface ListParams {
   status?: AiRepStatus;
   q?: string;
+  leadIds?: string[];
   limit?: number;
   cursor?: string;
 }

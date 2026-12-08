@@ -1,0 +1,159 @@
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { Card, CardHead, Chip, Toggle } from "@/components/planora/tpl/ui";
+import { ago } from "@/components/planora/tpl/format";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/use-toast";
+import { updateLead } from "@/features/leads";
+import { aiRepApi } from "../services/ai-rep-service";
+import { errorText, eventLabel, isLiveStatus, isValidTimeZone, outcomeLabel, statusLabel, statusTone, stepLabel } from "../ai-rep-format";
+import { useAiRepAction, useAiRepEnabled } from "./useAiRep";
+import "../ai-rep.css";
+
+type Props = {
+  leadId: string;
+  leadName: string;
+  hasEmail: boolean;
+  timezone: string | null;
+  doNotContact: boolean;
+  canEdit: boolean;
+  /** Called after "Do not contact" or the time zone is saved, with the saved values. */
+  onSaved: (patch: { timezone?: string | null; doNotContact?: boolean }) => void;
+};
+
+const whenText = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+
+/** "AI Sales Rep" card on the lead page: switch, status, next action, last events, do-not-contact and time zone. */
+export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact, canEdit, onSaved }: Props) {
+  const enabled = useAiRepEnabled();
+  const { toast } = useToast();
+  const [tz, setTz] = useState(timezone ?? "");
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setTz(timezone ?? ""), [timezone]);
+
+  const info = useQuery({
+    queryKey: ["ai-rep", "lead", leadId],
+    queryFn: () => aiRepApi.forLead(leadId),
+    enabled,
+    retry: false,
+  });
+  const enrollment = info.data?.enrollment ?? null;
+  const live = isLiveStatus(enrollment?.status);
+
+  const enroll = useAiRepAction(async () => {
+    const { results } = await aiRepApi.enroll([leadId]);
+    if (!results[0]?.enrolled) throw new Error(results[0]?.reason || "This lead could not be added.");
+  }, "Added to the AI Sales Rep");
+  const stop = useAiRepAction((id: string) => aiRepApi.stop(id), "Stopped");
+
+  const saveField = async (patch: { timezone?: string | null; doNotContact?: boolean }, done: string) => {
+    setSaving(true);
+    try {
+      await updateLead(leadId, patch);
+      onSaved(patch);
+      toast({ title: done });
+    } catch (error) {
+      toast({ title: "Could not save", description: errorText(error), variant: "destructive" });
+      setTz(timezone ?? "");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggleRep = async (on: boolean) => {
+    if (on) return enroll.mutate(undefined);
+    if (!enrollment) return;
+    if (await confirmDialog(`Stop the AI Sales Rep for ${leadName}? It will send nothing more to them.`, { title: "Stop for this lead", confirmLabel: "Stop", destructive: true })) {
+      stop.mutate(enrollment.id);
+    }
+  };
+
+  const toggleDnc = async (on: boolean) => {
+    if (on) {
+      const ok = await confirmDialog(`Mark ${leadName} as do not contact? The AI Sales Rep will stop and send nothing more to them.`, { title: "Do not contact", confirmLabel: "Mark do not contact", destructive: true });
+      if (!ok) return;
+    }
+    await saveField({ doNotContact: on }, on ? "Marked do not contact" : "Do not contact removed");
+    void info.refetch();
+  };
+
+  const saveTimezone = () => {
+    const value = tz.trim();
+    if (value === (timezone ?? "")) return;
+    if (value && !isValidTimeZone(value)) {
+      toast({ title: "Not a valid time zone", description: "Use a name such as America/Toronto.", variant: "destructive" });
+      return;
+    }
+    void saveField({ timezone: value || null }, value ? "Time zone saved" : "Time zone cleared");
+  };
+
+  // Hidden while the feature is off, unless the lead is already marked do not contact.
+  if (!enabled && !doNotContact) return null;
+
+  const events = (info.data?.events ?? []).slice(0, 5);
+  const busy = enroll.isPending || stop.isPending;
+
+  return (
+    <Card d={330} className="ai-rep-lead-card">
+      <CardHead title="AI Sales Rep" sub="Writes and follows up by email for you">
+        {enabled && canEdit ? (
+          <Toggle on={live} onChange={(on: boolean) => !busy && void toggleRep(on)} label="AI Sales Rep for this lead" />
+        ) : null}
+      </CardHead>
+
+      {enabled ? (
+        <>
+          {enrollment ? (
+            <dl className="lp-kv">
+              <div><dt>Status</dt><dd><Chip tone={statusTone(enrollment.status)}>{statusLabel(enrollment.status)}</Chip></dd></div>
+              <div><dt>Step</dt><dd>{stepLabel(enrollment.step, enrollment.emailSteps)}</dd></div>
+              {enrollment.product ? <div><dt>Product</dt><dd>{enrollment.product}</dd></div> : null}
+              {enrollment.status === "ACTIVE" && enrollment.nextActionAt ? <div><dt>Next action</dt><dd>Email · {whenText(enrollment.nextActionAt)}</dd></div> : null}
+              {outcomeLabel(enrollment.outcome) ? <div><dt>Outcome</dt><dd>{outcomeLabel(enrollment.outcome)}</dd></div> : null}
+            </dl>
+          ) : (
+            <p className="lp-muted">
+              {info.isLoading ? "Loading…" : doNotContact ? "Not added. This lead is marked do not contact." : hasEmail ? "Not added yet. Switch it on to start." : "This lead has no email address, so it cannot be added yet."}
+            </p>
+          )}
+          {events.length ? (
+            <ul className="ai-rep-lead-events">
+              {events.map((event) => (
+                <li key={event.id}>
+                  <strong>{eventLabel(event.type)}</strong>
+                  <span>{event.summary}</span>
+                  <small>{ago(event.createdAt)}</small>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <Link className="btn sm ghost" to="/ai/sales-rep">Open the AI Sales Rep page</Link>
+        </>
+      ) : null}
+
+      <div className="ai-rep-lead-fields">
+        <label className="ai-rep-lead-dnc">
+          <span>
+            <strong>Do not contact</strong>
+            <small>Blocks every AI message to this lead.</small>
+          </span>
+          {canEdit ? <Toggle on={doNotContact} onChange={(on: boolean) => !saving && void toggleDnc(on)} label="Do not contact" /> : <Chip tone={doNotContact ? "red" : "muted"}>{doNotContact ? "On" : "Off"}</Chip>}
+        </label>
+        <label className="ai-rep-lead-tz">
+          <strong>Time zone</strong>
+          <input
+            type="text"
+            value={tz}
+            disabled={!canEdit || saving}
+            placeholder="America/Toronto (blank uses the company time zone)"
+            onChange={(event) => setTz(event.target.value)}
+            onBlur={saveTimezone}
+            onKeyDown={(event) => event.key === "Enter" && (event.target as HTMLInputElement).blur()}
+          />
+        </label>
+      </div>
+    </Card>
+  );
+}

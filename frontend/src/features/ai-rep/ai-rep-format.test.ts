@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanKnowledge, parseGaps, eventLabel, knowledgeMissing, missingText, outcomeLabel, statusLabel, stepLabel } from "./ai-rep-format";
+import { enrollSummary, isLiveStatus, isValidTimeZone, cleanKnowledge, parseGaps, eventLabel, knowledgeMissing, missingText, outcomeLabel, statusLabel, stepLabel } from "./ai-rep-format";
 import type { AiRepKnowledge } from "./types";
 
 describe("statusLabel", () => {
@@ -80,5 +80,34 @@ describe("parseGaps", () => {
     expect(parseGaps("")).toBeNull();
     expect(parseGaps("0, x")).toBeNull();
     expect(parseGaps("0, -3")).toBeNull();
+  });
+});
+
+describe("enrollSummary", () => {
+  it("counts added and explains skipped leads", () => {
+    expect(enrollSummary([{ enrolled: true }, { enrolled: true }])).toEqual({ title: "2 leads added to the AI Sales Rep" });
+    expect(enrollSummary([{ enrolled: true }, { enrolled: false, reason: "Lead has no email" }, { enrolled: false, reason: "Lead has no email" }])).toEqual({
+      title: "1 lead added to the AI Sales Rep",
+      description: "2 skipped: Lead has no email",
+    });
+    expect(enrollSummary([{ enrolled: false }]).title).toBe("No leads were added");
+  });
+});
+
+describe("isLiveStatus", () => {
+  it("is true only while the enrollment is being worked", () => {
+    expect(isLiveStatus("ACTIVE")).toBe(true);
+    expect(isLiveStatus("PENDING_APPROVAL")).toBe(true);
+    expect(isLiveStatus("STOPPED")).toBe(false);
+    expect(isLiveStatus("COMPLETED")).toBe(false);
+    expect(isLiveStatus(null)).toBe(false);
+  });
+});
+
+describe("isValidTimeZone", () => {
+  it("accepts IANA names and rejects anything else", () => {
+    expect(isValidTimeZone("America/Toronto")).toBe(true);
+    expect(isValidTimeZone("Mars/Olympus")).toBe(false);
+    expect(isValidTimeZone("")).toBe(false);
   });
 });

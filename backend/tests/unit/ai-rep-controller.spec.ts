@@ -77,6 +77,7 @@ describe('validation', () => {
   it('rejects bad list filters, bad ids and bad approve edits', async () => {
     expect((await call(aiRepController.list, makeReq({ query: { status: 'NOPE' } }))).error?.statusCode).toBe(400);
     expect((await call(aiRepController.list, makeReq({ query: { limit: '500' } }))).error?.statusCode).toBe(400);
+    expect((await call(aiRepController.list, makeReq({ query: { leadIds: 'not-a-uuid' } }))).error?.statusCode).toBe(400);
     expect((await call(aiRepController.pause, makeReq({ params: { id: 'abc' } }))).error?.statusCode).toBe(400);
     expect((await call(aiRepController.forLead, makeReq({ params: { leadId: 'abc' } }))).error?.statusCode).toBe(400);
     expect((await call(aiRepController.approve, makeReq({ params: { id: UUID_A }, body: { subject: '' } }))).error?.statusCode).toBe(400);

@@ -325,6 +325,20 @@ describe('aiRepService reads', () => {
     expect(enrFindMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', status: 'ACTIVE' });
   });
 
+  it('list can be limited to some leads, still inside the caller\'s visible leads', async () => {
+    enrFindMany.mockResolvedValue([]);
+    leadFindMany.mockResolvedValue([]);
+    await aiRepService.list('t1', { leadIds: ['l1', 'l2'] }, actor);
+    expect(enrFindMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1', 'l2'] } });
+
+    enrFindMany.mockReset();
+    leadFindMany.mockReset();
+    enrFindMany.mockResolvedValueOnce([{ leadId: 'l1' }, { leadId: 'l3' }]).mockResolvedValue([]);
+    leadFindMany.mockResolvedValue([{ id: 'l1' }]);
+    await aiRepService.list('t1', { leadIds: ['l1', 'l2'] }, { userId: 'u9', leadWhere: { assignedToId: 'emp9' } });
+    expect(enrFindMany.mock.calls[1][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1'] } });
+  });
+
   it('forLead returns null for no enrollment and hides inaccessible leads', async () => {
     leadFindFirst.mockResolvedValue({ id: 'l1' });
     enrFindFirst.mockResolvedValue(null);

@@ -17,6 +17,8 @@ const idSchema = z.string().uuid();
 const listSchema = z.object({
     status: z.enum(ENROLLMENT_STATUSES).optional(),
     q: z.string().trim().max(120).optional(),
+    // Comma-separated lead ids (up to 100): used by the leads list to show a chip per lead.
+    leadIds: z.string().transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)).pipe(z.array(z.string().uuid()).max(100)).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().uuid().optional(),
 }).strict();

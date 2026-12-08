@@ -399,6 +399,7 @@ async function overview(tenantId: string, actor: ServiceActor) {
 interface ListParams {
   status?: string;
   q?: string;
+  leadIds?: string[];
   limit?: number;
   cursor?: string;
 }
@@ -426,6 +427,10 @@ async function list(tenantId: string, params: ListParams, actor: ServiceActor) {
       take: MAX_SEARCH_LEADS,
     });
     allowed = matches.map((m) => m.id);
+  }
+  if (params.leadIds?.length) {
+    const wanted = new Set(params.leadIds);
+    allowed = allowed ? allowed.filter((id) => wanted.has(id)) : params.leadIds;
   }
   if (allowed) where.leadId = { in: allowed };
 

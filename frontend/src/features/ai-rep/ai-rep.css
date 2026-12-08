@@ -64,3 +64,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Lead page card and leads list chip. */
+.pl-tpl .ai-rep-lead-events {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.pl-tpl .ai-rep-lead-events li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.pl-tpl .ai-rep-lead-events span {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pl-tpl .ai-rep-lead-fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.2));
+}
+.pl-tpl .ai-rep-lead-dnc {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.pl-tpl .ai-rep-lead-dnc small {
+  display: block;
+  color: var(--muted);
+}
+.pl-tpl .ai-rep-lead-tz {
+  display: grid;
+  gap: 6px;
+}
+.pl-tpl .ai-rep-lead-tz input {
+  width: 100%;
+  min-width: 0;
+}

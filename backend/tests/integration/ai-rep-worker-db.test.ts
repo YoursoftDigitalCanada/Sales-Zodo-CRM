@@ -151,6 +151,28 @@ describeDb('AI Sales Rep worker against a real database (Task 8)', () => {
     expect(new Set(processed).size).toBe(processed.length);
   });
 
+  it('round 2: a stale candidate list (read before another worker handled the row) cannot re-claim it', async () => {
+    const now = new Date();
+    const id = await enroll(tenantA, { status: 'ACTIVE', nextActionAt: new Date(now.getTime() - MIN) }, new Date(now.getTime() - 10 * MIN));
+    const stale = await db.aiRepEnrollment.findMany({ where: { id }, select: { id: true, tenantId: true, updatedAt: true } });
+    expect(await runTick(now)).toBe(1); // handled and lease released by the mocked engine
+    processed.length = 0;
+    const spy = jest.spyOn(db.aiRepEnrollment, 'findMany').mockResolvedValueOnce(stale as any);
+    try {
+      expect(await runTick(now)).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(processed).toEqual([]);
+  });
+
+  it('round 2: the updatedAt equality claim matches real TIMESTAMP(3) values (fresh row is claimed)', async () => {
+    const now = new Date();
+    const id = await enroll(tenantB, { status: 'ACTIVE', nextActionAt: new Date(now.getTime() - MIN) });
+    expect(await runTick(now)).toBe(1);
+    expect(processed).toEqual([id]);
+  });
+
   it('claims write a lease 5 minutes ahead in the database', async () => {
     const now = new Date();
     const id = await enroll(tenantA, { status: 'ACTIVE', nextActionAt: new Date(now.getTime() - MIN) });

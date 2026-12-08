@@ -66,4 +66,50 @@ d('ai-rep settings (database)', () => {
     const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
     expect(row).toMatchObject({ paused: true, maxPerTenantPerDay: 25 });
   });
+  it('pause works on an enabled row whose stored knowledge no longer parses, and keeps it', async () => {
+    const tenantId = `${prefix}legacy`;
+    const legacy = { ...ready, legacyField: 1 };
+    await prisma.aiRepSettings.create({ data: { tenantId, enabled: true, knowledge: legacy } });
+    const s = await settings.updateSettings(tenantId, 'u1', { paused: true });
+    expect(s.paused).toBe(true);
+    const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
+    expect(row).toMatchObject({ paused: true, enabled: true, knowledge: legacy });
+  });
+
+  it('pause works when stored JSON lists are broken', async () => {
+    const tenantId = `${prefix}brokenjson`;
+    await prisma.aiRepSettings.create({ data: { tenantId, enabled: true, knowledge: ready, stepGapDays: 'oops', sendDays: [1, 1] } });
+    const s = await settings.updateSettings(tenantId, 'u1', { paused: true });
+    expect(s.paused).toBe(true);
+  });
+
+  it('parallel saves across many fields all survive (10 rounds)', async () => {
+    for (let i = 0; i < 10; i++) {
+      const tenantId = `${prefix}many${i}`;
+      await settings.getSettings(tenantId);
+      await Promise.all([
+        settings.updateSettings(tenantId, 'a', { paused: true }),
+        settings.updateSettings(tenantId, 'b', { maxPerTenantPerDay: 25 }),
+        settings.updateSettings(tenantId, 'c', { quietEnd: '17:00' }),
+        settings.updateSettings(tenantId, 'd', { emailSteps: 2, stepGapDays: [0, 5] }),
+      ]);
+      const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
+      expect(row).toMatchObject({ paused: true, maxPerTenantPerDay: 25, quietEnd: '17:00', emailSteps: 2, stepGapDays: [0, 5] });
+    }
+  });
+
+  it('switching on while another admin empties the knowledge never leaves it on with empty knowledge', async () => {
+    let broken = 0;
+    for (let i = 0; i < 5; i++) {
+      const tenantId = `${prefix}enrace${i}`;
+      await prisma.aiRepSettings.create({ data: { tenantId, enabled: false, knowledge: ready } });
+      await Promise.allSettled([
+        settings.updateSettings(tenantId, 'a', { enabled: true }),
+        settings.updateSettings(tenantId, 'b', { knowledge: { pitch: '' } }),
+      ]);
+      const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
+      if (row.enabled && !settings.knowledgeReady(row.knowledge)) broken += 1;
+    }
+    expect(broken).toBe(0);
+  });
 });

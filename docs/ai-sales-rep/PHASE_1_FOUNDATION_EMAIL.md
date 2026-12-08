@@ -555,7 +555,7 @@ Then run the full suites listed in the guide's "Commits and hand-over".
 - [x] Task 5 — Replies
 - [x] Task 6 — Writer
 - [x] Task 7 — Engine
-- [ ] Task 8 — Worker
+- [x] Task 8 — Worker
 - [ ] Task 9 — Service, auto-assign and automation action
 - [ ] Task 10 — API
 - [ ] Task 11 — Frontend service and page

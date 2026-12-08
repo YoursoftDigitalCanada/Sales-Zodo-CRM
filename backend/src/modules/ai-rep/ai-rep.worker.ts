@@ -1,0 +1,84 @@
+// src/modules/ai-rep/ai-rep.worker.ts
+// Every minute: pick a few enrollments that are due or may have a reply, claim
+// each with a short lease, and hand them to the engine one at a time.
+// Turn off with AI_REP_WORKER=off.
+import { prisma } from '../../config/database';
+import { logger } from '../../common/utils/logger';
+import { processEnrollment } from './ai-rep.engine';
+
+const TICK_MS = 60 * 1000;
+const BATCH_SIZE = 10;
+const LEASE_MS = 5 * 60 * 1000;
+const REPLY_CHECK_MS = 5 * 60 * 1000;
+const WATCHED_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'WAITING_HUMAN', 'PAUSED'];
+
+let timer: NodeJS.Timeout | null = null;
+let running = false;
+
+/** One pass. Returns how many enrollments were processed. Never overlaps itself. */
+export async function runTick(now: Date = new Date()): Promise<number> {
+    if (running) return 0;
+    running = true;
+    let processed = 0;
+    try {
+        const leaseFree = [{ leaseUntil: null }, { leaseUntil: { lte: now } }];
+        const candidates = await prisma.aiRepEnrollment.findMany({
+            where: {
+                status: { in: WATCHED_STATUSES },
+                AND: [
+                    { OR: leaseFree },
+                    {
+                        OR: [
+                            { status: 'ACTIVE', nextActionAt: { lte: now } },
+                            { updatedAt: { lte: new Date(now.getTime() - REPLY_CHECK_MS) } },
+                        ],
+                    },
+                ],
+            },
+            orderBy: { updatedAt: 'asc' },
+            take: BATCH_SIZE,
+            select: { id: true, tenantId: true },
+        });
+
+        for (const candidate of candidates) {
+            try {
+                const claim = await prisma.aiRepEnrollment.updateMany({
+                    where: { id: candidate.id, tenantId: candidate.tenantId, OR: leaseFree },
+                    data: { leaseUntil: new Date(now.getTime() + LEASE_MS) },
+                });
+                if (claim.count === 0) continue;
+                try {
+                    await processEnrollment(candidate.id, now);
+                } finally {
+                    // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.
+                    await prisma.aiRepEnrollment.updateMany({
+                        where: { id: candidate.id, tenantId: candidate.tenantId },
+                        data: { updatedAt: new Date() },
+                    }).catch(() => undefined);
+                }
+                processed++;
+            } catch (error) {
+                logger.error('[AI Rep worker] enrollment failed', { enrollmentId: candidate.id, error: (error as Error).message });
+            }
+        }
+    } finally {
+        running = false;
+    }
+    return processed;
+}
+
+export const aiRepWorker = {
+    start() {
+        if (timer || (process.env.AI_REP_WORKER || '').toLowerCase() === 'off') return;
+        const tick = () => {
+            void runTick().catch((error) => logger.error('[AI Rep worker] tick failed', { error: (error as Error).message }));
+        };
+        timer = setInterval(tick, TICK_MS);
+        timer.unref?.();
+        setTimeout(tick, 20_000).unref?.();
+    },
+    stop() {
+        if (timer) clearInterval(timer);
+        timer = null;
+    },
+};

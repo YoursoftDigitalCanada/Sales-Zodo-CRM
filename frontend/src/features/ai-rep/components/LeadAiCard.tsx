@@ -71,10 +71,10 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
   };
 
   const toggleDnc = async (on: boolean) => {
-    if (on) {
-      const ok = await confirmDialog(`Mark ${leadName} as do not contact? The AI Sales Rep will stop and send nothing more to them.`, { title: "Do not contact", confirmLabel: "Mark do not contact", destructive: true });
-      if (!ok) return;
-    }
+    const ok = on
+      ? await confirmDialog(`Mark ${leadName} as do not contact? The AI Sales Rep will stop and send nothing more to them.`, { title: "Do not contact", confirmLabel: "Mark do not contact", destructive: true })
+      : await confirmDialog(`Remove do not contact for ${leadName}? The AI Sales Rep may contact them again.`, { title: "Remove do not contact", confirmLabel: "Remove" });
+    if (!ok) return;
     await saveField({ doNotContact: on }, on ? "Marked do not contact" : "Do not contact removed");
     void info.refetch();
   };
@@ -134,13 +134,14 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
       ) : null}
 
       <div className="ai-rep-lead-fields">
-        <label className="ai-rep-lead-dnc">
+        {/* A div, not a label: a label would pass clicks on the text to the switch and flip the flag by accident. */}
+        <div className="ai-rep-lead-dnc">
           <span>
             <strong>Do not contact</strong>
             <small>Blocks every AI message to this lead.</small>
           </span>
           {canEdit ? <Toggle on={doNotContact} onChange={(on: boolean) => !saving && void toggleDnc(on)} label="Do not contact" /> : <Chip tone={doNotContact ? "red" : "muted"}>{doNotContact ? "On" : "Off"}</Chip>}
-        </label>
+        </div>
         <label className="ai-rep-lead-tz">
           <strong>Time zone</strong>
           <input

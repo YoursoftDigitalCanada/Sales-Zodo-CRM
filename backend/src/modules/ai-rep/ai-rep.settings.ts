@@ -1,8 +1,9 @@
 // AI Sales Rep settings and business knowledge: validation, storage, readiness.
 
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { BadRequestError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ConflictError } from '../../common/errors/HttpErrors';
 import { AI_REP_MODES, AiRepKnowledge } from './ai-rep.types';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -59,23 +60,43 @@ const settingsFields = {
   allowPersonalEmails: z.boolean(),
 };
 
+type CrossFields = { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] };
+type CrossIssue = { field: keyof CrossFields; message: string };
+
 /** Cross-field rules, applied to the complete (merged) settings. */
-function crossChecks(s: { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] }, ctx: z.RefinementCtx) {
-  if (s.stepGapDays.length !== s.emailSteps) {
-    ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'must have one value per email' });
-  }
-  if (s.stepGapDays[0] !== 0) ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'first value must be 0' });
+function crossIssues(s: CrossFields): CrossIssue[] {
+  const issues: CrossIssue[] = [];
+  if (s.stepGapDays.length !== s.emailSteps) issues.push({ field: 'stepGapDays', message: 'must have one value per email' });
+  if (s.stepGapDays[0] !== 0) issues.push({ field: 'stepGapDays', message: 'first value must be 0' });
   for (let i = 1; i < s.stepGapDays.length; i++) {
     if (s.stepGapDays[i] <= s.stepGapDays[i - 1]) {
-      ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'must be ascending' });
+      issues.push({ field: 'stepGapDays', message: 'must be ascending' });
       break;
     }
   }
-  if (s.quietStart >= s.quietEnd) ctx.addIssue({ code: 'custom', path: ['quietStart'], message: 'must be earlier than quietEnd' });
-  if (new Set(s.sendDays).size !== s.sendDays.length) ctx.addIssue({ code: 'custom', path: ['sendDays'], message: 'must not repeat a day' });
+  if (s.quietStart >= s.quietEnd) issues.push({ field: 'quietStart', message: 'must be earlier than quietEnd' });
+  if (new Set(s.sendDays).size !== s.sendDays.length) issues.push({ field: 'sendDays', message: 'must not repeat a day' });
+  return issues;
 }
 
-export const settingsSchema = z.object(settingsFields).strict().superRefine(crossChecks);
+/**
+ * Fields that are checked against each other. A save that changes one of them
+ * also writes the others in its group, so the stored pair always passed the
+ * cross-field rules together, even when two saves run at the same time.
+ */
+const FIELD_GROUPS: Record<string, readonly string[]> = {
+  emailSteps: ['emailSteps', 'stepGapDays'],
+  stepGapDays: ['emailSteps', 'stepGapDays'],
+  quietStart: ['quietStart', 'quietEnd'],
+  quietEnd: ['quietStart', 'quietEnd'],
+};
+
+export const settingsSchema = z
+  .object(settingsFields)
+  .strict()
+  .superRefine((s, ctx) => {
+    for (const issue of crossIssues(s)) ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
+  });
 export const settingsUpdateSchema = z.object(settingsFields).partial().strict();
 
 export type AiRepSettingsValues = z.infer<typeof settingsSchema>;
@@ -121,32 +142,69 @@ function normaliseKnowledge(raw: unknown): AiRepKnowledge {
   return (parsed.success ? parsed.data : knowledgeSchema.parse({})) as AiRepKnowledge;
 }
 
+/** A stored JSON number list, or an empty list when it is not one. */
+function numberList(raw: unknown): number[] {
+  return Array.isArray(raw) && raw.every((v) => typeof v === 'number') ? (raw as number[]) : [];
+}
+
 function present<T extends { knowledge: unknown }>(row: T) {
   const knowledge = normaliseKnowledge(row.knowledge);
   return { ...row, knowledge };
 }
 
-/** Returns the tenant's settings, creating the default (switched off) row if missing. */
-export async function getSettings(tenantId: string) {
+/** The stored row as it is, creating the default (switched off) row if missing. */
+async function getStoredSettings(tenantId: string) {
   const existing = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
-  if (existing) return present(existing);
+  if (existing) return existing;
   try {
-    return present(await prisma.aiRepSettings.create({ data: { tenantId } }));
+    return await prisma.aiRepSettings.create({ data: { tenantId } });
   } catch (error: any) {
     if (error?.code === 'P2002') {
       const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
-      if (row) return present(row);
+      if (row) return row;
     }
     throw error;
   }
 }
+
+/** Returns the tenant's settings, creating the default (switched off) row if missing. */
+export async function getSettings(tenantId: string) {
+  return present(await getStoredSettings(tenantId));
+}
+
+/** How many times a save is re-read and re-checked when another save changed the row under it. */
+const SAVE_ATTEMPTS = 3;
+
+/** Thrown inside a save when its conditional write found the row changed since it was read. */
+class SaveConflict extends Error {}
+
+/** A JSON filter value for an exact match on a stored JSON column. */
+const jsonValue = (raw: unknown) => (raw === null ? Prisma.JsonNull : (raw as Prisma.InputJsonValue));
 
 export async function updateSettings(tenantId: string, userId: string | null, input: unknown) {
   const parsedInput = settingsUpdateSchema.safeParse(input);
   if (!parsedInput.success) throw new BadRequestError(issueText(parsedInput.error));
   const patch = parsedInput.data;
 
-  const current = await getSettings(tenantId);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await saveOnce(tenantId, userId, patch);
+    } catch (error) {
+      if (!(error instanceof SaveConflict)) throw error;
+      if (attempt >= SAVE_ATTEMPTS) {
+        throw new ConflictError('The AI Sales Rep settings were changed by someone else at the same time. Reload and try again.');
+      }
+    }
+  }
+}
+
+async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSettingsUpdate) {
+  const stored = await getStoredSettings(tenantId);
+  const current = present(stored);
+  // `merged` is only used to check the result of this save. The write below
+  // contains just the fields this request changed, so a save that runs at the
+  // same time (for example "Pause everything") is never overwritten with the
+  // value this request happened to read.
   const merged = {
     enabled: current.enabled,
     paused: current.paused,
@@ -154,29 +212,70 @@ export async function updateSettings(tenantId: string, userId: string | null, in
     autoAssignNewLeads: current.autoAssignNewLeads,
     knowledge: current.knowledge,
     emailSteps: current.emailSteps,
-    stepGapDays: current.stepGapDays,
+    stepGapDays: numberList(current.stepGapDays),
     quietStart: current.quietStart,
     quietEnd: current.quietEnd,
-    sendDays: current.sendDays,
+    sendDays: numberList(current.sendDays),
     maxPerLeadPerDay: current.maxPerLeadPerDay,
     maxPerTenantPerDay: current.maxPerTenantPerDay,
     allowPersonalEmails: current.allowPersonalEmails,
     ...patch,
   };
-  const full = settingsSchema.safeParse(merged);
-  if (!full.success) throw new BadRequestError(issueText(full.error));
-  const next = full.data;
 
-  if (next.enabled) {
-    const missing = knowledgeMissing(next.knowledge);
+  // Fields this save writes: the patched ones plus their cross-field partners.
+  const written = new Set<string>();
+  for (const key of Object.keys(patch)) {
+    for (const field of FIELD_GROUPS[key] ?? [key]) written.add(field);
+  }
+
+  // Cross-field rules are checked on the merged result, but only for fields
+  // this save writes: a problem in a stored value that is not being changed
+  // must never block an unrelated save such as "Pause everything".
+  const issues = crossIssues(merged).filter((i) => written.has(i.field));
+  if (issues.length) throw new BadRequestError(issues.map((i) => `${i.field}: ${i.message}`).join('; '));
+
+  // The ready rule applies when this save switches the feature on, or changes
+  // the knowledge of a feature that is (or will be) on. Pausing, switching off
+  // and other settings saves are never blocked by it.
+  const enabling = patch.enabled === true;
+  const changingKnowledge = patch.knowledge !== undefined;
+  if (enabling || (changingKnowledge && merged.enabled)) {
+    const missing = knowledgeMissing(merged.knowledge);
     if (missing.length) {
       throw new BadRequestError(`Fill in the business knowledge before switching AI Sales Rep on. Still missing: ${missing.join(', ')}.`);
     }
   }
 
-  const data = { ...next, sendDays: [...next.sendDays].sort((a, b) => a - b), updatedByUserId: userId };
-  const saved = await prisma.aiRepSettings.update({ where: { tenantId }, data });
-  return present(saved);
+  const data: Record<string, unknown> = { updatedByUserId: userId };
+  for (const field of written) data[field] = merged[field as keyof typeof merged];
+  if (written.has('sendDays')) data.sendDays = [...merged.sendDays].sort((a, b) => a - b);
+  // Stored knowledge is written only when this save sends new knowledge, so
+  // stored knowledge that no longer parses is never silently replaced.
+
+  // "On" and "knowledge" are checked against each other but saved by
+  // different requests, so a save whose check relied on the other one having
+  // the value it read writes only if that value is still stored, and also
+  // writes that value back, so the pair it stores is the pair it checked:
+  // - switching on (knowledge not in this save) relied on the stored knowledge;
+  // - saving knowledge that is not ready while off relied on staying off.
+  // If another save changed the value in between, the save is read and
+  // checked again (see updateSettings).
+  const where: Prisma.AiRepSettingsWhereUniqueInput = { tenantId };
+  if (enabling && !changingKnowledge) {
+    where.knowledge = { equals: jsonValue(stored.knowledge) };
+    data.knowledge = jsonValue(stored.knowledge);
+  } else if (changingKnowledge && patch.enabled === undefined && !merged.enabled && !knowledgeReady(merged.knowledge)) {
+    where.enabled = false;
+    data.enabled = false;
+  }
+
+  try {
+    const saved = await prisma.aiRepSettings.update({ where, data });
+    return present(saved);
+  } catch (error: any) {
+    if (error?.code === 'P2025' && Object.keys(where).length > 1) throw new SaveConflict();
+    throw error;
+  }
 }
 
 /** Products suggested from the tenant's active service catalogue (max 20). */

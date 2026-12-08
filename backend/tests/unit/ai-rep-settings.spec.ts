@@ -115,6 +115,29 @@ it('does not let knowledge be wiped while the feature is on', async () => {
   expect(store.row.knowledge.pitch).toBe(readyKnowledge.pitch);
 });
 
+it('writes only the fields a save changes (plus cross-field partners)', async () => {
+  const { prisma } = jest.requireMock('../../src/config/database');
+  await getSettings('t1');
+  prisma.aiRepSettings.update.mockClear();
+  await updateSettings('t1', 'u1', { paused: true });
+  expect(prisma.aiRepSettings.update.mock.calls[0][0].data).toEqual({ paused: true, updatedByUserId: 'u1' });
+  await updateSettings('t1', 'u1', { emailSteps: 2, stepGapDays: [0, 5] });
+  await updateSettings('t1', 'u1', { quietEnd: '17:00' });
+  expect(prisma.aiRepSettings.update.mock.calls[2][0].data).toEqual({ quietStart: '09:00', quietEnd: '17:00', updatedByUserId: 'u1' });
+  await updateSettings('t1', 'u1', { sendDays: [5, 1] });
+  expect(prisma.aiRepSettings.update.mock.calls[3][0].data).toEqual({ sendDays: [1, 5], updatedByUserId: 'u1' });
+});
+
+it('keeps stored knowledge that no longer parses when other fields are saved', async () => {
+  const legacy = { ...readyKnowledge, legacyField: 1 };
+  await getSettings('t1');
+  store.row = { ...store.row, enabled: true, knowledge: legacy };
+  const paused = await updateSettings('t1', 'u1', { paused: true });
+  expect(paused.paused).toBe(true);
+  await updateSettings('t1', 'u1', { maxPerTenantPerDay: 20 });
+  expect(store.row.knowledge).toEqual(legacy);
+});
+
 it('suggests products from active services, scoped to the tenant, max 20', async () => {
   serviceFindMany.mockResolvedValue([
     { name: ' Website design ', description: 'Fast sites', basePrice: 1200 },

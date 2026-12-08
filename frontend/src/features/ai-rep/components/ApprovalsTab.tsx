@@ -92,7 +92,7 @@ export function ApprovalsTab() {
   });
 
   if (pending.isLoading) return <TplLoading label="Loading drafts…" />;
-  if (pending.isError) {
+  if (pending.isError && !pending.data) {
     return (
       <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void pending.refetch()}>Try again</button>}>
         Could not load drafts. {errorText(pending.error)}
@@ -100,13 +100,27 @@ export function ApprovalsTab() {
     );
   }
   const rows = pending.data?.pages.flatMap((page) => page.rows) ?? [];
-  const more = pending.hasNextPage ? (
-    <div className="wtp-row">
-      <button type="button" className="btn soft sm" disabled={pending.isFetchingNextPage} onClick={() => void pending.fetchNextPage()}>
-        {pending.isFetchingNextPage ? "Loading…" : "Load more"}
-      </button>
-    </div>
+  const laterError = pending.isError && !pending.isFetching ? (
+    pending.isFetchNextPageError ? (
+      <TplAlert>Could not load more drafts. {errorText(pending.error)}</TplAlert>
+    ) : (
+      <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void pending.refetch()}>Try again</button>}>
+        Could not refresh drafts. {errorText(pending.error)}
+      </TplAlert>
+    )
   ) : null;
+  const more = (
+    <>
+      {laterError}
+      {pending.hasNextPage ? (
+        <div className="wtp-row">
+          <button type="button" className="btn soft sm" disabled={pending.isFetchingNextPage} onClick={() => void pending.fetchNextPage()}>
+            {pending.isFetchingNextPage ? "Loading…" : pending.isFetchNextPageError ? "Try loading more again" : "Load more"}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
   if (rows.length === 0) {
     return (
       <div className="wtp-stack">

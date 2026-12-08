@@ -74,7 +74,7 @@ export function LeadsTab() {
       </div>
       {list.isLoading ? (
         <TplLoading label="Loading leads…" />
-      ) : list.isError ? (
+      ) : list.isError && !list.data ? (
         <div className="wtp-pad">
           <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void list.refetch()}>Try again</button>}>
             Could not load leads. {errorText(list.error)}
@@ -128,10 +128,21 @@ export function LeadsTab() {
               </tbody>
             </table>
           </div>
+          {list.isError && !list.isFetching ? (
+            <div className="wtp-pad">
+              {list.isFetchNextPageError ? (
+                <TplAlert>Could not load more leads. {errorText(list.error)}</TplAlert>
+              ) : (
+                <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void list.refetch()}>Try again</button>}>
+                  Could not refresh leads. {errorText(list.error)}
+                </TplAlert>
+              )}
+            </div>
+          ) : null}
           {list.hasNextPage ? (
             <div className="wtp-pad wtp-row">
               <button type="button" className="btn soft sm" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-                {list.isFetchingNextPage ? "Loading…" : "Load more"}
+                {list.isFetchingNextPage ? "Loading…" : list.isFetchNextPageError ? "Try loading more again" : "Load more"}
               </button>
             </div>
           ) : null}

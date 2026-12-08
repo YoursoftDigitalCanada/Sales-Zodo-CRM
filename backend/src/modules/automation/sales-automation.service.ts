@@ -1,4 +1,5 @@
 import os from 'os';
+import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { eventBus } from '../../common/events/event-bus';
 import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
@@ -2000,6 +2001,11 @@ class SalesAutomationService {
     });
   }
 
+  // The key is per attempt, not per lead and trigger: a skipped enrolment (feature
+  // off, knowledge not ready, no owner) or a finished AI sequence must not use up
+  // the trigger for that lead. aiRepService.enroll is idempotent on its own: one
+  // enrollment per lead (unique key), "Already enrolled" for an open one, and a
+  // conditional reset for a finished one, so a repeated event never enrols twice.
   private async assignAiSalesRep(tenantId: string, leadId: string, eventName: string) {
     return this.runSideEffect(
       tenantId,
@@ -2013,6 +2019,7 @@ class SalesAutomationService {
         return { id: leadId, status: result?.enrolled ? 'enrolled' : 'skipped', reason: result?.reason };
       },
       { leadId },
+      `${this.idempotencyKey(tenantId, eventName, 'Lead', leadId, 'assign-ai-sales-rep')}:${randomUUID()}`,
     );
   }
 

@@ -145,4 +145,40 @@ describe('logEvent (QA)', () => {
     expect(activityCreate).toHaveBeenCalledTimes(20);
     expect(audit).toHaveBeenCalledTimes(20);
   });
+  // Round 2: re-verify T4-QA-1 and nearby shapes.
+  it('T4-QA-1: keeps the real eventType when only eventType is overridden, and keeps other caller keys', async () => {
+    await logEvent(enrollment, 'HANDOVER', 'Handed over', { metadata: { eventType: 'EMAIL_SENT', reason: 'pricing' } });
+    const meta = activityCreate.mock.calls[0][0].data.metadata;
+    expect(meta).toEqual({ eventType: 'HANDOVER', enrollmentId: 'e1', reason: 'pricing' });
+    // The AiRepEvent row keeps the caller metadata as given; its own type column is authoritative.
+    expect(eventCreate.mock.calls[0][0].data.type).toBe('HANDOVER');
+    expect(audit.mock.calls[0][1].details).toEqual({ eventType: 'HANDOVER', enrollmentId: 'e1' });
+  });
+
+  it('T4-QA-1: identity keys win even when the caller sets them to null or undefined', async () => {
+    await logEvent(enrollment, 'REPLY_RECEIVED', 'Reply', { metadata: { eventType: null, enrollmentId: undefined } });
+    const meta = activityCreate.mock.calls[0][0].data.metadata;
+    expect(meta.eventType).toBe('REPLY_RECEIVED');
+    expect(meta.enrollmentId).toBe('e1');
+  });
+
+  it('treats an explicit undefined metadata the same as no metadata', async () => {
+    await logEvent(enrollment, 'DRAFT_READY', 'Draft', { metadata: undefined, channel: 'EMAIL', emailId: 'm1' });
+    const data = eventCreate.mock.calls[0][0].data;
+    expect(data).toMatchObject({ channel: 'EMAIL', emailId: 'm1' });
+    expect(data.metadata).toBeUndefined();
+    expect(activityCreate.mock.calls[0][0].data.metadata).toEqual({ eventType: 'DRAFT_READY', enrollmentId: 'e1' });
+  });
+
+  it('does not mutate the caller metadata object', async () => {
+    const callerMeta = { eventType: 'X', step: 3 };
+    await logEvent(enrollment, 'EMAIL_SENT', 'Sent', { metadata: callerMeta });
+    expect(callerMeta).toEqual({ eventType: 'X', step: 3 });
+  });
+
+  it('rejects (and skips the audit) when the timeline write fails', async () => {
+    activityCreate.mockRejectedValue(new Error('timeline down'));
+    await expect(logEvent(enrollment, 'EMAIL_SENT', 'Sent')).rejects.toThrow('timeline down');
+    expect(audit).not.toHaveBeenCalled();
+  });
 });

@@ -84,4 +84,12 @@ run('logEvent against a real database', () => {
     const stored = await prisma.aiRepEvent.findUnique({ where: { id: ev.id } });
     expect(stored?.summary.length).toBe(50_000);
   });
+  it('T4-QA-1: the stored timeline entry keeps the real eventType and enrollmentId', async () => {
+    const enr = { id: enrollmentB, tenantId: tenantB, leadId: leadB, ownerUserId: userA };
+    await logEvent(enr, 'REPLY_RECEIVED', 'Reply T4-QA-1', { metadata: { eventType: 'EMAIL_SENT', enrollmentId: enrollmentA, note: 'x' } });
+    const act = await prisma.leadActivity.findFirst({ where: { leadId: leadB, type: 'AI_REP', title: 'Reply T4-QA-1' } });
+    expect(act?.metadata).toMatchObject({ eventType: 'REPLY_RECEIVED', enrollmentId: enrollmentB, note: 'x' });
+    const ev = await prisma.aiRepEvent.findFirst({ where: { tenantId: tenantB, summary: 'Reply T4-QA-1' } });
+    expect(ev).toMatchObject({ type: 'REPLY_RECEIVED', enrollmentId: enrollmentB, leadId: leadB });
+  });
 });

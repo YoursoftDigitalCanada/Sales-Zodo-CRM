@@ -18,6 +18,12 @@ export interface GuardSettings {
   maxPerLeadPerDay: number;
   maxPerTenantPerDay: number;
   allowPersonalEmails: boolean;
+  /**
+   * false = check everything but do not count a send against the tenant's
+   * daily limit (a pre-check before an email is written, which may become a
+   * draft or fail). Default true: call it that way right before sending.
+   */
+  consumeTenantLimit?: boolean;
 }
 
 export interface GuardEnrollment {
@@ -290,6 +296,7 @@ export async function check(
   }
 
   // 8. Per-tenant daily limit. Consumed only now, when a send is about to happen.
+  if (settings.consumeTenantLimit === false) return { ok: true };
   try {
     await consumeLimit('emails', `ai-rep:${enrollment.tenantId}`, settings.maxPerTenantPerDay);
   } catch (error) {

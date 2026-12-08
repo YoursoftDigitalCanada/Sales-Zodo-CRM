@@ -257,4 +257,63 @@ describeDb('AI Sales Rep engine against a real database (Task 7)', () => {
     expect(r).toEqual({ outcome: 'reply', detail: 'auto_replied' });
     expect(sendAsOwner).toHaveBeenCalled();
   });
+
+  // QA round 2 (re-verify T7-3): the per-run auto-answer cap and the classifier context.
+  async function questionEmail(leadEmail: string, at: string) {
+    return prisma.email.create({
+      data: {
+        tenantId: tenantA, fromAddress: leadEmail, toAddresses: [], subject: 'Q', bodyText: 'How long does it take?',
+        status: 'RECEIVED', receivedAt: new Date(at),
+      } as any,
+    });
+  }
+
+  it('re-enrolled: the cap still applies within the new run (2 answers this run -> the 3rd question is a handover)', async () => {
+    await enable({ maxPerLeadPerDay: 5 });
+    const lead = await makeLead({ status: 'CONTACTED' });
+    const en = await makeEnrollment(lead.id, { step: 1, startedAt: new Date('2026-12-08T00:00:00Z'), nextActionAt: new Date('2026-12-20T00:00:00Z') });
+    for (const d of ['2026-11-02T15:00:00Z', '2026-12-08T15:00:00Z', '2026-12-08T16:00:00Z']) {
+      await prisma.aiRepEvent.create({
+        data: { enrollmentId: en.id, tenantId: tenantA, leadId: lead.id, type: 'AUTO_REPLIED', summary: 'a', createdAt: new Date(d) },
+      });
+    }
+    await questionEmail(lead.email as string, '2026-12-09T12:00:00Z');
+    classifyReply.mockResolvedValue({ category: 'question', summary: 'How long', answer: { subject: 'Re: Q', body: '4 weeks' }, confident: true });
+    expect(await processEnrollment(en.id, NOW)).toEqual({ outcome: 'reply', detail: 'handover' });
+    expect(sendAsOwner).not.toHaveBeenCalled();
+    const row = await prisma.aiRepEnrollment.findUniqueOrThrow({ where: { id: en.id } });
+    expect(row.status).toBe('WAITING_HUMAN');
+    expect(row.pendingDraft).toMatchObject({ subject: 'Re: Q', kind: 'REPLY' });
+  });
+
+  it('re-enrolled: the classifier gets only this run\'s sent emails as context', async () => {
+    await enable({ maxPerLeadPerDay: 5 });
+    const lead = await makeLead({ status: 'CONTACTED' });
+    const en = await makeEnrollment(lead.id, { step: 1, startedAt: new Date('2026-12-08T00:00:00Z'), nextActionAt: new Date('2026-12-20T00:00:00Z') });
+    const mk = (subject: string) =>
+      prisma.email.create({ data: { tenantId: tenantA, fromAddress: 'owner@qa.local', toAddresses: [lead.email], subject, bodyText: subject, status: 'SENT' } as any });
+    const old = await mk('OLD RUN EMAIL');
+    const cur = await mk('THIS RUN EMAIL');
+    await prisma.aiRepEvent.create({ data: { enrollmentId: en.id, tenantId: tenantA, leadId: lead.id, type: 'EMAIL_SENT', summary: 'o', emailId: old.id, createdAt: new Date('2026-11-01T15:00:00Z') } });
+    await prisma.aiRepEvent.create({ data: { enrollmentId: en.id, tenantId: tenantA, leadId: lead.id, type: 'EMAIL_SENT', summary: 'c', emailId: cur.id, createdAt: new Date('2026-12-08T15:00:00Z') } });
+    await questionEmail(lead.email as string, '2026-12-09T12:00:00Z');
+    classifyReply.mockResolvedValue({ category: 'other', summary: 'x', answer: null, confident: false });
+    await processEnrollment(en.id, NOW);
+    const input = classifyReply.mock.calls[0][1] as { sent: { subject: string }[] };
+    expect(input.sent.map((s) => s.subject)).toEqual(['THIS RUN EMAIL']);
+  });
+
+  it('a run\'s own AUTO_REPLIED (real logEvent, DB createdAt) counts toward its cap: two questions answered, third handed over', async () => {
+    await enable({ maxPerLeadPerDay: 5 });
+    const lead = await makeLead({ status: 'CONTACTED' });
+    const en = await makeEnrollment(lead.id, { step: 1, startedAt: new Date('2026-12-08T00:00:00Z'), nextActionAt: new Date('2026-12-20T00:00:00Z') });
+    classifyReply.mockResolvedValue({ category: 'question', summary: 'q', answer: { subject: 'Re: Q', body: 'A' }, confident: true });
+    const results: string[] = [];
+    for (const at of ['2026-12-09T12:00:00Z', '2026-12-09T13:00:00Z', '2026-12-09T14:00:00Z']) {
+      await questionEmail(lead.email as string, at);
+      await prisma.aiRepEnrollment.update({ where: { id: en.id }, data: { status: 'ACTIVE' } });
+      results.push((await processEnrollment(en.id, NOW)).detail as string);
+    }
+    expect(results).toEqual(['auto_replied', 'auto_replied', 'handover']);
+  });
 });

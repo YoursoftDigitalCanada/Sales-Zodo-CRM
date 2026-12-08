@@ -551,7 +551,7 @@ Then run the full suites listed in the guide's "Commits and hand-over".
 - [x] Task 1 — Schema and migration
 - [x] Task 2 — Settings and knowledge
 - [x] Task 3 — Guard
-- [ ] Task 4 — Events and timeline helper
+- [x] Task 4 — Events and timeline helper
 - [ ] Task 5 — Replies
 - [ ] Task 6 — Writer
 - [ ] Task 7 — Engine

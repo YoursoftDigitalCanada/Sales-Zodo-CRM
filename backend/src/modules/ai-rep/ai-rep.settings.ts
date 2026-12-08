@@ -59,23 +59,43 @@ const settingsFields = {
   allowPersonalEmails: z.boolean(),
 };
 
+type CrossFields = { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] };
+type CrossIssue = { field: keyof CrossFields; message: string };
+
 /** Cross-field rules, applied to the complete (merged) settings. */
-function crossChecks(s: { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] }, ctx: z.RefinementCtx) {
-  if (s.stepGapDays.length !== s.emailSteps) {
-    ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'must have one value per email' });
-  }
-  if (s.stepGapDays[0] !== 0) ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'first value must be 0' });
+function crossIssues(s: CrossFields): CrossIssue[] {
+  const issues: CrossIssue[] = [];
+  if (s.stepGapDays.length !== s.emailSteps) issues.push({ field: 'stepGapDays', message: 'must have one value per email' });
+  if (s.stepGapDays[0] !== 0) issues.push({ field: 'stepGapDays', message: 'first value must be 0' });
   for (let i = 1; i < s.stepGapDays.length; i++) {
     if (s.stepGapDays[i] <= s.stepGapDays[i - 1]) {
-      ctx.addIssue({ code: 'custom', path: ['stepGapDays'], message: 'must be ascending' });
+      issues.push({ field: 'stepGapDays', message: 'must be ascending' });
       break;
     }
   }
-  if (s.quietStart >= s.quietEnd) ctx.addIssue({ code: 'custom', path: ['quietStart'], message: 'must be earlier than quietEnd' });
-  if (new Set(s.sendDays).size !== s.sendDays.length) ctx.addIssue({ code: 'custom', path: ['sendDays'], message: 'must not repeat a day' });
+  if (s.quietStart >= s.quietEnd) issues.push({ field: 'quietStart', message: 'must be earlier than quietEnd' });
+  if (new Set(s.sendDays).size !== s.sendDays.length) issues.push({ field: 'sendDays', message: 'must not repeat a day' });
+  return issues;
 }
 
-export const settingsSchema = z.object(settingsFields).strict().superRefine(crossChecks);
+/**
+ * Fields that are checked against each other. A save that changes one of them
+ * also writes the others in its group, so the stored pair always passed the
+ * cross-field rules together, even when two saves run at the same time.
+ */
+const FIELD_GROUPS: Record<string, readonly string[]> = {
+  emailSteps: ['emailSteps', 'stepGapDays'],
+  stepGapDays: ['emailSteps', 'stepGapDays'],
+  quietStart: ['quietStart', 'quietEnd'],
+  quietEnd: ['quietStart', 'quietEnd'],
+};
+
+export const settingsSchema = z
+  .object(settingsFields)
+  .strict()
+  .superRefine((s, ctx) => {
+    for (const issue of crossIssues(s)) ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
+  });
 export const settingsUpdateSchema = z.object(settingsFields).partial().strict();
 
 export type AiRepSettingsValues = z.infer<typeof settingsSchema>;
@@ -121,6 +141,11 @@ function normaliseKnowledge(raw: unknown): AiRepKnowledge {
   return (parsed.success ? parsed.data : knowledgeSchema.parse({})) as AiRepKnowledge;
 }
 
+/** A stored JSON number list, or an empty list when it is not one. */
+function numberList(raw: unknown): number[] {
+  return Array.isArray(raw) && raw.every((v) => typeof v === 'number') ? (raw as number[]) : [];
+}
+
 function present<T extends { knowledge: unknown }>(row: T) {
   const knowledge = normaliseKnowledge(row.knowledge);
   return { ...row, knowledge };
@@ -147,6 +172,10 @@ export async function updateSettings(tenantId: string, userId: string | null, in
   const patch = parsedInput.data;
 
   const current = await getSettings(tenantId);
+  // `merged` is only used to check the result of this save. The write below
+  // contains just the fields this request changed, so a save that runs at the
+  // same time (for example "Pause everything") is never overwritten with the
+  // value this request happened to read.
   const merged = {
     enabled: current.enabled,
     paused: current.paused,
@@ -154,27 +183,45 @@ export async function updateSettings(tenantId: string, userId: string | null, in
     autoAssignNewLeads: current.autoAssignNewLeads,
     knowledge: current.knowledge,
     emailSteps: current.emailSteps,
-    stepGapDays: current.stepGapDays,
+    stepGapDays: numberList(current.stepGapDays),
     quietStart: current.quietStart,
     quietEnd: current.quietEnd,
-    sendDays: current.sendDays,
+    sendDays: numberList(current.sendDays),
     maxPerLeadPerDay: current.maxPerLeadPerDay,
     maxPerTenantPerDay: current.maxPerTenantPerDay,
     allowPersonalEmails: current.allowPersonalEmails,
     ...patch,
   };
-  const full = settingsSchema.safeParse(merged);
-  if (!full.success) throw new BadRequestError(issueText(full.error));
-  const next = full.data;
 
-  if (next.enabled) {
-    const missing = knowledgeMissing(next.knowledge);
+  // Fields this save writes: the patched ones plus their cross-field partners.
+  const written = new Set<string>();
+  for (const key of Object.keys(patch)) {
+    for (const field of FIELD_GROUPS[key] ?? [key]) written.add(field);
+  }
+
+  // Cross-field rules are checked on the merged result, but only for fields
+  // this save writes: a problem in a stored value that is not being changed
+  // must never block an unrelated save such as "Pause everything".
+  const issues = crossIssues(merged).filter((i) => written.has(i.field));
+  if (issues.length) throw new BadRequestError(issues.map((i) => `${i.field}: ${i.message}`).join('; '));
+
+  // The ready rule applies when this save switches the feature on, or changes
+  // the knowledge of a feature that is (or will be) on. Pausing, switching off
+  // and other settings saves are never blocked by it.
+  const enabling = patch.enabled === true;
+  const changingKnowledge = patch.knowledge !== undefined && merged.enabled;
+  if (enabling || changingKnowledge) {
+    const missing = knowledgeMissing(merged.knowledge);
     if (missing.length) {
       throw new BadRequestError(`Fill in the business knowledge before switching AI Sales Rep on. Still missing: ${missing.join(', ')}.`);
     }
   }
 
-  const data = { ...next, sendDays: [...next.sendDays].sort((a, b) => a - b), updatedByUserId: userId };
+  const data: Record<string, unknown> = { updatedByUserId: userId };
+  for (const field of written) data[field] = merged[field as keyof typeof merged];
+  if (written.has('sendDays')) data.sendDays = [...merged.sendDays].sort((a, b) => a - b);
+  // Stored knowledge is written only when this save sends new knowledge, so
+  // stored knowledge that no longer parses is never silently replaced.
   const saved = await prisma.aiRepSettings.update({ where: { tenantId }, data });
   return present(saved);
 }

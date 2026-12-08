@@ -58,7 +58,9 @@ export async function findNewReplies(enrollment: ReplyEnrollment, lead: ReplyLea
       OR: [{ receivedAt: { gt: since } }, { receivedAt: null, createdAt: { gt: since } }],
     },
     select: { id: true, subject: true, bodyText: true, receivedAt: true, createdAt: true },
-    orderBy: { createdAt: 'desc' },
+    // Sort on the same time the filter uses (receivedAt, else createdAt), so a
+    // backlog synced after a newer mail cannot push the newest reply past the limit.
+    orderBy: [{ receivedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     take: MAX_FOUND,
   });
   return rows

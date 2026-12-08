@@ -549,7 +549,7 @@ Then run the full suites listed in the guide's "Commits and hand-over".
 ## Progress
 
 - [x] Task 1 — Schema and migration
-- [ ] Task 2 — Settings and knowledge
+- [x] Task 2 — Settings and knowledge
 - [ ] Task 3 — Guard
 - [ ] Task 4 — Events and timeline helper
 - [ ] Task 5 — Replies

@@ -1,0 +1,65 @@
+// Shared types and constants for the AI Sales Rep.
+
+export interface AiRepProduct {
+  name: string;
+  description: string;
+  idealFor?: string;
+  price?: string;
+  benefits?: string[];
+}
+
+export interface AiRepKnowledge {
+  pitch: string;
+  products: AiRepProduct[];
+  offers?: string[];
+  faqs?: Array<{ question: string; answer: string }>;
+  objections?: Array<{ objection: string; answer: string }>;
+  callToAction: string;
+  bookingLink?: string;
+  tone?: 'friendly' | 'formal';
+  neverSay?: string[];
+}
+
+export const AI_REP_MODES = ['APPROVE_FIRST', 'AUTOPILOT'] as const;
+export type AiRepMode = (typeof AI_REP_MODES)[number];
+
+export const ENROLLMENT_STATUSES = ['PENDING_APPROVAL', 'ACTIVE', 'PAUSED', 'WAITING_HUMAN', 'COMPLETED', 'STOPPED'] as const;
+export type AiRepStatus = (typeof ENROLLMENT_STATUSES)[number];
+
+export const OUTCOMES = ['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'UNREACHABLE', 'TAKEN_OVER'] as const;
+export type AiRepOutcome = (typeof OUTCOMES)[number];
+
+export const EVENT_TYPES = [
+  'ENROLLED',
+  'PRODUCT_CHOSEN',
+  'DRAFT_READY',
+  'DRAFT_APPROVED',
+  'EMAIL_SENT',
+  'REPLY_RECEIVED',
+  'AUTO_REPLIED',
+  'HANDOVER',
+  'RESCHEDULED',
+  'PAUSED',
+  'RESUMED',
+  'STOPPED',
+  'COMPLETED',
+  'TAKEN_OVER',
+  'SKIPPED',
+  'ERROR',
+] as const;
+export type AiRepEventType = (typeof EVENT_TYPES)[number];
+
+export const REPLY_CATEGORIES = [
+  'interested',
+  'question',
+  'meeting_request',
+  'not_interested',
+  'unsubscribe',
+  'out_of_office',
+  'wrong_person',
+  'other',
+] as const;
+export type AiRepReplyCategory = (typeof REPLY_CATEGORIES)[number];
+
+/** Lead statuses that end AI outreach. */
+export const CLOSED_LEAD_STATUSES = ['WON', 'LOST', 'DUPLICATE', 'UNQUALIFIED', 'OUT_OF_SERVICE_AREA'] as const;

@@ -88,7 +88,7 @@ const LEAD_SELECT = {
 const numberArray = (value: unknown, fallback: number[]): number[] =>
   Array.isArray(value) && value.every((v) => typeof v === 'number') ? (value as number[]) : fallback;
 
-function guardSettings(settings: Settings): GuardSettings {
+export function guardSettings(settings: Settings): GuardSettings {
   return {
     enabled: settings.enabled,
     paused: settings.paused,
@@ -339,7 +339,7 @@ async function handleReplies(
 }
 
 /** When the email after `sentCount` emails is due; after the last one, the last gap again so the close can happen. */
-function nextStepTime(settings: Settings, sentCount: number, now: Date): Date {
+export function nextStepTime(settings: Settings, sentCount: number, now: Date): Date {
   const gaps = numberArray(settings.stepGapDays, [0, 3, 7, 12]);
   let days: number;
   if (sentCount < settings.emailSteps && sentCount < gaps.length) {

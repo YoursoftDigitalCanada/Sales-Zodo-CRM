@@ -1,0 +1,515 @@
+// The AI Sales Rep service: enrol leads, approve a draft, pause / resume / stop /
+// take over, and the read side (overview, list, one lead). The engine does the
+// scheduled work; this file is what the API, auto-assign and the automation
+// action call. Every query carries tenantId; non-admin callers pass `leadWhere`
+// so they only see and act on leads they can access.
+
+import { Prisma } from '@prisma/client';
+import { prisma } from '../../config/database';
+import { eventBus } from '../../common/events/event-bus';
+import { logger } from '../../common/utils/logger';
+import { BadRequestError, ConflictError, NotFoundError } from '../../common/errors/HttpErrors';
+import { mergeWhereWithAccess } from '../../common/access/data-access';
+import { logEvent } from './ai-rep.events';
+import { guardSettings, nextStepTime } from './ai-rep.engine';
+import { addWorkingDays, check, resolveTimeZone } from './ai-rep.guard';
+import { getSettings, knowledgeMissing } from './ai-rep.settings';
+import { AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
+import { sendAsOwner } from './ai-rep.writer';
+
+const DAY = 24 * 60 * 60_000;
+const LEASE_MS = 5 * 60_000;
+const MAX_ENROLL_BATCH = 200;
+const MAX_LIST_LIMIT = 100;
+const DEFAULT_LIST_LIMIT = 25;
+const MAX_SEARCH_LEADS = 500;
+const MAX_EVENTS_FOR_LEAD = 50;
+const LATEST_EVENTS = 20;
+const HUMAN_ANSWER_PAUSE_WORKING_DAYS = 2;
+
+/** Who is calling. `leadWhere` is `access.leadWhere()` for users who do not see every lead. */
+export interface ServiceActor {
+  userId: string | null;
+  leadWhere?: Prisma.LeadWhereInput;
+}
+
+export interface EnrollOptions extends ServiceActor {
+  /** Auto-assign and automation: no person to fall back on when the lead has no owner. */
+  system?: boolean;
+}
+
+export interface EnrollResult {
+  leadId: string;
+  enrolled: boolean;
+  enrollmentId?: string;
+  reason?: string;
+}
+
+type Enrollment = Prisma.AiRepEnrollmentGetPayload<Record<string, never>>;
+
+const REENROLLABLE: AiRepStatus[] = ['STOPPED', 'COMPLETED'];
+const OPEN_STATUSES: AiRepStatus[] = ['PENDING_APPROVAL', 'ACTIVE', 'PAUSED', 'WAITING_HUMAN'];
+
+const leadAccessWhere = (tenantId: string, id: string, leadWhere?: Prisma.LeadWhereInput) =>
+  mergeWhereWithAccess<Prisma.LeadWhereInput>({ id, tenantId }, leadWhere as Record<string, unknown> | undefined);
+
+const leadNameOf = (lead: { firstName?: string | null; lastName?: string | null; companyName?: string | null }) =>
+  [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim() || lead.companyName || 'the lead';
+
+/** One place that changes an enrollment from here; it always clears the lease. */
+async function save(enrollment: Enrollment, data: Prisma.AiRepEnrollmentUpdateManyMutationInput): Promise<void> {
+  const patch: Prisma.AiRepEnrollmentUpdateManyMutationInput = { ...data, leaseUntil: null };
+  await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: patch });
+  Object.assign(enrollment, patch);
+}
+
+async function loadEnrollment(tenantId: string, id: string, actor: ServiceActor): Promise<Enrollment> {
+  const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id, tenantId } });
+  if (!enrollment) throw new NotFoundError('Enrollment not found');
+  if (actor.leadWhere) {
+    const visible = await prisma.lead.findFirst({
+      where: leadAccessWhere(tenantId, enrollment.leadId, actor.leadWhere),
+      select: { id: true },
+    });
+    if (!visible) throw new NotFoundError('Enrollment not found');
+  }
+  return enrollment;
+}
+
+/** Lead ids the actor may see, among leads that have an enrollment. null = no restriction. */
+async function visibleLeadIds(tenantId: string, actor: ServiceActor): Promise<string[] | null> {
+  if (!actor.leadWhere || Object.keys(actor.leadWhere).length === 0) return null;
+  const enrolled = await prisma.aiRepEnrollment.findMany({ where: { tenantId }, select: { leadId: true } });
+  if (!enrolled.length) return [];
+  const leads = await prisma.lead.findMany({
+    where: mergeWhereWithAccess<Prisma.LeadWhereInput>(
+      { tenantId, id: { in: enrolled.map((e) => e.leadId) } },
+      actor.leadWhere as Record<string, unknown>,
+    ),
+    select: { id: true },
+  });
+  return leads.map((l) => l.id);
+}
+
+async function resolveOwner(
+  tenantId: string,
+  lead: { assignedTo?: { id: string; userId: string } | null },
+  options: EnrollOptions,
+): Promise<{ userId: string; employeeId: string | null } | null> {
+  if (lead.assignedTo?.userId) return { userId: lead.assignedTo.userId, employeeId: lead.assignedTo.id };
+  if (options.system || !options.userId) return null;
+  const employee = await prisma.employee.findFirst({ where: { tenantId, userId: options.userId }, select: { id: true } });
+  return { userId: options.userId, employeeId: employee?.id ?? null };
+}
+
+/**
+ * Enrol leads. Per lead the answer is "enrolled" or "skipped" with a plain reason.
+ * Used by POST /enrollments, auto-assign and the automation action.
+ */
+async function enroll(tenantId: string, leadIds: string[], options: EnrollOptions): Promise<EnrollResult[]> {
+  const ids = Array.from(new Set(leadIds.filter((id) => typeof id === 'string' && id)));
+  if (ids.length === 0) throw new BadRequestError('Choose at least one lead');
+  if (ids.length > MAX_ENROLL_BATCH) throw new BadRequestError(`You can assign at most ${MAX_ENROLL_BATCH} leads at a time`);
+
+  const skipAll = (reason: string): EnrollResult[] => ids.map((leadId) => ({ leadId, enrolled: false, reason }));
+
+  const settings = await getSettings(tenantId);
+  if (!settings.enabled) return skipAll('AI Sales Rep is switched off');
+  const missing = knowledgeMissing(settings.knowledge);
+  if (missing.length) return skipAll(`Business knowledge is not ready (missing: ${missing.join(', ')})`);
+
+  const leads = await prisma.lead.findMany({
+    where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId, id: { in: ids } }, options.leadWhere as Record<string, unknown> | undefined),
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      companyName: true,
+      email: true,
+      status: true,
+      doNotContact: true,
+      assignedTo: { select: { id: true, userId: true } },
+    },
+  });
+  const byId = new Map(leads.map((l) => [l.id, l]));
+  const existing = await prisma.aiRepEnrollment.findMany({ where: { tenantId, leadId: { in: ids } } });
+  const existingByLead = new Map(existing.map((e) => [e.leadId, e]));
+  const now = new Date();
+
+  const results: EnrollResult[] = [];
+  for (const leadId of ids) {
+    const skip = (reason: string) => results.push({ leadId, enrolled: false, reason });
+    const lead = byId.get(leadId);
+    if (!lead) { skip('Lead not found'); continue; }
+    if (!lead.email || !lead.email.trim()) { skip('Lead has no email address'); continue; }
+    if (lead.doNotContact) { skip('Lead is marked do not contact'); continue; }
+    if ((CLOSED_LEAD_STATUSES as readonly string[]).includes(String(lead.status))) {
+      skip(`Lead status is ${String(lead.status)}`);
+      continue;
+    }
+    const current = existingByLead.get(leadId);
+    if (current && !REENROLLABLE.includes(current.status as AiRepStatus)) { skip('Already enrolled'); continue; }
+    if (current && current.outcome === 'OPTED_OUT') { skip('Lead opted out of emails'); continue; }
+
+    const owner = await resolveOwner(tenantId, lead, options);
+    if (!owner) { skip('Lead has no owner'); continue; }
+
+    const fields = {
+      status: 'ACTIVE',
+      ownerUserId: owner.userId,
+      ownerEmployeeId: owner.employeeId,
+      enrolledByUserId: options.userId,
+      product: null,
+      productReason: null,
+      step: 0,
+      nextActionType: 'EMAIL',
+      nextActionAt: now,
+      lastActionAt: null,
+      lastInboundAt: null,
+      pendingDraft: Prisma.DbNull,
+      outcome: null,
+      stopReason: null,
+      failureCount: 0,
+      leaseUntil: null,
+      startedAt: now,
+      endedAt: null,
+    };
+
+    let enrollment: Enrollment | null = null;
+    try {
+      if (current) {
+        const reset = await prisma.aiRepEnrollment.updateMany({
+          where: { id: current.id, tenantId, status: { in: REENROLLABLE } },
+          data: fields,
+        });
+        if (reset.count === 0) { skip('Already enrolled'); continue; }
+        enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: current.id, tenantId } });
+      } else {
+        enrollment = await prisma.aiRepEnrollment.create({
+          data: { ...fields, tenantId, leadId, pendingDraft: undefined },
+        });
+      }
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'P2002') { skip('Already enrolled'); continue; }
+      throw error;
+    }
+    if (!enrollment) { skip('Already enrolled'); continue; }
+
+    await logEvent(enrollment, 'ENROLLED', `AI Sales Rep started working on ${leadNameOf(lead)}`, {
+      metadata: { reenrolled: Boolean(current), enrolledByUserId: options.userId },
+    });
+    results.push({ leadId, enrolled: true, enrollmentId: enrollment.id });
+  }
+  return results;
+}
+
+interface PendingDraft {
+  subject?: string;
+  bodyText?: string;
+  kind?: string;
+}
+
+/** Send the pending draft (optionally edited) after the guard says go. */
+async function approve(
+  tenantId: string,
+  id: string,
+  edits: { subject?: string; body?: string } | undefined,
+  actor: ServiceActor,
+) {
+  const enrollment = await loadEnrollment(tenantId, id, actor);
+  const draft = (enrollment.pendingDraft || null) as PendingDraft | null;
+  if (!draft || !['PENDING_APPROVAL', 'WAITING_HUMAN'].includes(enrollment.status)) {
+    throw new BadRequestError('There is no draft waiting for approval');
+  }
+  const subject = (edits?.subject ?? draft.subject ?? '').trim();
+  const bodyText = (edits?.body ?? draft.bodyText ?? '').trim();
+  if (!subject || !bodyText) throw new BadRequestError('The email needs a subject and a body');
+
+  const settings = await getSettings(tenantId);
+  const lead = await prisma.lead.findFirst({
+    where: { id: enrollment.leadId, tenantId },
+    select: { id: true, firstName: true, lastName: true, companyName: true, email: true, timezone: true, doNotContact: true },
+  });
+  if (!lead) throw new NotFoundError('Lead not found');
+  if (!lead.email) throw new BadRequestError('Lead has no email address');
+
+  // Claim the row so a double click or the worker cannot send the same draft twice.
+  const now = new Date();
+  const claim = await prisma.aiRepEnrollment.updateMany({
+    where: {
+      id: enrollment.id,
+      tenantId,
+      status: enrollment.status,
+      OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }],
+    },
+    data: { leaseUntil: new Date(now.getTime() + LEASE_MS) },
+  });
+  if (claim.count === 0) throw new ConflictError('This lead is being processed. Try again in a moment.');
+
+  try {
+    const guard = await check(guardSettings(settings), enrollment, lead, now);
+    if (!guard.ok) {
+      if ('block' in guard) throw new BadRequestError(`Cannot send: ${guard.reason}`);
+      throw new BadRequestError('Cannot send right now: the AI Sales Rep is paused, outside sending hours, or at its daily limit. Try again later.');
+    }
+
+    await logEvent(enrollment, 'DRAFT_APPROVED', `Draft to ${leadNameOf(lead)} approved`, { channel: 'EMAIL', metadata: { approvedByUserId: actor.userId, edited: Boolean(edits) } });
+    const sent = await sendAsOwner(enrollment, lead, { subject, bodyText });
+
+    if (draft.kind === 'REPLY') {
+      const timeZone = await resolveTimeZone(tenantId, lead);
+      const earliest = addWorkingDays(now, HUMAN_ANSWER_PAUSE_WORKING_DAYS, guardSettings(settings), timeZone);
+      const next = enrollment.nextActionAt && enrollment.nextActionAt.getTime() > earliest.getTime() ? enrollment.nextActionAt : earliest;
+      await save(enrollment, {
+        status: enrollment.outcome === 'INTERESTED' ? 'WAITING_HUMAN' : 'ACTIVE',
+        pendingDraft: Prisma.DbNull,
+        lastActionAt: now,
+        nextActionAt: next,
+        failureCount: 0,
+      });
+      await logEvent(enrollment, 'AUTO_REPLIED', `Reply to ${leadNameOf(lead)} sent: ${subject}`, { channel: 'EMAIL', emailId: sent.id });
+    } else {
+      const stepNumber = enrollment.step + 1;
+      await save(enrollment, {
+        status: 'ACTIVE',
+        pendingDraft: Prisma.DbNull,
+        step: stepNumber,
+        lastActionAt: now,
+        nextActionAt: nextStepTime(settings as Parameters<typeof nextStepTime>[0], stepNumber, now),
+        failureCount: 0,
+      });
+      await logEvent(enrollment, 'EMAIL_SENT', `AI Sales Rep sent email ${stepNumber} of ${settings.emailSteps} to ${leadNameOf(lead)}: ${subject}`, {
+        channel: 'EMAIL',
+        emailId: sent.id,
+        metadata: { step: stepNumber, subject },
+      });
+      await prisma.lead.updateMany({ where: { id: lead.id, tenantId, status: 'NEW' }, data: { status: 'CONTACTED' } });
+    }
+    return enrollment;
+  } catch (error) {
+    // Nothing was saved on a failed send: give the lease back so the user can retry.
+    await prisma.aiRepEnrollment
+      .updateMany({ where: { id: enrollment.id, tenantId, leaseUntil: { not: null } }, data: { leaseUntil: null } })
+      .catch(() => undefined);
+    throw error;
+  }
+}
+
+async function pause(tenantId: string, id: string, actor: ServiceActor) {
+  const enrollment = await loadEnrollment(tenantId, id, actor);
+  if (!OPEN_STATUSES.includes(enrollment.status as AiRepStatus) || enrollment.status === 'PAUSED') {
+    throw new BadRequestError('Only a lead being worked on can be paused');
+  }
+  await save(enrollment, { status: 'PAUSED', stopReason: 'Paused by a user' });
+  await logEvent(enrollment, 'PAUSED', 'AI Sales Rep paused for this lead', { metadata: { byUserId: actor.userId } });
+  return enrollment;
+}
+
+async function resume(tenantId: string, id: string, actor: ServiceActor) {
+  const enrollment = await loadEnrollment(tenantId, id, actor);
+  if (enrollment.status !== 'PAUSED') throw new BadRequestError('Only a paused lead can be resumed');
+  const draft = (enrollment.pendingDraft || null) as PendingDraft | null;
+  let status: AiRepStatus = 'ACTIVE';
+  if (draft?.kind === 'REPLY' || enrollment.outcome === 'INTERESTED') status = 'WAITING_HUMAN';
+  else if (draft) status = 'PENDING_APPROVAL';
+  const now = new Date();
+  const due = !enrollment.nextActionAt || enrollment.nextActionAt.getTime() < now.getTime();
+  await save(enrollment, { status, stopReason: null, failureCount: 0, ...(status === 'ACTIVE' && due ? { nextActionAt: now } : {}) });
+  await logEvent(enrollment, 'RESUMED', 'AI Sales Rep resumed for this lead', { metadata: { byUserId: actor.userId } });
+  return enrollment;
+}
+
+async function endByUser(
+  tenantId: string,
+  id: string,
+  actor: ServiceActor,
+  kind: { event: 'STOPPED' | 'TAKEN_OVER'; reason: string; summary: string; outcome?: 'TAKEN_OVER' },
+) {
+  const enrollment = await loadEnrollment(tenantId, id, actor);
+  if (REENROLLABLE.includes(enrollment.status as AiRepStatus)) throw new BadRequestError('This lead is already finished');
+  await save(enrollment, {
+    status: 'STOPPED',
+    stopReason: kind.reason,
+    endedAt: new Date(),
+    nextActionAt: null,
+    pendingDraft: Prisma.DbNull,
+    ...(kind.outcome ? { outcome: kind.outcome } : {}),
+  });
+  await logEvent(enrollment, kind.event, kind.summary, { metadata: { byUserId: actor.userId } });
+  return enrollment;
+}
+
+const stop = (tenantId: string, id: string, actor: ServiceActor) =>
+  endByUser(tenantId, id, actor, { event: 'STOPPED', reason: 'Stopped by a user', summary: 'AI Sales Rep stopped by a user' });
+
+const takeover = (tenantId: string, id: string, actor: ServiceActor) =>
+  endByUser(tenantId, id, actor, {
+    event: 'TAKEN_OVER',
+    reason: 'A person took over this lead',
+    summary: 'A person took over this lead from the AI Sales Rep',
+    outcome: 'TAKEN_OVER',
+  });
+
+async function setPausedAll(tenantId: string, userId: string | null, paused: boolean) {
+  await getSettings(tenantId);
+  await prisma.aiRepSettings.update({ where: { tenantId }, data: { paused, updatedByUserId: userId } });
+  return getSettings(tenantId);
+}
+
+const pauseAll = (tenantId: string, userId: string | null) => setPausedAll(tenantId, userId, true);
+const resumeAll = (tenantId: string, userId: string | null) => setPausedAll(tenantId, userId, false);
+
+async function overview(tenantId: string, actor: ServiceActor) {
+  const ids = await visibleLeadIds(tenantId, actor);
+  const leadFilter = ids ? { leadId: { in: ids } } : {};
+  const now = Date.now();
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const weekAgo = new Date(now - 7 * DAY);
+  const sentTypes = ['EMAIL_SENT', 'AUTO_REPLIED'];
+
+  const [grouped, sentToday, sentWeek, repliesWeek, interested, pendingApprovals, latest] = await Promise.all([
+    prisma.aiRepEnrollment.groupBy({ by: ['status'], where: { tenantId, ...leadFilter }, _count: { _all: true } }),
+    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: { in: sentTypes }, createdAt: { gte: startOfToday } } }),
+    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: { in: sentTypes }, createdAt: { gte: weekAgo } } }),
+    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: 'REPLY_RECEIVED', createdAt: { gte: weekAgo } } }),
+    prisma.aiRepEnrollment.count({ where: { tenantId, ...leadFilter, outcome: 'INTERESTED' } }),
+    prisma.aiRepEnrollment.count({ where: { tenantId, ...leadFilter, status: 'PENDING_APPROVAL' } }),
+    prisma.aiRepEvent.findMany({
+      where: { tenantId, ...leadFilter },
+      orderBy: { createdAt: 'desc' },
+      take: LATEST_EVENTS,
+      select: { id: true, enrollmentId: true, leadId: true, type: true, summary: true, createdAt: true },
+    }),
+  ]);
+
+  const counts: Record<string, number> = {};
+  for (const row of grouped) counts[row.status] = row._count._all;
+  return {
+    counts,
+    emailsSentToday: sentToday,
+    emailsSent7Days: sentWeek,
+    replies7Days: repliesWeek,
+    interested,
+    pendingApprovals,
+    latestEvents: latest,
+  };
+}
+
+interface ListParams {
+  status?: string;
+  q?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+async function list(tenantId: string, params: ListParams, actor: ServiceActor) {
+  const limit = Math.min(Math.max(Math.floor(params.limit || DEFAULT_LIST_LIMIT), 1), MAX_LIST_LIMIT);
+  const where: Prisma.AiRepEnrollmentWhereInput = { tenantId };
+  if (params.status) where.status = params.status;
+
+  let allowed = await visibleLeadIds(tenantId, actor);
+  const q = (params.q || '').trim();
+  if (q) {
+    const matches = await prisma.lead.findMany({
+      where: {
+        tenantId,
+        ...(allowed ? { id: { in: allowed } } : {}),
+        OR: [
+          { firstName: { contains: q, mode: 'insensitive' } },
+          { lastName: { contains: q, mode: 'insensitive' } },
+          { companyName: { contains: q, mode: 'insensitive' } },
+          { email: { contains: q, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true },
+      take: MAX_SEARCH_LEADS,
+    });
+    allowed = matches.map((m) => m.id);
+  }
+  if (allowed) where.leadId = { in: allowed };
+
+  const rows = await prisma.aiRepEnrollment.findMany({
+    where,
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    take: limit + 1,
+    ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+  });
+  const page = rows.slice(0, limit);
+  const leads = await prisma.lead.findMany({
+    where: { tenantId, id: { in: page.map((r) => r.leadId) } },
+    select: { id: true, firstName: true, lastName: true, companyName: true, email: true },
+  });
+  const leadById = new Map(leads.map((l) => [l.id, l]));
+  const settings = await getSettings(tenantId);
+  return {
+    items: page.map((row) => {
+      const lead = leadById.get(row.leadId);
+      return {
+        ...row,
+        emailSteps: settings.emailSteps,
+        lead: lead
+          ? { id: lead.id, name: leadNameOf(lead), companyName: lead.companyName, email: lead.email }
+          : null,
+      };
+    }),
+    nextCursor: rows.length > limit ? page[page.length - 1].id : null,
+  };
+}
+
+/** The enrollment for one lead (or null) and its events. */
+async function forLead(tenantId: string, leadId: string, actor: ServiceActor) {
+  const lead = await prisma.lead.findFirst({ where: leadAccessWhere(tenantId, leadId, actor.leadWhere), select: { id: true } });
+  if (!lead) throw new NotFoundError('Lead not found');
+  const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, leadId } });
+  if (!enrollment) return { enrollment: null, events: [] };
+  const events = await prisma.aiRepEvent.findMany({
+    where: { tenantId, enrollmentId: enrollment.id },
+    orderBy: { createdAt: 'desc' },
+    take: MAX_EVENTS_FOR_LEAD,
+  });
+  return { enrollment, events };
+}
+
+let initialized = false;
+
+/** Auto-assign: enrol every new lead when the tenant switched on "auto assign new leads". */
+function initializeAutomation(): void {
+  if (initialized) return;
+  initialized = true;
+  eventBus.on(
+    'lead.created',
+    async (event) => {
+      try {
+        // Read, never create: a tenant that never used the feature must not get a row.
+        const row = await prisma.aiRepSettings.findUnique({
+          where: { tenantId: event.tenantId },
+          select: { enabled: true, autoAssignNewLeads: true },
+        });
+        if (!row?.enabled || !row.autoAssignNewLeads) return;
+        const [result] = await enroll(event.tenantId, [event.leadId], { userId: null, system: true });
+        if (result && !result.enrolled) {
+          logger.info('[AI Rep] auto-assign skipped a lead', { leadId: event.leadId, reason: result.reason });
+        }
+      } catch (error) {
+        logger.warn('[AI Rep] auto-assign failed', { leadId: event.leadId, error: (error as Error).message });
+      }
+    },
+    'ai-rep.auto-assign',
+  );
+}
+
+export const aiRepService = {
+  enroll,
+  approve,
+  pause,
+  resume,
+  stop,
+  takeover,
+  overview,
+  list,
+  forLead,
+  pauseAll,
+  resumeAll,
+  initializeAutomation,
+};

@@ -42,7 +42,11 @@ const mockDb = {
   employee: { findMany: jest.fn() },
 };
 
+const mockAiRepEnroll = jest.fn();
 jest.mock('../../src/config/database', () => ({ prisma: mockDb }));
+jest.mock('../../src/modules/ai-rep/ai-rep.service', () => ({
+  aiRepService: { enroll: (...args: unknown[]) => mockAiRepEnroll(...args) },
+}));
 jest.mock('../../src/common/events/domain-event-outbox.service', () => ({
   domainEventOutbox: { enqueue: jest.fn().mockResolvedValue(undefined) },
 }));
@@ -304,6 +308,35 @@ describe('SalesAutomationService', () => {
       where: { id: 'lead-1', tenantId: 'tenant-1' },
       data: { leadScore: 12, leadScoreScale: 100 },
     });
+  });
+
+  it('assign_ai_sales_rep on lead.created enrols the lead through the AI Rep service', async () => {
+    mockAiRepEnroll.mockResolvedValue([{ leadId: 'lead-1', enrolled: true, enrollmentId: 'enr-1' }]);
+    mockDb.salesAutomationRule.findMany.mockResolvedValueOnce([
+      { id: 'rule-ai-rep', conditions: {}, actions: ['assign_ai_sales_rep'], runOncePerEntity: false },
+    ]);
+
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-1', {
+      tenantId: 'tenant-1',
+      leadId: 'lead-1',
+      leadName: 'Acme Account',
+      ownerId: 'employee-1',
+      ownerUserId: 'user-1',
+    });
+
+    expect(mockAiRepEnroll).toHaveBeenCalledTimes(1);
+    expect(mockAiRepEnroll).toHaveBeenCalledWith('tenant-1', ['lead-1'], { userId: null, system: true });
+  });
+
+  it('does not enrol into the AI Rep from the default lead rules', async () => {
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-9', {
+      tenantId: 'tenant-1',
+      leadId: 'lead-9',
+      leadName: 'Other',
+      ownerId: 'employee-1',
+      ownerUserId: 'user-1',
+    });
+    expect(mockAiRepEnroll).not.toHaveBeenCalled();
   });
 
   it('publishing the same lead.created event twice creates one follow-up task and one notification', async () => {

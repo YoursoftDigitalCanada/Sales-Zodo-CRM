@@ -397,6 +397,20 @@ describe("LeadsTab", () => {
     await vi.waitFor(() => expect(text()).toContain("Ada Lovelace"));
     expect(button(/load more|show more|next/i)).toBeTruthy();
   });
+
+  it("Load more asks for the next page with the cursor and adds the rows", async () => {
+    const cursor = "11111111-1111-4111-8111-111111111111";
+    api.list
+      .mockResolvedValueOnce({ items: [enrollment({ id: "x" })], nextCursor: cursor })
+      .mockResolvedValueOnce({ items: [enrollment({ id: "y", lead: { id: "l2", name: "Grace Hopper", companyName: "Navy", email: "g@navy.example" } })], nextCursor: null });
+    await render(<LeadsTab />);
+    await vi.waitFor(() => expect(text()).toContain("Ada Lovelace"));
+    await click(button("Load more"));
+    await vi.waitFor(() => expect(text()).toContain("Grace Hopper"));
+    expect(api.list).toHaveBeenLastCalledWith({ status: undefined, q: undefined, limit: 100, cursor });
+    expect(text()).toContain("Ada Lovelace");
+    expect(button("Load more")).toBeFalsy();
+  });
 });
 
 // ============================================================

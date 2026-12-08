@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card, Chip, Menu, SearchInput, Select } from "@/components/planora/tpl/ui";
 import { TplAlert, TplEmpty, TplLoading } from "@/pages/workspace-tpl/parts";
@@ -13,6 +13,10 @@ const STATUS_OPTIONS = [
   { value: "", label: "All statuses" },
   ...ENROLLMENT_STATUS_LIST.map((s) => ({ value: s, label: statusLabel(s) })),
 ];
+
+/** The API accepts a search of at most 120 characters. */
+const MAX_SEARCH = 120;
+const PAGE_SIZE = 100;
 
 const whenText = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
@@ -29,13 +33,21 @@ export function LeadsTab() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   useEffect(() => {
-    const t = window.setTimeout(() => setQ(search.trim()), 300);
+    const t = window.setTimeout(() => setQ(search.trim().slice(0, MAX_SEARCH).trim()), 300);
     return () => window.clearTimeout(t);
   }, [search]);
 
-  const list = useQuery({
+  const list = useInfiniteQuery({
     queryKey: ["ai-rep", "enrollments", status, q],
-    queryFn: () => aiRepApi.list({ status: (status || undefined) as AiRepStatus | undefined, q: q || undefined, limit: 100 }),
+    initialPageParam: "",
+    queryFn: ({ pageParam }) =>
+      aiRepApi.list({
+        status: (status || undefined) as AiRepStatus | undefined,
+        q: q || undefined,
+        limit: PAGE_SIZE,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    getNextPageParam: (last) => last.nextCursor || undefined,
   });
 
   const pause = useAiRepAction((id: string) => aiRepApi.pause(id), "Paused");
@@ -52,7 +64,7 @@ export function LeadsTab() {
     if (await confirmDialog(`Take over ${name}? The AI Sales Rep stops and you handle the lead yourself.`, { title: "Take over", confirmLabel: "Take over", destructive: false })) takeover.mutate(row.id);
   };
 
-  const rows = list.data?.items ?? [];
+  const rows = list.data?.pages.flatMap((page) => page.items) ?? [];
 
   return (
     <Card className="wtp-table-card" d={200}>
@@ -76,45 +88,54 @@ export function LeadsTab() {
           action={<Link to="/leads" className="btn accent sm">Go to leads</Link>}
         />
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Lead</th>
-                <th>Company</th>
-                <th>Status</th>
-                <th>Emails sent</th>
-                <th>Next action</th>
-                <th>Outcome</th>
-                <th aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => {
-                const open = !["STOPPED", "COMPLETED"].includes(row.status);
-                const actions = [
-                  row.status === "PAUSED" ? { label: "Resume", icon: "play", run: () => resume.mutate(row.id) } : null,
-                  open && row.status !== "PAUSED" ? { label: "Pause", icon: "pause", run: () => pause.mutate(row.id) } : null,
-                  open ? { label: "Stop", icon: "close", tone: "red", run: () => void askStop(row) } : null,
-                  open ? { label: "Take over", icon: "user", run: () => void askTakeover(row) } : null,
-                ].filter(Boolean);
-                return (
-                  <tr key={row.id}>
-                    <td>
-                      {row.lead ? <Link to={`/leads/${encodeURIComponent(row.lead.id)}`} className="wtp-strong">{row.lead.name}</Link> : <span className="wtp-muted">Lead removed</span>}
-                    </td>
-                    <td>{row.lead?.companyName || ""}</td>
-                    <td><Chip tone={statusTone(row.status)} dot>{statusLabel(row.status)}</Chip></td>
-                    <td>{stepLabel(row.step, row.emailSteps)}</td>
-                    <td>{nextActionText(row)}</td>
-                    <td>{outcomeLabel(row.outcome)}</td>
-                    <td>{actions.length ? <Menu items={actions} label="Lead actions" /> : null}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Lead</th>
+                  <th>Company</th>
+                  <th>Status</th>
+                  <th>Emails sent</th>
+                  <th>Next action</th>
+                  <th>Outcome</th>
+                  <th aria-label="Actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const open = !["STOPPED", "COMPLETED"].includes(row.status);
+                  const actions = [
+                    row.status === "PAUSED" ? { label: "Resume", icon: "play", run: () => resume.mutate(row.id) } : null,
+                    open && row.status !== "PAUSED" ? { label: "Pause", icon: "pause", run: () => pause.mutate(row.id) } : null,
+                    open ? { label: "Stop", icon: "close", tone: "red", run: () => void askStop(row) } : null,
+                    open ? { label: "Take over", icon: "user", run: () => void askTakeover(row) } : null,
+                  ].filter(Boolean);
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        {row.lead ? <Link to={`/leads/${encodeURIComponent(row.lead.id)}`} className="wtp-strong">{row.lead.name}</Link> : <span className="wtp-muted">Lead removed</span>}
+                      </td>
+                      <td>{row.lead?.companyName || ""}</td>
+                      <td><Chip tone={statusTone(row.status)} dot>{statusLabel(row.status)}</Chip></td>
+                      <td>{stepLabel(row.step, row.emailSteps)}</td>
+                      <td>{nextActionText(row)}</td>
+                      <td>{outcomeLabel(row.outcome)}</td>
+                      <td>{actions.length ? <Menu items={actions} label="Lead actions" /> : null}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {list.hasNextPage ? (
+            <div className="wtp-pad wtp-row">
+              <button type="button" className="btn soft sm" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? "Loading…" : "Load more"}
+              </button>
+            </div>
+          ) : null}
+        </>
       )}
     </Card>
   );

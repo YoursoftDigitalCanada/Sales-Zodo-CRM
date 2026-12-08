@@ -3,9 +3,10 @@ import { Card, CardHead, Field, Segmented, Toggle } from "@/components/planora/t
 import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { usePermissionSnapshot } from "@/hooks/usePermissionAccess";
 import { aiRepApi } from "../services/ai-rep-service";
-import { errorText, knowledgeMissing, missingText, parseGaps } from "../ai-rep-format";
+import { errorText, extendGaps, gapsValid, knowledgeMissing, missingText, parseGaps } from "../ai-rep-format";
 import type { AiRepMode, AiRepSettings } from "../types";
 import { useAiRepAction, useAiRepSettings } from "./useAiRep";
+import { FieldGroup } from "./FieldGroup";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -39,14 +40,14 @@ export function SettingsTab() {
   const missing = knowledgeMissing(draft.knowledge);
   const set = <K extends keyof AiRepSettings>(key: K, value: AiRepSettings[K]) => setDraft({ ...draft, [key]: value });
   const parsedGaps = parseGaps(gaps);
-  const gapsOk = parsedGaps !== null && parsedGaps.length === draft.emailSteps;
+  const gapsOk = gapsValid(parsedGaps, draft.emailSteps);
   const windowOk = draft.quietStart < draft.quietEnd;
   const canSave = !readOnly && gapsOk && windowOk && draft.sendDays.length > 0 && !save.isPending;
 
   const onSteps = (n: number) => {
     const steps = Math.min(6, Math.max(1, n || 1));
     const base = parseGaps(gaps) ?? draft.stepGapDays;
-    const next = Array.from({ length: steps }, (_, i) => base[i] ?? (i === 0 ? 0 : (base[i - 1] ?? 0) + 4));
+    const next = extendGaps(base, steps);
     setDraft({ ...draft, emailSteps: steps });
     setGaps(next.join(", "));
   };
@@ -84,14 +85,14 @@ export function SettingsTab() {
               <strong>Switched on</strong>
               <small>{draft.enabled ? "Working on assigned leads." : missing.length ? `Fill in the business knowledge first. ${missingText(missing)}` : "Off. Nothing is sent."}</small>
             </div>
-            <Toggle on={draft.enabled} onChange={toggleEnabled} label="Switch AI Sales Rep on or off" />
+            <Toggle on={draft.enabled} onChange={toggleEnabled} disabled={readOnly || save.isPending} label="Switch AI Sales Rep on or off" />
           </div>
           <div className="ai-rep-switch">
             <div>
               <strong>Pause everything</strong>
               <small>Stops all sending for every lead until you resume. Nothing is lost.</small>
             </div>
-            <Toggle on={draft.paused} onChange={(on: boolean) => !readOnly && pauseAll.mutate(on)} label="Pause everything" />
+            <Toggle on={draft.paused} onChange={(on: boolean) => !readOnly && pauseAll.mutate(on)} disabled={readOnly || pauseAll.isPending} label="Pause everything" />
           </div>
         </div>
       </Card>
@@ -99,19 +100,19 @@ export function SettingsTab() {
       <Card d={260}>
         <CardHead title="How it works" sub="Mode, number of emails and when they go" />
         <fieldset className="wtp-pad ai-rep-form" disabled={readOnly}>
-          <Field label="Mode" hint="Approve first: you read the first email to each lead before it goes. Autopilot: it sends by itself.">
+          <FieldGroup label="Mode" hint="Approve first: you read the first email to each lead before it goes. Autopilot: it sends by itself.">
             <Segmented
               items={[{ value: "APPROVE_FIRST", label: "Approve first" }, { value: "AUTOPILOT", label: "Autopilot" }]}
               value={draft.mode}
               onChange={(v: AiRepMode) => set("mode", v)}
               label="Mode"
             />
-          </Field>
+          </FieldGroup>
           <div className="ai-rep-grid">
             <Field label="Number of emails" hint="1 to 6">
               <input type="number" min={1} max={6} value={draft.emailSteps} onChange={(e) => onSteps(Number(e.target.value))} />
             </Field>
-            <Field label="Days from the first email" hint={gapsOk ? "One number per email, first is 0, each larger than the last" : `Enter ${draft.emailSteps} increasing numbers, starting at 0`}>
+            <Field label="Days from the first email" hint={gapsOk ? "One number per email, first is 0, each larger than the last" : `Enter ${draft.emailSteps} increasing numbers, starting at 0, up to 60`}>
               <input value={gaps} onChange={(e) => setGaps(e.target.value)} aria-invalid={!gapsOk} placeholder="0, 3, 7, 12" />
             </Field>
           </div>
@@ -123,7 +124,7 @@ export function SettingsTab() {
               <input type="time" value={draft.quietEnd} onChange={(e) => set("quietEnd", e.target.value)} aria-invalid={!windowOk} />
             </Field>
           </div>
-          <Field label="Sending days">
+          <FieldGroup label="Sending days">
             <div className="ai-rep-days">
               {DAYS.map((label, day) => {
                 const on = draft.sendDays.includes(day);
@@ -140,7 +141,7 @@ export function SettingsTab() {
                 );
               })}
             </div>
-          </Field>
+          </FieldGroup>
         </fieldset>
       </Card>
 

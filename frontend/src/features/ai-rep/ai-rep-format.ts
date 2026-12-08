@@ -47,15 +47,17 @@ const EVENT_LABELS: Record<string, string> = {
   ERROR: "Problem",
 };
 
-export const statusLabel = (status: string | null | undefined): string =>
-  (status && STATUS_LABELS[status as AiRepStatus]) || "Unknown";
+/** Own-property lookup, so codes like "toString" or "__proto__" never return Object.prototype members. */
+const lookup = (map: Record<string, string>, key: string | null | undefined): string | undefined =>
+  key && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 
-export const statusTone = (status: string | null | undefined): string =>
-  (status && STATUS_TONES[status as AiRepStatus]) || "muted";
+export const statusLabel = (status: string | null | undefined): string => lookup(STATUS_LABELS, status) || "Unknown";
 
-export const outcomeLabel = (outcome: string | null | undefined): string => (outcome ? OUTCOME_LABELS[outcome] || "" : "");
+export const statusTone = (status: string | null | undefined): string => lookup(STATUS_TONES, status) || "muted";
 
-export const eventLabel = (type: string): string => EVENT_LABELS[type] || "Update";
+export const outcomeLabel = (outcome: string | null | undefined): string => lookup(OUTCOME_LABELS, outcome) || "";
+
+export const eventLabel = (type: string): string => lookup(EVENT_LABELS, type) || "Update";
 
 /** "2 of 4". */
 export const stepLabel = (step: number, total: number): string => `${Math.min(Math.max(step, 0), total)} of ${total}`;
@@ -69,6 +71,33 @@ export function knowledgeMissing(knowledge: Partial<AiRepKnowledge> | null | und
   const products = Array.isArray(k.products) ? k.products.filter((p) => p && String(p.name ?? "").trim()) : [];
   if (products.length === 0) missing.push("at least one product");
   return missing;
+}
+
+/**
+ * Rows that are partly filled in and would be dropped on save: a question without an answer,
+ * an objection without an answer (or the other way round), a product with details but no name.
+ * Saving is blocked until these are completed or removed, so nothing the user typed is lost silently.
+ */
+export function knowledgeIncomplete(knowledge: Partial<AiRepKnowledge> | null | undefined): string[] {
+  const k = knowledge ?? {};
+  const has = (v: unknown) => String(v ?? "").trim() !== "";
+  const problems: string[] = [];
+  (Array.isArray(k.products) ? k.products : []).forEach((p, i) => {
+    if (p && !has(p.name) && (has(p.description) || has(p.idealFor) || has(p.price) || (p.benefits ?? []).some(has))) {
+      problems.push(`Product ${i + 1} needs a name`);
+    }
+  });
+  (Array.isArray(k.faqs) ? k.faqs : []).forEach((f, i) => {
+    if (!f) return;
+    if (has(f.question) && !has(f.answer)) problems.push(`Question ${i + 1} needs an answer`);
+    else if (!has(f.question) && has(f.answer)) problems.push(`Question ${i + 1} needs the question`);
+  });
+  (Array.isArray(k.objections) ? k.objections : []).forEach((o, i) => {
+    if (!o) return;
+    if (has(o.objection) && !has(o.answer)) problems.push(`Objection ${i + 1} needs an answer`);
+    else if (!has(o.objection) && has(o.answer)) problems.push(`Objection ${i + 1} needs the objection`);
+  });
+  return problems;
 }
 
 export const missingText = (missing: string[]): string =>
@@ -115,4 +144,17 @@ export function parseGaps(text: string): number[] | null {
   const parts = text.split(",").map((p) => p.trim()).filter((p) => p !== "");
   if (!parts.length || parts.some((p) => !/^\d+$/.test(p))) return null;
   return parts.map(Number);
+}
+
+/** Same rule as the server: one value per email, first is 0, each larger than the last, at most 60. */
+export function gapsValid(gaps: number[] | null, emailSteps: number): gaps is number[] {
+  if (!gaps || gaps.length !== emailSteps || gaps[0] !== 0) return false;
+  return gaps.every((g, i) => g <= 60 && (i === 0 || g > gaps[i - 1]));
+}
+
+/** Gaps for a new number of emails: keeps the existing values and adds 4 days per extra email. */
+export function extendGaps(base: number[], steps: number): number[] {
+  const next: number[] = [];
+  for (let i = 0; i < steps; i++) next.push(base[i] ?? (i === 0 ? 0 : Math.min(60, next[i - 1] + 4)));
+  return next;
 }

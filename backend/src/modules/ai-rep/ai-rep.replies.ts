@@ -44,29 +44,57 @@ export interface SentContext {
 
 const FALLBACK: ReplyClassification = { category: 'other', summary: '', answer: null, confident: false };
 
+/**
+ * Prisma turns `equals` with `mode: 'insensitive'` into an ILIKE without escaping
+ * the value, so '_' and '%' in an address would act as wildcards and match
+ * another person's mail. Escape them (and the escape character itself) so the
+ * comparison is a literal, case-insensitive equality.
+ */
+function literalIlike(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+type ReplyRow = { id: string; subject: string | null; bodyText: string | null; receivedAt: Date | null; createdAt: Date };
+
 /** Received emails from the lead that are newer than the last handled reply, oldest first. */
 export async function findNewReplies(enrollment: ReplyEnrollment, lead: ReplyLead): Promise<FoundReply[]> {
   const email = lead.email?.trim();
   if (!email) return [];
   const since = enrollment.lastInboundAt ?? enrollment.startedAt;
-  const rows = await prisma.email.findMany({
-    where: {
-      tenantId: enrollment.tenantId,
-      status: 'RECEIVED',
-      fromAddress: { equals: email, mode: 'insensitive' },
-      deletedAt: null,
-      OR: [{ receivedAt: { gt: since } }, { receivedAt: null, createdAt: { gt: since } }],
-    },
-    select: { id: true, subject: true, bodyText: true, receivedAt: true, createdAt: true },
-    // Sort on the same time the filter uses (receivedAt, else createdAt), so a
-    // backlog synced after a newer mail cannot push the newest reply past the limit.
+  const base = {
+    tenantId: enrollment.tenantId,
+    status: 'RECEIVED' as const,
+    fromAddress: { equals: literalIlike(email), mode: 'insensitive' as const },
+    deletedAt: null,
+  };
+  const select = { id: true, subject: true, bodyText: true, receivedAt: true, createdAt: true } as const;
+
+  // The time of a reply is receivedAt, else createdAt. Prisma cannot sort on that
+  // expression, so: newest rows with a receivedAt first (nulls last), and if that
+  // hits the limit, also the newest rows without one (by createdAt). The newest
+  // MAX_FOUND of the two lists are the newest MAX_FOUND overall.
+  const rows: ReplyRow[] = await prisma.email.findMany({
+    where: { ...base, OR: [{ receivedAt: { gt: since } }, { receivedAt: null, createdAt: { gt: since } }] },
+    select,
     orderBy: [{ receivedAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
     take: MAX_FOUND,
   });
+  if (rows.length >= MAX_FOUND) {
+    const noReceived: ReplyRow[] = await prisma.email.findMany({
+      where: { ...base, receivedAt: null, createdAt: { gt: since } },
+      select,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_FOUND,
+    });
+    const seenIds = new Set(rows.map((r) => r.id));
+    for (const r of noReceived) if (!seenIds.has(r.id)) rows.push(r);
+  }
+
   return rows
     .map((r) => ({ id: r.id, subject: r.subject || '', bodyText: r.bodyText || '', at: r.receivedAt ?? r.createdAt }))
     .filter((r) => r.at.getTime() > since.getTime())
-    .sort((a, b) => a.at.getTime() - b.at.getTime());
+    .sort((a, b) => a.at.getTime() - b.at.getTime())
+    .slice(-MAX_FOUND);
 }
 
 const CLASSIFY_SCHEMA = {

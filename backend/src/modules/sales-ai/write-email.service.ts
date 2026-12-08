@@ -26,6 +26,10 @@ export interface WriteEmailInput {
     clientId?: string;
     contactId?: string;
     replyTo?: { from?: string; subject?: string; date?: string; text?: string };
+    /** Business knowledge block for the AI Sales Rep; inserted after </sender>. */
+    knowledgeFacts?: string;
+    /** Skip the per-user compose limit (the AI Sales Rep has its own limits). */
+    skipComposeLimit?: boolean;
 }
 
 export interface WriteEmailResult {
@@ -170,7 +174,7 @@ export class WriteEmailService {
         if (!instruction && !input.refine) throw new BadRequestError('Tell the AI what to write.', ErrorCodes.VALIDATION_FAILED);
         if (input.refine && !currentBody) throw new BadRequestError('There is no draft to change yet.', ErrorCodes.VALIDATION_FAILED);
         if (!agentConfig.aiConfigured) throw new ServiceUnavailableError('AI writing needs OPENAI_API_KEY on the server.');
-        await consumeLimit('compose', userId || tenantId, DAILY_CAP);
+        if (!input.skipComposeLimit) await consumeLimit('compose', userId || tenantId, DAILY_CAP);
 
         const sender = await this.sender(tenantId, userId);
         const [services, recipient] = await Promise.all([this.services(tenantId), this.recipient(tenantId, permissions, input)]);
@@ -185,6 +189,7 @@ export class WriteEmailService {
             sender.industry ? `Industry: ${sender.industry}` : '',
             services.length ? `Services:\n${services.map((s) => `- ${s}`).join('\n')}` : 'Services: not listed in the CRM, so describe the offer only as the instruction does.',
             '</sender>',
+            input.knowledgeFacts ? input.knowledgeFacts : '',
             recipient ? `<recipient>\n${recipient.facts}\n</recipient>` : (input.to ? `<recipient>\nEmail: ${text(input.to, 200)} (not found in the CRM)\n</recipient>` : '<recipient>\nNot chosen yet. Use a neutral greeting such as "Hi there,".\n</recipient>'),
             history.length ? `<history>\nEarlier emails with this recipient, newest first:\n${history.join('\n\n')}\n</history>` : '<history>\nNo earlier emails with this recipient in the CRM.\n</history>',
             input.replyTo?.text ? `<their_message>\nFrom: ${text(input.replyTo.from, 200)}\nDate: ${text(input.replyTo.date, 60)}\nSubject: ${text(input.replyTo.subject, 200)}\n${String(input.replyTo.text).slice(0, 3000)}\n</their_message>` : '',

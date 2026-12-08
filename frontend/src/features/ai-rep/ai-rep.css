@@ -1,0 +1,66 @@
+/* AI Sales Rep page. Scoped under .pl-tpl, uses the template tokens. */
+.pl-tpl .ai-rep-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+}
+.pl-tpl .ai-rep-form textarea,
+.pl-tpl .ai-rep-form input:not([type="checkbox"]) {
+  width: 100%;
+}
+.pl-tpl .ai-rep-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.pl-tpl .ai-rep-rows {
+  display: grid;
+  gap: 10px;
+}
+.pl-tpl .ai-rep-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.pl-tpl .ai-rep-row > input {
+  flex: 1;
+  min-width: 0;
+}
+.pl-tpl .ai-rep-product {
+  display: grid;
+  gap: 10px;
+}
+.pl-tpl .ai-rep-days {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pl-tpl .ai-rep-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.pl-tpl .ai-rep-switch strong {
+  display: block;
+  font-size: 14px;
+}
+.pl-tpl .ai-rep-switch small {
+  display: block;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.pl-tpl .ai-rep-tabs {
+  overflow-x: auto;
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  .pl-tpl .ai-rep-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

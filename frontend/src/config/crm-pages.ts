@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  Bot,
   LayoutDashboard,
   Calendar,
   CheckSquare,
@@ -94,6 +95,7 @@ export const CRM_PAGE_META: CrmPageMeta[] = [
   { path: "/documents", section: "Communication", title: "CRM Documents", accent: "Documents", description: "Business document center powered by Files and Folders.", icon: FileStack },
 
   { path: "/ai/sales-assistant", section: "AI", title: "AI Sales Assistant", description: "Ask questions, draft outreach, and get deal guidance from your CRM data.", icon: Sparkles },
+  { path: "/ai/sales-rep", section: "AI", title: "AI Sales Rep", description: "Let AI follow up your leads by email, read replies and hand the interested ones to you.", icon: Bot },
   { path: "/ai/email-generator", section: "AI", title: "AI Email Generator", description: "Generate tailored, on-brand sales emails in seconds.", icon: Zap },
   { path: "/ai/lead-scoring", section: "AI", title: "AI Lead Scoring", description: "Rank leads by fit and intent so reps focus on the best opportunities.", icon: Award },
   { path: "/ai/deal-insights", section: "AI", title: "AI Deal Insights", description: "Risk signals, next-best actions, and conversation intelligence per deal.", icon: PieChart },

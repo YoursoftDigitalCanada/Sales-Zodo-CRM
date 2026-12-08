@@ -88,6 +88,7 @@ import permissionsRoutes from '../modules/permissions/permissions.routes';
 import roofEstimatorRoutes from '../modules/roof-estimator/roof-estimator.routes';
 import copilotRoutes from '../modules/copilot/copilot.routes';
 import aiAgentRoutes from '../modules/ai-agent/agent.routes';
+import aiRepRoutes from '../modules/ai-rep/ai-rep.routes';
 import { unsubscribePublicRoutes } from '../modules/ai-agent/unsubscribe.public-routes';
 import salesAIRoutes from '../modules/sales-ai/sales-ai.routes';
 import eagleViewRoutes from '../modules/eagleview/eagleview.routes';
@@ -248,6 +249,7 @@ export function registerRoutes(app: Application): void {
   protectedRouter.use('/roof-estimator', roofEstimatorRoutes);
   protectedRouter.use('/copilot', copilotRoutes);
   protectedRouter.use('/ai-agent', aiAgentRoutes);
+  protectedRouter.use('/ai-rep', aiRepRoutes);
   protectedRouter.use('/ai', salesAIRoutes);
   protectedRouter.use('/eagleview', eagleViewRoutes);
   protectedRouter.use('/construction-estimator', constructionEstimatorRoutes);

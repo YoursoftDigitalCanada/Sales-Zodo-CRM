@@ -59,7 +59,7 @@ export async function logEvent(
       leadId: enrollment.leadId,
       type: 'AI_REP',
       title: summary,
-      metadata: { eventType: type, enrollmentId: enrollment.id, ...(extra.metadata || {}) } as Prisma.InputJsonValue,
+      metadata: { ...(extra.metadata || {}), eventType: type, enrollmentId: enrollment.id } as Prisma.InputJsonValue,
     },
   });
 

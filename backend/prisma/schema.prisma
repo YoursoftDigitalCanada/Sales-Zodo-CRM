@@ -1393,6 +1393,10 @@ model Lead {
   deviceType      String?
   browserType     String?
 
+  // ── AI Sales Rep ───────────────────────────────────────────────────────
+  timezone     String? // IANA name, e.g. "America/Toronto"; falls back to the tenant's
+  doNotContact Boolean @default(false) // blocks every AI channel
+
   // ── Stage 2: Verification ──────────────────────────────────────────────
   confirmedName     Boolean @default(false)
   confirmedPhone    Boolean @default(false)
@@ -7379,6 +7383,77 @@ model AiFollowUpStep {
   createdAt    DateTime @default(now())
 
   @@index([sequenceId], map: "ai_followup_step_sequence_idx")
+}
+
+model AiRepSettings {
+  id                  String   @id @default(uuid())
+  tenantId            String   @unique
+  enabled             Boolean  @default(false)
+  paused              Boolean  @default(false) // global pause switch
+  mode                String   @default("APPROVE_FIRST") // APPROVE_FIRST | AUTOPILOT
+  autoAssignNewLeads  Boolean  @default(false)
+  knowledge           Json     @default("{}")
+  emailSteps          Int      @default(4)
+  stepGapDays         Json     @default("[0,3,7,12]")
+  quietStart          String   @default("09:00") // sending window start, lead's local time
+  quietEnd            String   @default("18:00") // sending window end
+  sendDays            Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  maxPerLeadPerDay    Int      @default(1)
+  maxPerTenantPerDay  Int      @default(100)
+  allowPersonalEmails Boolean  @default(false)
+  updatedByUserId     String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model AiRepEnrollment {
+  id               String    @id @default(uuid())
+  tenantId         String
+  leadId           String
+  status           String    @default("ACTIVE") // PENDING_APPROVAL | ACTIVE | PAUSED | WAITING_HUMAN | COMPLETED | STOPPED
+  ownerUserId      String // whose mailbox sends
+  ownerEmployeeId  String?
+  enrolledByUserId String?
+  product          String? // product chosen to pitch
+  productReason    String?
+  step             Int       @default(0) // emails sent so far
+  nextActionType   String? // EMAIL (CALL, WHATSAPP, SMS come in later phases)
+  nextActionAt     DateTime?
+  lastActionAt     DateTime?
+  lastInboundAt    DateTime? // newest reply already handled
+  pendingDraft     Json? // { subject, bodyText, bodyHtml, kind }
+  outcome          String? // INTERESTED | NOT_INTERESTED | NO_RESPONSE | OPTED_OUT | UNREACHABLE | TAKEN_OVER
+  stopReason       String?
+  failureCount     Int       @default(0)
+  leaseUntil       DateTime?
+  startedAt        DateTime  @default(now())
+  endedAt          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  events AiRepEvent[]
+
+  @@unique([tenantId, leadId], map: "ai_rep_enrollment_tenant_lead_key")
+  @@index([status, nextActionAt], map: "ai_rep_enrollment_due_idx")
+  @@index([tenantId, status], map: "ai_rep_enrollment_tenant_status_idx")
+}
+
+model AiRepEvent {
+  id           String          @id @default(uuid())
+  enrollmentId String
+  enrollment   AiRepEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  tenantId     String
+  leadId       String
+  type         String // ENROLLED | PRODUCT_CHOSEN | DRAFT_READY | EMAIL_SENT | ... (see ai-rep.types.ts)
+  channel      String? // EMAIL
+  summary      String
+  metadata     Json?
+  emailId      String?
+  createdAt    DateTime        @default(now())
+
+  @@index([enrollmentId, createdAt], map: "ai_rep_event_enrollment_idx")
+  @@index([tenantId, createdAt], map: "ai_rep_event_tenant_idx")
+  @@index([tenantId, leadId], map: "ai_rep_event_lead_idx")
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

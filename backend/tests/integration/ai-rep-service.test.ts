@@ -369,6 +369,52 @@ describeDb('AI Sales Rep service against a real database (Task 9)', () => {
       expect(e.status).toBe('WAITING_HUMAN');
     });
 
+    it('round 2: a hand-over survives repeated pause/resume cycles and its nextActionAt is not pulled to now', async () => {
+      const past = new Date(Date.now() - 86400_000);
+      const { id } = await enrolled({ status: 'WAITING_HUMAN', step: 1, nextActionAt: past });
+      for (let i = 0; i < 3; i += 1) {
+        await aiRepService.pause(tenantA, id, { userId: ids.userA });
+        const p = await prisma.aiRepEnrollment.findUnique({ where: { id } });
+        expect(p.status).toBe('PAUSED');
+        await aiRepService.resume(tenantA, id, { userId: ids.userA });
+        const r = await prisma.aiRepEnrollment.findUnique({ where: { id } });
+        expect(r.status).toBe('WAITING_HUMAN');
+        expect(r.stopReason).toBeNull();
+        expect(r.nextActionAt.getTime()).toBe(past.getTime());
+      }
+      const paused = await prisma.aiRepEvent.findMany({ where: { tenantId: tenantA, enrollmentId: id, type: 'PAUSED' } });
+      expect(paused).toHaveLength(3);
+      for (const ev of paused) expect(ev.metadata).toMatchObject({ fromStatus: 'WAITING_HUMAN' });
+    });
+
+    it('round 2: an ACTIVE lead and an engine-paused lead still resume to ACTIVE', async () => {
+      const a = await enrolled({ status: 'ACTIVE', step: 1 });
+      await aiRepService.pause(tenantA, a.id, { userId: ids.userA });
+      await aiRepService.resume(tenantA, a.id, { userId: ids.userA });
+      expect((await prisma.aiRepEnrollment.findUnique({ where: { id: a.id } })).status).toBe('ACTIVE');
+
+      // Engine pauses (guard PAUSE block, repeated errors) come from ACTIVE.
+      const b = await enrolled({ status: 'PAUSED', step: 1, stopReason: 'Paused after 3 errors in a row' });
+      await aiRepService.resume(tenantA, b.id, { userId: ids.userA });
+      const rb = await prisma.aiRepEnrollment.findUnique({ where: { id: b.id } });
+      expect(rb).toMatchObject({ status: 'ACTIVE', stopReason: null, failureCount: 0 });
+    });
+
+    it('round 2: a PENDING_APPROVAL lead with a STEP draft resumes to PENDING_APPROVAL', async () => {
+      const { id } = await enrolled({ status: 'PENDING_APPROVAL', pendingDraft: { kind: 'STEP', subject: 'Hi', bodyText: 'Body' } });
+      await aiRepService.pause(tenantA, id, { userId: ids.userA });
+      await aiRepService.resume(tenantA, id, { userId: ids.userA });
+      expect((await prisma.aiRepEnrollment.findUnique({ where: { id } })).status).toBe('PENDING_APPROVAL');
+    });
+
+    it('round 2: pausing twice is refused and leaves the hand-over marker intact', async () => {
+      const { id } = await enrolled({ status: 'WAITING_HUMAN', step: 1 });
+      await aiRepService.pause(tenantA, id, { userId: ids.userA });
+      await expect(aiRepService.pause(tenantA, id, { userId: ids.userA })).rejects.toThrow(/can be paused/i);
+      await aiRepService.resume(tenantA, id, { userId: ids.userA });
+      expect((await prisma.aiRepEnrollment.findUnique({ where: { id } })).status).toBe('WAITING_HUMAN');
+    });
+
     it('list: q search, status filter, limit clamp and cursor paging return each row once', async () => {
       const tag = `zq${randomUUID().slice(0, 6)}`;
       const created: string[] = [];
@@ -457,6 +503,53 @@ describeDb('AI Sales Rep service against a real database (Task 9)', () => {
       // Expected: the lead is enrolled now. The orchestrator's idempotency key
       // (tenant:lead.stale:Lead:<id>:assign-ai-sales-rep) was marked COMPLETED by the skip.
       expect(await prisma.aiRepEnrollment.count({ where: { tenantId: tenantB, leadId: lead.id } })).toBe(1);
+    });
+
+    it('round 2: a lead whose AI sequence COMPLETED is re-enrolled by the same trigger again', async () => {
+      await rule(tenantA, 'lead.contacted');
+      await settingsOn(tenantA);
+      const lead = await newLead(tenantA, { status: 'CONTACTED' });
+      const fire = () =>
+        salesAutomationService.executeTrigger('lead.contacted', 'Lead', lead.id, { tenantId: tenantA, leadId: lead.id, leadName: 'QA' });
+      await fire();
+      const first = await prisma.aiRepEnrollment.findFirst({ where: { tenantId: tenantA, leadId: lead.id } });
+      expect(first).toMatchObject({ status: 'ACTIVE' });
+      await prisma.aiRepEnrollment.update({ where: { id: first.id }, data: { status: 'COMPLETED', step: 3, endedAt: new Date(), outcome: 'NO_RESPONSE' } });
+      await fire();
+      const again = await prisma.aiRepEnrollment.findUnique({ where: { id: first.id } });
+      expect(again).toMatchObject({ status: 'ACTIVE', step: 0, outcome: null });
+      expect(await prisma.aiRepEnrollment.count({ where: { tenantId: tenantA, leadId: lead.id } })).toBe(1);
+    });
+
+    it('round 2: repeated and concurrent triggers on an open enrollment enrol once and log one ENROLLED event', async () => {
+      await rule(tenantA, 'lead.stale');
+      await settingsOn(tenantA);
+      const lead = await newLead(tenantA, { status: 'CONTACTED' });
+      const fire = () =>
+        salesAutomationService.executeTrigger('lead.stale', 'Lead', lead.id, { tenantId: tenantA, leadId: lead.id, leadName: 'QA' });
+      await Promise.all([fire(), fire(), fire(), fire()]);
+      await fire();
+      expect(await prisma.aiRepEnrollment.count({ where: { tenantId: tenantA, leadId: lead.id } })).toBe(1);
+      const e = await prisma.aiRepEnrollment.findFirst({ where: { tenantId: tenantA, leadId: lead.id } });
+      expect(e).toMatchObject({ status: 'ACTIVE', step: 0 });
+      expect(await prisma.aiRepEvent.count({ where: { tenantId: tenantA, enrollmentId: e.id, type: 'ENROLLED' } })).toBe(1);
+    });
+
+    it('round 2: a do-not-contact lead is never enrolled by the automation, even on repeated triggers', async () => {
+      await settingsOn(tenantA);
+      const lead = await newLead(tenantA, { status: 'CONTACTED', doNotContact: true });
+      for (let i = 0; i < 2; i += 1) {
+        await salesAutomationService.executeTrigger('lead.stale', 'Lead', lead.id, { tenantId: tenantA, leadId: lead.id, leadName: 'QA' });
+      }
+      expect(await prisma.aiRepEnrollment.count({ where: { tenantId: tenantA, leadId: lead.id } })).toBe(0);
+    });
+
+    it('round 2: a trigger naming tenant B for a tenant A lead enrols nothing in either tenant', async () => {
+      await settingsOn(tenantA);
+      await settingsOn(tenantB);
+      const lead = await newLead(tenantA, { status: 'CONTACTED' });
+      await salesAutomationService.executeTrigger('lead.stale', 'Lead', lead.id, { tenantId: tenantB, leadId: lead.id, leadName: 'QA' });
+      expect(await prisma.aiRepEnrollment.count({ where: { leadId: lead.id } })).toBe(0);
     });
   });
 

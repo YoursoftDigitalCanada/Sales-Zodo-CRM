@@ -370,6 +370,27 @@ describe('SalesAutomationService', () => {
     expect(mockAiRepEnroll).toHaveBeenCalledTimes(2);
   });
 
+  it('QA round 2: the per-attempt AI Rep key does not weaken idempotency of the other actions in the same rule', async () => {
+    mockAiRepEnroll.mockResolvedValue([{ leadId: 'lead-r2', enrolled: false, reason: 'Already enrolled' }]);
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'rule-r2', conditions: {}, actions: ['assign_ai_sales_rep', 'create_followup_task', 'notify_owner'], runOncePerEntity: false },
+    ]);
+    const event = { tenantId: 'tenant-1', leadId: 'lead-r2', leadName: 'R2', ownerId: 'employee-1', ownerUserId: 'user-1' };
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-r2', event);
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-r2', event);
+    // The AI Rep is asked each time (enroll itself refuses a double enrolment) ...
+    expect(mockAiRepEnroll).toHaveBeenCalledTimes(2);
+    for (const call of mockAiRepEnroll.mock.calls) {
+      expect(call[0]).toBe('tenant-1');
+      expect(call[1]).toEqual(['lead-r2']);
+      expect(call[2]).toMatchObject({ system: true });
+    }
+    // ... but the follow-up task and owner notification are still created once.
+    expect(mockDb.task.create).toHaveBeenCalledTimes(1);
+    const { notificationsService } = require('../../src/modules/notifications/notifications.service');
+    expect(notificationsService.create).toHaveBeenCalledTimes(1);
+  });
+
   it('publishing the same lead.created event twice creates one follow-up task and one notification', async () => {
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-lead', conditions: {}, actions: ['create_followup_task', 'notify_owner'], runOncePerEntity: false },

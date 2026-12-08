@@ -225,4 +225,116 @@ run('findNewReplies against a real database', () => {
     });
   });
 
+  // Round 3: re-verify the T5-QA-2 / T5-QA-3 fixes and their edges.
+  it('escaping does not break a literal match: a lead whose address really contains "_", "%" or "\\" still gets its own reply (case-insensitive)', async () => {
+    await withTenant(async (tenantId) => {
+      const underscore = randomUUID();
+      const percent = randomUUID();
+      const backslash = randomUUID();
+      await mail(tenantId, underscore, { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `john_doe.${suffix}@example.test` });
+      await mail(tenantId, percent, { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `a%b.${suffix}@example.test` });
+      await mail(tenantId, backslash, { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `a\\b.${suffix}@example.test` });
+      expect((await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: `JOHN_DOE.${suffix}@Example.test` })).map((f) => f.id)).toEqual([underscore]);
+      expect((await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: `A%B.${suffix}@example.test` })).map((f) => f.id)).toEqual([percent]);
+      expect((await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: `a\\b.${suffix}@example.test` })).map((f) => f.id)).toEqual([backslash]);
+    });
+  });
+
+  it('treats "\\" in a lead email literally: "a\\_b" does not match "a\\xb" or "axb"', async () => {
+    await withTenant(async (tenantId) => {
+      await mail(tenantId, randomUUID(), { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `a\\xb.${suffix}@example.test` });
+      await mail(tenantId, randomUUID(), { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `axb.${suffix}@example.test` });
+      await mail(tenantId, randomUUID(), { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: `a_b.${suffix}@example.test` });
+      expect(await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: `a\\_b.${suffix}@example.test` })).toEqual([]);
+      expect(await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: `a\\b.${suffix}@example.test` })).toEqual([]);
+    });
+  });
+
+  it('a lead email of only "%" or "_" matches nothing', async () => {
+    await withTenant(async (tenantId) => {
+      await mail(tenantId, randomUUID(), { receivedAt: new Date('2026-12-06T00:00:00Z'), fromAddress: 'x' });
+      await mail(tenantId, randomUUID(), { receivedAt: new Date('2026-12-06T00:00:00Z') });
+      expect(await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: '%' })).toEqual([]);
+      expect(await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: '_' })).toEqual([]);
+      expect(await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: '   ' })).toEqual([]);
+    });
+  });
+
+  it('T5-QA-3 exact repro: null-receivedAt reply created 2026-12-09 + 25 replies received 2026-12-06 -> last is the null one, 20 results, oldest first', async () => {
+    await withTenant(async (tenantId) => {
+      const nullOne = randomUUID();
+      await mail(tenantId, nullOne, { receivedAt: null, createdAt: new Date('2026-12-09T00:00:00Z') });
+      const received: string[] = [];
+      for (let i = 0; i < 25; i += 1) {
+        const id = randomUUID();
+        received.push(id);
+        await mail(tenantId, id, { receivedAt: new Date(Date.UTC(2026, 11, 6, 0, i)), createdAt: new Date(Date.UTC(2026, 11, 6, 0, i, 5)) });
+      }
+      const found = await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: leadEmail });
+      expect(found).toHaveLength(20);
+      expect(found[19].id).toBe(nullOne);
+      // the 19 newest received rows come before it, in order
+      expect(found.slice(0, 19).map((f) => f.id)).toEqual(received.slice(6));
+    });
+  });
+
+  it('merges many null-receivedAt rows with many received rows and keeps exactly the newest 20 by the effective time, no duplicates', async () => {
+    await withTenant(async (tenantId) => {
+      const all: { id: string; t: number }[] = [];
+      // 25 received rows on even minutes, 25 null rows on odd minutes, all after lastInboundAt.
+      for (let i = 0; i < 25; i += 1) {
+        const r = randomUUID();
+        const t = Date.UTC(2026, 11, 6, 0, i * 2);
+        await mail(tenantId, r, { receivedAt: new Date(t), createdAt: new Date(Date.UTC(2026, 11, 9, 5, i)) });
+        all.push({ id: r, t });
+        const n = randomUUID();
+        const tn = Date.UTC(2026, 11, 6, 0, i * 2 + 1);
+        await mail(tenantId, n, { receivedAt: null, createdAt: new Date(tn) });
+        all.push({ id: n, t: tn });
+      }
+      const expected = all.sort((a, b) => a.t - b.t).slice(-20).map((x) => x.id);
+      const found = await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: leadEmail });
+      expect(found.map((f) => f.id)).toEqual(expected);
+      expect(new Set(found.map((f) => f.id)).size).toBe(found.length);
+    });
+  });
+
+  it('dedupes a null-receivedAt row returned by both queries (19 received + 5 newer null rows)', async () => {
+    await withTenant(async (tenantId) => {
+      const nulls: string[] = [];
+      for (let i = 0; i < 19; i += 1) {
+        await mail(tenantId, randomUUID(), { receivedAt: new Date(Date.UTC(2026, 11, 6, 0, i)) });
+      }
+      for (let i = 0; i < 5; i += 1) {
+        const id = randomUUID();
+        nulls.push(id);
+        await mail(tenantId, id, { receivedAt: null, createdAt: new Date(Date.UTC(2026, 11, 8, 0, i)) });
+      }
+      const found = await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: leadEmail });
+      expect(found).toHaveLength(20);
+      expect(new Set(found.map((f) => f.id)).size).toBe(20);
+      expect(found.slice(-5).map((f) => f.id)).toEqual(nulls);
+    });
+  });
+
+  it('the second (null-receivedAt) query still respects tenant, status, deletedAt, sender and the since boundary', async () => {
+    await withTenant(async (tenantId) => {
+      await withTenant(async (otherTenant) => {
+        for (let i = 0; i < 20; i += 1) {
+          await mail(tenantId, randomUUID(), { receivedAt: new Date(Date.UTC(2026, 11, 6, 0, i)) });
+        }
+        const late = new Date('2026-12-09T00:00:00Z');
+        await mail(otherTenant, randomUUID(), { receivedAt: null, createdAt: late });
+        await mail(tenantId, randomUUID(), { receivedAt: null, createdAt: late, status: 'SENT', folder: 'SENT' });
+        await mail(tenantId, randomUUID(), { receivedAt: null, createdAt: late, deletedAt: new Date() });
+        await mail(tenantId, randomUUID(), { receivedAt: null, createdAt: late, fromAddress: `other.${suffix}@example.test` });
+        await mail(tenantId, randomUUID(), { receivedAt: null, createdAt: new Date('2026-12-04T00:00:00Z') });
+        await mail(tenantId, randomUUID(), { receivedAt: null, createdAt: lastInboundAt });
+        const found = await findNewReplies({ tenantId, startedAt, lastInboundAt }, { email: leadEmail });
+        expect(found).toHaveLength(20);
+        expect(found.every((f) => f.at.getTime() < Date.UTC(2026, 11, 7))).toBe(true);
+      });
+    });
+  });
+
 });

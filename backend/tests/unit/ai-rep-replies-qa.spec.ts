@@ -273,4 +273,39 @@ describe('findNewReplies: edge cases', () => {
     expect(args.take).toBeLessThanOrEqual(50);
     expect(args.select).not.toHaveProperty('bodyHtml');
   });
+
+  // Round 3: T5-QA-2 / T5-QA-3 fixes.
+  it('escapes "\\", "%" and "_" in the lead email passed to the insensitive equals', async () => {
+    emailFindMany.mockResolvedValueOnce([]);
+    await findNewReplies({ tenantId: 't1', startedAt: started }, { email: ' a\\b_c%d@x.com ' });
+    expect(emailFindMany.mock.calls[0][0].where.fromAddress).toEqual({ equals: 'a\\\\b\\_c\\%d@x.com', mode: 'insensitive' });
+  });
+
+  it('runs only one query when fewer than 20 rows come back', async () => {
+    emailFindMany.mockResolvedValueOnce([
+      { id: 'a', subject: 's', bodyText: 'b', receivedAt: new Date('2026-12-06T00:00:00Z'), createdAt: new Date('2026-12-06T00:00:00Z') },
+    ]);
+    await findNewReplies({ tenantId: 't1', startedAt: started, lastInboundAt: last }, { email: 'a@b.com' });
+    expect(emailFindMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('when the limit is hit, the second query is bounded, tenant-scoped, RECEIVED-only, not deleted, null receivedAt, and the result is at most 20', async () => {
+    const full = Array.from({ length: 20 }, (_, i) => ({
+      id: `r${i}`, subject: 's', bodyText: 'b', receivedAt: new Date(Date.UTC(2026, 11, 6, 0, i)), createdAt: new Date('2026-12-06T00:00:00Z'),
+    }));
+    const nulls = Array.from({ length: 20 }, (_, i) => ({
+      id: `n${i}`, subject: 's', bodyText: 'b', receivedAt: null, createdAt: new Date(Date.UTC(2026, 11, 8, 0, 19 - i)),
+    }));
+    emailFindMany.mockResolvedValueOnce(full).mockResolvedValueOnce(nulls);
+    const found = await findNewReplies({ tenantId: 't1', startedAt: started, lastInboundAt: last }, { email: 'a@b.com' });
+    expect(emailFindMany).toHaveBeenCalledTimes(2);
+    const second = emailFindMany.mock.calls[1][0];
+    expect(second.where).toMatchObject({ tenantId: 't1', status: 'RECEIVED', deletedAt: null, receivedAt: null });
+    expect(second.where.createdAt).toEqual({ gt: last });
+    expect(second.take).toBeGreaterThan(0);
+    expect(second.take).toBeLessThanOrEqual(50);
+    expect(found).toHaveLength(20);
+    expect(found[found.length - 1].id).toBe('n0');
+    expect(found.every((f) => f.id.startsWith('n'))).toBe(true);
+  });
 });

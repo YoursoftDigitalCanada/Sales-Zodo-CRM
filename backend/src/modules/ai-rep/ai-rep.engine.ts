@@ -468,7 +468,8 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'completed' };
   }
 
-  // 7. Guard. This first check does not count against the tenant's daily limit:
+  // 7. Guard. This first check only reads the tenant's daily limit (a used-up
+  // limit means "not now" before any model call) and does not count against it:
   // the email may end up as a draft waiting for approval, or the write may fail.
   const guard = await check({ ...guardSettings(settings), consumeTenantLimit: false }, enrollment, lead, now);
   if (!guard.ok) return guardStop(enrollment, lead, guard, now);

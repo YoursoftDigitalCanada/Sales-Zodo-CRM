@@ -4,7 +4,7 @@
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { TooManyRequestsError } from '../../common/errors/HttpErrors';
-import { consumeLimit } from '../ai-agent/agent-limits';
+import { consumeLimit, readUsage } from '../ai-agent/agent-limits';
 import { isPersonalEmail, outreachService } from '../ai-agent/outreach.service';
 import { mailboxRepository } from '../emails/mailbox.repository';
 import { notificationsService } from '../notifications/notifications.service';
@@ -19,9 +19,10 @@ export interface GuardSettings {
   maxPerTenantPerDay: number;
   allowPersonalEmails: boolean;
   /**
-   * false = check everything but do not count a send against the tenant's
-   * daily limit (a pre-check before an email is written, which may become a
-   * draft or fail). Default true: call it that way right before sending.
+   * false = check everything, but only read the tenant's daily usage without
+   * counting a send against it (a pre-check before an email is written, which
+   * may become a draft or fail). A limit that is already used up still says
+   * "not now". Default true: call it that way right before sending.
    */
   consumeTenantLimit?: boolean;
 }
@@ -295,10 +296,19 @@ export async function check(
     return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
   }
 
-  // 8. Per-tenant daily limit. Consumed only now, when a send is about to happen.
-  if (settings.consumeTenantLimit === false) return { ok: true };
+  // 8. Per-tenant daily limit. Consumed only when a send is about to happen;
+  // the pre-check only reads it, so no model call is paid for an email that
+  // could not be sent today.
+  const tenantScope = `ai-rep:${enrollment.tenantId}`;
+  if (settings.consumeTenantLimit === false) {
+    const used = await readUsage('emails', tenantScope);
+    if (used >= settings.maxPerTenantPerDay) {
+      return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
+    }
+    return { ok: true };
+  }
   try {
-    await consumeLimit('emails', `ai-rep:${enrollment.tenantId}`, settings.maxPerTenantPerDay);
+    await consumeLimit('emails', tenantScope, settings.maxPerTenantPerDay);
   } catch (error) {
     if (error instanceof TooManyRequestsError || (error as { statusCode?: number })?.statusCode === 429) {
       return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };

@@ -3,6 +3,7 @@
 // ("Consume this only when about to send", PHASE_1_FOUNDATION_EMAIL.md, guard check 8).
 
 const consumeLimit = jest.fn();
+const readUsage = jest.fn();
 const enrollmentFind = jest.fn();
 const enrollmentUpdate = jest.fn();
 const getSettings = jest.fn();
@@ -32,7 +33,10 @@ jest.mock('../../src/config/database', () => ({
   },
 }));
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
-jest.mock('../../src/modules/ai-agent/agent-limits', () => ({ consumeLimit: (...a: unknown[]) => consumeLimit(...a) }));
+jest.mock('../../src/modules/ai-agent/agent-limits', () => ({
+  consumeLimit: (...a: unknown[]) => consumeLimit(...a),
+  readUsage: (...a: unknown[]) => readUsage(...a),
+}));
 jest.mock('../../src/modules/emails/mailbox.repository', () => ({
   mailboxRepository: { getRuntimeConfig: (...a: unknown[]) => getRuntimeConfig(...a) },
 }));
@@ -73,9 +77,10 @@ const enrollment = (over: Record<string, unknown> = {}) => ({
 });
 
 beforeEach(() => {
-  for (const f of [consumeLimit, enrollmentFind, enrollmentUpdate, getSettings, writeStepEmail, sendAsOwner, chooseProduct,
+  for (const f of [consumeLimit, readUsage, enrollmentFind, enrollmentUpdate, getSettings, writeStepEmail, sendAsOwner, chooseProduct,
     getRuntimeConfig, findNewReplies, classifyReply, eventCount]) f.mockReset();
   consumeLimit.mockResolvedValue(undefined);
+  readUsage.mockResolvedValue(0);
   enrollmentFind.mockResolvedValue(enrollment());
   enrollmentUpdate.mockResolvedValue({ count: 1 });
   getRuntimeConfig.mockResolvedValue({ smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });

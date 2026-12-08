@@ -4,6 +4,7 @@
 // two-step guard (pre-check without the tenant limit, then a send check).
 
 const consumeLimit = jest.fn();
+const readUsage = jest.fn();
 const enrollmentUpdate = jest.fn();
 const getSettings = jest.fn();
 const writeStepEmail = jest.fn();
@@ -44,7 +45,10 @@ jest.mock('../../src/config/database', () => ({
   },
 }));
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
-jest.mock('../../src/modules/ai-agent/agent-limits', () => ({ consumeLimit: (...a: unknown[]) => consumeLimit(...a) }));
+jest.mock('../../src/modules/ai-agent/agent-limits', () => ({
+  consumeLimit: (...a: unknown[]) => consumeLimit(...a),
+  readUsage: (...a: unknown[]) => readUsage(...a),
+}));
 jest.mock('../../src/modules/emails/mailbox.repository', () => ({
   mailboxRepository: { getRuntimeConfig: (...a: unknown[]) => getRuntimeConfig(...a) },
 }));
@@ -92,10 +96,11 @@ const pauseNotes = () =>
 const lastPatch = () => enrollmentUpdate.mock.calls[enrollmentUpdate.mock.calls.length - 1][0].data;
 
 beforeEach(() => {
-  for (const f of [consumeLimit, enrollmentUpdate, getSettings, writeStepEmail, sendAsOwner, chooseProduct,
+  for (const f of [consumeLimit, readUsage, enrollmentUpdate, getSettings, writeStepEmail, sendAsOwner, chooseProduct,
     getRuntimeConfig, findNewReplies, classifyReply, eventCount, notify, logEvent]) f.mockReset();
   row = enrollment();
   consumeLimit.mockResolvedValue(undefined);
+  readUsage.mockResolvedValue(0);
   getSettings.mockResolvedValue(settings());
   getRuntimeConfig.mockResolvedValue({ smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
   findNewReplies.mockResolvedValue([]);
@@ -166,10 +171,13 @@ describe('QA round 2: T7-1 tenant daily limit counts real sends only', () => {
     // Spec order: 7 guard (incl. check 8 tenant limit -> retryAt next window), then 8 product, 9 write.
     // With the limit exhausted, no model call should be paid for an email that is then thrown away.
     row = enrollment({ product: null, productReason: null });
+    readUsage.mockResolvedValue(100); // the day's 100 tenant sends are already used
     consumeLimit.mockRejectedValue(new TooManyRequestsError('limit'));
     expect((await processEnrollment('en1', NOW)).outcome).toBe('retry_later');
     expect(chooseProduct).not.toHaveBeenCalled();
     expect(writeStepEmail).not.toHaveBeenCalled();
+    expect(consumeLimit).not.toHaveBeenCalled();
+    expect(readUsage).toHaveBeenCalledWith('emails', 'ai-rep:t1');
   });
 
   it('a send failure after the send check is an error and the step does not move', async () => {

@@ -4,6 +4,7 @@ const isSuppressed = jest.fn();
 const getRuntimeConfig = jest.fn();
 const notifyCreate = jest.fn();
 const consume = jest.fn();
+const readUsage = jest.fn();
 
 jest.mock('../../src/config/database', () => ({
   prisma: {
@@ -12,7 +13,10 @@ jest.mock('../../src/config/database', () => ({
   },
 }));
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
-jest.mock('../../src/modules/ai-agent/agent-limits', () => ({ consumeLimit: (...a: unknown[]) => consume(...a) }));
+jest.mock('../../src/modules/ai-agent/agent-limits', () => ({
+  consumeLimit: (...a: unknown[]) => consume(...a),
+  readUsage: (...a: unknown[]) => readUsage(...a),
+}));
 jest.mock('../../src/modules/ai-agent/outreach.service', () => ({
   isPersonalEmail: (e: string) => /@(gmail|yahoo|hotmail)\./i.test(e),
   outreachService: { isSuppressed: (...a: unknown[]) => isSuppressed(...a) },
@@ -47,6 +51,7 @@ beforeEach(() => {
   getRuntimeConfig.mockResolvedValue({ smtp: { host: 'h', user: 'u', pass: 'p' } });
   notifyCreate.mockResolvedValue(undefined);
   consume.mockResolvedValue(undefined);
+  readUsage.mockResolvedValue(0);
 });
 
 describe('time helpers', () => {
@@ -180,5 +185,17 @@ describe('check', () => {
     expect(r.retryAt.getTime()).toBeGreaterThanOrEqual(at('2026-12-10T14:00:00Z').getTime());
     consume.mockRejectedValueOnce(new Error('redis exploded'));
     await expect(check(settings, enrollment, lead, inside)).rejects.toThrow('redis exploded');
+  });
+
+  it('pre-check (consumeTenantLimit false) only reads the tenant usage: used up -> next window, never consumes', async () => {
+    const pre = { ...settings, consumeTenantLimit: false };
+    readUsage.mockResolvedValueOnce(99);
+    expect(await check(pre, enrollment, lead, inside)).toEqual({ ok: true });
+    readUsage.mockResolvedValueOnce(100);
+    const r: any = await check(pre, enrollment, lead, inside);
+    expect(r.ok).toBe(false);
+    expect(r.retryAt.getTime()).toBeGreaterThanOrEqual(at('2026-12-10T14:00:00Z').getTime());
+    expect(readUsage).toHaveBeenCalledWith('emails', 'ai-rep:t1');
+    expect(consume).not.toHaveBeenCalled();
   });
 });

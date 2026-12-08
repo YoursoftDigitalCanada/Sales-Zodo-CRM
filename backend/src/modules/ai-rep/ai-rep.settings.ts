@@ -1,8 +1,9 @@
 // AI Sales Rep settings and business knowledge: validation, storage, readiness.
 
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
-import { BadRequestError } from '../../common/errors/HttpErrors';
+import { BadRequestError, ConflictError } from '../../common/errors/HttpErrors';
 import { AI_REP_MODES, AiRepKnowledge } from './ai-rep.types';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -151,27 +152,55 @@ function present<T extends { knowledge: unknown }>(row: T) {
   return { ...row, knowledge };
 }
 
-/** Returns the tenant's settings, creating the default (switched off) row if missing. */
-export async function getSettings(tenantId: string) {
+/** The stored row as it is, creating the default (switched off) row if missing. */
+async function getStoredSettings(tenantId: string) {
   const existing = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
-  if (existing) return present(existing);
+  if (existing) return existing;
   try {
-    return present(await prisma.aiRepSettings.create({ data: { tenantId } }));
+    return await prisma.aiRepSettings.create({ data: { tenantId } });
   } catch (error: any) {
     if (error?.code === 'P2002') {
       const row = await prisma.aiRepSettings.findUnique({ where: { tenantId } });
-      if (row) return present(row);
+      if (row) return row;
     }
     throw error;
   }
 }
+
+/** Returns the tenant's settings, creating the default (switched off) row if missing. */
+export async function getSettings(tenantId: string) {
+  return present(await getStoredSettings(tenantId));
+}
+
+/** How many times a save is re-read and re-checked when another save changed the row under it. */
+const SAVE_ATTEMPTS = 3;
+
+/** Thrown inside a save when its conditional write found the row changed since it was read. */
+class SaveConflict extends Error {}
+
+/** A JSON filter value for an exact match on a stored JSON column. */
+const jsonValue = (raw: unknown) => (raw === null ? Prisma.JsonNull : (raw as Prisma.InputJsonValue));
 
 export async function updateSettings(tenantId: string, userId: string | null, input: unknown) {
   const parsedInput = settingsUpdateSchema.safeParse(input);
   if (!parsedInput.success) throw new BadRequestError(issueText(parsedInput.error));
   const patch = parsedInput.data;
 
-  const current = await getSettings(tenantId);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await saveOnce(tenantId, userId, patch);
+    } catch (error) {
+      if (!(error instanceof SaveConflict)) throw error;
+      if (attempt >= SAVE_ATTEMPTS) {
+        throw new ConflictError('The AI Sales Rep settings were changed by someone else at the same time. Reload and try again.');
+      }
+    }
+  }
+}
+
+async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSettingsUpdate) {
+  const stored = await getStoredSettings(tenantId);
+  const current = present(stored);
   // `merged` is only used to check the result of this save. The write below
   // contains just the fields this request changed, so a save that runs at the
   // same time (for example "Pause everything") is never overwritten with the
@@ -209,8 +238,8 @@ export async function updateSettings(tenantId: string, userId: string | null, in
   // the knowledge of a feature that is (or will be) on. Pausing, switching off
   // and other settings saves are never blocked by it.
   const enabling = patch.enabled === true;
-  const changingKnowledge = patch.knowledge !== undefined && merged.enabled;
-  if (enabling || changingKnowledge) {
+  const changingKnowledge = patch.knowledge !== undefined;
+  if (enabling || (changingKnowledge && merged.enabled)) {
     const missing = knowledgeMissing(merged.knowledge);
     if (missing.length) {
       throw new BadRequestError(`Fill in the business knowledge before switching AI Sales Rep on. Still missing: ${missing.join(', ')}.`);
@@ -222,8 +251,31 @@ export async function updateSettings(tenantId: string, userId: string | null, in
   if (written.has('sendDays')) data.sendDays = [...merged.sendDays].sort((a, b) => a - b);
   // Stored knowledge is written only when this save sends new knowledge, so
   // stored knowledge that no longer parses is never silently replaced.
-  const saved = await prisma.aiRepSettings.update({ where: { tenantId }, data });
-  return present(saved);
+
+  // "On" and "knowledge" are checked against each other but saved by
+  // different requests, so a save whose check relied on the other one having
+  // the value it read writes only if that value is still stored, and also
+  // writes that value back, so the pair it stores is the pair it checked:
+  // - switching on (knowledge not in this save) relied on the stored knowledge;
+  // - saving knowledge that is not ready while off relied on staying off.
+  // If another save changed the value in between, the save is read and
+  // checked again (see updateSettings).
+  const where: Prisma.AiRepSettingsWhereUniqueInput = { tenantId };
+  if (enabling && !changingKnowledge) {
+    where.knowledge = { equals: jsonValue(stored.knowledge) };
+    data.knowledge = jsonValue(stored.knowledge);
+  } else if (changingKnowledge && patch.enabled === undefined && !merged.enabled && !knowledgeReady(merged.knowledge)) {
+    where.enabled = false;
+    data.enabled = false;
+  }
+
+  try {
+    const saved = await prisma.aiRepSettings.update({ where, data });
+    return present(saved);
+  } catch (error: any) {
+    if (error?.code === 'P2025' && Object.keys(where).length > 1) throw new SaveConflict();
+    throw error;
+  }
 }
 
 /** Products suggested from the tenant's active service catalogue (max 20). */

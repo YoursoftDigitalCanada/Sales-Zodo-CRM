@@ -44,7 +44,7 @@ beforeEach(() => {
   tenantSettingsFind.mockResolvedValue({ timezone: 'UTC' });
   eventCount.mockResolvedValue(0);
   isSuppressed.mockResolvedValue(false);
-  getRuntimeConfig.mockResolvedValue({ smtp: { host: 'h', user: 'u', pass: 'p' } });
+  getRuntimeConfig.mockResolvedValue({ tenantId: 't1', smtp: { host: 'h', user: 'u', pass: 'p' } });
   notifyCreate.mockResolvedValue(undefined);
   consume.mockResolvedValue(undefined);
 });
@@ -126,6 +126,19 @@ describe('check', () => {
     expect(await check(settings, enrollment, lead, inside)).toMatchObject({ block: 'PAUSE' });
     getRuntimeConfig.mockResolvedValueOnce({ smtp: { host: '', user: '', pass: '' } });
     expect(await check(settings, enrollment, lead, inside)).toMatchObject({ block: 'PAUSE' });
+  });
+
+  it('notifies again after the mailbox was reconnected and then lost', async () => {
+    const e = { id: 'e-renotify', tenantId: 't-renotify', ownerUserId: 'u-renotify' };
+    getRuntimeConfig.mockResolvedValue(null);
+    await check(settings, e, lead, inside);
+    await check(settings, e, lead, inside);
+    expect(notifyCreate).toHaveBeenCalledTimes(1);
+    getRuntimeConfig.mockResolvedValue({ tenantId: e.tenantId, smtp: { host: 'h', user: 'u', pass: 'p' } });
+    expect(await check(settings, e, lead, inside)).toEqual({ ok: true });
+    getRuntimeConfig.mockResolvedValue(null);
+    await check(settings, e, lead, inside);
+    expect(notifyCreate).toHaveBeenCalledTimes(2);
   });
 
   it('defers outside the window with 0-40 minutes of jitter (Toronto)', async () => {

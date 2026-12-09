@@ -148,6 +148,8 @@ export interface AiRepCall {
   endedAt: string | null;
   /** Only on a single call (the drawer), never in the list. */
   transcript?: Array<{ speaker: "agent" | "lead"; text: string; at?: number }> | null;
+  /** The stored transcript was cut (more than 3000 lines, or a very long line). */
+  transcriptShortened?: boolean;
 }
 
 export interface AiRepCallList {

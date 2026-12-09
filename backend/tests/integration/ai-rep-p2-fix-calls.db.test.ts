@@ -604,4 +604,107 @@ d('ai-rep phase 2 fixes (database)', () => {
       expect(row.platformNotifiedAt).not.toBeNull();
     });
   });
+
+  // ---------------------------------------------------------------------------------------------
+  describe('round 3', () => {
+    const refuse = (status: number, code: string, message: string) =>
+      fetchMock.mockImplementation(async (u: string) => (/\/health$/.test(u) ? new Response('{}', { status: 200 }) : new Response(JSON.stringify({ statusCode: status, code, message }), { status })));
+    async function threeTimes(w: W) {
+      let t = NOW;
+      for (let i = 0; i < 3; i++) {
+        await prisma.aiRepEnrollment.updateMany({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(t.getTime() - MIN), nextActionType: 'CALL' } });
+        await engine.processEnrollment(w.enrollment.id, t);
+        t = new Date(t.getTime() + 16 * MIN);
+      }
+    }
+
+    it('E2E-BUG-1: NO_PHONE_NUMBER is a set-up failure: counted, paused after 3 with a clear reason, the lead stays callable', async () => {
+      const w = await world();
+      refuse(422, 'NO_PHONE_NUMBER', 'No active outbound number');
+      await threeTimes(w);
+      expect((await enr(w)).phoneBad).toBe(false);
+      const conn = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: w.tenantId } });
+      expect(conn.failureCount).toBe(3);
+      expect(conn.lastError).toMatch(/no outbound phone number/i);
+      const paused = notifyMock.mock.calls.filter(([n]: any) => /calls paused/i.test(n.title));
+      expect(paused).toHaveLength(1);
+      expect(paused[0][0].message || paused[0][0].body || JSON.stringify(paused[0][0])).toMatch(/no outbound phone number/i);
+      expect(await prisma.aiRepCall.count({ where: { enrollmentId: w.enrollment.id, status: 'CANCELLED' } })).toBe(0); // no "bad number" close
+    });
+
+    it('E2E-BUG-1: AGENT_NOT_FOUND and a 401 each say what to fix', async () => {
+      const a = await world();
+      refuse(404, 'AGENT_NOT_FOUND', 'Agent not found');
+      await engine.processEnrollment(a.enrollment.id, NOW);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: a.tenantId } })).lastError).toMatch(/voice agent id/i);
+      const b = await world();
+      refuse(401, '', 'Unauthorized');
+      await engine.processEnrollment(b.enrollment.id, NOW);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: b.tenantId } })).lastError).toMatch(/did not accept the key/i);
+      expect((await enr(b)).phoneBad).toBe(false);
+    });
+
+    it('E2E-BUG-4: up to 3000 transcript lines are kept; a cut sets transcriptShortened', async () => {
+      const lines = (n: number) => Array.from({ length: n }, (_, i) => ({ speaker: i % 2 ? 'lead' : 'agent', text: `Line ${i}`, at: i }));
+      const a = await world();
+      const ca = await callRow(a);
+      await results.applyCallResult(a.tenantId, ca.id, evt(ca, { transcript: lines(2900) }), NOW);
+      const ra = await prisma.aiRepCall.findUnique({ where: { id: ca.id } });
+      expect(ra.transcript).toHaveLength(2900);
+      expect(ra.transcriptShortened).toBe(false);
+      const b = await world();
+      const cb = await callRow(b);
+      await results.applyCallResult(b.tenantId, cb.id, evt(cb, { transcript: lines(3200) }), NOW);
+      const rb = await prisma.aiRepCall.findUnique({ where: { id: cb.id } });
+      expect(rb.transcript).toHaveLength(3000);
+      expect(rb.transcriptShortened).toBe(true);
+    });
+
+    it('C4-BUG-7: search treats % and _ as plain characters, honours the status, and stays ordered', async () => {
+      const w = await world();
+      const tag = `pct${randomUUID().slice(0, 5)}`;
+      const names = [`${tag}%one`, `${tag}two`];
+      const ids: string[] = [];
+      for (const n of names) {
+        const l = await prisma.lead.create({ data: { tenantId: w.tenantId, firstName: n, lastName: 'X', email: `${randomUUID().slice(0, 6)}@x-fix.com`, status: 'CONTACTED' } });
+        const e = await prisma.aiRepEnrollment.create({ data: { tenantId: w.tenantId, leadId: l.id, ownerUserId: 'owner-user', status: n.includes('%') ? 'WAITING_HUMAN' : 'ACTIVE' } });
+        ids.push(e.id);
+      }
+      const svc = aiRepService;
+      const all = await svc.list(w.tenantId, { q: tag, limit: 10 }, { userId: null });
+      expect(all.items).toHaveLength(2);
+      expect((await svc.list(w.tenantId, { q: `${tag}%`, limit: 10 }, { userId: null })).items).toHaveLength(1); // % is not a wildcard
+      expect((await svc.list(w.tenantId, { q: tag, status: 'ACTIVE', limit: 10 }, { userId: null })).items).toHaveLength(1);
+      const p1 = await svc.list(w.tenantId, { q: tag, limit: 1 }, { userId: null });
+      const p2 = await svc.list(w.tenantId, { q: tag, limit: 1, cursor: p1.nextCursor }, { userId: null });
+      expect(new Set([p1.items[0].id, p2.items[0].id]).size).toBe(2);
+    });
+
+    it('item 8: the tenant language goes to the platform when there is one (a lead has no language field)', async () => {
+      const a = await world();
+      await engine.processEnrollment(a.enrollment.id, NOW);
+      expect(body(sent(/\/calls$/)[0]).lead.language).toBeUndefined();
+      fetchMock.mockClear();
+      const b = await world();
+      await prisma.tenantSettings.create({ data: { tenantId: b.tenantId, language: 'fr' } });
+      await engine.processEnrollment(b.enrollment.id, NOW);
+      expect(body(sent(/\/calls$/)[0]).lead.language).toBe('fr');
+      await prisma.tenantSettings.deleteMany({ where: { tenantId: b.tenantId } });
+    });
+
+    it('E2E-BUG-2: an email after a call carries the call history as data', async () => {
+      const writer = require('../../src/modules/ai-rep/ai-rep.writer');
+      const spy = jest.spyOn(writer, 'writeStepEmail').mockImplementation(async () => { throw new Error('stop here'); });
+      const w = await world({ enrollment: { nextActionType: 'EMAIL', planStep: 0, step: 0 } });
+      const mailbox = jest.spyOn(require('../../src/modules/emails/mailbox.repository').mailboxRepository, 'getRuntimeConfig').mockResolvedValue({ tenantId: w.tenantId, smtp: { host: 'smtp.fix.example', user: 'u', pass: 'p' } } as any);
+      await callRow(w, { status: 'NO_ANSWER', resultHandledAt: new Date(NOW.getTime() - 60 * MIN), startedAt: new Date(NOW.getTime() - 120 * MIN), endedAt: new Date(NOW.getTime() - 119 * MIN) });
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r.detail || '').not.toMatch(/mailbox/);
+      const arg = spy.mock.calls[0]?.[2] as any;
+      spy.mockRestore();
+      mailbox.mockRestore();
+      expect(arg.calls).toHaveLength(1);
+      expect(arg.calls[0].status).toBe('NO_ANSWER');
+    });
+  });
 });

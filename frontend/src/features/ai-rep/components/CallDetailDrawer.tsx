@@ -100,6 +100,7 @@ export function CallDetailDrawer({ callId, onClose }: { callId: string | null; o
 
           <section>
             <h4>Transcript</h4>
+            {call.transcriptShortened ? <p className="lp-muted" role="status">Transcript shortened: this call was longer than the CRM stores.</p> : null}
             {call.transcript && call.transcript.length ? (
               <ol className="ai-rep-transcript">
                 {call.transcript.map((line, index) => (

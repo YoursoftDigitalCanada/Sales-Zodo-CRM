@@ -259,6 +259,15 @@ describe("Call drawer", () => {
     expect(text()).toContain("The transcript appears when the call has ended.");
   });
 
+  it("E2E-BUG-4: a transcript the CRM had to cut says so; a whole one does not", async () => {
+    api.call.mockResolvedValue(call({ transcriptShortened: true }));
+    await render(<CallDetailDrawer callId="c1" onClose={() => undefined} />);
+    expect(text()).toContain("Transcript shortened");
+    api.call.mockResolvedValue(call({ transcriptShortened: false }));
+    await render(<CallDetailDrawer callId="c2" onClose={() => undefined} />);
+    expect(text()).not.toContain("Transcript shortened");
+  });
+
   it("an error has a retry; a closed drawer requests nothing", async () => {
     api.call.mockRejectedValue(new Error("nope"));
     await render(<CallDetailDrawer callId="c1" onClose={() => undefined} />);

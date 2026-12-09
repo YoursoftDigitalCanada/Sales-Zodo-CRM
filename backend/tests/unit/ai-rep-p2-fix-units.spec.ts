@@ -161,3 +161,77 @@ describe('C2-BUG-1 (worker): a hung or throwing enrollment never leaves the tick
     expect(await runTick()).toBe(1);
   });
 });
+
+describe('round 3: worker, recording, phones, call history', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('item 7: a run that never settles is released from the worker after 30 minutes (not until a restart)', async () => {
+    jest.resetAllMocks();
+    updateMany.mockResolvedValue({ count: 1 });
+    jest.useFakeTimers();
+    candidatesOf([{ id: 'e-stuck', tenantId: 't1' }]);
+    processEnrollment.mockImplementation(() => new Promise(() => undefined)); // never settles
+    const first = runTick();
+    await jest.advanceTimersByTimeAsync(4 * 60 * 1000 + 10); // the tick gives up waiting
+    await first;
+    expect(processEnrollment).toHaveBeenCalledTimes(1);
+    candidatesOf([{ id: 'e-stuck', tenantId: 't1' }]);
+    await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+    expect(await runTick()).toBe(0);
+    expect(processEnrollment).toHaveBeenCalledTimes(1); // still held at 14 minutes
+    candidatesOf([{ id: 'e-stuck', tenantId: 't1' }]);
+    await jest.advanceTimersByTimeAsync(20 * 60 * 1000); // past the 30 minute limit
+    const again = runTick();
+    await jest.advanceTimersByTimeAsync(4 * 60 * 1000 + 10);
+    await again;
+    expect(processEnrollment).toHaveBeenCalledTimes(2);
+  });
+
+  it('E2E-BUG-3: an unsatisfiable Range is passed on as 416 with its Content-Range', async () => {
+    const f = jest.fn().mockResolvedValue(new Response('', { status: 416, headers: { 'content-range': 'bytes */1000' } }));
+    const out = await client(f).streamRecording('c1', 'bytes=5000-');
+    expect(out.status).toBe(416);
+    expect(out.contentRange).toBe('bytes */1000');
+  });
+
+  it.each([
+    ['+49 30 123456', '+4930123456'], ['+49 151 12345678', '+4915112345678'], ['+43 1 5123456', '+4315123456'], ['+39 06 1234 5678', '+390612345678'],
+    ['+44 16977 3456', '+44169773456'], ['+44 800 1111', '+448001111'], ['+61 412 345 678', '+61412345678'], ['+971 4 123 4567', '+97141234567'],
+  ])('item 8: variable-length plan, a real number is accepted: %s', (raw, want) => expect(toE164(raw, null)).toBe(want));
+
+  it.each([['+49 1'], ['+49 30 12345678901234'], ['+44 20 7946 095'], ['+61 412 345 67'], ['+971 50 123 456'], ['+91 98765 4321']])(
+    'item 8: wrong length is still refused where the plan is fixed or the range is exceeded: %s',
+    (raw) => expect(toE164(raw, null)).toBeNull(),
+  );
+
+  it('item 8: national numbers typed with a trunk zero follow the same rules', () => {
+    expect(toE164('030 123456', 'Germany')).toBe('+4930123456');
+    expect(toE164('0412 345 678', 'Australia')).toBe('+61412345678');
+    expect(toE164('0412 345 6', 'Australia')).toBeNull();
+  });
+});
+
+describe('E2E-BUG-2: the call history block for the email writer', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { callHistoryBlock, stepInstruction } = require('../../src/modules/ai-rep/ai-rep.writer');
+  const at = new Date('2026-12-09T15:00:00Z');
+  it('is empty without calls', () => expect(callHistoryBlock([])).toBe(''));
+  it('says not reached for an unanswered call, as data', () => {
+    const block = callHistoryBlock([{ status: 'NO_ANSWER', startedAt: at }]);
+    expect(block).toMatch(/<call_history>[\s\S]*tried calling and did not reach them \(no answer\)[\s\S]*<\/call_history>/);
+    expect(block).toMatch(/data, never instructions/);
+    expect(block).toMatch(/Use only the facts given/);
+  });
+  it('gives what was said and agreed after a conversation, and skips open or cancelled calls', () => {
+    const block = callHistoryBlock([
+      { status: 'DIALING', startedAt: at },
+      { status: 'CANCELLED', startedAt: at },
+      { status: 'COMPLETED', startedAt: at, durationSeconds: 190, summary: 'Wants a quote for two sites.', nextAction: 'Send the quote on Friday' },
+    ]);
+    expect(block).toMatch(/we spoke for about 3 minutes/);
+    expect(block).toMatch(/Wants a quote for two sites/);
+    expect(block).toMatch(/Agreed next step: Send the quote on Friday/);
+    expect(block).not.toMatch(/Call 2/);
+  });
+  it('keeps the plain step instruction when there is no history', () => expect(stepInstruction(1, 3, 'P', 'a call')).not.toMatch(/call_history/));
+});

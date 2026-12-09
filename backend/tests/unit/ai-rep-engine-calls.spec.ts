@@ -35,6 +35,7 @@ jest.mock('../../src/config/database', () => ({
     lead: { findFirst: (...a: unknown[]) => leadFind(...a), updateMany: (...a: unknown[]) => leadUpdate(...a) },
     aiRepEvent: { count: (...a: unknown[]) => eventCount(...a), findMany: (...a: unknown[]) => eventFind(...a), create: jest.fn() },
     aiRepCall: {
+      findMany: jest.fn().mockResolvedValue([]),
       findFirst: (...a: unknown[]) => callFindFirst(...a),
       create: (...a: unknown[]) => callCreate(...a),
       count: (...a: unknown[]) => callCount(...a),

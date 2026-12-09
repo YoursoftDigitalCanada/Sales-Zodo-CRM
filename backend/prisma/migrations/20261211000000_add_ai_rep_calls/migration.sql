@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS "AiRepCall" (
     "startUnconfirmed" BOOLEAN NOT NULL DEFAULT false,
     "closedByTimeout" BOOLEAN NOT NULL DEFAULT false,
     "unknownStarts" INTEGER NOT NULL DEFAULT 0,
+    "transcriptShortened" BOOLEAN NOT NULL DEFAULT false,
     "salesCallId" TEXT,
     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "endedAt" TIMESTAMP(3),

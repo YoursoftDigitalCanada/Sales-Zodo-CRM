@@ -2,6 +2,7 @@
 // A model failure or an unparsable answer is never an auto-reply: it becomes
 // category "other" with confident=false, which the engine hands to a human.
 
+import { tagSafe } from './ai-rep.text';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { agentConfig } from '../ai-agent/agent-config';
@@ -165,12 +166,12 @@ export async function classifyReply(
   try {
     const sent = (input.sent || [])
       .slice(-MAX_SENT_CONTEXT)
-      .map((s) => `<sent_email>\nSubject: ${s.subject}\n${(s.bodyText || '').slice(0, MAX_SENT_CHARS)}\n</sent_email>`)
+      .map((s) => `<sent_email>\nSubject: ${tagSafe(s.subject)}\n${tagSafe((s.bodyText || '').slice(0, MAX_SENT_CHARS))}\n</sent_email>`)
       .join('\n');
     const user =
-      `<business_knowledge>\n${knowledgeText(input.knowledge)}\n</business_knowledge>\n` +
-      `<never_say>\n${neverSay.join('\n')}\n</never_say>\n` +
-      `${sent}\n<reply>\n${reply}\n</reply>\n\nClassify the reply and, for a question, draft the answer.`;
+      `<business_knowledge>\n${tagSafe(knowledgeText(input.knowledge))}\n</business_knowledge>\n` +
+      `<never_say>\n${tagSafe(neverSay.join('\n'))}\n</never_say>\n` +
+      `${sent}\n<reply>\n${tagSafe(reply)}\n</reply>\n\nClassify the reply and, for a question, draft the answer.`;
 
     const response = await openai().chat.completions.create({
       model: agentConfig.model,

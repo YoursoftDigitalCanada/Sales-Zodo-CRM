@@ -440,7 +440,23 @@ async function failedStart(
   }
 
   // Usage limit, bad key, network error or a platform error (5xx): counts against the connection's health.
-  const failures = await recordVoiceFailure(enrollment.tenantId, message);
+  // A plain 500 with no code can be the provider refusing this one number (the platform rethrows the provider's error as a
+  // plain 500) as well as an outage (an outage shows as 502, 503, 504 or no answer at all). The platform's health route tells them apart: while it answers, the failure
+  // belongs to this call (it is retried with the same key, then given up and counted as an attempt) and does not
+  // count against the connection, so a run of bad lead numbers can never pause calls for the whole tenant.
+  let callOnly = false;
+  if (kind === 'HTTP' && status === 500) {
+    try {
+      const probe = await getVoiceClient(enrollment.tenantId);
+      if (probe) {
+        await probe.health();
+        callOnly = true;
+      }
+    } catch {
+      callOnly = false;
+    }
+  }
+  const failures = callOnly ? 0 : await recordVoiceFailure(enrollment.tenantId, message);
   let retryMinutes = ERROR_RETRY_MINUTES;
   let gaveUp = false;
   if (!definite) {

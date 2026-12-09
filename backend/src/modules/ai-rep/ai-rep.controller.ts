@@ -3,6 +3,7 @@
 // comes from the authenticated request, never from the body. Settings changes and
 // the global pause are for the Owner/Admin roles only; everything else is limited
 // to the leads the caller may access.
+import { stripControl } from './ai-rep.text';
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
 import { BadRequestError, ForbiddenError } from '../../common/errors/HttpErrors';
@@ -17,7 +18,8 @@ const idSchema = z.string().uuid();
 
 const listSchema = z.object({
     status: z.enum(ENROLLMENT_STATUSES).optional(),
-    q: z.string().trim().max(120).optional(),
+    // Control characters (a NUL byte, for one) are removed: they are never part of a name and break database text.
+    q: z.string().transform(stripControl).pipe(z.string().trim().max(120)).optional(),
     // Comma-separated lead ids (up to 100): used by the leads list to show a chip per lead.
     leadIds: z.string().transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)).pipe(z.array(z.string().uuid()).max(100)).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),

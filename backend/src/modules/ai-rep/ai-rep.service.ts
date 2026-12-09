@@ -5,6 +5,7 @@
 // so they only see and act on leads they can access.
 
 import { Prisma } from '@prisma/client';
+import { stripControl } from './ai-rep.text';
 import { prisma } from '../../config/database';
 import { eventBus } from '../../common/events/event-bus';
 import { logger } from '../../common/utils/logger';
@@ -435,41 +436,48 @@ interface ListParams {
 
 async function list(tenantId: string, params: ListParams, actor: ServiceActor) {
   const limit = Math.min(Math.max(Math.floor(params.limit || DEFAULT_LIST_LIMIT), 1), MAX_LIST_LIMIT);
-  const where: Prisma.AiRepEnrollmentWhereInput = { tenantId };
-  if (params.status) where.status = params.status;
+  const q = stripControl(params.q || '').trim();
+  const scoped = Boolean(actor.leadWhere && Object.keys(actor.leadWhere).length > 0);
 
-  let allowed = await visibleLeadIds(tenantId, actor);
-  const q = (params.q || '').trim();
-  if (q) {
-    // The search runs among leads that HAVE an enrollment, inside the query (no cap of leads looked at first, so an
-    // enrolled lead cannot be missed because thousands of other leads match too). The page itself is ordered and
-    // paged below; only the matching lead ids are needed here, and at most one per enrollment exists.
+  let rows: Awaited<ReturnType<typeof prisma.aiRepEnrollment.findMany>>;
+  if (!q && !scoped) {
+    const where: Prisma.AiRepEnrollmentWhereInput = { tenantId };
+    if (params.status) where.status = params.status;
+    // A leadIds filter that was given but is empty (for example "leadIds=,") matches no leads.
+    if (params.leadIds) where.leadId = { in: params.leadIds };
+    rows = await prisma.aiRepEnrollment.findMany({
+      where,
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
+    });
+  } else {
+    // A search, or a rep who sees only some leads: one query among the leads that have an enrollment. The rep's
+    // access is the lead condition itself (no id list goes into an IN (...) that could pass the bind limit; the
+    // matching lead ids travel as one array value). The search runs inside the query, so no enrolled lead is
+    // missed however many other leads match.
+    const accessIds = scoped
+      ? (await prisma.lead.findMany({ where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId }, actor.leadWhere as Record<string, unknown>), select: { id: true } })).map((l) => l.id)
+      : null;
     const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const matches = await prisma.$queryRaw<Array<{ leadId: string }>>(Prisma.sql`
-      SELECT e."leadId" AS "leadId"
+    const found = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT e."id" AS "id"
       FROM "AiRepEnrollment" e
-      JOIN "Lead" l ON l."id" = e."leadId" AND l."tenantId" = e."tenantId"
+      ${q ? Prisma.sql`JOIN "Lead" l ON l."id" = e."leadId" AND l."tenantId" = e."tenantId"` : Prisma.empty}
       WHERE e."tenantId" = ${tenantId}
         ${params.status ? Prisma.sql`AND e."status" = ${params.status}` : Prisma.empty}
-        ${allowed ? Prisma.sql`AND e."leadId" IN (${Prisma.join(allowed.length ? allowed : [''])})` : Prisma.empty}
-        AND (l."firstName" ILIKE ${pattern} OR l."lastName" ILIKE ${pattern} OR l."companyName" ILIKE ${pattern} OR l."email" ILIKE ${pattern})
+        ${accessIds ? Prisma.sql`AND e."leadId" = ANY(${accessIds}::text[])` : Prisma.empty}
+        ${params.leadIds ? Prisma.sql`AND e."leadId" = ANY(${params.leadIds}::text[])` : Prisma.empty}
+        ${q ? Prisma.sql`AND (l."firstName" ILIKE ${pattern} OR l."lastName" ILIKE ${pattern} OR l."companyName" ILIKE ${pattern} OR l."email" ILIKE ${pattern})` : Prisma.empty}
+        ${params.cursor ? Prisma.sql`AND (e."updatedAt", e."id") < (SELECT c."updatedAt", c."id" FROM "AiRepEnrollment" c WHERE c."id" = ${params.cursor} AND c."tenantId" = ${tenantId})` : Prisma.empty}
       ORDER BY e."updatedAt" DESC, e."id" DESC
+      LIMIT ${limit + 1}
     `);
-    allowed = matches.map((m) => m.leadId);
+    const order = new Map(found.map((f, i) => [f.id, i]));
+    rows = found.length
+      ? (await prisma.aiRepEnrollment.findMany({ where: { tenantId, id: { in: found.map((f) => f.id) } } })).sort((x, y) => (order.get(x.id) ?? 0) - (order.get(y.id) ?? 0))
+      : [];
   }
-  // A leadIds filter that was given but is empty (for example "leadIds=,") matches no leads.
-  if (params.leadIds) {
-    const wanted = new Set(params.leadIds);
-    allowed = allowed ? allowed.filter((id) => wanted.has(id)) : params.leadIds;
-  }
-  if (allowed) where.leadId = { in: allowed };
-
-  const rows = await prisma.aiRepEnrollment.findMany({
-    where,
-    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
-    take: limit + 1,
-    ...(params.cursor ? { cursor: { id: params.cursor }, skip: 1 } : {}),
-  });
   const page = rows.slice(0, limit);
   const leads = await prisma.lead.findMany({
     where: { tenantId, id: { in: page.map((r) => r.leadId) } },

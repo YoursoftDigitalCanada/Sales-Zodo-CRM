@@ -707,4 +707,39 @@ d('ai-rep phase 2 fixes (database)', () => {
       expect(arg.calls[0].status).toBe('NO_ANSWER');
     });
   });
+
+  // ---------------------------------------------------------------------------------------------
+  describe('round 4', () => {
+    it('item 4: a plain 500 while the health route is fine belongs to the call; 503 or no health counts against the connection', async () => {
+      const a = await world();
+      fetchMock.mockImplementation(async (u: string) => (/\/health$/.test(u) ? new Response('{}', { status: 200 }) : new Response(JSON.stringify({ statusCode: 500, message: 'Internal server error' }), { status: 500 })));
+      await engine.processEnrollment(a.enrollment.id, NOW);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: a.tenantId } })).failureCount).toBe(0);
+      expect((await enr(a)).phoneBad).toBe(false);
+      const b = await world();
+      fetchMock.mockImplementation(async (u: string) => (/\/health$/.test(u) ? new Response('{}', { status: 503 }) : new Response('{}', { status: 500 })));
+      await engine.processEnrollment(b.enrollment.id, NOW);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: b.tenantId } })).failureCount).toBe(1);
+    });
+
+    it('item 3: a scoped rep lists and searches with the access condition in the query, paging works', async () => {
+      const w = await world();
+      const tag = `scp${randomUUID().slice(0, 5)}`;
+      const made: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const l = await prisma.lead.create({ data: { tenantId: w.tenantId, firstName: `${tag}${i}`, lastName: 'S', companyName: i < 2 ? 'Mine Ltd' : 'Other Ltd', email: `${randomUUID().slice(0, 6)}@s-fix.com`, status: 'CONTACTED' } });
+        await prisma.aiRepEnrollment.create({ data: { tenantId: w.tenantId, leadId: l.id, ownerUserId: 'owner-user', status: 'ACTIVE' } });
+        if (i < 2) made.push(l.id);
+      }
+      const rep = { userId: 'rep', leadWhere: { companyName: 'Mine Ltd' } };
+      const all = await aiRepService.list(w.tenantId, { q: tag, limit: 10 }, rep);
+      expect(all.items.map((x: any) => x.leadId).sort()).toEqual([...made].sort());
+      const p1 = await aiRepService.list(w.tenantId, { limit: 1 }, rep);
+      const p2 = await aiRepService.list(w.tenantId, { limit: 1, cursor: p1.nextCursor }, rep);
+      expect(p1.items).toHaveLength(1);
+      expect(p2.items).toHaveLength(1);
+      expect(p1.items[0].id).not.toBe(p2.items[0].id);
+      expect(p2.nextCursor).toBeNull();
+    });
+  });
 });

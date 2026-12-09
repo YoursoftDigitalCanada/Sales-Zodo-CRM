@@ -287,8 +287,10 @@ describe('QA: list limits', () => {
 
   it('a search with no matching lead returns nothing (not everything)', async () => {
     queryRaw.mockResolvedValueOnce([]);
-    await aiRepService.list('t1', { q: 'nobody' }, actor);
-    expect(enrFindMany.mock.calls.at(-1)![0].where).toEqual({ tenantId: 't1', leadId: { in: [] } });
+    enrFindMany.mockClear();
+    const r = await aiRepService.list('t1', { q: 'nobody' }, actor);
+    expect(r.items).toEqual([]);
+    expect(enrFindMany).not.toHaveBeenCalled(); // nothing matched in the query: no page is read
   });
 });
 

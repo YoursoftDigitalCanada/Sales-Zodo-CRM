@@ -18,8 +18,10 @@ const sendAsOwner = jest.fn();
 const logEvent = jest.fn();
 const busHandlers: Record<string, (e: any) => Promise<void>> = {};
 
+const queryRaw = jest.fn();
 jest.mock('../../src/config/database', () => ({
   prisma: {
+    $queryRaw: (...a: unknown[]) => queryRaw(...a),
     lead: {
       findMany: (...a: unknown[]) => leadFindMany(...a),
       findFirst: (...a: unknown[]) => leadFindFirst(...a),
@@ -331,12 +333,18 @@ describe('aiRepService reads', () => {
     await aiRepService.list('t1', { leadIds: ['l1', 'l2'] }, actor);
     expect(enrFindMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1', 'l2'] } });
 
+    // A rep who sees some leads: the access condition is the lead query itself, and one query lists the page
+    // (the matching lead ids are one array value, never an IN list of ids).
     enrFindMany.mockReset();
     leadFindMany.mockReset();
-    enrFindMany.mockResolvedValueOnce([{ leadId: 'l1' }, { leadId: 'l3' }]).mockResolvedValue([]);
+    queryRaw.mockReset();
     leadFindMany.mockResolvedValue([{ id: 'l1' }]);
+    queryRaw.mockResolvedValue([{ id: 'e1' }]);
+    enrFindMany.mockResolvedValue([{ id: 'e1', leadId: 'l1' }]);
     await aiRepService.list('t1', { leadIds: ['l1', 'l2'] }, { userId: 'u9', leadWhere: { assignedToId: 'emp9' } });
-    expect(enrFindMany.mock.calls[1][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1'] } });
+    expect(leadFindMany.mock.calls[0][0].where).toEqual({ AND: [{ tenantId: 't1' }, { assignedToId: 'emp9' }] });
+    const sql = queryRaw.mock.calls[0][0];
+    expect(sql.values).toEqual(expect.arrayContaining([['l1'], ['l1', 'l2']]));
   });
 
   it('forLead returns null for no enrollment and hides inaccessible leads', async () => {

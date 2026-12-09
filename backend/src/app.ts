@@ -60,6 +60,10 @@ export function createApp(): Application {
   // without increasing the limit on unrelated JSON endpoints.
   app.use(`/api/${config.app.apiVersion}/contracts`, express.json({ limit: '11mb' }));
 
+  // The AI agent platform's signed webhook needs the exact bytes it signed, so this one path
+  // is read raw before the JSON parser (which then skips it).
+  app.use(`/api/${config.app.apiVersion}/public/ai-rep/voice-events`, express.raw({ type: () => true, limit: '2mb' }));
+
   // Body parsing
   app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: true, limit: '10mb' }));

@@ -323,7 +323,11 @@ export async function applyCallResult(tenantId: string, callId: string, event: V
   if (claim.count === 0) return { acted: false, reason: 'already handled' };
 
   const fresh = (await prisma.aiRepCall.findFirst({ where: { id: call.id, tenantId } })) as Call;
-  if (fresh.status === 'COMPLETED' && !fresh.salesOutcome) fresh.salesOutcome = 'UNCLEAR';
+  if (fresh.status === 'COMPLETED' && !fresh.salesOutcome) {
+    // A finished conversation with no usable outcome needs a person.
+    fresh.salesOutcome = 'UNCLEAR';
+    await prisma.aiRepCall.updateMany({ where: { id: fresh.id, tenantId }, data: { salesOutcome: 'UNCLEAR' } });
+  }
 
   const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: fresh.enrollmentId, tenantId } });
   const lead = await loadLead(tenantId, fresh.leadId);

@@ -90,6 +90,7 @@ import copilotRoutes from '../modules/copilot/copilot.routes';
 import aiAgentRoutes from '../modules/ai-agent/agent.routes';
 import aiRepRoutes from '../modules/ai-rep/ai-rep.routes';
 import { unsubscribePublicRoutes } from '../modules/ai-agent/unsubscribe.public-routes';
+import { voiceEventsPublicRoutes } from '../modules/ai-rep/voice/voice-events.public-routes';
 import salesAIRoutes from '../modules/sales-ai/sales-ai.routes';
 import eagleViewRoutes from '../modules/eagleview/eagleview.routes';
 import { eagleViewWebhookRouter } from '../modules/eagleview/eagleview.routes';
@@ -139,6 +140,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.use('/public', proposalsPublicRoutes);
   apiRouter.use('/public', emailOpenTrackingRoutes);
   apiRouter.use('/public', unsubscribePublicRoutes);
+  apiRouter.use('/public', voiceEventsPublicRoutes);
   apiRouter.use('/public', contractsPublicRoutes);
   apiRouter.use('/public/forms', formsPublicRoutes);
   apiRouter.use('/public/website-analytics', websiteAnalyticsPublicRoutes);

@@ -148,7 +148,7 @@ d('QA P4A: meeting booking end to end (database)', () => {
       expect((await book(o, T('15:00'))).status).toBe('booked');
       const before = await prisma.aiRepMeeting.count();
       const file = path.join(__dirname, '../../prisma/migrations/20261217000000_add_ai_rep_booking/migration.sql');
-      execFileSync('psql', [process.env.DATABASE_URL as string, '-v', 'ON_ERROR_STOP=1', '-q', '-f', file], { stdio: 'pipe' });
+      execFileSync('psql', [(process.env.DATABASE_URL as string).replace(/\?schema=.*$/, ''), '-v', 'ON_ERROR_STOP=1', '-q', '-f', file], { stdio: 'pipe' });
       expect(await prisma.aiRepMeeting.count()).toBe(before);
       expect((await book(o, T('15:00'), 2)).status).toBe('taken'); // the rule still holds
     });
@@ -373,14 +373,17 @@ d('QA P4A: meeting booking end to end (database)', () => {
       expect(sixth.status).toBe(400);
       expect((await booking.rescheduleMeeting({ tenantId: o.tenantId, meetingId: a.meeting.id, startsAt: slots[21].startsAt, by: 'OWNER' })).status).toBe('moved');
     });
-    it('P4A-BUG-4: one person cannot hold more than three upcoming meetings by writing the address another way (capital letters, +tag, dots)', async () => {
+    it('P4A-BUG-4: one person cannot hold more than three upcoming meetings by writing the address another way (capital letters, +tag, and dots or googlemail at gmail)', async () => {
       const o = await make();
       const token = await tokenOf(o);
       const slots = (await getFreeSlots({ tenantId: o.tenantId, userId: o.userId, now: new Date() })).slots;
-      const variants = ['bob@qa-a.invalid', 'BOB@qa-a.invalid', 'Bob@QA-A.invalid', 'bob+one@qa-a.invalid', 'bob+two@qa-a.invalid', 'b.ob@qa-a.invalid'];
-      const out: number[] = [];
-      for (const [i, email] of variants.entries()) out.push((await pub('POST', `/${token}/book`, { startsAt: slots[i * 3].startsAt.toISOString(), name: 'Bob', email })).status);
-      expect(out.filter((s) => s === 201).length).toBeLessThanOrEqual(3);
+      const variants = ['bob@qa-a.invalid', 'BOB@qa-a.invalid', 'Bob@QA-A.invalid', 'bob+one@qa-a.invalid', 'bob+two@qa-a.invalid', 'bob@gmail.com', 'b.ob@gmail.com', 'bob+x@googlemail.com'];
+      const out: Array<[string, number]> = [];
+      for (const [i, email] of variants.entries()) out.push([email, (await pub('POST', `/${token}/book`, { startsAt: slots[i * 3].startsAt.toISOString(), name: 'Bob', email })).status]);
+      // Two different addresses (bob@qa-a.invalid and bob@gmail.com) are two people, each with at most three upcoming meetings.
+      const isGmail = (e: string) => /@(gmail|googlemail)\.com$/i.test(e);
+      expect(out.filter(([e, s]) => !isGmail(e) && s === 201).length).toBeLessThanOrEqual(3);
+      expect(out.filter(([e, s]) => isGmail(e) && s === 201).length).toBeLessThanOrEqual(3);
     });
     it('P4A-BUG-5: a booking link that carries a lead reference still books when the lead has been deleted since the email went out', async () => {
       const o = await make();
@@ -509,6 +512,22 @@ d('QA P4A: meeting booking end to end (database)', () => {
       expect(await prisma.aiRepMeeting.count({ where: { tenantId: o.tenantId } })).toBe(0);
       expect(posts).toHaveLength(0);
     });
+    it('P4A-BUG-7 (round 2): every status that is not ACTIVE (waiting for approval, waiting for a human, completed, stopped) neither offers times nor books a pick', async () => {
+      for (const status of ['PENDING_APPROVAL', 'WAITING_HUMAN', 'COMPLETED', 'STOPPED']) {
+        const o = await make();
+        const s = await seedEngine(o, { enrollment: { status } });
+        await inbound(s, 'Yes, can we talk?');
+        wants();
+        posts.length = 0;
+        await run(s);
+        expect({ status, posts: posts.length, offered: (await enr(s)).offeredSlots, meetings: await prisma.aiRepMeeting.count({ where: { tenantId: o.tenantId } }) }).toEqual({ status, posts: 0, offered: null, meetings: 0 });
+        await prisma.aiRepEnrollment.update({ where: { id: s.enrollment.id }, data: { offeredSlots: [{ startsAt: T('15:00').toISOString() }], offerChannel: 'WHATSAPP', bookingAttempts: 1, status } });
+        await inbound(s, '1');
+        classification = { category: 'interested', summary: 'ok', answer: null, confident: true, stopAll: false };
+        await run(s);
+        expect({ status, meetings: await prisma.aiRepMeeting.count({ where: { tenantId: o.tenantId } }), posts: posts.length }).toEqual({ status, meetings: 0, posts: 0 });
+      }
+    });
     it('P4A-BUG-7b: with the AI rep switched off or paused for everyone, a reply does not start an offer or book a pick', async () => {
       for (const off of [{ enabled: false }, { paused: true }]) {
         const o = await make();
@@ -594,12 +613,16 @@ d('QA P4A: meeting booking end to end (database)', () => {
 
   // ============================================================================================================================
   describe('confirmations and reminders', () => {
-    const emailMeeting = async (o: SeededOwner, leadOver: Record<string, unknown> = {}, channel: 'EMAIL' | 'SMS' | 'WHATSAPP' = 'EMAIL', startsAt = new Date(Date.now() + 20 * HOUR)) => {
+    // Deterministic whatever the time of day: the meeting is the first slot at least `minAhead` from now, and it was "made" `madeAhead` before it starts
+    // (the 24 hour reminder only goes to a meeting made at least about 20 hours ahead), so the sweeps below use clocks derived from the slot.
+    const emailMeeting = async (o: SeededOwner, leadOver: Record<string, unknown> = {}, channel: 'EMAIL' | 'SMS' | 'WHATSAPP' = 'EMAIL', minAhead = 30 * HOUR, madeAhead = 48 * HOUR) => {
       const s = await seedEngine(o, { lead: leadOver });
+      const startsAt = new Date(Date.now() + minAhead);
       const slot = (await getFreeSlots({ tenantId: o.tenantId, userId: o.userId, now: new Date(Date.now() - 2 * 86_400_000) })).slots.find((x: any) => x.startsAt.getTime() > startsAt.getTime())!;
       const r = await booking.bookMeeting({ tenantId: o.tenantId, ownerUserId: o.userId, startsAt: slot.startsAt, leadId: s.lead.id, guest: { name: 'Ada', email: s.lead.email }, source: channel === 'EMAIL' ? 'EMAIL' : channel, channel, now: new Date(Date.now() - 2 * 86_400_000) });
       expect(r.status).toBe('booked');
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: new Date(Date.now() - 3 * HOUR), confirmedAt: new Date(Date.now() - 3 * HOUR) } });
+      const made = new Date(slot.startsAt.getTime() - madeAhead);
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: made, confirmedAt: made } });
       return { s, meeting: await prisma.aiRepMeeting.findUnique({ where: { id: r.meeting.id } }) };
     };
     it('a reminder is not sent to a lead who opted out of that channel (WhatsApp stop): it goes by email instead; a lead marked do-not-contact gets nothing at all', async () => {
@@ -629,10 +652,14 @@ d('QA P4A: meeting booking end to end (database)', () => {
     });
     it('P4A-BUG-2b: a meeting booked for later the same day is not sent a reminder that says "tomorrow" thirty minutes after it was made', async () => {
       const o = await make();
-      const { meeting } = await emailMeeting(o, {}, 'EMAIL', new Date(Date.now() + 6 * HOUR));
+      const { meeting } = await emailMeeting(o, {}, 'EMAIL', 6 * HOUR, 6 * HOUR);
       await sweepMeetings(new Date(meeting.createdAt.getTime() + 31 * MIN), { tenantId: o.tenantId });
-      const reminder = sentEmails.find((m) => /Reminder/i.test(m.subject));
-      if (reminder) expect(`${reminder.subject} ${reminder.bodyText}`).not.toMatch(/tomorrow/i);
+      // The corrected rule: no "24 hour" reminder for a meeting made less than about 20 hours ahead (the 1 hour one still goes).
+      expect(sentEmails.filter((m) => /Reminder/i.test(m.subject))).toHaveLength(0);
+      await sweepMeetings(new Date(meeting.startsAt.getTime() - 30 * MIN), { tenantId: o.tenantId });
+      const hour = sentEmails.filter((m) => /Reminder/i.test(m.subject));
+      expect(hour).toHaveLength(1);
+      expect(hour[0].subject).toMatch(/in an hour/i);
     });
     it('confirmations still go out when the AI rep is switched off; a pause-all holds reminders but not the confirmation of the guest\'s own booking', async () => {
       const o = await make({}, { settings: { enabled: false } });

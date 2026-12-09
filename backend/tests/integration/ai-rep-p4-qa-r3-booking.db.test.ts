@@ -270,7 +270,7 @@ d('QA P4 R3: booking fixes round 3, attacked (database)', () => {
       const o = await make();
       const token = await tokenOf(o);
       const slots = await slotsOf(o);
-      const first = pickAhead(slots, 20, 30);
+      const first = pickAhead(slots, 20, 40);
       const b = await http('POST', `/${token}/book`, { startsAt: first.startsAt.toISOString(), name: 'Twice', email: 'twice@qa-r3.invalid' });
       expect(b.status).toBe(201);
       await settle();
@@ -294,7 +294,7 @@ d('QA P4 R3: booking fixes round 3, attacked (database)', () => {
       const first = slots.find((s) => s.startsAt.getTime() - Date.now() > 3 * DAY)!;
       const b = await http('POST', `/${token}/book`, { startsAt: first.startsAt.toISOString(), name: 'Same', email: 'sameday@qa-r3.invalid' });
       await settle();
-      const target = pickAhead(slots, 4, 9);
+      const target = pickAhead(slots, 4, 19); // later the same day or early the next morning, whatever the time of day (the working hours leave a 12 hour gap overnight)
       expect((await http('POST', `/manage/${b.json.data.manageToken}/reschedule`, { startsAt: target.startsAt.toISOString() })).status).toBe(200);
       await settle();
       await sweepMeetings(new Date(), { tenantId: o.tenantId });

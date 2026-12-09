@@ -415,7 +415,7 @@ d('QA P4 R2: booking fixes round 1, attacked (database)', () => {
       const slots = await slotsOf(o);
       const mk = async (startsAt: Date, madeAhead: number, email: string) => {
         const made = new Date(startsAt.getTime() - madeAhead);
-        return prisma.aiRepMeeting.create({ data: { tenantId: o.tenantId, ownerUserId: o.userId, startsAt, endsAt: new Date(startsAt.getTime() + 30 * MIN), source: 'LINK', channel: 'EMAIL', guestName: 'R', guestEmail: email, manageToken: avail.newManageToken(), createdAt: made, confirmedAt: made } });
+        return prisma.aiRepMeeting.create({ data: { tenantId: o.tenantId, ownerUserId: o.userId, startsAt, endsAt: new Date(startsAt.getTime() + 30 * MIN), source: 'LINK', channel: 'EMAIL', guestName: 'R', guestEmail: email, manageToken: avail.newManageToken(), createdAt: made, confirmedAt: made, confirmSentAt: made } });
       };
       const a = await mk(slots[4].startsAt, 19 * HOUR, 'r19@qa-r2.invalid');
       const b = await mk(slots[6].startsAt, 21 * HOUR, 'r21@qa-r2.invalid');
@@ -433,11 +433,11 @@ d('QA P4 R2: booking fixes round 1, attacked (database)', () => {
       const first = await booking.bookMeeting({ tenantId: o.tenantId, ownerUserId: o.userId, startsAt: slots.find((s) => s.startsAt.getTime() > Date.now() + 2 * DAY)!.startsAt, guest: { name: 'Mover', email: 'mover@qa-r2.invalid' }, source: 'LINK' });
       expect(first.status).toBe('booked');
       const made = new Date(Date.now() - 3 * DAY);
-      await prisma.aiRepMeeting.update({ where: { id: first.meeting.id }, data: { createdAt: made, confirmedAt: made } });
+      await prisma.aiRepMeeting.update({ where: { id: first.meeting.id }, data: { createdAt: made, confirmedAt: made, confirmSentAt: made } });
       const target = (await slotsOf(o, new Date(Date.now() - 2 * DAY))).find((s) => s.startsAt.getTime() > Date.now() + 5 * HOUR)!;
       const moved = await booking.rescheduleMeeting({ tenantId: o.tenantId, meetingId: first.meeting.id, startsAt: target.startsAt, by: 'OWNER' });
       expect(moved.status).toBe('moved');
-      await prisma.aiRepMeeting.update({ where: { id: first.meeting.id }, data: { confirmedAt: new Date(), reminder24SentAt: null, reminder1SentAt: null } }); // the new-time confirmation went out just now
+      await prisma.aiRepMeeting.update({ where: { id: first.meeting.id }, data: { confirmedAt: new Date(), confirmSentAt: new Date(), reminder24SentAt: null, reminder1SentAt: null } }); // the new-time confirmation went out just now
       await sweepMeetings(new Date(), { tenantId: o.tenantId });
       expect(to('mover@qa-r2.invalid').filter((m) => /Reminder/i.test(m.subject))).toHaveLength(0);
     });

@@ -622,7 +622,7 @@ d('QA P4A: meeting booking end to end (database)', () => {
       const r = await booking.bookMeeting({ tenantId: o.tenantId, ownerUserId: o.userId, startsAt: slot.startsAt, leadId: s.lead.id, guest: { name: 'Ada', email: s.lead.email }, source: channel === 'EMAIL' ? 'EMAIL' : channel, channel, now: new Date(Date.now() - 2 * 86_400_000) });
       expect(r.status).toBe('booked');
       const made = new Date(slot.startsAt.getTime() - madeAhead);
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: made, confirmedAt: made } });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: made, confirmedAt: made, confirmSentAt: made } });
       return { s, meeting: await prisma.aiRepMeeting.findUnique({ where: { id: r.meeting.id } }) };
     };
     it('a reminder is not sent to a lead who opted out of that channel (WhatsApp stop): it goes by email instead; a lead marked do-not-contact gets nothing at all', async () => {

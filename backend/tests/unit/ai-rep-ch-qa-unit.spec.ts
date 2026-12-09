@@ -74,7 +74,7 @@ describe('template parsing: hostile or unsupported templates are never usable', 
   });
   it('control characters are removed from the stored text; a status is bounded', () => {
     const p = parseMetaTemplate(t({ status: 'approved\u0000'.repeat(10) }, 'Hi\u0007 {{1}}\u0000 <script>'))!;
-    expect(p.body).not.toMatch(/[\u0000-\u0008]/);
+    expect([...p.body].some((c) => c.charCodeAt(0) < 9)).toBe(false);
     expect(p.status.length).toBeLessThanOrEqual(20);
     expect(p.status).not.toBe('APPROVED');
   });

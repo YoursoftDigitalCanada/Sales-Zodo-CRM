@@ -235,7 +235,7 @@ d('CH QA: Meta WhatsApp', () => {
       const stored = await inbound(a);
       expect(stored).toHaveLength(1);
       expect(stored[0].body.length).toBeLessThanOrEqual(4000);
-      expect(stored[0].body).not.toMatch(/\u0000/);
+      expect(stored[0].body.includes(String.fromCharCode(0))).toBe(false);
       graphHandler = (c) => (c.method === 'POST' ? { status: 200, body: { messages: [{ id: wamid() }] } } : { status: 200, body: { data: [] } });
       await post(body(change(a, { messages: [textMsg(a, 'STOP')] })));
       await settle();
@@ -642,7 +642,7 @@ d('CH QA: Meta WhatsApp', () => {
       const out = await meta.syncMetaTemplates(s.id);
       expect(out.total).toBe(1);
       const row = (await rows(s.id))[0];
-      expect(row.preview).not.toMatch(/\u0000/);
+      expect(String(row.preview).includes(String.fromCharCode(0))).toBe(false);
       graphHandler = () => page(Array.from({ length: 100 }, (_, i) => tpl(`t_${i}`)), 'https://graph.facebook.com/v21.0/x/message_templates?after=more');
       await expect(meta.syncMetaTemplates(s.id)).rejects.toThrow();
       expect(await rows(s.id)).toHaveLength(1);

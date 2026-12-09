@@ -206,11 +206,11 @@ describe("Meeting Booking page", () => {
     }
   });
 
-  it("is in the sidebar for people who may use the AI Sales Rep, and for nobody else", () => {
+  it("is not a sidebar item (hidden at the owner's request, 2026-12-10); it is reached from the AI Sales Rep settings", () => {
     const paths = (modules: string[], permissions: string[], isOwner: boolean) =>
       getVisibleNavGroups({ enabledFeatures: new Set(["aiAssistant"]) as never, enabledTenantModules: modules, userPermissions: permissions, isOwnerOrAdmin: isOwner, isRoofing: false }).flatMap((g) => g.items.map((i) => i.path));
-    expect(paths(["ai-assistant"], [], true)).toContain("/booking-pages");
-    expect(paths(["ai-assistant"], ["sales_assistant.view"], false)).toContain("/booking-pages");
+    expect(paths(["ai-assistant"], [], true)).not.toContain("/booking-pages");
+    expect(paths(["ai-assistant"], ["sales_assistant.view"], false)).not.toContain("/booking-pages");
     expect(paths(["ai-assistant"], ["leads.view"], false)).not.toContain("/booking-pages");
     expect(paths([], ["sales_assistant.view"], false)).not.toContain("/booking-pages");
   });

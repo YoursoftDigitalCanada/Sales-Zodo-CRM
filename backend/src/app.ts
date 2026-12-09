@@ -63,6 +63,8 @@ export function createApp(): Application {
   // The AI agent platform's signed webhook needs the exact bytes it signed, so this one path
   // is read raw before the JSON parser (which then skips it).
   app.use(`/api/${config.app.apiVersion}/public/ai-rep/voice-events`, express.raw({ type: () => true, limit: '2mb' }));
+  // Twilio's signed messaging webhooks: the form fields are checked as received, so the body is read raw here too.
+  app.use(`/api/${config.app.apiVersion}/public/twilio/messaging`, express.raw({ type: () => true, limit: '64kb' }));
 
   // Body parsing
   app.use(express.json({ limit: '10mb' }));

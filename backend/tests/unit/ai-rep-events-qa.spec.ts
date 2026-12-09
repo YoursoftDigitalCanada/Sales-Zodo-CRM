@@ -22,9 +22,9 @@ const enrollment = { id: 'e1', tenantId: 't1', leadId: 'l1', ownerUserId: 'u1', 
 
 const AUDITED: AiRepEventType[] = [
   'ENROLLED', 'DRAFT_APPROVED', 'EMAIL_SENT', 'AUTO_REPLIED', 'CALL_STARTED', 'CALL_FINISHED', 'DO_NOT_CALL', 'HANDOVER',
-  'PAUSED', 'RESUMED', 'STOPPED', 'COMPLETED', 'TAKEN_OVER',
+  'PAUSED', 'RESUMED', 'STOPPED', 'COMPLETED', 'TAKEN_OVER', 'MESSAGE_SENT', 'OPT_OUT', 'OPT_IN',
 ];
-const NOT_AUDITED: AiRepEventType[] = ['PRODUCT_CHOSEN', 'DRAFT_READY', 'REPLY_RECEIVED', 'SKIPPED', 'ERROR', 'RESCHEDULED'];
+const NOT_AUDITED: AiRepEventType[] = ['PRODUCT_CHOSEN', 'DRAFT_READY', 'REPLY_RECEIVED', 'SKIPPED', 'ERROR', 'RESCHEDULED', 'MESSAGE_RECEIVED', 'MESSAGE_FAILED'];
 
 beforeEach(() => {
   jest.resetAllMocks();

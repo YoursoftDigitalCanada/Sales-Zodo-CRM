@@ -6,6 +6,7 @@ import { retryPendingDoNotCall } from './ai-rep.dnc';
 import { settleOrphanCalls } from './ai-rep.call-engine';
 import { purgeOldWebhookEvents } from './voice/voice-webhook';
 import { recoverVoiceConnections } from './voice/voice-health';
+import { reconcileUnknownMessages, recoverMessagingChannels } from './messaging/messaging-health';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { processEnrollment } from './ai-rep.engine';
@@ -154,6 +155,8 @@ export async function runMaintenance(now: Date = new Date()): Promise<void> {
             ['connection recovery', () => recoverVoiceConnections(now)],
             ['open calls of stopped leads', () => settleOrphanCalls(now)],
             ['webhook event cleanup', () => purgeOldWebhookEvents(now)],
+            ['messaging channel recovery', () => recoverMessagingChannels(now)],
+            ['unconfirmed messages', () => reconcileUnknownMessages(now)],
         ];
         for (const [label, work] of steps) {
             try {

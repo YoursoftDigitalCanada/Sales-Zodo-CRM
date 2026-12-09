@@ -162,7 +162,7 @@ export interface SmsRequest {
   body: string;
   from?: string | null;
   messagingServiceSid?: string | null;
-  statusCallback: string;
+  statusCallback?: string;
   idempotencyKey: string;
 }
 
@@ -186,7 +186,7 @@ export interface WhatsAppTemplateRequest {
   contentSid: string;
   /** {{1}} is variables[0], {{2}} variables[1] ... */
   variables: string[];
-  statusCallback: string;
+  statusCallback?: string;
   idempotencyKey: string;
 }
 
@@ -216,7 +216,7 @@ export interface WhatsAppTextRequest {
   from: string;
   to: string;
   body: string;
-  statusCallback: string;
+  statusCallback?: string;
   idempotencyKey: string;
   /** The time of the lead's newest WhatsApp message to this sender (from the database). */
   lastInboundAt: Date | null;

@@ -48,6 +48,11 @@ export const EVENT_TYPES = [
   'CALL_STARTED',
   'CALL_FINISHED',
   'DO_NOT_CALL',
+  'MESSAGE_SENT',
+  'MESSAGE_RECEIVED',
+  'MESSAGE_FAILED',
+  'OPT_OUT',
+  'OPT_IN',
   'ERROR',
 ] as const;
 export type AiRepEventType = (typeof EVENT_TYPES)[number];
@@ -85,3 +90,7 @@ export const SALES_OUTCOMES = [
   'DO_NOT_CALL',
   'UNCLEAR',
 ] as const;
+
+/** Which approved WhatsApp template a message is for. */
+export const TEMPLATE_PURPOSES = ['INTRO', 'MISSED_CALL', 'FOLLOW_UP'] as const;
+export type AiRepTemplatePurpose = (typeof TEMPLATE_PURPOSES)[number];

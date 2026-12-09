@@ -84,7 +84,7 @@ describe('types and constants match the design', () => {
     expect([...OUTCOMES].sort()).toEqual(['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'TAKEN_OVER', 'UNREACHABLE']);
     expect([...EVENT_TYPES].sort()).toEqual([
       'AUTO_REPLIED', 'CALL_FINISHED', 'CALL_STARTED', 'COMPLETED', 'DO_NOT_CALL', 'DRAFT_APPROVED', 'DRAFT_READY', 'EMAIL_SENT', 'ENROLLED', 'ERROR', 'HANDOVER',
-      'PAUSED', 'PRODUCT_CHOSEN', 'REPLY_RECEIVED', 'RESCHEDULED', 'RESUMED', 'SKIPPED', 'STOPPED', 'TAKEN_OVER',
+      'MESSAGE_FAILED', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'OPT_IN', 'OPT_OUT', 'PAUSED', 'PRODUCT_CHOSEN', 'REPLY_RECEIVED', 'RESCHEDULED', 'RESUMED', 'SKIPPED', 'STOPPED', 'TAKEN_OVER',
     ]);
     expect([...REPLY_CATEGORIES].sort()).toEqual([
       'interested', 'meeting_request', 'not_interested', 'other', 'out_of_office', 'question', 'unsubscribe', 'wrong_person',

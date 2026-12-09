@@ -200,6 +200,10 @@ export function withLocalTime(date: Date, hhmm: string, timeZone: string): Date 
   return zonedInstant(p.year, p.month, p.day, Math.floor(m / 60), m % 60, timeZone);
 }
 
+export function startOfLocalDayIn(date: Date, timeZone: string): Date {
+  return startOfLocalDay(date, timeZone);
+}
+
 function startOfLocalDay(date: Date, timeZone: string): Date {
   const p = localParts(date, timeZone);
   return zonedInstant(p.year, p.month, p.day, 0, 0, timeZone);

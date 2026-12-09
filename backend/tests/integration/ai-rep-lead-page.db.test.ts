@@ -312,6 +312,40 @@ describeDb('AI Sales Rep lead page and leads list over HTTP (Task 12)', () => {
       }
     });
 
+    // Round 2 (T12-2 re-check): every shape of an empty filter, and no regression without one.
+    it.each([
+      ['empty string', ''],
+      ['blank with spaces', encodeURIComponent(' , ')],
+      ['only commas', ',,,'],
+    ])('an empty leadIds filter (%s) matches no leads', async (_name, value) => {
+      const r = await http('ownerA', 'GET', `/ai-rep/enrollments?limit=100&leadIds=${value}`);
+      if (r.status === 200) {
+        expect(r.body.data.items).toEqual([]);
+        expect(r.body.data.nextCursor ?? null).toBeNull();
+      } else {
+        expect(r.status).toBe(400);
+      }
+    });
+
+    it('an empty leadIds filter matches nothing for a non-admin too', async () => {
+      const r = await http('salesA', 'GET', '/ai-rep/enrollments?limit=100&leadIds=,');
+      if (r.status === 200) expect(r.body.data.items).toEqual([]);
+      else expect(r.status).toBe(400);
+    });
+
+    it('an empty leadIds filter matches nothing even with a search that matches', async () => {
+      const r = await http('ownerA', 'GET', '/ai-rep/enrollments?limit=100&q=enrolled&leadIds=,');
+      if (r.status === 200) expect(r.body.data.items).toEqual([]);
+      else expect(r.status).toBe(400);
+    });
+
+    it('without a leadIds filter the list still returns every enrollment the caller can see', async () => {
+      const r = await http('ownerA', 'GET', '/ai-rep/enrollments?limit=100');
+      expect(r.status).toBe(200);
+      const ids = r.body.data.items.map((i: any) => i.leadId).sort();
+      expect(ids).toEqual([lead.enrolled, lead.enrolled2, lead.mine].sort());
+    });
+
     it('works with status and search filters together', async () => {
       const r = await http('ownerA', 'GET', `/ai-rep/enrollments?limit=100&status=ACTIVE&q=enrolled2&leadIds=${lead.enrolled},${lead.enrolled2}`);
       expect(r.status).toBe(200);

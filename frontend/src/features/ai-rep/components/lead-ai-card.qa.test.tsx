@@ -337,6 +337,87 @@ describe("LeadAiCard: do not contact", () => {
     expect(confirmDialog).not.toHaveBeenCalled();
     expect(updateLead).not.toHaveBeenCalled();
   });
+
+  // ---- Round 2 (T12-1 re-check) ----
+
+  it("the switch is not inside a <label>, so no text around it can trigger it", async () => {
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    const sw = switchNamed("Do not contact");
+    expect(sw).not.toBeNull();
+    expect(sw!.closest("label")).toBeNull();
+  });
+
+  it("clicking the title or the row itself while the flag is on asks nothing and saves nothing", async () => {
+    updateLead.mockResolvedValue({});
+    confirmDialog.mockResolvedValue(true);
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    const title = [...document.body.querySelectorAll(".ai-rep-lead-dnc strong")].find((el) => el.textContent === "Do not contact");
+    await click(title);
+    await click(document.body.querySelector(".ai-rep-lead-dnc"));
+    await click(document.body.querySelector(".ai-rep-lead-dnc > span"));
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(updateLead).not.toHaveBeenCalled();
+  });
+
+  it("turning it off asks first; no means nothing is saved", async () => {
+    confirmDialog.mockResolvedValue(false);
+    updateLead.mockResolvedValue({});
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    await click(switchNamed("Do not contact"));
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+    expect(String(confirmDialog.mock.calls[0][0])).toContain("Ada Lovelace");
+    expect(updateLead).not.toHaveBeenCalled();
+    expect(baseProps.onSaved).not.toHaveBeenCalled();
+  });
+
+  it("turning it off after a yes saves false, tells the lead page and says so", async () => {
+    confirmDialog.mockResolvedValue(true);
+    updateLead.mockResolvedValue({});
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    await click(switchNamed("Do not contact"));
+    expect(updateLead).toHaveBeenCalledTimes(1);
+    expect(updateLead).toHaveBeenCalledWith("l1", { doNotContact: false });
+    expect(baseProps.onSaved).toHaveBeenCalledWith({ doNotContact: false });
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Do not contact removed" }));
+  });
+
+  it("the turn-off confirmation is not the destructive 'mark' one", async () => {
+    confirmDialog.mockResolvedValue(false);
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    await click(switchNamed("Do not contact"));
+    const opts = confirmDialog.mock.calls[0][1] ?? {};
+    expect(opts.confirmLabel).not.toBe("Mark do not contact");
+  });
+
+  it("while the feature is off, removing an existing mark still asks first", async () => {
+    api.getSettings.mockResolvedValue(settings({ enabled: false }));
+    confirmDialog.mockResolvedValue(false);
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    await click(switchNamed("Do not contact"));
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+    expect(updateLead).not.toHaveBeenCalled();
+  });
+
+  it("a second click while the save is still running sends nothing more", async () => {
+    confirmDialog.mockResolvedValue(true);
+    let resolve!: (v: unknown) => void;
+    updateLead.mockReturnValue(new Promise((r) => { resolve = r; }));
+    await render(<LeadAiCard {...baseProps} doNotContact />);
+    await click(switchNamed("Do not contact"));
+    await click(switchNamed("Do not contact"));
+    await act(async () => { resolve({}); });
+    await flush();
+    expect(updateLead).toHaveBeenCalledTimes(1);
+    expect(confirmDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it("a read-only user with the flag on sees 'On' and clicking the row does nothing", async () => {
+    await render(<LeadAiCard {...baseProps} doNotContact canEdit={false} />);
+    await click(document.body.querySelector(".ai-rep-lead-dnc"));
+    expect(document.body.querySelector(".ai-rep-lead-dnc")?.textContent).toMatch(/On$/);
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(updateLead).not.toHaveBeenCalled();
+  });
 });
 
 // ---------- time zone ----------

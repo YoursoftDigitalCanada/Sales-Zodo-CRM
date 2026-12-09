@@ -858,4 +858,64 @@ describe("round 2", () => {
     expect(confirmDialog).toHaveBeenCalledWith(expect.stringMatching(/SMS is switched off/), expect.anything());
     expect(api.saveMessagingConnection).toHaveBeenCalledWith(expect.objectContaining({ smsFrom: null }));
   });
+
+  it("round 3: the connect notice names the previous number when its clean-up failed", async () => {
+    api.callingStatus.mockResolvedValue(calling());
+    api.connectCallNumber.mockResolvedValue({ connected: true, outboundNumber: "+14******0200", previousCleanup: "failed", previousNumber: "+14******0199", readiness: null });
+    await mount();
+    await type(field("Account SID", "last"), SID);
+    await type(field("Auth token", "last"), "owntoken1234567890abcdef");
+    await type(field("Twilio phone number"), "+14165550200");
+    await click(button("Connect number"));
+    expect(text()).toContain("+14******0199");
+    expect(text()).toMatch(/Twilio console/);
+  });
+
+  it("round 3: the derived warning names the date of the last signed message, or says none has arrived", () => {
+    const line = (when: string | null) => channelChecklist({ settings: settings({ whatsappEnabled: true }), twilio: noTwilio as never, meta: metaOn({ signatureProblem: true, lastVerifiedWebhookAt: when }) as never, calling: undefined }).find((x) => x.id === "whatsapp")!;
+    expect(line(null).reason).toMatch(/no verified message has arrived/i);
+    expect(line("2026-12-01T10:00:00Z").reason).toMatch(/since/);
+    expect(line(null)).toMatchObject({ state: "attention" });
+  });
+
+  it("CH-UI-R3-BUG-2: saving a different Meta phone number id tells the owner that WhatsApp was switched off", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    api.getSettings.mockResolvedValue({ settings: settings({ whatsappEnabled: true }), knowledgeReady: true, aiConfigured: true, suggestedProducts: [] });
+    api.saveMeta.mockResolvedValue({ ...metaOn({ phoneNumberId: "555555555" }), whatsappSwitchedOff: true });
+    await mount();
+    await type(field("Phone number ID"), "555555555");
+    await click(button("Save"));
+    expect(api.saveMeta).toHaveBeenCalled();
+    const alerts = [...host.querySelectorAll("[role=alert], .tpl-alert, .alert")].map((e) => e.textContent).join(" ");
+    expect(`${alerts} ${toastDescriptions().join(" ")}`).toMatch(/WhatsApp (was|is) (switched|turned) off|switched off|turned off/i);
+  });
+
+  it("round 3: a paused calling line (account problem) shows what to do and clears after connecting again", async () => {
+    const problem = { ...READY, canPlaceCalls: false, twilioStatus: "PROBLEM", problems: ["Your Twilio account has a problem. Fix it in the Twilio console, then connect the number again."] };
+    let status = calling({ readiness: problem });
+    api.callingStatus.mockImplementation(async () => status);
+    api.getSettings.mockResolvedValue({ settings: settings({ enabled: true, callsEnabled: true }), knowledgeReady: true, aiConfigured: true, suggestedProducts: [] });
+    api.connectCallNumber.mockImplementation(async () => { status = calling({ readiness: READY }); return { connected: true, previousCleanup: null }; });
+    await mount();
+    expect(text()).toContain("connect the number again");
+    expect(host.querySelector('[data-testid="check-calling"]')!.textContent).toMatch(/Needs attention/);
+    await type(field("Account SID", "last"), SID);
+    await type(field("Auth token", "last"), "owntoken1234567890abcdef");
+    await type(field("Twilio phone number"), "+14165550199");
+    await click(button("Connect number"));
+    expect(text()).not.toContain("connect the number again");
+    expect(host.querySelector('[data-testid="check-calling"]')!.textContent).toMatch(/Ready/);
+  });
+
+  it("round 3: headline chip in every combination of the five lines", () => {
+    const states = ["off", "attention", "ready"] as const;
+    const mk = (a: string, b: string) => [{ id: "x", label: "x", state: a, reason: "r" }, { id: "automation", label: "a", state: b, reason: "r" }] as never;
+    for (const a of states) for (const b of states) {
+      if (a === "off" && b === "ready") continue; // automation on with every channel off cannot occur: the server switches a channel off when its sender goes
+      const out = overallState(mk(a, b));
+      if (a === "attention" || b === "attention") expect(out).toBe("attention");
+      else if (a === "ready" && b === "ready") expect(out).toBe("ready");
+      else expect(out).toBe("off");
+    }
+  });
 });

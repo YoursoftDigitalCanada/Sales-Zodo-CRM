@@ -586,46 +586,90 @@ describeDb('Channels & AI over HTTP', () => {
       expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: T.A } })).whatsappEnabled).toBe(true);
     });
 
-    it('"cannot verify, check the app secret": a wrongly signed webhook raises the flag, a new app secret clears it', async () => {
+    it('"cannot verify" is derived from facts: a wrongly signed webhook writes nothing and raises nothing; an old Meta send with no signed webhook since raises it; a signed webhook clears it', async () => {
       const st0 = data(await api('ownerA', 'GET', '/messaging/meta'));
       expect(st0.signatureProblem).toBe(false);
       const path = new URL(st0.webhookUrl).pathname;
       const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: META_BODY.wabaId, changes: [{ field: 'messages', value: { metadata: { phone_number_id: META_BODY.phoneNumberId }, messages: [] } }] }] });
       const post = (secret: string) => realFetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` }, body });
+      const before = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: T.A } });
       expect((await post('wrongsecretwrongsecret1')).status).toBe(403);
-      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(true);
-      // the same secret again (no new one typed) does not clear it; a new secret does
+      const after = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: T.A } });
+      expect(after).toEqual(before); // nothing written
+      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(false);
+      // a Meta message sent 3 hours ago (past the 2 hour grace) and no signed webhook since
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: T.A }, data: { lastVerifiedWebhookAt: null } });
+      const msg = (ageHours: number) => prisma.aiRepMessage.create({ data: { tenantId: T.A, channel: 'WHATSAPP', direction: 'OUTBOUND', kind: 'PLAN', body: 'x', providerSid: `wamid.${randomUUID()}`, idempotencyKey: `k-${randomUUID()}`, status: 'SENT', provider: 'META', fromNumber: '+14165550100', toNumber: '+14165550999', createdAt: new Date(Date.now() - ageHours * 3600_000) } });
+      await msg(1);
+      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(false); // too recent to say
+      await msg(3);
+      const flagged = data(await api('ownerA', 'GET', '/messaging/meta'));
+      expect(flagged).toMatchObject({ signatureProblem: true, lastVerifiedWebhookAt: null });
+      // re-saving without a new secret does not clear it; only a signed webhook does
       await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: META_BODY.phoneNumberId });
       expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(true);
       await api('ownerA', 'PUT', '/messaging/meta', { ...META_BODY, appSecret: 'newappsecret0123456789ab' });
-      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(false);
       expect((await post('newappsecret0123456789ab')).status).toBe(200);
+      await new Promise((r) => setTimeout(r, 300));
+      const cleared = data(await api('ownerA', 'GET', '/messaging/meta'));
+      expect(cleared.signatureProblem).toBe(false);
+      expect(cleared.lastVerifiedWebhookAt).toBeTruthy();
     });
 
-    it('template rules: two active templates for one purpose are allowed and the newest is the one used; an unapproved one cannot be switched on; switching one off works', async () => {
+    it('changing the Meta phone number id returns whatsappSwitchedOff and turns WhatsApp off; the same id does not', async () => {
+      meta = (h) => (h.url.pathname.endsWith('/phone_numbers') ? { status: 200, body: { data: [{ id: '555000111222', display_phone_number: '+1 416 555 0100' }, { id: '555000111333', display_phone_number: '+1 416 555 0101' }] } } : metaOk(h));
+      await prisma.aiRepSettings.update({ where: { tenantId: T.A }, data: { whatsappEnabled: true } });
+      const same = await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: '555000111222' });
+      expect(data(same).whatsappSwitchedOff).toBe(false);
+      const changed = await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: '555000111333' });
+      expect(changed.status).toBe(200);
+      expect(data(changed).whatsappSwitchedOff).toBe(true);
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: T.A } })).whatsappEnabled).toBe(false);
+      expect((await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: '555000111222' })).status).toBe(200);
+    });
+
+    it('CH-UI-R3-BUG-1: a Twilio account problem that paused calling here is visible in the status the page reads, whatever the platform readiness says', async () => {
+      await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: T.A }, data: { failureCount: 5, lastError: 'Twilio account problem: Your Twilio account is suspended.' } });
+      require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
+      const st = data(await api('ownerA', 'GET', '/calls/provisioning'));
+      // platform readiness (mocked) still says it can place calls: the CRM-side pause has to show somewhere in the answer
+      expect(JSON.stringify(st)).toMatch(/paused|account problem|suspended/i);
+    });
+
+    it('connecting the number again ends an account-problem pause; previousNumber names the old number when the status was read first', async () => {
+      await api('ownerA', 'GET', '/calls/provisioning');
+      platform = (h) => (h.method === 'PUT' && h.url.pathname.endsWith('/twilio') ? { status: 200, body: { connected: true, twilioAccountSid: 'AC...aaaa', outboundNumber: '+14******0200', previousCleanup: 'failed', readiness: READINESS } } : platformOk(h));
+      const r = await api('ownerA', 'PUT', '/calls/provisioning/twilio', { accountSid: OWN_SID, authToken: OWN_TOKEN, phoneNumber: '+14165550200' });
+      expect(data(r)).toMatchObject({ previousCleanup: 'failed', previousNumber: '+14******0199' });
+      const row = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: T.A } });
+      expect(row.failureCount).toBe(0);
+      expect(row.lastError).toBeNull();
+      platform = platformOk;
+    });
+
+    it('template rules: only one active template per provider, purpose and language (the older is switched off); an unapproved one cannot be switched on; switching off works', async () => {
       await api('ownerA', 'POST', '/messaging/meta/templates/sync');
       meta = (h) => (h.url.pathname.endsWith('/message_templates')
         ? { status: 200, body: { data: [
           { name: 'welcome', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: 'Hi {{1}}, this is {{2}}' }] },
           { name: 'welcome2', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: 'Hello {{1}}, {{2}} here' }] },
+          { name: 'bonjour', language: 'fr', status: 'APPROVED', components: [{ type: 'BODY', text: 'Bonjour {{1}}, {{2}}' }] },
           { name: 'later', language: 'en', status: 'PENDING', components: [{ type: 'BODY', text: 'Hello' }] },
         ] } }
         : metaOk(h));
       await api('ownerA', 'POST', '/messaging/meta/templates/sync');
       const items = () => api('ownerA', 'GET', '/messaging/templates').then((r) => data(r).items as any[]);
-      const w1 = (await items()).find((t) => t.name === 'welcome');
-      const w2 = (await items()).find((t) => t.name === 'welcome2');
-      const later = (await items()).find((t) => t.name === 'later');
+      const by = async (n: string) => (await items()).find((t) => t.name === n);
+      const [w1, w2, fr, later] = [await by('welcome'), await by('welcome2'), await by('bonjour'), await by('later')];
       expect((await api('ownerA', 'PUT', `/messaging/templates/${w1.id}`, { purpose: 'FOLLOW_UP', active: true })).status).toBe(200);
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${fr.id}`, { purpose: 'FOLLOW_UP', active: true })).status).toBe(200);
       expect((await api('ownerA', 'PUT', `/messaging/templates/${w2.id}`, { purpose: 'FOLLOW_UP', active: true })).status).toBe(200);
-      const { findTemplate } = require('../../src/modules/ai-rep/ai-rep.message-channel');
-      await prisma.aiRepMessagingConnection.updateMany({ where: { tenantId: T.A }, data: { whatsappProvider: 'META' } });
-      const used = await findTemplate(T.A, 'FOLLOW_UP');
-      expect([w1.id, w2.id]).toContain(used.id);
+      expect((await by('welcome')).active).toBe(false); // the older English one is switched off
+      expect((await by('welcome2')).active).toBe(true);
+      expect((await by('bonjour')).active).toBe(true); // another language is untouched
       expect((await api('ownerA', 'PUT', `/messaging/templates/${later.id}`, { purpose: 'INTRO', active: true })).status).toBe(400);
-      expect((await api('ownerA', 'PUT', `/messaging/templates/${used.id}`, { active: false })).status).toBe(200);
-      const next = await findTemplate(T.A, 'FOLLOW_UP');
-      expect(next.id).not.toBe(used.id);
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${w2.id}`, { active: false })).status).toBe(200);
+      expect((await by('welcome2')).active).toBe(false);
     });
   });
 

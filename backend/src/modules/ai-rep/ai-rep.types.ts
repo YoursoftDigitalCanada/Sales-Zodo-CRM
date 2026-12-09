@@ -58,6 +58,8 @@ export const EVENT_TYPES = [
   'MEETING_CANCELLED',
   'MEETING_RESCHEDULED',
   'MEETING_REMINDER',
+  'CALL_TOOL',
+  'CALL_FOLLOW_UP',
   'ERROR',
 ] as const;
 export type AiRepEventType = (typeof EVENT_TYPES)[number];

@@ -23,7 +23,7 @@ export interface AvailabilityResponse {
 }
 
 export type MeetingStatus = "BOOKED" | "CANCELLED";
-export type MeetingSource = "LINK" | "EMAIL" | "SMS" | "WHATSAPP" | "OWNER";
+export type MeetingSource = "LINK" | "EMAIL" | "SMS" | "WHATSAPP" | "OWNER" | "CALL";
 export interface Meeting {
   id: string;
   startsAt: string;

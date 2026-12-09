@@ -7542,11 +7542,13 @@ model AiRepCall {
   unknownStarts    Int            @default(0) // starts of this key that ended with no answer; the key is given up after 5
   transcriptShortened Boolean     @default(false) // the stored transcript was cut (more than 3000 lines or a very long line)
   salesCallId     String? // the SalesCall row written for the Calls page
+  offeredSlots    Json? // Phase 4 part B: meeting times the AI was told about during this call (the only ones it may book)
   startedAt       DateTime        @default(now())
   endedAt         DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
+  @@index([tenantId, platformCallId], map: "ai_rep_call_platform_idx")
   @@index([tenantId, leadId, startedAt], map: "ai_rep_call_lead_idx")
   @@index([enrollmentId, startedAt], map: "ai_rep_call_enrollment_idx")
   @@index([tenantId, startedAt], map: "ai_rep_call_tenant_idx")

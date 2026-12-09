@@ -59,6 +59,8 @@ const EVENT_LABELS: Record<string, string> = {
   MEETING_CANCELLED: "Meeting cancelled",
   MEETING_RESCHEDULED: "Meeting moved",
   MEETING_REMINDER: "Meeting reminder sent",
+  CALL_TOOL: "Looked something up during the call",
+  CALL_FOLLOW_UP: "Follow-up needed after a call lookup",
 };
 
 /** Own-property lookup, so codes like "toString" or "__proto__" never return Object.prototype members. */

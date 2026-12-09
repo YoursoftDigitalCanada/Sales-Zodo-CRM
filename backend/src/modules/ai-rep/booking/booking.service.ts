@@ -17,7 +17,7 @@ import { AvailabilityRow, getAvailability, newManageToken, rulesOf } from './ava
 import { computeSlots, formatSlot, pickOffers, Slot } from './slots';
 import { employeeIdOf, loadBusy } from './slots.service';
 
-export const MEETING_SOURCES = ['LINK', 'EMAIL', 'SMS', 'WHATSAPP', 'OWNER'] as const;
+export const MEETING_SOURCES = ['LINK', 'EMAIL', 'SMS', 'WHATSAPP', 'OWNER', 'CALL'] as const;
 export type MeetingSource = (typeof MEETING_SOURCES)[number];
 export type MeetingChannel = 'EMAIL' | 'SMS' | 'WHATSAPP';
 export type MeetingRow = Prisma.AiRepMeetingGetPayload<Record<string, never>>;

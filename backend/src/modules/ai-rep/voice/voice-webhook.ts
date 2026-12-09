@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
 import { applyCallResult } from '../ai-rep.call-results';
+import { applyFollowUp } from './call-tools';
 import { getWebhookSecret } from './voice-connection';
 import { VoiceResultEvent } from './voice-client';
 
@@ -84,6 +85,8 @@ const eventSchema = z
     sentiment: z.string().max(100).optional().nullable(),
     transcript: z.array(transcriptLine).optional().nullable(),
     hasRecording: z.boolean().optional(),
+    // call.follow_up_needed: the platform could not finish a tool call during the call.
+    followUp: z.object({ tool: z.string().max(60), reason: z.string().max(40).optional() }).passthrough().optional().nullable(),
   })
   .passthrough();
 
@@ -100,6 +103,12 @@ async function findCall(tenantId: string, event: VoiceWebhookEvent) {
 
 /** Does the work for one verified event. Throws only on unexpected errors. */
 export async function processVoiceEvent(tenantId: string, event: VoiceWebhookEvent, now: Date = new Date()): Promise<{ handled: boolean; reason?: string }> {
+  if (event.type === 'call.follow_up_needed') {
+    const row = await findCall(tenantId, event);
+    if (!row) return { handled: false, reason: 'unknown call' };
+    if (!event.followUp) return { handled: false, reason: 'no follow-up details' };
+    return applyFollowUp(tenantId, row.id, event.followUp);
+  }
   if (!HANDLED_TYPES.includes(event.type)) return { handled: false, reason: 'unhandled type' };
   const call = await findCall(tenantId, event);
   if (!call) return { handled: false, reason: 'unknown call' };

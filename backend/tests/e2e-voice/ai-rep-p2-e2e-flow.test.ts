@@ -1085,6 +1085,59 @@ d('AI calls end to end: real CRM <-> real platform (mocked provider)', () => {
     });
   });
 
+  // ---- 12. the tools the AI uses during a call (Phase 4 B2) -----------------------------------
+  // The platform's test server cannot make the AI speak, so no tool call can be emitted by the platform itself here.
+  // What is real: the call (placed through the real platform, with its real call id), the integration client's real
+  // webhook secret, and the real CRM route. The request is signed exactly like the platform's tool service signs it
+  // (headers x-agent-tool, x-agent-event-id = requestId, x-agent-signature = t=<s>,v1=HMAC(secret, t.rawBody)).
+  describe('12. call tools: signed requests for a real call', () => {
+    const toolCall = async (w: H.World, call: any, tool: string, args: Record<string, unknown> = {}, over: { callId?: string; leadId?: string } = {}) => {
+      const requestId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const raw = JSON.stringify({ tool, callId: over.callId ?? call.platformCallId, externalLeadId: over.leadId ?? call.leadId, arguments: args, requestId, sentAt: new Date().toISOString() });
+      const ts = Math.floor(Date.now() / 1000);
+      const v1 = createHmac('sha256', w.platform.secret).update(`${ts}.${raw}`).digest('hex');
+      const res = await fetch(`${H.CRM_URL}/api/v1/public/ai-rep/voice-events/${w.tenantId}/tools/${tool}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'zodo-ai-agent-platform-tools/1', 'x-agent-tool': tool, 'x-agent-event-id': requestId, 'x-agent-signature': `t=${ts},v1=${v1}` },
+        body: raw,
+      });
+      return { status: res.status, body: await res.json().catch(() => null) };
+    };
+
+    it('product info, availability, booking and the opt-out work for the open call; a finished call and another lead get nothing', async () => {
+      const w = await world('c12a', [{ channel: 'CALL', day: 0 }, { channel: 'EMAIL', day: 2 }]);
+      const avail = await w.api('PUT', '/ai-rep/booking/availability', { enabled: true, workingDays: [0, 1, 2, 3, 4, 5, 6], startTime: '08:00', endTime: '20:00', minNoticeHours: 1 });
+      expect(avail.status).toBe(200);
+      await H.putSettings(w, { bookingEnabled: true });
+      const { lead, call } = await dial(w, { phone: '4165552777' });
+      const other = await H.makeLead(crm, w);
+
+      const product = await toolCall(w, call, 'get_product_info', { name: 'redesign' });
+      expect(product).toMatchObject({ status: 200, body: { success: true } });
+      expect(product.body.message).toContain('from $2,400');
+
+      const free = await toolCall(w, call, 'check_availability', {});
+      expect(free.body.success).toBe(true);
+      expect(free.body.data.slots.length).toBeGreaterThanOrEqual(1);
+      const booked = await toolCall(w, call, 'book_meeting', { slot: free.body.data.slots[0].slot });
+      expect(booked.body.success).toBe(true);
+      expect(await prisma().aiRepMeeting.count({ where: { tenantId: w.tenantId, leadId: lead.id, status: 'BOOKED', source: 'CALL' } })).toBe(1);
+
+      // The lead of another call, with this call's id: refused, no data.
+      const wrongLead = await toolCall(w, call, 'get_product_info', { name: 'redesign' }, { leadId: other.id });
+      expect(wrongLead.body).toEqual({ success: false, message: 'I cannot do that for this call.' });
+
+      const dnc = await toolCall(w, call, 'mark_do_not_call', {});
+      expect(dnc.body.success).toBe(true);
+      expect(await prisma().aiRepSuppression.findFirst({ where: { tenantId: w.tenantId, channel: 'PHONE', value: '+14165552777', source: 'ai-rep-call-tool' } })).toBeTruthy();
+
+      // The call finishes on the platform and the CRM handles the result; after that the same call gets nothing.
+      await answered(call, { segments: [{ speaker: 'USER', text: 'Thanks, goodbye.' }], salesOutcome: 'INTERESTED' });
+      const closed = await toolCall(w, call, 'get_product_info', { name: 'redesign' });
+      expect(closed.body).toEqual({ success: false, message: 'I cannot do that for this call.' });
+    });
+  });
+
   // keep a reference so lint does not flag the helper used for diagnostics
   void webhooksFor;
 });

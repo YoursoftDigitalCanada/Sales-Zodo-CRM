@@ -63,9 +63,10 @@ export const SOURCE_LABELS: Record<string, string> = {
   SMS: "Booked by AI over SMS",
   WHATSAPP: "Booked by AI over WhatsApp",
   OWNER: "Added by you",
+  CALL: "Booked by AI on a call",
 };
 export const sourceLabel = (source: string | null | undefined): string => (source && Object.prototype.hasOwnProperty.call(SOURCE_LABELS, source) ? SOURCE_LABELS[source] : "Booked");
-export const bookedByAi = (m: Pick<Meeting, "source">): boolean => m.source === "EMAIL" || m.source === "SMS" || m.source === "WHATSAPP";
+export const bookedByAi = (m: Pick<Meeting, "source">): boolean => m.source === "EMAIL" || m.source === "SMS" || m.source === "WHATSAPP" || m.source === "CALL";
 
 export const isUpcoming = (m: Pick<Meeting, "startsAt" | "status">, now = Date.now()): boolean => m.status === "BOOKED" && new Date(m.startsAt).getTime() > now;
 

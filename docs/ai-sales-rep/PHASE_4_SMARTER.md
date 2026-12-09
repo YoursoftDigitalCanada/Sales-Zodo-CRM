@@ -147,6 +147,21 @@ URL: **there are no custom tools that call another system.**
 - **B4** Real test calls to the owner's phone: ask a price, book a meeting,
   ask for a callback.
 
+### B2 as built (CRM side)
+
+- Routes (public, signed): `POST /api/v1/public/ai-rep/voice-events/:tenantId/tools/{get_product_info|check_availability|book_meeting|request_callback|mark_do_not_call}`.
+  The platform appends `/tools/<name>` to the registered webhook address, which is the existing voice-events address.
+- Same signature check, secret and tenant lookup as the result webhook; each `requestId` is handled once (stored in
+  `AiRepWebhookEvent` as `tool:<requestId>`). A call is served only when it is open (status DIALING, not handled, not
+  ended), in this tenant, and belongs to `externalLeadId`; everything else is `200 {success:false}` with one fixed message.
+- No model call. The meeting times offered during a call are kept on `AiRepCall.offeredSlots` and `book_meeting` books only
+  one of them, through the Part A booking service (source `CALL`, confirmation through the existing notices).
+- `request_callback` sets the enrollment's next step to a call at that time (inside calling hours) and makes a task for the owner;
+  `mark_do_not_call` blocks the number (source `ai-rep-call-tool`, the platform is not told again) and the call guard skips later call steps.
+- `call.follow_up_needed`: one task for the owner per call and tool, one `CALL_FOLLOW_UP` event.
+- Timeline: `CALL_TOOL` for every tool answered, `DO_NOT_CALL`, `MEETING_BOOKED`, `CALL_FOLLOW_UP`.
+- Migration `20261218000000_add_ai_rep_call_tools` (`AiRepCall.offeredSlots`, index on tenant and platform call id).
+
 ---
 
 ## Part C — Reports
@@ -232,6 +247,6 @@ worth it.
 ## Progress
 
 - Part A: - [x] A1 - [x] A2 - [x] A3 - [x] A4 - [x] A5 - [x] A6
-- Part B: - [ ] B1 - [ ] B2 - [ ] B3 - [ ] B4
+- Part B: - [ ] B1 - [x] B2 - [ ] B3 - [ ] B4
 - Part C: - [ ] C1 - [ ] C2 - [ ] C3
 - Part D: - [ ] D1 - [ ] D2 - [ ] D3 - [ ] D4 - [ ] D5 - [ ] D6

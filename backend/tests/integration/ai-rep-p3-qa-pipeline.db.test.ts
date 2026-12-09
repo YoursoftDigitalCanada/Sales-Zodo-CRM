@@ -138,7 +138,7 @@ d('P3 QA: pipeline, engine, worker (database)', () => {
   });
 
   // ---------------------------------------------------------------------------------------------------------------
-  describe('M3-BUG-2: reconcileUnknownMessages starves other tenants behind a tenant whose account answers with an error', () => {
+  describe('M3-BUG-1: reconcileUnknownMessages starves other tenants behind a tenant whose account answers with an error', () => {
     it('control: with no failing tenant in front, the old row is closed after 60 minutes', async () => {
       await prisma.aiRepMessage.updateMany({ where: { status: 'ATTEMPTING' }, data: { status: 'FAILED' } });
       const good = await seed();
@@ -168,7 +168,7 @@ d('P3 QA: pipeline, engine, worker (database)', () => {
   });
 
   // ---------------------------------------------------------------------------------------------------------------
-  describe('M5-BUG-2: runMessageWakeups starves tenants behind rows the engine cannot clear', () => {
+  describe('M5-BUG-1: runMessageWakeups starves tenants behind rows the engine cannot clear', () => {
     it('control: with no stuck rows in front, the due wake-up is handled and cleared', async () => {
       await prisma.aiRepEnrollment.updateMany({ data: { messageDueAt: null } });
       const other = await seed();
@@ -195,7 +195,7 @@ d('P3 QA: pipeline, engine, worker (database)', () => {
   });
 
   // ---------------------------------------------------------------------------------------------------------------
-  describe('M3-BUG-4: the opt-out confirmation on WhatsApp for a number that matches no lead', () => {
+  describe('M3-BUG-2: the opt-out confirmation on WhatsApp for a number that matches no lead', () => {
     const fields = (s: any, from: string, sid: string, text: string, channel: 'WHATSAPP' | 'SMS'): Array<[string, string]> => [
       ['MessageSid', sid],
       ['From', channel === 'WHATSAPP' ? `whatsapp:${from}` : from],

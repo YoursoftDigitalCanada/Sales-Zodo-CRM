@@ -12,7 +12,7 @@ import {
   sendWhatsAppText,
   WindowClosedError,
 } from '../../src/modules/ai-rep/messaging/twilio-messaging';
-import { inWindow, nextWindowStart } from '../../src/modules/ai-rep/ai-rep.guard';
+import { inWindow, nextWindowStart, startOfLocalDayIn } from '../../src/modules/ai-rep/ai-rep.guard';
 import { renderSms } from '../../src/modules/ai-rep/ai-rep.message-text';
 import { cleanAnswer, plainText } from '../../src/modules/ai-rep/ai-rep.message-replies';
 
@@ -152,6 +152,14 @@ describe('messaging hours (inWindow / nextWindowStart) at the boundaries', () =>
   });
 });
 
+describe('per-lead day boundary (start of the lead\'s local day)', () => {
+  it('follows DST in Toronto and the fixed offset in Kolkata', () => {
+    expect(startOfLocalDayIn(new Date('2027-03-14T18:00:00Z'), 'America/Toronto').toISOString()).toBe('2027-03-14T05:00:00.000Z'); // midnight EST
+    expect(startOfLocalDayIn(new Date('2027-11-07T18:00:00Z'), 'America/Toronto').toISOString()).toBe('2027-11-07T04:00:00.000Z'); // midnight EDT, before the change
+    expect(startOfLocalDayIn(new Date('2026-12-09T20:00:00Z'), 'Asia/Kolkata').toISOString()).toBe('2026-12-09T18:30:00.000Z'); // 01:30 IST on 10 Dec -> midnight IST 10 Dec
+  });
+});
+
 describe('text sent to the lead', () => {
   const facts = { LEAD_FIRST_NAME: 'Ada', REP_NAME: 'Sam', BUSINESS_NAME: 'Acme', PRODUCT: 'CRM' };
   const base = { pitch: 'p', callToAction: 'a call', products: [], neverSay: [] } as never;
@@ -166,13 +174,13 @@ describe('text sent to the lead', () => {
   });
 
   // M5-BUG-3: markdown clean-up runs over the booking link and changes it.
-  it('M5-BUG-3: the booking link in an SMS is sent exactly as the owner wrote it (underscore, tilde, hash)', () => {
+  it('M5-BUG-2: the booking link in an SMS is sent exactly as the owner wrote it (underscore, tilde, hash)', () => {
     for (const link of ['https://cal.example.com/team_sales/intro_call', 'https://example.com/~ada/book', 'https://example.com/book#slot_1']) {
       const s = renderSms('INTRO', facts, { ...(base as object), bookingLink: link } as never);
       expect(s).toContain(link);
     }
   });
-  it('M5-BUG-3: an AI answer that quotes a booking link containing an underscore is not thrown away', () => {
+  it('M5-BUG-2: an AI answer that quotes a booking link containing an underscore is not thrown away', () => {
     const link = 'https://cal.example.com/team_sales/intro_call';
     const knowledge = { ...(base as object), bookingLink: link } as never;
     expect(cleanAnswer(`You can book here: ${link}`, 'WHATSAPP', knowledge)).toContain(link);

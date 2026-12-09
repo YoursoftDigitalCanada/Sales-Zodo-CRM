@@ -64,7 +64,7 @@ function settingsFixture(over: Partial<AiRepSettings> = {}): AiRepSettings {
     maxPerTenantPerDay: 100,
     allowPersonalEmails: false,
     ...over,
-  };
+  } as AiRepSettings;
 }
 
 function settingsResponse(over: Partial<AiRepSettings> = {}, extra: Partial<SettingsResponse> = {}): SettingsResponse {

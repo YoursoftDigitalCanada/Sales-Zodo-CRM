@@ -33,6 +33,23 @@ router.post('/calls/connection/test', aiRepController.testConnection);
 router.get('/calls/:id', aiRepController.getCall);
 router.get('/calls/:id/recording', aiRepController.recording);
 router.post('/leads/:leadId/do-not-call', aiRepController.doNotCall);
+// WhatsApp and SMS (Phase 3). Fixed paths come before the :id ones.
+router.get('/messaging/summary', aiRepController.messagingSummary);
+router.get('/messaging/connection', aiRepController.getMessagingConnection);
+router.put('/messaging/connection', aiRepController.saveMessagingConnection);
+router.delete('/messaging/connection', aiRepController.deleteMessagingConnection);
+router.post('/messaging/connection/test', aiRepController.testMessagingConnection);
+router.get('/messaging/templates', aiRepController.listTemplates);
+router.post('/messaging/templates', aiRepController.createTemplate);
+router.put('/messaging/templates/:id', aiRepController.updateTemplate);
+router.delete('/messaging/templates/:id', aiRepController.deleteTemplate);
+router.post('/messaging/test', aiRepController.sendTestMessage);
+router.get('/messaging/overview', aiRepController.messagingOverview);
+router.get('/leads/:leadId/messaging', aiRepController.leadMessaging);
+router.put('/leads/:leadId/messaging-consent', aiRepController.setConsent);
+router.post('/leads/:leadId/do-not-message', aiRepController.doNotMessage);
+router.get('/leads/:leadId/conversation', aiRepController.conversation);
+router.post('/leads/:leadId/messages', aiRepController.sendMessage);
 router.post('/pause-all', aiRepController.pauseAll);
 router.post('/resume-all', aiRepController.resumeAll);
 

@@ -14,6 +14,8 @@ import { WhatsAppChatSheet } from "@/features/whatsapp/components/WhatsAppChatSh
 interface WhatsAppActionButtonProps {
   contactName: string;
   phoneNumber?: string | null;
+  /** The lead whose conversation opens. Without one (a client record) the button explains where to go. */
+  leadId?: string | null;
   className?: string;
   label?: string;
   variant?: ComponentProps<typeof Button>["variant"];
@@ -23,6 +25,7 @@ interface WhatsAppActionButtonProps {
 export function WhatsAppActionButton({
   contactName,
   phoneNumber,
+  leadId,
   className,
   label = "WhatsApp",
   variant = "outline",
@@ -35,6 +38,9 @@ export function WhatsAppActionButton({
     if (!phoneNumber) {
       return "Add a phone number to start a WhatsApp conversation.";
     }
+    if (!leadId) {
+      return "WhatsApp conversations are kept on the lead's page. Open the lead to message them.";
+    }
     if (!access.enabled) {
       return "WhatsApp integration is available on Standard and Premium plans.";
     }
@@ -42,7 +48,7 @@ export function WhatsAppActionButton({
       return "Connect WhatsApp in Settings to use this feature.";
     }
     return null;
-  }, [access.enabled, phoneNumber, primaryConnection]);
+  }, [access.enabled, leadId, phoneNumber, primaryConnection]);
 
   const button = (
     <Button
@@ -77,12 +83,13 @@ export function WhatsAppActionButton({
         button
       )}
 
-      {primaryConnection && phoneNumber ? (
+      {primaryConnection && phoneNumber && leadId ? (
         <WhatsAppChatSheet
           open={open}
           onOpenChange={setOpen}
           contactName={contactName}
           phoneNumber={phoneNumber}
+          leadId={leadId}
           connection={primaryConnection}
           allowTeamAssignment={access.teamAssignment}
           allowAutomation={access.automation}

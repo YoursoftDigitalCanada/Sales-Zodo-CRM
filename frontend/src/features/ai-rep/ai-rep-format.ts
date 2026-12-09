@@ -47,6 +47,11 @@ const EVENT_LABELS: Record<string, string> = {
   CALL_STARTED: "Call started",
   CALL_FINISHED: "Call finished",
   DO_NOT_CALL: "Do not call",
+  MESSAGE_SENT: "Message sent",
+  MESSAGE_RECEIVED: "Message received",
+  MESSAGE_FAILED: "Message failed",
+  OPT_OUT: "Opted out",
+  OPT_IN: "Opted in",
   ERROR: "Problem",
 };
 
@@ -246,7 +251,7 @@ export const clockText = (seconds: number | undefined): string => durationText(s
 export const isCallOpen = (call: { resultHandledAt: string | null }): boolean => !call.resultHandledAt;
 
 /** Same rules as the server's plan check: first step day 0, days never go backwards, at least one email, at most 12 steps. */
-export function planProblem(plan: Array<{ channel: string; day: number }>): string | null {
+export function planProblem(plan: Array<{ channel: string; day: number; purpose?: string }>): string | null {
   if (plan.length < 1) return "Add at least one step.";
   if (plan.length > 12) return "A plan can have at most 12 steps.";
   if (plan[0].day !== 0) return "The first step must be on day 0.";
@@ -260,6 +265,7 @@ export function planProblem(plan: Array<{ channel: string; day: number }>): stri
     if (seen.has(key)) return "The same kind of step cannot be on the same day twice. Move one to another day.";
     seen.add(key);
   }
+  if (plan.some((s) => (s.channel === "WHATSAPP" || s.channel === "SMS") && !s.purpose)) return "Choose what each WhatsApp or SMS step is for.";
   if (!plan.some((s) => s.channel === "EMAIL")) return "The plan needs at least one email.";
   return null;
 }
@@ -330,4 +336,34 @@ export const DEFAULT_CALL_PLAN = [
 ] as const;
 
 /** "Call" or "Email" for the next planned action; anything else (or nothing) reads as an email, as in Phase 1. */
-export const nextActionName = (type: string | null | undefined): string => (type === "CALL" ? "Call" : "Email");
+export const nextActionName = (type: string | null | undefined): string =>
+  type === "CALL" ? "Call" : type === "WHATSAPP" ? "WhatsApp" : type === "SMS" ? "SMS" : "Email";
+
+/** The suggested plan when calls and messaging are both on. */
+export const DEFAULT_MESSAGING_PLAN = [
+  { channel: "EMAIL", day: 0 },
+  { channel: "CALL", day: 1 },
+  { channel: "WHATSAPP", day: 1, purpose: "MISSED_CALL", onlyIf: "LAST_CALL_UNANSWERED" },
+  { channel: "EMAIL", day: 3 },
+  { channel: "CALL", day: 5 },
+  { channel: "WHATSAPP", day: 7, purpose: "FOLLOW_UP" },
+  { channel: "EMAIL", day: 12 },
+] as const;
+
+export const PURPOSE_LABELS: Record<string, string> = { INTRO: "First hello", MISSED_CALL: "Missed call", FOLLOW_UP: "Follow-up" };
+
+/** Plain words for a provider error code on a failed message (the code is shown beside it). */
+export function messageErrorText(code: string | null | undefined): string {
+  switch (code) {
+    case "UNCONFIRMED": return "The provider never confirmed it";
+    case "21211": case "21614": case "63024": return "The number is not valid";
+    case "21610": return "The person had replied STOP";
+    case "63016": case "63018": return "Outside the 24-hour window";
+    case "30003": case "30005": return "The phone could not be reached";
+    case "30007": return "Blocked as spam by the carrier";
+    case "30008": return "Delivery failed (carrier)";
+    case "63032": case "63049": return "WhatsApp did not deliver it";
+    case undefined: case null: case "": return "Delivery failed";
+    default: return "Delivery failed";
+  }
+}

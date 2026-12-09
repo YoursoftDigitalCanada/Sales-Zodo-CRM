@@ -115,7 +115,14 @@ describe('routes and mounting', () => {
     const routes = router.stack.filter((l: any) => l.route).map((l: any) => `${Object.keys(l.route.methods)[0]} ${l.route.path}`);
     // Phase 2 (calls) adds these; every one is covered in ai-rep-calls-api.spec.ts.
     const phase2 = ['get /calls', 'get /calls/connection', 'put /calls/connection', 'delete /calls/connection', 'post /calls/connection/test', 'get /calls/:id', 'get /calls/:id/recording', 'post /leads/:leadId/do-not-call'];
-    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2].sort());
+    // Phase 3 (WhatsApp and SMS) adds these; every one is covered in ai-rep-p3-api.db.test.ts.
+    const phase3 = [
+      'get /messaging/summary', 'get /messaging/connection', 'put /messaging/connection', 'delete /messaging/connection', 'post /messaging/connection/test',
+      'get /messaging/templates', 'post /messaging/templates', 'put /messaging/templates/:id', 'delete /messaging/templates/:id',
+      'post /messaging/test', 'get /messaging/overview', 'get /leads/:leadId/messaging', 'put /leads/:leadId/messaging-consent',
+      'post /leads/:leadId/do-not-message', 'get /leads/:leadId/conversation', 'post /leads/:leadId/messages',
+    ];
+    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3].sort());
   });
 
   it('runs loadEmployee, loadDataAccess and the sales_assistant.view permission before every route', () => {

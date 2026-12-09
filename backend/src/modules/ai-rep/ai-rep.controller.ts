@@ -12,7 +12,9 @@ import { agentConfig } from '../ai-agent/agent-config';
 import { aiRepService, ServiceActor } from './ai-rep.service';
 import { connectionInfo, disconnect, getCall, listCalls, markDoNotCall, openRecording, saveConnectionSettings, testConnection } from './ai-rep.calls';
 import { getSettings, knowledgeReady, suggestedProducts, updateSettings } from './ai-rep.settings';
-import { ENROLLMENT_STATUSES } from './ai-rep.types';
+import * as messages from './ai-rep.messages';
+import { getMessagingStatus, removeMessagingConnection, saveMessagingConnection } from './messaging/messaging-connection';
+import { ENROLLMENT_STATUSES, TEMPLATE_PURPOSES } from './ai-rep.types';
 
 const idSchema = z.string().uuid();
 
@@ -47,6 +49,45 @@ const approveSchema = z.object({
     subject: z.string().trim().min(1).max(300).optional(),
     body: z.string().trim().min(1).max(20000).optional(),
 }).strict();
+
+const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+const messagingConnectionSchema = z.object({
+    accountSid: optionalText(60),
+    authToken: z.string().trim().min(1).max(200).optional(),
+    smsFrom: optionalText(40),
+    whatsappFrom: optionalText(40),
+    messagingServiceSid: optionalText(60),
+}).strict();
+
+const channelSchema = z.enum(['SMS', 'WHATSAPP']);
+const templateFields = {
+    purpose: z.enum(TEMPLATE_PURPOSES),
+    name: z.string().trim().min(1).max(80),
+    contentSid: z.string().trim().regex(/^HX[0-9a-fA-F]{32}$/, 'a Content SID starts with HX and has 34 characters'),
+    language: z.string().trim().regex(/^[a-z]{2,3}([_-][A-Za-z]{2})?$/, 'a language code such as en or en_US'),
+    variables: z.array(z.enum(messages.TEMPLATE_VARIABLES)).max(8),
+    preview: z.string().trim().max(1024).nullable(),
+    active: z.boolean(),
+};
+const templateCreateSchema = z.object({
+    purpose: templateFields.purpose,
+    name: templateFields.name,
+    contentSid: templateFields.contentSid,
+    language: templateFields.language.optional(),
+    variables: templateFields.variables.optional(),
+    preview: templateFields.preview.optional(),
+    active: templateFields.active.optional(),
+}).strict();
+const templateUpdateSchema = z.object(templateFields).partial().strict();
+const testMessageSchema = z.object({ channel: channelSchema, to: z.string().trim().min(5).max(30), templateId: z.string().uuid().optional() }).strict();
+const consentSchema = z.object({
+    sms: z.boolean().optional(),
+    whatsapp: z.boolean().optional(),
+    source: z.string().max(200).transform(stripControl).pipe(z.string().trim().max(80)).optional(),
+}).strict().refine((v) => v.sms !== undefined || v.whatsapp !== undefined, { message: 'give sms or whatsapp' });
+const doNotMessageSchema = z.object({ channel: channelSchema, blocked: z.boolean() }).strict();
+const conversationSchema = z.object({ limit: z.coerce.number().int().min(1).max(50).optional(), before: z.string().max(200).optional() }).strict();
+const manualMessageSchema = z.object({ channel: channelSchema, text: z.string().min(1).max(2000), clientKey: z.string().uuid() }).strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
     const result = schema.safeParse(input);
@@ -229,5 +270,99 @@ export const aiRepController = {
         requireAdmin(req);
         const { tenantId } = context(req);
         ok(res, await testConnection(tenantId));
+    }),
+
+    // ── WhatsApp and SMS (Phase 3) ────────────────────────────────────────
+    getMessagingConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await getMessagingStatus(tenantId));
+    }),
+
+    saveMessagingConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await saveMessagingConnection(tenantId, parse(messagingConnectionSchema, req.body)));
+    }),
+
+    deleteMessagingConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        await removeMessagingConnection(tenantId);
+        ok(res, await getMessagingStatus(tenantId));
+    }),
+
+    testMessagingConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await messages.testMessagingConnection(tenantId));
+    }),
+
+    messagingSummary: wrap(async (req, res) => {
+        const { tenantId } = context(req);
+        ok(res, await messages.messagingSummary(tenantId));
+    }),
+
+    listTemplates: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, { items: await messages.listTemplates(tenantId) });
+    }),
+
+    createTemplate: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        const body = parse(templateCreateSchema, req.body);
+        res.status(201);
+        ok(res, await messages.createTemplate(tenantId, body));
+    }),
+
+    updateTemplate: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await messages.updateTemplate(tenantId, idParam(req, 'id'), parse(templateUpdateSchema, req.body)));
+    }),
+
+    deleteTemplate: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await messages.deleteTemplate(tenantId, idParam(req, 'id')));
+    }),
+
+    sendTestMessage: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId, userId } = context(req);
+        ok(res, await messages.sendTestMessage(tenantId, userId, parse(testMessageSchema, req.body)));
+    }),
+
+    leadMessaging: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await messages.leadMessaging(tenantId, idParam(req, 'leadId'), actor));
+    }),
+
+    setConsent: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await messages.setConsent(tenantId, idParam(req, 'leadId'), actor, parse(consentSchema, req.body)));
+    }),
+
+    doNotMessage: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        const body = parse(doNotMessageSchema, req.body);
+        ok(res, await messages.setDoNotMessage(tenantId, idParam(req, 'leadId'), actor, body.channel, body.blocked));
+    }),
+
+    conversation: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await messages.conversation(tenantId, idParam(req, 'leadId'), actor, parse(conversationSchema, req.query)));
+    }),
+
+    sendMessage: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await messages.sendManualMessage(tenantId, idParam(req, 'leadId'), actor, parse(manualMessageSchema, req.body)));
+    }),
+
+    messagingOverview: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await messages.messagingOverview(tenantId, actor));
     }),
 };

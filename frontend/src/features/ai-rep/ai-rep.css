@@ -152,6 +152,23 @@
   width: 100%;
   min-width: 0;
 }
+.pl-tpl .ai-rep-plan-extra {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pl-tpl .ai-rep-check input {
+  width: auto;
+}
 .pl-tpl .ai-rep-plan-actions {
   display: flex;
   gap: 8px;
@@ -252,4 +269,19 @@
 }
 .pl-tpl .ai-rep-lead-calls .ai-rep-calls-list {
   width: 100%;
+}
+
+/* Conversation on the lead page */
+.pl-tpl .ai-rep-convo {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.pl-tpl .ai-rep-convo-text {
+  margin: 4px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pl-tpl .ai-rep-convo-in {
+  border-left: 3px solid var(--accent, currentColor);
+  padding-left: 8px;
 }

@@ -1,16 +1,28 @@
 import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 
+import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
 import {
+  connectionsFromSummary,
   getCurrentTenantPlan,
   getWhatsAppPlanAccess,
-  type WhatsAppConnection,
 } from "./whatsapp-store";
 
+export const whatsappKeys = { summary: ["ai-rep", "messaging-summary"] as const };
+
+/** The workspace's WhatsApp sender, read from the server. Nothing is kept in the browser. */
 export function useWhatsAppIntegration() {
+  const summary = useQuery({
+    queryKey: whatsappKeys.summary,
+    queryFn: () => aiRepApi.messagingSummary(),
+    staleTime: 30_000,
+    retry: false,
+  });
+
   return useMemo(() => {
     const plan = getCurrentTenantPlan();
     const access = getWhatsAppPlanAccess(plan);
-    const connections: WhatsAppConnection[] = [];
+    const connections = connectionsFromSummary(summary.data);
 
     return {
       plan,
@@ -19,6 +31,10 @@ export function useWhatsAppIntegration() {
       primaryConnection: connections[0] ?? null,
       isConnected: connections.length > 0,
       hasCapacity: connections.length < access.maxNumbers,
+      isLoading: summary.isLoading,
+      isError: summary.isError,
+      error: summary.error,
+      refetch: summary.refetch,
     };
-  }, []);
+  }, [summary.data, summary.isLoading, summary.isError, summary.error, summary.refetch]);
 }

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, Info, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Info } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,374 +11,114 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { useToast } from "@/hooks/use-toast";
-import {
-  createMetaConnection,
-  createTwilioConnection,
-  getProviderLabel,
-  type WhatsAppConnection,
-  type WhatsAppProvider,
-} from "@/features/whatsapp/whatsapp-store";
+import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
+import { errorText } from "@/features/ai-rep/ai-rep-format";
+import { getProviderLabel, type WhatsAppProvider } from "@/features/whatsapp/whatsapp-store";
 
 interface WhatsAppConnectionModalProps {
   provider: WhatsAppProvider;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConnect: (connection: WhatsAppConnection) => void;
+  /** Called after the server has saved the connection. */
+  onConnect: () => void;
 }
-
-type FormErrors = Partial<Record<"accessToken" | "phoneNumberId" | "businessAccountId" | "accountSid" | "authToken" | "whatsappNumber", string>>;
 
 const fieldClass =
   "h-12 rounded-2xl border border-border bg-background px-4 text-sm text-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-brand-active/20";
 
-const digitsOnly = (value: string) => value.replace(/\D/g, "");
+const NUMBER = /^\+\d{7,15}$/;
 
-export function WhatsAppConnectionModal({
-  provider,
-  open,
-  onOpenChange,
-  onConnect,
-}: WhatsAppConnectionModalProps) {
-  const { toast } = useToast();
-  const [form, setForm] = useState({
-    accessToken: "",
-    phoneNumberId: "",
-    businessAccountId: "",
-    accountSid: "",
-    authToken: "",
-    whatsappNumber: "",
-  });
-  const [errors, setErrors] = useState<FormErrors>({});
+/** Saves the Twilio account and WhatsApp number on the server (the token is stored encrypted and never shown again). */
+export function WhatsAppConnectionModal({ provider, open, onOpenChange, onConnect }: WhatsAppConnectionModalProps) {
+  const [accountSid, setAccountSid] = useState("");
+  const [authToken, setAuthToken] = useState("");
+  const [number, setNumber] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   useEffect(() => {
     if (!open) {
-      setErrors({});
-      setForm({
-        accessToken: "",
-        phoneNumberId: "",
-        businessAccountId: "",
-        accountSid: "",
-        authToken: "",
-        whatsappNumber: "",
-      });
+      setAccountSid("");
+      setAuthToken("");
+      setNumber("");
+      setServerError("");
     }
-  }, [open, provider]);
+  }, [open]);
 
-  const title = useMemo(
-    () =>
-      provider === "meta"
-        ? "Connect WhatsApp via Meta"
-        : "Connect WhatsApp via Twilio",
-    [provider],
-  );
+  const cleanNumber = number.trim().replace(/^whatsapp:/i, "").replace(/[\s()-]/g, "");
+  const errors = {
+    accountSid: accountSid.trim() && !/^AC[0-9a-fA-F]{32}$/.test(accountSid.trim()) ? "An account ID starts with AC and has 34 characters." : "",
+    authToken: "",
+    number: number.trim() && !NUMBER.test(cleanNumber) ? "Write the number with its country code, like +14165550123." : "",
+  };
+  const complete = Boolean(accountSid.trim() && authToken.trim() && cleanNumber);
+  const canSave = complete && !errors.accountSid && !errors.number && !saving;
 
-  const description = useMemo(
-    () =>
-      provider === "meta"
-        ? "You can get these credentials from Meta Developer Dashboard."
-        : "Use your Twilio WhatsApp-enabled number.",
-    [provider],
-  );
-
-  const validate = () => {
-    const nextErrors: FormErrors = {};
-
-    if (provider === "meta") {
-      if (!form.accessToken.trim()) {
-        nextErrors.accessToken = "Access token is required.";
-      }
-      if (!form.phoneNumberId.trim()) {
-        nextErrors.phoneNumberId = "Phone Number ID is required.";
-      }
-      if (!form.businessAccountId.trim()) {
-        nextErrors.businessAccountId = "Business Account ID is required.";
-      }
-    } else {
-      if (!form.accountSid.trim()) {
-        nextErrors.accountSid = "Account SID is required.";
-      }
-      if (!form.authToken.trim()) {
-        nextErrors.authToken = "Auth Token is required.";
-      }
-
-      const digits = digitsOnly(form.whatsappNumber);
-      if (!digits) {
-        nextErrors.whatsappNumber = "WhatsApp number is required.";
-      } else if (digits.length < 8 || digits.length > 12) {
-        nextErrors.whatsappNumber = "Enter a valid phone number after +91.";
-      }
+  const submit = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setServerError("");
+    try {
+      await aiRepApi.saveMessagingConnection({ accountSid: accountSid.trim(), authToken: authToken.trim(), whatsappFrom: cleanNumber });
+      onConnect();
+      onOpenChange(false);
+    } catch (error) {
+      setServerError(errorText(error));
+    } finally {
+      setSaving(false);
     }
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
   };
 
-  const simulateConnectionHealth = () => {
-    if (provider === "meta") {
-      return (
-        form.accessToken.trim().length >= 8 &&
-        !form.accessToken.toLowerCase().includes("invalid")
-      );
-    }
-
+  if (provider === "meta") {
     return (
-      form.accountSid.trim().startsWith("AC") &&
-      form.accountSid.trim().length >= 12 &&
-      form.authToken.trim().length >= 8
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg rounded-card">
+          <DialogHeader>
+            <DialogTitle>Connect WhatsApp via Meta</DialogTitle>
+            <DialogDescription>A direct Meta connection is not available yet. Connect your WhatsApp number through Twilio instead.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" onClick={() => onOpenChange(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     );
-  };
-
-  const handleTestConnection = () => {
-    if (!validate()) {
-      toast({
-        title: "Missing connection details",
-        description: "Complete the required fields before testing.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!simulateConnectionHealth()) {
-      toast({
-        title: "Connection failed",
-        description: `We could not verify these ${getProviderLabel(provider)} credentials.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    toast({
-      title: "Connection successful",
-      description: `${getProviderLabel(provider)} credentials look valid and ready to use.`,
-    });
-  };
-
-  const handleConnect = () => {
-    if (!validate()) {
-      toast({
-        title: "Missing connection details",
-        description: "Complete the required fields before connecting WhatsApp.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!simulateConnectionHealth()) {
-      toast({
-        title: "Unable to connect",
-        description: `Please review your ${getProviderLabel(provider)} credentials and try again.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const connection =
-      provider === "meta"
-        ? createMetaConnection({
-            phoneNumberId: form.phoneNumberId,
-            businessAccountId: form.businessAccountId,
-          })
-        : createTwilioConnection({
-            accountSid: form.accountSid,
-            whatsappNumber: `whatsapp:+91${digitsOnly(form.whatsappNumber)}`,
-          });
-
-    onConnect(connection);
-    onOpenChange(false);
-  };
-
-  const renderError = (message?: string) =>
-    message ? <p className="mt-1.5 text-xs text-destructive">{message}</p> : null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[640px] rounded-card border-none p-0 shadow-card">
-        <div className="rounded-card bg-card">
-          <div className="rounded-t-[28px] bg-[linear-gradient(135deg,hsl(var(--success)/0.12)_0%,hsl(var(--background))_48%,hsl(var(--info)/0.12)_100%)] px-6 py-6 sm:px-8">
-            <DialogHeader className="space-y-3 text-left">
-              <div className="inline-flex w-fit items-center gap-2 rounded-full border border-success/10 bg-card px-3 py-1 text-xs font-semibold text-success">
-                <ShieldCheck size={14} />
-                Provider-owned WhatsApp number
-              </div>
-              <DialogTitle className="text-2xl font-semibold text-foreground">
-                {title}
-              </DialogTitle>
-              <DialogDescription className="max-w-xl text-sm text-muted-foreground">
-                {description}
-              </DialogDescription>
-            </DialogHeader>
+      <DialogContent className="max-w-lg rounded-card">
+        <DialogHeader>
+          <DialogTitle>Connect WhatsApp via {getProviderLabel(provider)}</DialogTitle>
+          <DialogDescription>Use your Twilio account and its WhatsApp-enabled number.</DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div>
+            <label className="text-sm font-medium text-foreground" htmlFor="wa-sid">Account ID</label>
+            <Input id="wa-sid" className={fieldClass} placeholder="AC…" autoComplete="off" value={accountSid} aria-invalid={Boolean(errors.accountSid)} onChange={(e) => setAccountSid(e.target.value)} />
+            {errors.accountSid ? <p className="mt-1 text-sm text-destructive">{errors.accountSid}</p> : null}
           </div>
-
-          <div className="space-y-5 px-6 py-6 sm:px-8">
-            <div className="rounded-2xl border border-success/30 bg-success/10 p-4 text-sm text-brand-active">
-              <div className="flex items-start gap-3">
-                <Info size={16} className="mt-0.5 flex-shrink-0" />
-                <div>
-                  <p className="font-medium">We never provision numbers on your behalf.</p>
-                  <p className="mt-1 text-brand-active/80">
-                    Connect your own {getProviderLabel(provider)} WhatsApp Business credentials and keep provider billing under your account.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {provider === "meta" ? (
-              <div className="grid gap-4">
-                <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-foreground">
-                    Access Token
-                  </span>
-                  <Input
-                    value={form.accessToken}
-                    onChange={(event) =>
-                      setForm((current) => ({
-                        ...current,
-                        accessToken: event.target.value,
-                      }))
-                    }
-                    placeholder="EAAG..."
-                    className={fieldClass}
-                  />
-                  {renderError(errors.accessToken)}
-                </label>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-foreground">
-                      Phone Number ID
-                    </span>
-                    <Input
-                      value={form.phoneNumberId}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          phoneNumberId: event.target.value,
-                        }))
-                      }
-                      placeholder="10394857..."
-                      className={fieldClass}
-                    />
-                    {renderError(errors.phoneNumberId)}
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-foreground">
-                      Business Account ID
-                    </span>
-                    <Input
-                      value={form.businessAccountId}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          businessAccountId: event.target.value,
-                        }))
-                      }
-                      placeholder="7829144..."
-                      className={fieldClass}
-                    />
-                    {renderError(errors.businessAccountId)}
-                  </label>
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-foreground">
-                      Account SID
-                    </span>
-                    <Input
-                      value={form.accountSid}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          accountSid: event.target.value,
-                        }))
-                      }
-                      placeholder="ACxxxxxxxxxxxxxxxx"
-                      className={fieldClass}
-                    />
-                    {renderError(errors.accountSid)}
-                  </label>
-
-                  <label className="block">
-                    <span className="mb-2 block text-sm font-medium text-foreground">
-                      Auth Token
-                    </span>
-                    <Input
-                      type="password"
-                      value={form.authToken}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          authToken: event.target.value,
-                        }))
-                      }
-                      placeholder="Your Twilio auth token"
-                      className={fieldClass}
-                    />
-                    {renderError(errors.authToken)}
-                  </label>
-                </div>
-
-                <label className="block">
-                  <span className="mb-2 block text-sm font-medium text-foreground">
-                    WhatsApp Number
-                  </span>
-                  <div className="flex h-12 items-center overflow-hidden rounded-2xl border border-border bg-background">
-                    <span className="flex h-full items-center border-r border-border bg-card px-4 text-sm font-medium text-foreground">
-                      whatsapp:+91
-                    </span>
-                    <input
-                      value={form.whatsappNumber}
-                      onChange={(event) =>
-                        setForm((current) => ({
-                          ...current,
-                          whatsappNumber: digitsOnly(event.target.value),
-                        }))
-                      }
-                      inputMode="numeric"
-                      placeholder="9876543210"
-                      className="h-full w-full bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground"
-                    />
-                  </div>
-                  {renderError(errors.whatsappNumber)}
-                </label>
-              </div>
-            )}
-
-            <div className="rounded-2xl border border-border bg-background p-4 text-sm text-muted-foreground">
-              <div className="flex items-start gap-3">
-                <CheckCircle2 size={16} className="mt-0.5 text-brand-active" />
-                <div>
-                  <p className="font-medium text-foreground">Before you connect</p>
-                  <p className="mt-1">
-                    Verify the number is already enabled for WhatsApp Business messaging inside your {getProviderLabel(provider)} account.
-                  </p>
-                </div>
-              </div>
-            </div>
+          <div>
+            <label className="text-sm font-medium text-foreground" htmlFor="wa-token">Auth token</label>
+            <Input id="wa-token" type="password" className={fieldClass} autoComplete="new-password" value={authToken} onChange={(e) => setAuthToken(e.target.value)} />
           </div>
-
-          <DialogFooter className="border-t border-border px-6 py-5 sm:px-8">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleTestConnection}
-              className="h-11 rounded-xl border-border px-5"
-            >
-              Test Connection
-            </Button>
-            <Button
-              type="button"
-              onClick={handleConnect}
-              className="h-11 rounded-xl bg-brand-active px-5 text-primary-foreground hover:bg-success"
-            >
-              Connect WhatsApp
-            </Button>
-          </DialogFooter>
+          <div>
+            <label className="text-sm font-medium text-foreground" htmlFor="wa-number">WhatsApp number</label>
+            <Input id="wa-number" className={fieldClass} placeholder="+14165550123" autoComplete="off" value={number} aria-invalid={Boolean(errors.number)} onChange={(e) => setNumber(e.target.value)} />
+            {errors.number ? <p className="mt-1 text-sm text-destructive">{errors.number}</p> : null}
+          </div>
+          <div className="flex items-start gap-2 rounded-2xl border border-border bg-background p-3 text-sm text-muted-foreground">
+            <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>The token is stored encrypted and is never shown again. After connecting, add your approved templates and turn WhatsApp on in AI Sales Rep settings.</span>
+          </div>
+          {serverError ? <p role="alert" className="text-sm text-destructive">{serverError}</p> : null}
         </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="button" disabled={!canSave} onClick={() => void submit()}>{saving ? "Saving…" : "Connect"}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -35,7 +35,7 @@ import { getProjects } from "@/features/projects/services/projects-service";
 import { getTasks } from "@/features/tasks/services/tasks-service";
 import { getQuotes } from "@/features/quotes/services/quotes-service";
 import { getEmails } from "@/features/emails/services/emails-service";
-import { LeadAiCard } from "@/features/ai-rep/components";
+import { LeadAiCard, LeadMessagesCard } from "@/features/ai-rep/components";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
@@ -1025,7 +1025,7 @@ const LeadDetailPage = () => {
                         <TplIcon name="mail" size={17} /> Email
                     </button>
                 ) : null}
-                <WhatsAppActionButton contactName={fullName} phoneNumber={lead.phone} className="h-auto px-3 py-2" />
+                <WhatsAppActionButton contactName={fullName} phoneNumber={lead.phone} leadId={lead.id} className="h-auto px-3 py-2" />
                 <Menu
                     label="More lead actions"
                     items={[
@@ -1270,6 +1270,8 @@ const LeadDetailPage = () => {
                         canEdit={canUpdateLeads}
                         onSaved={(patch) => setLead((current) => (current ? { ...current, ...patch } : current))}
                     />
+
+                    <LeadMessagesCard leadId={lead.id} canEdit={canUpdateLeads} />
 
                     <Card d={420}>
                         <CardHead title="Related deals" sub={`${relatedProjects.length} linked`}>

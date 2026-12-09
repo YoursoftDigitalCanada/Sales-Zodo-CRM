@@ -48,12 +48,24 @@ export interface AiRepSettings {
   maxCallAttempts: number;
   maxCallsPerDay: number;
   voiceAgentId: string | null;
+  // WhatsApp and SMS (Phase 3). Everything is off until switched on.
+  smsEnabled: boolean;
+  whatsappEnabled: boolean;
+  smsIndiaDltConfirmed: boolean;
+  requireMessagingConsent: boolean;
+  messageStart: string;
+  messageEnd: string;
+  maxMessagesPerLeadPerDay: number;
+  maxMessagesPerDay: number;
 }
 
-export type AiRepPlanChannel = "EMAIL" | "CALL";
+export type AiRepPlanChannel = "EMAIL" | "CALL" | "WHATSAPP" | "SMS";
+export type AiRepTemplatePurpose = "INTRO" | "MISSED_CALL" | "FOLLOW_UP";
 export interface AiRepPlanStep {
   channel: AiRepPlanChannel;
   day: number;
+  purpose?: AiRepTemplatePurpose;
+  onlyIf?: "LAST_CALL_UNANSWERED";
 }
 
 export type AiRepSettingsPatch = Partial<Omit<AiRepSettings, "id" | "tenantId">>;
@@ -178,4 +190,119 @@ export interface VoiceConnectionInput {
   apiKey?: string;
   webhookSecret?: string;
   enabled?: boolean;
+}
+
+
+// ── WhatsApp and SMS (Phase 3) ───────────────────────────────────────────────
+export type MessagingChannel = "SMS" | "WHATSAPP";
+
+export type MessagingConnection =
+  | { connected: false; webhookUrls: { inbound: string | null; status: string | null } }
+  | {
+      connected: true;
+      accountSid: string | null;
+      hasAuthToken: boolean;
+      usesServerAccount: boolean;
+      serverAccountAvailable: boolean;
+      smsFrom: string | null;
+      whatsappFrom: string | null;
+      messagingServiceSid: string | null;
+      sms: { paused: boolean; failureCount: number };
+      whatsapp: { paused: boolean; failureCount: number };
+      lastError: string | null;
+      lastOkAt: string | null;
+      webhookUrls: { inbound: string | null; status: string | null };
+    };
+
+export interface MessagingConnectionInput {
+  accountSid?: string | null;
+  authToken?: string;
+  smsFrom?: string | null;
+  whatsappFrom?: string | null;
+  messagingServiceSid?: string | null;
+}
+
+export interface MessagingSummary {
+  connected: boolean;
+  smsFrom?: string | null;
+  whatsappFrom?: string | null;
+  smsEnabled: boolean;
+  whatsappEnabled: boolean;
+  smsPaused?: boolean;
+  whatsappPaused?: boolean;
+  lastOkAt?: string | null;
+}
+
+export interface WhatsAppTemplate {
+  id: string;
+  purpose: AiRepTemplatePurpose;
+  name: string;
+  contentSid: string;
+  language: string;
+  variables: string[];
+  preview: string | null;
+  active: boolean;
+}
+
+export interface WhatsAppTemplateInput {
+  purpose: AiRepTemplatePurpose;
+  name: string;
+  contentSid: string;
+  language?: string;
+  variables?: string[];
+  preview?: string | null;
+  active?: boolean;
+}
+
+export interface LeadChannelState {
+  consent: { given: boolean; at: string | null; source: string | null };
+  enabled: boolean;
+  senderSet: boolean;
+  paused: boolean;
+  optedOut: boolean;
+  blockedByUser: boolean;
+  wrongNumber: boolean;
+  windowOpen?: boolean;
+  windowOpensUntil?: string | null;
+}
+
+export interface LeadMessaging {
+  leadId: string;
+  hasNumber: boolean;
+  doNotContact: boolean;
+  requireConsent: boolean;
+  enrollment: { id: string; status: AiRepStatus } | null;
+  sms: LeadChannelState;
+  whatsapp: LeadChannelState;
+}
+
+export interface ConversationItem {
+  kind: "EMAIL" | "CALL" | "MESSAGE";
+  id: string;
+  at: string;
+  channel: "EMAIL" | "CALL" | MessagingChannel;
+  direction: "INBOUND" | "OUTBOUND";
+  title?: string;
+  text: string;
+  status: string;
+  sentBy?: "AI" | "USER" | "LEAD";
+  purpose?: string | null;
+  errorCode?: string | null;
+  durationSeconds?: number | null;
+}
+
+export interface ConversationPage {
+  items: ConversationItem[];
+  nextCursor: string | null;
+}
+
+export interface MessagingOverview {
+  enabled: boolean;
+  sentToday: number;
+  sent7Days: number;
+  delivered7Days: number;
+  failed7Days: number;
+  received7Days: number;
+  paused: { sms: boolean; whatsapp: boolean };
+  recentFailures: Array<{ id: string; leadId: string | null; leadName: string; channel: MessagingChannel; errorCode: string | null; createdAt: string }>;
 }

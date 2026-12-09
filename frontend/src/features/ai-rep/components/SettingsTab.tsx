@@ -8,6 +8,7 @@ import type { AiRepMode, AiRepSettings } from "../types";
 import { useAiRepAction, useAiRepSettings } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
 import { CallsSettings } from "./CallsSettings";
+import { MessagingSettings } from "./MessagingSettings";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -180,6 +181,7 @@ export function SettingsTab() {
       </Card>
 
       <CallsSettings settings={settings!} readOnly={readOnly} />
+      <MessagingSettings settings={settings!} readOnly={readOnly} />
     </div>
   );
 }

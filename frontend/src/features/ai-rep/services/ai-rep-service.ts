@@ -13,6 +13,15 @@ import type {
   EnrollResult,
   ListParams,
   SettingsResponse,
+  MessagingConnection,
+  MessagingConnectionInput,
+  MessagingSummary,
+  MessagingChannel,
+  MessagingOverview,
+  WhatsAppTemplate,
+  WhatsAppTemplateInput,
+  LeadMessaging,
+  ConversationPage,
 } from "../types";
 
 const unwrap = (response: any) => response.data?.data || response.data;
@@ -84,5 +93,54 @@ export const aiRepApi = {
   },
   async testVoiceConnection(): Promise<{ ok: boolean; message: string }> {
     return unwrap(await api.post("/ai-rep/calls/connection/test"));
+  },
+  // ── WhatsApp and SMS ─────────────────────────────────────────────────
+  async messagingSummary(): Promise<MessagingSummary> {
+    return unwrap(await api.get("/ai-rep/messaging/summary"));
+  },
+  async messagingConnection(): Promise<MessagingConnection> {
+    return unwrap(await api.get("/ai-rep/messaging/connection"));
+  },
+  async saveMessagingConnection(input: MessagingConnectionInput): Promise<MessagingConnection> {
+    return unwrap(await api.put("/ai-rep/messaging/connection", input));
+  },
+  async removeMessagingConnection(): Promise<MessagingConnection> {
+    return unwrap(await api.delete("/ai-rep/messaging/connection"));
+  },
+  async testMessagingConnection(): Promise<{ ok: boolean; message: string }> {
+    return unwrap(await api.post("/ai-rep/messaging/connection/test"));
+  },
+  async templates(): Promise<{ items: WhatsAppTemplate[] }> {
+    return unwrap(await api.get("/ai-rep/messaging/templates"));
+  },
+  async createTemplate(input: WhatsAppTemplateInput): Promise<WhatsAppTemplate> {
+    return unwrap(await api.post("/ai-rep/messaging/templates", input));
+  },
+  async updateTemplate(id: string, patch: Partial<WhatsAppTemplateInput>): Promise<WhatsAppTemplate> {
+    return unwrap(await api.put(`/ai-rep/messaging/templates/${encodeURIComponent(id)}`, patch));
+  },
+  async deleteTemplate(id: string): Promise<{ deleted: boolean }> {
+    return unwrap(await api.delete(`/ai-rep/messaging/templates/${encodeURIComponent(id)}`));
+  },
+  async sendTestMessage(input: { channel: MessagingChannel; to: string; templateId?: string }): Promise<{ sent: boolean; status: string; note?: string }> {
+    return unwrap(await api.post("/ai-rep/messaging/test", input));
+  },
+  async messagingOverview(): Promise<MessagingOverview> {
+    return unwrap(await api.get("/ai-rep/messaging/overview"));
+  },
+  async leadMessaging(leadId: string): Promise<LeadMessaging> {
+    return unwrap(await api.get(`/ai-rep/leads/${encodeURIComponent(leadId)}/messaging`));
+  },
+  async setConsent(leadId: string, input: { sms?: boolean; whatsapp?: boolean; source?: string }): Promise<LeadMessaging> {
+    return unwrap(await api.put(`/ai-rep/leads/${encodeURIComponent(leadId)}/messaging-consent`, input));
+  },
+  async doNotMessage(leadId: string, channel: MessagingChannel, blocked: boolean): Promise<LeadMessaging> {
+    return unwrap(await api.post(`/ai-rep/leads/${encodeURIComponent(leadId)}/do-not-message`, { channel, blocked }));
+  },
+  async conversation(leadId: string, params: { before?: string; limit?: number } = {}): Promise<ConversationPage> {
+    return unwrap(await api.get(`/ai-rep/leads/${encodeURIComponent(leadId)}/conversation`, { params }));
+  },
+  async sendMessage(leadId: string, input: { channel: MessagingChannel; text: string; clientKey: string }): Promise<{ sent: boolean; status: string; note?: string }> {
+    return unwrap(await api.post(`/ai-rep/leads/${encodeURIComponent(leadId)}/messages`, input));
   },
 };

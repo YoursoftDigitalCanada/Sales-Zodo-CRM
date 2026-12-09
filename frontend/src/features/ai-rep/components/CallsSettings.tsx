@@ -6,7 +6,7 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { API_BASE_URL } from "@/services/api";
 import { aiRepApi } from "../services/ai-rep-service";
-import { baseUrlProblem, DEFAULT_CALL_PLAN, errorText, planProblem } from "../ai-rep-format";
+import { baseUrlProblem, DEFAULT_CALL_PLAN, DEFAULT_MESSAGING_PLAN, errorText, planProblem, PURPOSE_LABELS } from "../ai-rep-format";
 import type { AiRepPlanStep, AiRepSettings } from "../types";
 import { aiRepKeys, useAiRepAction } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
@@ -15,7 +15,11 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const CHANNELS = [
   { value: "EMAIL", label: "Email" },
   { value: "CALL", label: "Call" },
+  { value: "WHATSAPP", label: "WhatsApp (SMS if not possible)" },
+  { value: "SMS", label: "SMS only" },
 ];
+const PURPOSES = Object.entries(PURPOSE_LABELS).map(([value, label]) => ({ value, label }));
+const isMessage = (channel: string) => channel === "WHATSAPP" || channel === "SMS";
 const MAX_STEPS = 12;
 const THREE_FAILURES = 3;
 
@@ -109,7 +113,17 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
     }
   };
 
-  const updateStep = (index: number, patch: Partial<AiRepPlanStep>) => setPlan((plan ?? []).map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  const updateStep = (index: number, patch: Partial<AiRepPlanStep>) =>
+    setPlan(
+      (plan ?? []).map((s, i) => {
+        if (i !== index) return s;
+        const next = { ...s, ...patch };
+        // A message step has a purpose; any other step has neither a purpose nor a condition.
+        if (isMessage(next.channel)) return { ...next, purpose: next.purpose ?? "FOLLOW_UP" };
+        const { purpose: _purpose, onlyIf: _onlyIf, ...rest } = next;
+        return rest;
+      }),
+    );
 
   return (
     <Card d={380}>
@@ -246,6 +260,14 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
                     <Select value={step.channel} options={CHANNELS} label={`Step ${index + 1} type`} block onChange={(v: string) => updateStep(index, { channel: v as AiRepPlanStep["channel"] })} />
                     <input type="number" min={0} max={90} value={step.day} aria-label={`Step ${index + 1} day`} onChange={(e) => updateStep(index, { day: Number(e.target.value) })} />
                     <button type="button" className="btn ghost sm" aria-label={`Remove step ${index + 1}`} onClick={() => setPlan(plan.filter((_, i) => i !== index))}>Remove</button>
+                    {isMessage(step.channel) ? (
+                      <div className="ai-rep-plan-extra">
+                        <Select value={step.purpose ?? "FOLLOW_UP"} options={PURPOSES} label={`Step ${index + 1} purpose`} block onChange={(v: string) => updateStep(index, { purpose: v as AiRepPlanStep["purpose"] })} />
+                        <label className="ai-rep-check">
+                          <input type="checkbox" checked={step.onlyIf === "LAST_CALL_UNANSWERED"} onChange={(e) => updateStep(index, { onlyIf: e.target.checked ? "LAST_CALL_UNANSWERED" : undefined })} /> only if the last call was not answered
+                        </label>
+                      </div>
+                    ) : null}
                   </div>
                 ))}
                 {problem ? <small role="alert" className="field-hint" style={{ color: "var(--red)" }}>{problem}</small> : null}
@@ -259,6 +281,7 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
                     Add a step
                   </button>
                   <button type="button" className="btn ghost sm" onClick={() => setPlan(DEFAULT_CALL_PLAN.map((s) => ({ ...s })))}>Use the suggested plan</button>
+                  <button type="button" className="btn ghost sm" onClick={() => setPlan(DEFAULT_MESSAGING_PLAN.map((s) => ({ ...s })))}>Use the plan with WhatsApp</button>
                   <button type="button" className="btn ghost sm" onClick={() => setPlan(null)}>Emails only</button>
                 </div>
               </div>

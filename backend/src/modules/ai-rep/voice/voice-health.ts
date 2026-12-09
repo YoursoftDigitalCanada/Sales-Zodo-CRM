@@ -73,7 +73,7 @@ export async function recoverVoiceConnections(now: Date = new Date(), limit = BA
       // Reset only if it is still paused (a person may have fixed it in the meantime and been told by the test button).
       const reset = await prisma.aiRepVoiceConnection.updateMany({
         where: { tenantId, failureCount: { gte: VOICE_MAX_FAILURES } },
-        data: { failureCount: 0, lastError: null, lastOkAt: now },
+        data: { failureCount: 0, lastError: null, lastOkAt: now, pausedAt: null },
       });
       if (reset.count > 0) {
         recovered++;

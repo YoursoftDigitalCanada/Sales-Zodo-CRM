@@ -446,6 +446,11 @@ export async function connectNumber(tenantId: string, input: ConnectNumberInput)
   // The platform re-verified the account when it saved the number: a pause for an account problem ends here.
   await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId, lastError: { startsWith: 'Twilio account problem' } }, data: { failureCount: 0, lastError: null, pausedAt: null, accountNotifiedAt: null } });
   const b = answer.body;
+  // Numbers this account was not allowed to call were blocked for calls; a successful (re)connect may mean the owner
+  // lifted the restriction (trial upgraded, country enabled), so they are tried again and blocked again only if refused.
+  if (b.connected === true) {
+    await prisma.aiRepSuppression.deleteMany({ where: { tenantId, channel: 'PHONE', source: 'destination-not-allowed' } }); // = DESTINATION_BLOCKED_SOURCE in ai-rep.guard (not imported: import cycle)
+  }
   return {
     connected: b.connected === true,
     outboundNumber: maskNumber(b.outboundNumber),

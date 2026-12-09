@@ -813,12 +813,21 @@ describe("AISalesRepPage", () => {
     api.list.mockResolvedValue({ items: [], nextCursor: null });
   });
 
-  it("renders five tabs, defaults to Overview and shows the approvals count", async () => {
+  it("renders six tabs for an owner or admin (Results added in Phase 4), defaults to Overview and shows the approvals count", async () => {
     await render(<AISalesRepPage />);
     await vi.waitFor(() => expect(text()).toContain("Latest activity"));
     const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
-    expect(tabs).toEqual(["Overview", "Leads", "Approvals2", "Knowledge", "Settings"]);
+    expect(tabs).toEqual(["Overview", "Leads", "Approvals2", "Knowledge", "Results", "Settings"]);
     expect(text()).toContain("AI Sales Rep");
+  });
+
+  it("a rep sees five tabs: Results is business-wide and is not offered, and ?tab=results falls back to Overview", async () => {
+    perms.isOwnerOrAdmin = false;
+    await render(<AISalesRepPage />, "/ai/sales-rep?tab=results");
+    await vi.waitFor(() => expect(text()).toContain("Latest activity"));
+    const tabs = [...document.body.querySelectorAll('[role="tab"]')].map((t) => t.textContent);
+    expect(tabs).toEqual(["Overview", "Leads", "Approvals2", "Knowledge", "Settings"]);
+    expect(document.body.querySelector('[data-testid="results-tab"]')).toBeNull();
   });
 
   it("an unknown ?tab falls back to Overview", async () => {

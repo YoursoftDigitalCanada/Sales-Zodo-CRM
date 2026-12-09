@@ -198,6 +198,17 @@ measured", never a guess.
   (`frontend/src/components/planora/tpl/Charts.tsx`), loading and empty states,
   CSV export.
 
+### Part C as built
+
+- Routes (owner or admin only, tenant from the session): `GET /ai-rep/reports/results?from=YYYY-MM-DD&to=YYYY-MM-DD` or `?days=N`
+  (whole days in the tenant zone, at most 366, default last 30; unknown parameters and bad dates are 400),
+  `GET` and `PUT /ai-rep/reports/settings` (currency, prices per email, call minute, SMS, WhatsApp, opt-out warning levels).
+- Migration `20261219000000_add_ai_rep_reports`: `AiRepSettings.reportSettings` (JSON) and an index on `AiRepMeeting(tenantId, enrollmentId)`.
+- The funnel counts leads enrolled in the range; a stage counts a lead that reached it or a later stage; Won is the lead status today.
+  Everything else is counted by the day it happened, in the tenant zone. Hours and weekdays are in the lead's own zone.
+- Everything is aggregated in the database (7 raw queries, no id lists). AI model tokens are always "Not measured": the counters live in Redis per day.
+- The CSV is built in the browser; any cell starting with `= + - @`, a tab or a carriage return gets a leading apostrophe.
+
 ---
 
 ## Part D — Tuning
@@ -248,5 +259,5 @@ worth it.
 
 - Part A: - [x] A1 - [x] A2 - [x] A3 - [x] A4 - [x] A5 - [x] A6
 - Part B: - [ ] B1 - [x] B2 - [ ] B3 - [ ] B4
-- Part C: - [ ] C1 - [ ] C2 - [ ] C3
+- Part C: - [x] C1 - [x] C2 - [x] C3
 - Part D: - [ ] D1 - [ ] D2 - [ ] D3 - [ ] D4 - [ ] D5 - [ ] D6

@@ -1,3 +1,4 @@
+/* eslint-disable no-control-regex */
 /**
  * QA: AI Sales Rep, Phase 3 task M6 (messaging API) over HTTP with a real database.
  * Runs only when AI_REP_QA_DATABASE_URL equals DATABASE_URL (a THROWAWAY database, all migrations applied).
@@ -911,10 +912,10 @@ describeDb('Messaging API (M6) over HTTP', () => {
       await makeEmployee('ownerOwn', t, 'Owner', true);
       const base = { accountSid: SID, authToken: TOKEN };
       ownership = 'none';
-      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(400);
-      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550178' })).status).toBe(400);
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550277' })).status).toBe(400);
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550278' })).status).toBe(400);
       ownership = 'owned';
-      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(200);
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550277' })).status).toBe(200);
       ownership = 'none';
       expect(data(await api('ownerOwn', 'POST', '/messaging/connection/test'))).toMatchObject({ ok: false });
     });
@@ -924,12 +925,12 @@ describeDb('Messaging API (M6) over HTTP', () => {
       await makeEmployee('ownerOwn2', t, 'Owner', true);
       const base = { accountSid: SID, authToken: TOKEN };
       ownership = 'garbage';
-      const g1 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' });
-      const g2 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550178' });
+      const g1 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550185' });
+      const g2 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550186' });
       expect([g1.status, g2.status]).toEqual([400, 400]);
       expect(await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId: t } })).toBeNull();
       ownership = 'owned';
-      expect((await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(200);
+      expect((await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550185' })).status).toBe(200);
       ownership = 'garbage';
       expect(data(await api('ownerOwn2', 'POST', '/messaging/connection/test'))).toMatchObject({ ok: false });
     });

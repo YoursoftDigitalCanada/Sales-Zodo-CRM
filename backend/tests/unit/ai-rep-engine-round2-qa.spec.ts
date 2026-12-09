@@ -102,7 +102,7 @@ beforeEach(() => {
   consumeLimit.mockResolvedValue(undefined);
   readUsage.mockResolvedValue(0);
   getSettings.mockResolvedValue(settings());
-  getRuntimeConfig.mockResolvedValue({ smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
+  getRuntimeConfig.mockResolvedValue({ tenantId: 't1', smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
   findNewReplies.mockResolvedValue([]);
   eventCount.mockResolvedValue(0);
   notify.mockResolvedValue({});

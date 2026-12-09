@@ -102,7 +102,7 @@ beforeEach(() => {
     getRuntimeConfig, findNewReplies, classifyReply, eventCount, notify, logEvent]) f.mockReset();
   row = enrollment();
   getSettings.mockResolvedValue(settings());
-  getRuntimeConfig.mockResolvedValue({ smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
+  getRuntimeConfig.mockImplementation(async () => ({ tenantId: tenant, smtp: { host: 'smtp.local', user: 'u', pass: 'p' } }));
   findNewReplies.mockResolvedValue([]);
   eventCount.mockResolvedValue(0);
   notify.mockResolvedValue({});

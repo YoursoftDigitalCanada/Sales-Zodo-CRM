@@ -83,7 +83,7 @@ beforeEach(() => {
   readUsage.mockResolvedValue(0);
   enrollmentFind.mockResolvedValue(enrollment());
   enrollmentUpdate.mockResolvedValue({ count: 1 });
-  getRuntimeConfig.mockResolvedValue({ smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
+  getRuntimeConfig.mockResolvedValue({ tenantId: 't1', smtp: { host: 'smtp.local', user: 'u', pass: 'p' } });
   findNewReplies.mockResolvedValue([]);
   eventCount.mockResolvedValue(0);
   writeStepEmail.mockResolvedValue({ subject: 'Hi', bodyText: 'Body', bodyHtml: '<p>Body</p>', product: 'SEO', productReason: 'r' });

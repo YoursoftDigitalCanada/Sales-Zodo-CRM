@@ -243,4 +243,4 @@ not shown anywhere; every state has a clear screen.
 
 ## Progress
 
-- [ ] M1 - [ ] M2 - [ ] M3 - [ ] M4 - [ ] M5 - [ ] M6 - [ ] M7
+- [x] M1 - [ ] M2 - [ ] M3 - [ ] M4 - [ ] M5 - [ ] M6 - [ ] M7

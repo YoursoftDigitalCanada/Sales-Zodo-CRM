@@ -1301,6 +1301,7 @@ model Lead {
   id         String  @id @default(uuid())
   leadNumber String? // Auto-generated: LD-YYYY-0001
   aiRepCalls AiRepCall[]
+  aiRepMessages AiRepMessage[]
 
   // Basic Info
   salutation String?
@@ -1397,6 +1398,14 @@ model Lead {
   // ── AI Sales Rep ───────────────────────────────────────────────────────
   timezone     String? // IANA name, e.g. "America/Toronto"; falls back to the tenant's
   doNotContact Boolean @default(false) // blocks every AI channel
+
+  // ── AI Sales Rep: messaging consent (per channel, with the date and where it came from) ──
+  smsConsent            Boolean   @default(false)
+  smsConsentAt          DateTime?
+  smsConsentSource      String? // web form | said on call | added by owner ...
+  whatsappConsent       Boolean   @default(false)
+  whatsappConsentAt     DateTime?
+  whatsappConsentSource String?
 
   // ── Stage 2: Verification ──────────────────────────────────────────────
   confirmedName     Boolean @default(false)
@@ -7410,6 +7419,14 @@ model AiRepSettings {
   maxCallAttempts     Int      @default(3) // per lead
   maxCallsPerDay      Int      @default(50) // per tenant
   voiceAgentId        String? // the agent on the AI agent platform that makes the calls
+  smsEnabled              Boolean @default(false) // Phase 3: SMS (off until the owner switches it on)
+  whatsappEnabled         Boolean @default(false) // Phase 3: WhatsApp (off until the owner switches it on)
+  smsIndiaDltConfirmed    Boolean @default(false) // the owner confirms DLT registration: without it no SMS goes to +91 numbers
+  requireMessagingConsent Boolean @default(true) // message a lead on a channel only when that consent is recorded
+  messageStart            String  @default("09:00") // messaging window start, lead's local time
+  messageEnd              String  @default("19:00")
+  maxMessagesPerLeadPerDay Int    @default(2) // outbound plan messages per lead per day (direct answers not counted)
+  maxMessagesPerDay       Int     @default(200) // per tenant, both channels
   updatedByUserId     String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -7437,6 +7454,7 @@ model AiRepEnrollment {
   planStep         Int       @default(0) // plan steps finished (sent, skipped or given up); used when a custom plan is set
   callAttempts     Int       @default(0) // calls that reached a final result without a conversation
   phoneBad         Boolean   @default(false) // wrong number: no more calls
+  messageDueAt     DateTime? // an inbound WhatsApp/SMS message waits to be answered (not before this time)
   leaseUntil       DateTime?
   startedAt        DateTime  @default(now())
   endedAt          DateTime?
@@ -7541,6 +7559,83 @@ model AiRepSuppression {
 
   @@unique([tenantId, channel, value], map: "ai_rep_suppression_tenant_channel_value_key")
   @@index([reason, platformNotifiedAt], map: "ai_rep_suppression_pending_idx")
+}
+
+/// How a tenant reaches Twilio for SMS and WhatsApp. The auth token is stored encrypted (secret-crypto), never
+/// returned by any API. Without a token of its own the server's Twilio account is used.
+model AiRepMessagingConnection {
+  id                        String    @id @default(uuid())
+  tenantId                  String    @unique
+  accountSid                String?
+  authTokenEncrypted        String?
+  smsFrom                   String? // E.164
+  whatsappFrom              String? // E.164 (without the "whatsapp:" prefix)
+  messagingServiceSid       String?
+  smsFailureCount           Int       @default(0) // consecutive account-level errors (3 pause the channel)
+  whatsappFailureCount      Int       @default(0)
+  lastError                 String?
+  lastOkAt                  DateTime?
+  lastHealthCheckAt         DateTime? // last automatic check while a channel was paused (at most one per 15 minutes)
+  smsPausedNotifiedAt       DateTime?
+  smsResumedNotifiedAt      DateTime?
+  whatsappPausedNotifiedAt  DateTime?
+  whatsappResumedNotifiedAt DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@unique([smsFrom], map: "ai_rep_messaging_sms_from_key")
+  @@unique([whatsappFrom], map: "ai_rep_messaging_whatsapp_from_key")
+}
+
+/// An approved WhatsApp template (Twilio Content SID) for one purpose.
+model AiRepWhatsAppTemplate {
+  id         String   @id @default(uuid())
+  tenantId   String
+  purpose    String // INTRO | MISSED_CALL | FOLLOW_UP
+  name       String
+  contentSid String
+  language   String   @default("en")
+  variables  Json     @default("[]") // which fact fills {{1}}, {{2}} ...: LEAD_FIRST_NAME | REP_NAME | BUSINESS_NAME | PRODUCT
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, contentSid], map: "ai_rep_wa_template_tenant_sid_key")
+  @@index([tenantId, purpose, active], map: "ai_rep_wa_template_purpose_idx")
+}
+
+/// One WhatsApp or SMS message, in or out. An outbound row is written BEFORE the provider is called (the attempt),
+/// so a lost answer can never lead to a second message.
+model AiRepMessage {
+  id               String    @id @default(uuid())
+  tenantId         String
+  leadId           String?
+  lead             Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  enrollmentId     String?
+  channel          String // SMS | WHATSAPP
+  direction        String // OUTBOUND | INBOUND
+  sentBy           String    @default("AI") // AI | USER | LEAD
+  kind             String? // PLAN | ANSWER | MANUAL | OPT_OUT_CONFIRMATION | TEST
+  body             String    @db.Text
+  templateId       String?
+  providerSid      String?
+  idempotencyKey   String?   @unique
+  status           String    @default("QUEUED") // ATTEMPTING | QUEUED | SENT | DELIVERED | READ | FAILED | RECEIVED
+  errorCode        String?
+  fromNumber       String
+  toNumber         String
+  startUnconfirmed Boolean   @default(false) // the provider may have taken the request: reconciled by status callback or lookup, never re-sent
+  answerAfter      DateTime? // inbound: not answered before this time
+  handledAt        DateTime? // inbound: the engine has acted on it
+  sentByUserId     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([tenantId, providerSid], map: "ai_rep_message_tenant_sid_key")
+  @@index([tenantId, leadId, createdAt], map: "ai_rep_message_lead_idx")
+  @@index([tenantId, direction, createdAt], map: "ai_rep_message_tenant_dir_idx")
+  @@index([tenantId, status, createdAt], map: "ai_rep_message_status_idx")
+  @@index([tenantId, createdAt], map: "ai_rep_message_tenant_idx")
 }
 
 /// Platform webhook events already handled (de-duplication on the event id).

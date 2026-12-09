@@ -334,7 +334,9 @@ d('CH QA round 3: call start answers of the platform', () => {
       await health.recoverVoiceConnections(new Date(NOW.getTime() + 5 * 60 * MIN), 50);
       expect((await prov.getProvisioningStatus(b.tenantId)).pause.paused).toBe(false);
       await new Promise((r) => setTimeout(r, 30));
-      for (let i = 0; i < 3; i++) { await prisma.aiRepEnrollment.update({ where: { id: b.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } }); await step(b, new Date(NOW.getTime() + (10 + i) * 60 * MIN)); }
+      // a second lead, the next day inside calling hours (the first lead has used its replays of an unanswered start)
+      const b2 = await addLead(b.tenantId);
+      for (let i = 0; i < 3; i++) { await prisma.aiRepEnrollment.update({ where: { id: b2.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } }); await step(b2, new Date(NOW.getTime() + 24 * 60 * MIN + i * 30 * MIN)); }
       const second = (await prov.getProvisioningStatus(b.tenantId)).pause;
       expect(second.paused).toBe(true);
       expect((second.since as Date).getTime()).toBeGreaterThan(first.getTime());

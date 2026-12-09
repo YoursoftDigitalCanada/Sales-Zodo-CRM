@@ -3,9 +3,10 @@ import { Card, CardHead, Field, Segmented } from "@/components/planora/tpl/ui";
 import { Icon, TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { usePermissionSnapshot } from "@/hooks/usePermissionAccess";
 import { aiRepApi } from "../services/ai-rep-service";
-import { cleanKnowledge, errorText, knowledgeMissing, missingText } from "../ai-rep-format";
+import { cleanKnowledge, errorText, knowledgeIncomplete, knowledgeMissing, missingText } from "../ai-rep-format";
 import type { AiRepKnowledge, AiRepProduct } from "../types";
 import { useAiRepAction, useAiRepSettings } from "./useAiRep";
+import { FieldGroup } from "./FieldGroup";
 
 const EMPTY_PRODUCT: AiRepProduct = { name: "", description: "" };
 
@@ -17,13 +18,13 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
   );
 }
 
-function StringList({ label, hint, items, max, onChange, placeholder }: { label: string; hint?: string; items: string[]; max: number; onChange: (next: string[]) => void; placeholder?: string }) {
+function StringList({ label, hint, items, max, maxLength, onChange, placeholder }: { label: string; hint?: string; items: string[]; max: number; maxLength: number; onChange: (next: string[]) => void; placeholder?: string }) {
   return (
-    <Field label={label} hint={hint}>
+    <FieldGroup label={label} hint={hint}>
       <div className="ai-rep-rows">
         {items.map((value, i) => (
           <div className="ai-rep-row" key={i}>
-            <input value={value} placeholder={placeholder} onChange={(e) => onChange(items.map((v, j) => (j === i ? e.target.value : v)))} />
+            <input aria-label={`${label} ${i + 1}`} value={value} placeholder={placeholder} maxLength={maxLength} onChange={(e) => onChange(items.map((v, j) => (j === i ? e.target.value : v)))} />
             <RemoveButton label={`Remove ${label.toLowerCase()} ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))} />
           </div>
         ))}
@@ -33,7 +34,7 @@ function StringList({ label, hint, items, max, onChange, placeholder }: { label:
           </button>
         </div>
       </div>
-    </Field>
+    </FieldGroup>
   );
 }
 
@@ -60,6 +61,7 @@ export function KnowledgeTab() {
 
   const readOnly = !isOwnerOrAdmin;
   const missing = knowledgeMissing(k);
+  const incomplete = knowledgeIncomplete(k);
   const suggestions = query.data?.suggestedProducts ?? [];
   const products = k.products ?? [];
   const patch = (next: Partial<AiRepKnowledge>) => setK({ ...k, ...next });
@@ -83,14 +85,14 @@ export function KnowledgeTab() {
             <Field label="Booking link (optional)" hint="Must start with https://">
               <input type="url" maxLength={500} value={k.bookingLink ?? ""} onChange={(e) => patch({ bookingLink: e.target.value })} placeholder="https://" />
             </Field>
-            <Field label="Tone">
+            <FieldGroup label="Tone">
               <Segmented
                 items={[{ value: "friendly", label: "Friendly" }, { value: "formal", label: "Formal" }]}
                 value={k.tone ?? "friendly"}
                 onChange={(v: "friendly" | "formal") => patch({ tone: v })}
                 label="Tone"
               />
-            </Field>
+            </FieldGroup>
           </div>
         </fieldset>
       </Card>
@@ -114,7 +116,7 @@ export function KnowledgeTab() {
                 <input aria-label={`Product ${i + 1} ideal for`} placeholder="Ideal for (optional)" maxLength={300} value={p.idealFor ?? ""} onChange={(e) => setProduct(i, { idealFor: e.target.value })} />
                 <input aria-label={`Product ${i + 1} price`} placeholder="Price, e.g. from $1,200 (optional)" maxLength={120} value={p.price ?? ""} onChange={(e) => setProduct(i, { price: e.target.value })} />
               </div>
-              <StringList label="Benefits" items={p.benefits ?? []} max={6} onChange={(benefits) => setProduct(i, { benefits })} placeholder="A benefit" />
+              <StringList label="Benefits" items={p.benefits ?? []} max={6} maxLength={160} onChange={(benefits) => setProduct(i, { benefits })} placeholder="A benefit" />
             </div>
           ))}
           <div>
@@ -128,9 +130,9 @@ export function KnowledgeTab() {
       <Card d={320}>
         <CardHead title="Offers, questions and limits" sub="Optional, but they make the emails and answers better" />
         <fieldset className="wtp-pad ai-rep-form" disabled={readOnly}>
-          <StringList label="Offers" hint="Up to 5" items={k.offers ?? []} max={5} onChange={(offers) => patch({ offers })} placeholder="For example: free site visit this month" />
+          <StringList label="Offers" hint="Up to 5" items={k.offers ?? []} max={5} maxLength={240} onChange={(offers) => patch({ offers })} placeholder="For example: free site visit this month" />
 
-          <Field label="Common questions" hint="Up to 40. The AI answers a lead's question only from these">
+          <FieldGroup label="Common questions" hint="Up to 40. The AI answers a lead's question only from these">
             <div className="ai-rep-rows">
               {(k.faqs ?? []).map((f, i) => (
                 <div className="ai-rep-product wtp-box" key={i}>
@@ -143,9 +145,9 @@ export function KnowledgeTab() {
               ))}
               <div><button type="button" className="btn soft sm" disabled={(k.faqs ?? []).length >= 40} onClick={() => patch({ faqs: [...(k.faqs ?? []), { question: "", answer: "" }] })}><Icon name="plus" size={14} /> Add question</button></div>
             </div>
-          </Field>
+          </FieldGroup>
 
-          <Field label="Objections" hint="Up to 20. What leads push back on, and your answer">
+          <FieldGroup label="Objections" hint="Up to 20. What leads push back on, and your answer">
             <div className="ai-rep-rows">
               {(k.objections ?? []).map((o, i) => (
                 <div className="ai-rep-product wtp-box" key={i}>
@@ -158,13 +160,14 @@ export function KnowledgeTab() {
               ))}
               <div><button type="button" className="btn soft sm" disabled={(k.objections ?? []).length >= 20} onClick={() => patch({ objections: [...(k.objections ?? []), { objection: "", answer: "" }] })}><Icon name="plus" size={14} /> Add objection</button></div>
             </div>
-          </Field>
+          </FieldGroup>
 
-          <StringList label="Never answer these" hint="Topics the AI must hand to a person, up to 15. For example: legal advice" items={k.neverSay ?? []} max={15} onChange={(neverSay) => patch({ neverSay })} placeholder="A topic" />
+          <StringList label="Never answer these" hint="Topics the AI must hand to a person, up to 15. For example: legal advice" items={k.neverSay ?? []} max={15} maxLength={200} onChange={(neverSay) => patch({ neverSay })} placeholder="A topic" />
         </fieldset>
         {!readOnly ? (
           <div className="wtp-pad wtp-row">
-            <button type="button" className="btn accent" disabled={save.isPending} onClick={() => save.mutate(cleanKnowledge(k))}>{save.isPending ? "Saving…" : "Save knowledge"}</button>
+            <button type="button" className="btn accent" disabled={save.isPending || incomplete.length > 0} onClick={() => save.mutate(cleanKnowledge(k))}>{save.isPending ? "Saving…" : "Save knowledge"}</button>
+            {incomplete.length ? <span className="wtp-muted" role="alert">Finish or remove these rows to save: {incomplete.join(", ")}.</span> : null}
             {missing.length ? <span className="wtp-muted">{missingText(missing)}</span> : null}
           </div>
         ) : null}

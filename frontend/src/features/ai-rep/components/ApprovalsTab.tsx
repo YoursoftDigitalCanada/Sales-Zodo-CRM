@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Card, CardHead, Chip, Field } from "@/components/planora/tpl/ui";
 import { TplAlert, TplEmpty, TplLoading } from "@/pages/workspace-tpl/parts";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { aiRepApi } from "../services/ai-rep-service";
 import { errorText, statusLabel, statusTone } from "../ai-rep-format";
-import type { AiRepEnrollment } from "../types";
+import type { AiRepEnrollment, AiRepStatus, EnrollmentList } from "../types";
 import { useAiRepAction } from "./useAiRep";
 
 function DraftCard({ row }: { row: AiRepEnrollment }) {
@@ -59,34 +59,82 @@ function DraftCard({ row }: { row: AiRepEnrollment }) {
   );
 }
 
+const PAGE_SIZE = 100;
+const NO_PAGE: EnrollmentList = { items: [], nextCursor: null };
+
+/** Where the next page of each list starts; null means that list has no more rows. */
+interface ApprovalCursors {
+  pending: string | null;
+  waiting: string | null;
+}
+
+const fetchList = (status: AiRepStatus, cursor: string | null, first: boolean): Promise<EnrollmentList> => {
+  if (first) return aiRepApi.list({ status, limit: PAGE_SIZE });
+  return cursor ? aiRepApi.list({ status, limit: PAGE_SIZE, cursor }) : Promise.resolve(NO_PAGE);
+};
+
 export function ApprovalsTab() {
-  const pending = useQuery({ queryKey: ["ai-rep", "enrollments", "approvals"], queryFn: async () => {
-    const [a, b] = await Promise.all([
-      aiRepApi.list({ status: "PENDING_APPROVAL", limit: 100 }),
-      aiRepApi.list({ status: "WAITING_HUMAN", limit: 100 }),
-    ]);
-    return [...a.items, ...b.items].filter((r) => r.pendingDraft && (r.pendingDraft.subject || r.pendingDraft.bodyText));
-  } });
+  const pending = useInfiniteQuery({
+    queryKey: ["ai-rep", "enrollments", "approvals"],
+    initialPageParam: null as ApprovalCursors | null,
+    queryFn: async ({ pageParam }) => {
+      const first = pageParam === null;
+      const [a, b] = await Promise.all([
+        fetchList("PENDING_APPROVAL", pageParam?.pending ?? null, first),
+        fetchList("WAITING_HUMAN", pageParam?.waiting ?? null, first),
+      ]);
+      return {
+        rows: [...a.items, ...b.items].filter((r) => r.pendingDraft && (r.pendingDraft.subject || r.pendingDraft.bodyText)),
+        next: { pending: a.nextCursor, waiting: b.nextCursor } as ApprovalCursors,
+      };
+    },
+    getNextPageParam: (last) => (last.next.pending || last.next.waiting ? last.next : undefined),
+  });
 
   if (pending.isLoading) return <TplLoading label="Loading drafts…" />;
-  if (pending.isError) {
+  if (pending.isError && !pending.data) {
     return (
       <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void pending.refetch()}>Try again</button>}>
         Could not load drafts. {errorText(pending.error)}
       </TplAlert>
     );
   }
-  const rows = pending.data ?? [];
+  const rows = pending.data?.pages.flatMap((page) => page.rows) ?? [];
+  const laterError = pending.isError && !pending.isFetching ? (
+    pending.isFetchNextPageError ? (
+      <TplAlert>Could not load more drafts. {errorText(pending.error)}</TplAlert>
+    ) : (
+      <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void pending.refetch()}>Try again</button>}>
+        Could not refresh drafts. {errorText(pending.error)}
+      </TplAlert>
+    )
+  ) : null;
+  const more = (
+    <>
+      {laterError}
+      {pending.hasNextPage ? (
+        <div className="wtp-row">
+          <button type="button" className="btn soft sm" disabled={pending.isFetchingNextPage} onClick={() => void pending.fetchNextPage()}>
+            {pending.isFetchingNextPage ? "Loading…" : pending.isFetchNextPageError ? "Try loading more again" : "Load more"}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
   if (rows.length === 0) {
     return (
-      <Card>
-        <TplEmpty icon="checkCircle" title="Nothing to approve" body="Drafts that need your OK, and replies the AI Sales Rep is unsure about, show up here." />
-      </Card>
+      <div className="wtp-stack">
+        <Card>
+          <TplEmpty icon="checkCircle" title="Nothing to approve" body="Drafts that need your OK, and replies the AI Sales Rep is unsure about, show up here." />
+        </Card>
+        {more}
+      </div>
     );
   }
   return (
     <div className="wtp-stack">
       {rows.map((row) => <DraftCard key={row.id} row={row} />)}
+      {more}
     </div>
   );
 }

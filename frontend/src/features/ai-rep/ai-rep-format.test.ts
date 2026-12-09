@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { enrollSummary, isLiveStatus, isValidTimeZone, cleanKnowledge, parseGaps, eventLabel, knowledgeMissing, missingText, outcomeLabel, statusLabel, stepLabel } from "./ai-rep-format";
+import { enrollSummary, isLiveStatus, isValidTimeZone, cleanKnowledge, extendGaps, gapsValid, parseGaps, eventLabel, knowledgeIncomplete, knowledgeMissing, missingText, outcomeLabel, statusLabel, stepLabel } from "./ai-rep-format";
 import type { AiRepKnowledge } from "./types";
 
 describe("statusLabel", () => {
@@ -109,5 +109,37 @@ describe("isValidTimeZone", () => {
     expect(isValidTimeZone("America/Toronto")).toBe(true);
     expect(isValidTimeZone("Mars/Olympus")).toBe(false);
     expect(isValidTimeZone("")).toBe(false);
+  });
+});
+
+describe("gapsValid", () => {
+  it("matches the server rule: one per email, starts at 0, increasing, at most 60", () => {
+    expect(gapsValid([0, 3, 7, 12], 4)).toBe(true);
+    expect(gapsValid([0, 3, 7], 4)).toBe(false);
+    expect(gapsValid([5, 3, 1, 0], 4)).toBe(false);
+    expect(gapsValid([0, 3, 3, 12], 4)).toBe(false);
+    expect(gapsValid([0, 61], 2)).toBe(false);
+    expect(gapsValid(null, 1)).toBe(false);
+  });
+});
+
+describe("extendGaps", () => {
+  it("keeps existing values and adds 4 days per extra email, capped at 60", () => {
+    expect(extendGaps([0, 3, 7, 12], 6)).toEqual([0, 3, 7, 12, 16, 20]);
+    expect(extendGaps([0, 3, 7, 12], 2)).toEqual([0, 3]);
+    expect(extendGaps([], 3)).toEqual([0, 4, 8]);
+    expect(extendGaps([0, 58], 3)).toEqual([0, 58, 60]);
+  });
+});
+
+describe("knowledgeIncomplete", () => {
+  it("names half-filled rows that would otherwise be dropped on save", () => {
+    expect(knowledgeIncomplete({ faqs: [{ question: "Weekends?", answer: " " }] })).toEqual(["Question 1 needs an answer"]);
+    expect(knowledgeIncomplete({ objections: [{ objection: "", answer: "We are worth it" }] })).toEqual(["Objection 1 needs the objection"]);
+    expect(knowledgeIncomplete({ products: [{ name: "", description: "Roof repair" }] })).toEqual(["Product 1 needs a name"]);
+  });
+  it("ignores fully empty and fully filled rows", () => {
+    expect(knowledgeIncomplete({ faqs: [{ question: "", answer: "" }, { question: "Q", answer: "A" }], products: [{ name: "", description: "" }] })).toEqual([]);
+    expect(knowledgeIncomplete(null)).toEqual([]);
   });
 });

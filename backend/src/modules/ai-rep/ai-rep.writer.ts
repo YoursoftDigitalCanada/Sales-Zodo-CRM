@@ -53,7 +53,7 @@ export interface StepEmail {
 
 const clip = (value: unknown, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 
-function productLines(p: AiRepProduct): string {
+export function productLines(p: AiRepProduct): string {
   return (
     `Product: ${p.name} - ${p.description}` +
     (p.idealFor ? ` Ideal for: ${p.idealFor}.` : '') +

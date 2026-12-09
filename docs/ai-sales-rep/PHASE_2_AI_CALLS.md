@@ -415,4 +415,4 @@ note the new paths at the bottom of this document and continue.
 
 Platform: - [ ] P1 - [ ] P2 - [ ] P3 - [ ] P4 - [ ] P5 - [ ] P6 - [ ] P7
 
-CRM: - [x] C1 - [x] C2 - [x] C3 - [ ] C4 - [ ] C5 - [ ] C6 - [ ] C7
+CRM: - [x] C1 - [x] C2 - [x] C3 - [x] C4 - [ ] C5 - [ ] C6 - [ ] C7

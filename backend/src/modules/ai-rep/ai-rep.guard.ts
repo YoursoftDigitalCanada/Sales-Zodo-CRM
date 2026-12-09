@@ -193,6 +193,13 @@ export function addWorkingDays(
   return zonedInstant(target.year, target.month, target.day, p.hour, p.minute, timeZone);
 }
 
+/** `date`'s calendar day in `timeZone` at the wall-clock time `hhmm`. */
+export function withLocalTime(date: Date, hhmm: string, timeZone: string): Date {
+  const p = localParts(date, timeZone);
+  const m = minutesOf(hhmm);
+  return zonedInstant(p.year, p.month, p.day, Math.floor(m / 60), m % 60, timeZone);
+}
+
 function startOfLocalDay(date: Date, timeZone: string): Date {
   const p = localParts(date, timeZone);
   return zonedInstant(p.year, p.month, p.day, 0, 0, timeZone);
@@ -367,6 +374,7 @@ export interface CallGuardSettings {
   callDays: number[];
   maxCallAttempts: number;
   maxCallsPerDay: number;
+  voiceAgentId?: string | null;
   /** false = read the tenant's daily usage without counting a call against it. Default true. */
   consumeTenantLimit?: boolean;
 }
@@ -414,6 +422,7 @@ export async function checkCall(
 
   // 2. Calls are switched on and the platform connection is healthy.
   if (!settings.callsEnabled) return { ok: false, skip: true, reason: 'Calls are switched off' };
+  if (!settings.voiceAgentId) return { ok: false, skip: true, reason: 'No voice agent is chosen for calls' };
   if (!(await connectionHealthy(enrollment.tenantId))) {
     return { ok: false, skip: true, reason: 'The AI calling connection is not ready' };
   }
@@ -457,9 +466,10 @@ export async function checkCall(
     // A failed or cancelled call never reached the lead, so it does not start a gap (a failed call is retried after 30 minutes).
     where: { tenantId: enrollment.tenantId, leadId: lead.id, status: { notIn: ['FAILED', 'CANCELLED'] } },
     orderBy: { startedAt: 'desc' },
-    select: { startedAt: true },
+    select: { startedAt: true, salesOutcome: true },
   });
-  if (last) {
+  // A callback the lead asked for is not held back by the gap.
+  if (last && last.salesOutcome !== 'CALLBACK_REQUESTED') {
     const earliest = addWorkingDays(last.startedAt, MIN_CALL_GAP_WORKING_DAYS, { sendDays: settings.callDays }, timeZone);
     if (now.getTime() < earliest.getTime()) {
       const retryAt = inWindow(callWindow(settings), timeZone, earliest)

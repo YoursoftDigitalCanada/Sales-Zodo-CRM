@@ -12,6 +12,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../common/erro
 import { mergeWhereWithAccess } from '../../common/access/data-access';
 import { logEvent } from './ai-rep.events';
 import { guardSettings, nextStepTime } from './ai-rep.engine';
+import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { addWorkingDays, check, resolveTimeZone } from './ai-rep.guard';
 import { getSettings, knowledgeMissing } from './ai-rep.settings';
 import { AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
@@ -167,6 +168,8 @@ async function enroll(tenantId: string, leadIds: string[], options: EnrollOption
       product: null,
       productReason: null,
       step: 0,
+      planStep: 0,
+      callAttempts: 0,
       nextActionType: 'EMAIL',
       nextActionAt: now,
       lastActionAt: null,
@@ -275,6 +278,10 @@ async function approve(
       await logEvent(enrollment, 'AUTO_REPLIED', `Reply to ${leadNameOf(lead)} sent: ${subject}`, { channel: 'EMAIL', emailId: sent.id });
     } else {
       const stepNumber = enrollment.step + 1;
+      const plan = resolvePlan(settings);
+      const position = planPosition(enrollment, plan.custom);
+      const after = plan.custom ? nextPlanAction(plan.steps, position, now) : null;
+      const totalEmails = plan.custom ? emailCount(plan.steps) : settings.emailSteps;
       // A step draft approved after a handover (the lead replied while it waited) sends
       // that one email only: the lead stays with a person, so no automatic follow-ups.
       const handedOver = enrollment.status === 'WAITING_HUMAN' || enrollment.outcome === 'INTERESTED';
@@ -283,10 +290,11 @@ async function approve(
         pendingDraft: Prisma.DbNull,
         step: stepNumber,
         lastActionAt: now,
-        nextActionAt: nextStepTime(settings as Parameters<typeof nextStepTime>[0], stepNumber, now),
+        nextActionAt: after ? after.at : nextStepTime(settings as Parameters<typeof nextStepTime>[0], stepNumber, now),
+        ...(after ? { planStep: position + 1, nextActionType: after.channel } : {}),
         failureCount: 0,
       });
-      await logEvent(enrollment, 'EMAIL_SENT', `AI Sales Rep sent email ${stepNumber} of ${settings.emailSteps} to ${leadNameOf(lead)}: ${subject}`, {
+      await logEvent(enrollment, 'EMAIL_SENT', `AI Sales Rep sent email ${stepNumber} of ${totalEmails} to ${leadNameOf(lead)}: ${subject}`, {
         channel: 'EMAIL',
         emailId: sent.id,
         metadata: { step: stepNumber, subject },

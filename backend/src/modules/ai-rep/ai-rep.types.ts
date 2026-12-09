@@ -45,6 +45,8 @@ export const EVENT_TYPES = [
   'COMPLETED',
   'TAKEN_OVER',
   'SKIPPED',
+  'CALL_STARTED',
+  'CALL_FINISHED',
   'ERROR',
 ] as const;
 export type AiRepEventType = (typeof EVENT_TYPES)[number];
@@ -63,3 +65,22 @@ export type AiRepReplyCategory = (typeof REPLY_CATEGORIES)[number];
 
 /** Lead statuses that end AI outreach. */
 export const CLOSED_LEAD_STATUSES = ['WON', 'LOST', 'DUPLICATE', 'UNQUALIFIED', 'OUT_OF_SERVICE_AREA'] as const;
+
+export const PLAN_CHANNELS = ['EMAIL', 'CALL'] as const;
+export type AiRepPlanChannel = (typeof PLAN_CHANNELS)[number];
+export interface AiRepPlanStep {
+  channel: AiRepPlanChannel;
+  day: number;
+}
+
+/** Final call statuses the platform reports. */
+export const FINAL_CALL_STATUSES = ['COMPLETED', 'NO_ANSWER', 'BUSY', 'VOICEMAIL', 'FAILED', 'CANCELLED'] as const;
+export const SALES_OUTCOMES = [
+  'INTERESTED',
+  'MEETING_REQUESTED',
+  'CALLBACK_REQUESTED',
+  'NOT_INTERESTED',
+  'WRONG_NUMBER',
+  'DO_NOT_CALL',
+  'UNCLEAR',
+] as const;

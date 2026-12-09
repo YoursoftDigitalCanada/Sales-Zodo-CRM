@@ -7433,6 +7433,7 @@ model AiRepEnrollment {
   outcome          String? // INTERESTED | NOT_INTERESTED | NO_RESPONSE | OPTED_OUT | UNREACHABLE | TAKEN_OVER
   stopReason       String?
   failureCount     Int       @default(0)
+  planStep         Int       @default(0) // plan steps finished (sent, skipped or given up); used when a custom plan is set
   callAttempts     Int       @default(0) // calls that reached a final result without a conversation
   phoneBad         Boolean   @default(false) // wrong number: no more calls
   leaseUntil       DateTime?
@@ -7504,6 +7505,7 @@ model AiRepCall {
   transcript      Json?
   hasRecording    Boolean         @default(false)
   resultHandledAt DateTime? // the CRM has acted on the result
+  salesCallId     String? // the SalesCall row written for the Calls page
   startedAt       DateTime        @default(now())
   endedAt         DateTime?
   createdAt       DateTime        @default(now())

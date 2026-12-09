@@ -21,7 +21,7 @@ import { EVENT_TYPES, AiRepEventType } from '../../src/modules/ai-rep/ai-rep.typ
 const enrollment = { id: 'e1', tenantId: 't1', leadId: 'l1', ownerUserId: 'u1', ownerEmployeeId: 'emp1' };
 
 const AUDITED: AiRepEventType[] = [
-  'ENROLLED', 'DRAFT_APPROVED', 'EMAIL_SENT', 'AUTO_REPLIED', 'HANDOVER',
+  'ENROLLED', 'DRAFT_APPROVED', 'EMAIL_SENT', 'AUTO_REPLIED', 'CALL_STARTED', 'CALL_FINISHED', 'HANDOVER',
   'PAUSED', 'RESUMED', 'STOPPED', 'COMPLETED', 'TAKEN_OVER',
 ];
 const NOT_AUDITED: AiRepEventType[] = ['PRODUCT_CHOSEN', 'DRAFT_READY', 'REPLY_RECEIVED', 'SKIPPED', 'ERROR', 'RESCHEDULED'];

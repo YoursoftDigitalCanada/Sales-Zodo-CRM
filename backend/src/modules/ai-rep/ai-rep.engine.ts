@@ -11,8 +11,11 @@ import { notificationsService } from '../notifications/notifications.service';
 import { tasksService } from '../tasks/tasks.service';
 import { createTaskSchema } from '../tasks/tasks.validators';
 import { logEvent } from './ai-rep.events';
+import { createOwnerTask, Enrollment, handOver, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
+import { handleOpenCall, runCallStep } from './ai-rep.call-engine';
 import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } from './ai-rep.guard';
 import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentContext } from './ai-rep.replies';
+import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { AiRepEventType, AiRepKnowledge, AiRepOutcome, AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { chooseProduct, sendAsOwner, writeStepEmail } from './ai-rep.writer';
@@ -41,6 +44,8 @@ export type EngineOutcome =
   | 'blocked'
   | 'draft_ready'
   | 'sent'
+  | 'skipped'
+  | 'call_started'
   | 'error';
 
 export interface EngineResult {
@@ -48,7 +53,6 @@ export interface EngineResult {
   detail?: string;
 }
 
-type Enrollment = Prisma.AiRepEnrollmentGetPayload<Record<string, never>>;
 type Settings = Awaited<ReturnType<typeof getSettings>>;
 
 interface EngineLead {
@@ -66,6 +70,9 @@ interface EngineLead {
   status: string;
   timezone: string | null;
   doNotContact: boolean;
+  phone: string | null;
+  mobileNo: string | null;
+  country: string | null;
 }
 
 const LEAD_SELECT = {
@@ -83,6 +90,9 @@ const LEAD_SELECT = {
   status: true,
   timezone: true,
   doNotContact: true,
+  phone: true,
+  mobileNo: true,
+  country: true,
 } as const;
 
 const numberArray = (value: unknown, fallback: number[]): number[] =>
@@ -99,90 +109,6 @@ export function guardSettings(settings: Settings): GuardSettings {
     maxPerTenantPerDay: settings.maxPerTenantPerDay,
     allowPersonalEmails: settings.allowPersonalEmails,
   };
-}
-
-const leadName = (lead: Pick<EngineLead, 'firstName' | 'lastName' | 'companyName'>) =>
-  [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim() || lead.companyName || 'the lead';
-
-/**
- * The one place that changes an enrollment. It always clears the lease and,
- * unless told otherwise, resets the failure count (the run succeeded).
- */
-async function save(enrollment: Enrollment, data: Prisma.AiRepEnrollmentUpdateManyMutationInput): Promise<void> {
-  const patch: Prisma.AiRepEnrollmentUpdateManyMutationInput = { failureCount: 0, ...data, leaseUntil: null };
-  await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: patch });
-  Object.assign(enrollment, patch);
-}
-
-async function notifyOwner(enrollment: Enrollment, title: string, message: string, type: 'INFO' | 'WARNING' = 'INFO') {
-  try {
-    await notificationsService.create({
-      userId: enrollment.ownerUserId,
-      tenantId: enrollment.tenantId,
-      title,
-      message,
-      type,
-      actionUrl: `/leads/${enrollment.leadId}`,
-      actionLabel: 'Open lead',
-      metadata: { source: 'ai-rep', enrollmentId: enrollment.id },
-    });
-  } catch (error) {
-    logger.warn('[AI Rep] owner notification failed', { enrollmentId: enrollment.id, error: (error as Error).message });
-  }
-}
-
-async function createOwnerTask(enrollment: Enrollment, lead: EngineLead, summary: string) {
-  try {
-    const data = createTaskSchema.parse({
-      body: {
-        title: `Follow up: ${leadName(lead)} is interested`.slice(0, 255),
-        description: summary || 'The lead replied to the AI Sales Rep and wants to talk.',
-        priority: 'HIGH',
-        dueDate: new Date(Date.now() + DAY).toISOString(),
-        leadId: enrollment.leadId,
-        assignedToId: enrollment.ownerEmployeeId || null,
-      },
-    }).body;
-    await tasksService.create(enrollment.tenantId, data, enrollment.ownerEmployeeId || undefined);
-  } catch (error) {
-    logger.warn('[AI Rep] owner task failed', { enrollmentId: enrollment.id, error: (error as Error).message });
-  }
-}
-
-async function stopEnrollment(
-  enrollment: Enrollment,
-  reason: string,
-  outcome: AiRepOutcome | null,
-  now: Date,
-  eventType: AiRepEventType = 'STOPPED',
-) {
-  await save(enrollment, {
-    status: 'STOPPED' satisfies AiRepStatus,
-    outcome,
-    stopReason: reason,
-    endedAt: now,
-    nextActionAt: null,
-  });
-  await logEvent(enrollment, eventType, `AI Sales Rep stopped: ${reason}`, { metadata: { reason, outcome } });
-}
-
-async function handOver(
-  enrollment: Enrollment,
-  lead: EngineLead,
-  reason: string,
-  extra: { outcome?: AiRepOutcome; draft?: Prisma.InputJsonValue; lastInboundAt?: Date } = {},
-) {
-  await save(enrollment, {
-    status: 'WAITING_HUMAN' satisfies AiRepStatus,
-    ...(extra.outcome ? { outcome: extra.outcome } : {}),
-    ...(extra.draft !== undefined ? { pendingDraft: extra.draft } : {}),
-    ...(extra.lastInboundAt ? { lastInboundAt: extra.lastInboundAt } : {}),
-  });
-  await logEvent(enrollment, 'HANDOVER', `AI Sales Rep handed ${leadName(lead)} to you: ${reason}`, {
-    channel: 'EMAIL',
-    metadata: { reason },
-  });
-  await notifyOwner(enrollment, `${leadName(lead)} needs you`, reason);
 }
 
 /** Emails already sent by the AI to this lead, oldest first, for the classifier's context. */
@@ -433,6 +359,13 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'stopped', detail: 'suppressed' };
   }
 
+  // 2b. A call that is still open: nothing else happens until it has a result. Only looked up
+  // when calls are on (or this enrollment is waiting on a call), so email-only tenants never read call rows.
+  if (settings.callsEnabled || enrollment.nextActionType === 'CALL') {
+    const open = await handleOpenCall(enrollment, now);
+    if (open) return { outcome: open.outcome as EngineOutcome, detail: open.detail };
+  }
+
   // 3. Replies. Never send a scheduled step in the same run as a reply.
   const replies = await findNewReplies(enrollment, lead);
   if (replies.length) return handleReplies(enrollment, lead, settings, replies, now);
@@ -449,8 +382,11 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'not_due' };
   }
 
-  // 6. Finished?
-  if (enrollment.step >= settings.emailSteps) {
+  // 6. Finished? (the plan: a stored multi-channel plan, or one built from emailSteps / stepGapDays)
+  const plan = resolvePlan(settings);
+  const position = planPosition(enrollment, plan.custom);
+  const totalEmails = plan.custom ? emailCount(plan.steps) : settings.emailSteps;
+  if (plan.custom ? position >= plan.steps.length : enrollment.step >= settings.emailSteps) {
     await save(enrollment, {
       status: 'COMPLETED',
       outcome: 'NO_RESPONSE',
@@ -466,6 +402,12 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
       metadata: { outcome: 'NO_RESPONSE' },
     });
     return { outcome: 'completed' };
+  }
+
+  // 6b. A call step is handled by the call engine (it has its own guard).
+  if (plan.custom && plan.steps[position]?.channel === 'CALL') {
+    const result = await runCallStep(enrollment, lead, settings, plan.steps, position, now);
+    return { outcome: result.outcome as EngineOutcome, detail: result.detail };
   }
 
   // 7. Guard. This first check only reads the tenant's daily limit (a used-up
@@ -488,7 +430,7 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   }
 
   // 9. Write.
-  const written = await writeStepEmail(enrollment, lead, { knowledge, emailSteps: settings.emailSteps });
+  const written = await writeStepEmail(enrollment, lead, { knowledge, emailSteps: totalEmails });
 
   // 10. Approve or send.
   if (settings.mode === 'APPROVE_FIRST' && enrollment.step === 0) {
@@ -518,15 +460,17 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
 
   // 11. After a send: save the new step first so a later failure can never re-send it.
   const stepNumber = enrollment.step + 1;
+  const after = plan.custom ? nextPlanAction(plan.steps, position, now) : null;
   await save(enrollment, {
     product: enrollment.product,
     productReason: enrollment.productReason,
     step: stepNumber,
     lastActionAt: now,
-    nextActionAt: nextStepTime(settings, stepNumber, now),
+    nextActionAt: after ? after.at : nextStepTime(settings, stepNumber, now),
+    ...(after ? { planStep: position + 1, nextActionType: after.channel } : {}),
     pendingDraft: Prisma.DbNull,
   });
-  await logEvent(enrollment, 'EMAIL_SENT', `AI Sales Rep sent email ${stepNumber} of ${settings.emailSteps} to ${leadName(lead)}: ${written.subject}`, {
+  await logEvent(enrollment, 'EMAIL_SENT', `AI Sales Rep sent email ${stepNumber} of ${totalEmails} to ${leadName(lead)}: ${written.subject}`, {
     channel: 'EMAIL',
     emailId: sent.id,
     metadata: { step: stepNumber, subject: written.subject },

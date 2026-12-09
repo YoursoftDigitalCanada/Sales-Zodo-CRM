@@ -32,7 +32,7 @@ import { callTimeZone, checkCall, releaseCallSlot, CallGuardSettings } from '../
 
 const settings: CallGuardSettings = {
   enabled: true, paused: false, callsEnabled: true, callStart: '09:30', callEnd: '17:30',
-  callDays: [1, 2, 3, 4, 5], maxCallAttempts: 3, maxCallsPerDay: 50,
+  callDays: [1, 2, 3, 4, 5], maxCallAttempts: 3, maxCallsPerDay: 50, voiceAgentId: 'agent1',
 };
 const enrollment = { id: 'e1', tenantId: 't1', ownerUserId: 'u1', callAttempts: 0, phoneBad: false };
 const lead = { id: 'l1', phone: '416-555-0123', mobileNo: null, country: 'Canada', timezone: 'America/Toronto', doNotContact: false };
@@ -68,6 +68,10 @@ describe('call guard (C3)', () => {
     connHealthy.mockResolvedValue(false);
     expect(await checkCall(settings, enrollment, lead, toronto11)).toMatchObject({ skip: true, reason: expect.stringMatching(/connection/) });
     expect(connHealthy).toHaveBeenCalledWith('t1');
+  });
+
+  it('skips when no voice agent is chosen', async () => {
+    expect(await checkCall({ ...settings, voiceAgentId: null }, enrollment, lead, toronto11)).toMatchObject({ skip: true, reason: expect.stringMatching(/voice agent/) });
   });
 
   it('stops for a do-not-contact lead', async () => {

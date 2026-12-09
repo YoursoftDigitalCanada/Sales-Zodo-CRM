@@ -523,4 +523,71 @@ describeDb('AI calls API (C6)', () => {
       expect(r.body.data.phone.suppressed).toBe(true);
     });
   });
+
+  describe('round 2: do-not-call retry queue', () => {
+    it('a failed platform notice is queued once (not per click), delivered later with the right tenant, and then forgotten', async () => {
+      const { retryPendingDoNotCall } = require('../../src/modules/ai-rep/ai-rep.calls');
+      await retryPendingDoNotCall(); // drain whatever earlier tests queued
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: tA } });
+      await putConn();
+      platformMode = 'error';
+      await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(0); // still failing: re-queued, not lost
+      expect(platformSeen.filter((p) => p.url.endsWith('/do-not-call')).length).toBe(1); // one queued entry, not three
+      platformMode = 'ok';
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(1);
+      expect(platformSeen.every((p) => p.headers.authorization === `Bearer ${API_KEY}`)).toBe(true);
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(0);
+      expect(platformSeen.length).toBe(0);
+    }, 60_000);
+    it('gives up after a bounded number of tries and does not grow forever', async () => {
+      const { retryPendingDoNotCall } = require('../../src/modules/ai-rep/ai-rep.calls');
+      await putConn();
+      platformMode = 'error';
+      await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      for (let i = 0; i < 30; i++) await retryPendingDoNotCall();
+      platformMode = 'ok';
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(0);
+      expect(platformSeen.length).toBe(0);
+    }, 120_000);
+    it('a slow platform does not hold the answer for more than a few seconds', async () => {
+      await putConn();
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: tA } });
+      const slow = http.createServer(() => { /* never answers */ });
+      await new Promise<void>((r) => slow.listen(0, '127.0.0.1', r));
+      await api('ownerA', 'PUT', '/calls/connection', { baseUrl: `http://127.0.0.1:${(slow.address() as AddressInfo).port}` });
+      const t0 = Date.now();
+      const r = await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      expect(r.status).toBe(200);
+      expect(Date.now() - t0).toBeLessThan(6000);
+      slow.closeAllConnections?.();
+      await new Promise((res) => slow.close(res));
+    }, 30_000);
+  });
+
+  describe('round 2: rep with a very large lead set', () => {
+    it('C6-BUG-5: the calls list works for a rep who can see 40,000 leads', async () => {
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: tA } });
+      await makeEmployee('sales5A', tA, 'Sales', false);
+      const enr = await prisma.aiRepEnrollment.findFirst({ where: { tenantId: tA, leadId: lead.mine } });
+      const N = 40000;
+      for (let off = 0; off < N; off += 10000) {
+        await prisma.lead.createMany({ data: Array.from({ length: 10000 }, (_, i) => ({ tenantId: tA, firstName: `big${off + i}`, lastName: 'x', assignedToId: emp.sales5A.id })) as any });
+      }
+      const first = await prisma.lead.findFirst({ where: { tenantId: tA, assignedToId: emp.sales5A.id }, select: { id: true } });
+      await prisma.aiRepCall.create({ data: { tenantId: tA, enrollmentId: enr.id, leadId: first.id, idempotencyKey: `big-${run}`, toNumber: '+14165550123' } as any });
+      const t0 = Date.now();
+      const r = await api('sales5A', 'GET', '/calls?limit=10');
+      const ms = Date.now() - t0;
+      expect(r.status).toBe(200);
+      expect(r.body.data.items.length).toBe(1);
+      expect(ms).toBeLessThan(3000);
+    }, 180_000);
+  });
 });

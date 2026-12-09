@@ -201,7 +201,7 @@ describe("QA C6: calls settings", () => {
   it("a connection save that fails shows a toast and keeps the typed key", async () => {
     api.saveVoiceConnection.mockRejectedValue(new Error("baseUrl: must be an https address"));
     await render(<CallsSettings settings={settings()} readOnly={false} />);
-    await typeInto(inputWithPlaceholder("https://voice.example.com"), "ftp://x");
+    await typeInto(inputWithPlaceholder("https://voice.example.com"), "https://voice.example.com");
     const [key, secret] = [...document.body.querySelectorAll('input[type="password"]')] as HTMLInputElement[];
     await typeInto(key, "k"); await typeInto(secret, "s");
     await click(button("Save connection"));

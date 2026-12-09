@@ -336,7 +336,7 @@ export async function check(
   if (settings.consumeTenantLimit === false) {
     const used = await readUsage('emails', tenantScope);
     if (used >= settings.maxPerTenantPerDay) {
-      return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
+      return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs(settings)) };
     }
     return { ok: true };
   }

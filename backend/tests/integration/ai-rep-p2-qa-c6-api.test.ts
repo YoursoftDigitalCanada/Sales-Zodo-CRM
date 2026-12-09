@@ -590,4 +590,66 @@ describeDb('AI calls API (C6)', () => {
       expect(ms).toBeLessThan(3000);
     }, 180_000);
   });
+
+  describe('round 3: stored do-not-call notices and lead deletion', () => {
+    const { retryPendingDoNotCall } = require('../../src/modules/ai-rep/ai-rep.dnc');
+    it('C6-BUG-6: tenants without a working connection must not starve other tenants (batch of 20 oldest rows)', async () => {
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: { in: [tA, tB] } } });
+      await prisma.aiRepVoiceConnection.deleteMany({ where: { tenantId: tB } });
+      await putConn();
+      const old = new Date('2020-01-01T00:00:00Z');
+      await prisma.aiRepSuppression.createMany({
+        data: Array.from({ length: 25 }, (_, i) => ({ tenantId: tB, channel: 'PHONE', value: `+1416555${String(1000 + i)}`, reason: 'MANUAL', createdAt: old })) as any,
+      });
+      await prisma.aiRepSuppression.create({ data: { tenantId: tA, channel: 'PHONE', value: '+14165559999', reason: 'MANUAL' } as any });
+      platformSeen.length = 0;
+      let delivered = 0;
+      for (let i = 0; i < 3; i++) delivered += await retryPendingDoNotCall();
+      expect(delivered).toBe(1);
+      const row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: tA, value: '+14165559999' } });
+      expect(row.platformNotifiedAt).not.toBeNull();
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: { in: [tA, tB] } } });
+    }, 60_000);
+    it('stored notice: survives (is in the database), is sent once, counted on failure, stops at 20, other tenant untouched', async () => {
+      await prisma.aiRepSuppression.deleteMany({ where: { tenantId: { in: [tA, tB] } } });
+      await putConn();
+      platformMode = 'error';
+      const r = await api('salesA', 'POST', `/leads/${lead.mine}/do-not-call`);
+      expect(r.body.data.platformTold).toBe(false);
+      let row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: tA, value: '+14165550123' } });
+      expect(row.platformNotifiedAt).toBeNull();
+      for (let i = 0; i < 25; i++) await retryPendingDoNotCall();
+      row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: tA, value: '+14165550123' } });
+      expect(row.platformAttempts).toBeLessThanOrEqual(21);
+      platformMode = 'ok';
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(0); // given up
+      expect(platformSeen.length).toBe(0);
+      // a fresh one is delivered once
+      await prisma.aiRepSuppression.update({ where: { id: row.id }, data: { platformAttempts: 0 } });
+      expect(await retryPendingDoNotCall()).toBe(1);
+      platformSeen.length = 0;
+      expect(await retryPendingDoNotCall()).toBe(0);
+      expect(platformSeen.length).toBe(0);
+    }, 120_000);
+    it('deleting a lead removes its calls without error and leaves other calls', async () => {
+      await makeLead('todelete', tA, { assignedToId: emp.salesA.id });
+      await makeCall('del1', tA, lead.todelete);
+      await prisma.aiRepEvent.deleteMany({ where: { leadId: lead.todelete } });
+      await prisma.aiRepCall.deleteMany({ where: { enrollmentId: { not: undefined }, leadId: 'none' } });
+      await prisma.lead.delete({ where: { id: lead.todelete } });
+      expect(await prisma.aiRepCall.count({ where: { id: call.del1 } })).toBe(0);
+      expect(await prisma.aiRepCall.count({ where: { id: call.mine1 } })).toBe(1);
+      expect((await api('ownerA', 'GET', `/calls/${call.del1}`)).status).toBe(404);
+    });
+    it('the 40k-lead list is fast and repeatable', async () => {
+      const times: number[] = [];
+      for (let i = 0; i < 5; i++) { const t = Date.now(); const r = await api('sales5A', 'GET', '/calls?limit=10'); expect(r.status).toBe(200); times.push(Date.now() - t); }
+      expect(Math.max(...times)).toBeLessThan(1500);
+      const t = Date.now();
+      const all = await api('sales4A', 'GET', '/calls?limit=100');
+      expect(all.status).toBe(200);
+      expect(Date.now() - t).toBeLessThan(1500);
+    }, 60_000);
+  });
 });

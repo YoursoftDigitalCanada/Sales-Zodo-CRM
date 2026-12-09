@@ -291,29 +291,55 @@ export async function findRecentMessages(
   return found;
 }
 
-/** Does the account own this phone number (an SMS-capable or WhatsApp number)? Throws a classified TwilioError when the account cannot be asked. null = the answer was not a list (cannot tell). */
-export async function accountOwnsNumber(creds: TwilioCreds, number: string): Promise<boolean | null> {
-  const response = await request(creds, 'GET', `/IncomingPhoneNumbers.json?${new URLSearchParams({ PhoneNumber: number, PageSize: '5' }).toString()}`);
-  const list = response.body.incoming_phone_numbers;
-  if (!Array.isArray(list)) return null;
-  return list.some((n) => n && typeof n === 'object' && (n as Record<string, unknown>).phone_number === number);
+/** An answer that does not prove anything (an unknown shape, an error object, a page that is not JSON): never a confirmation. */
+const unverifiable = (what: string) => new TwilioError(`Twilio's answer to the ${what} check could not be understood`, 'TRANSIENT', undefined, undefined, false);
+
+/** Most pages followed when looking for a sender in a list. */
+const MAX_LOOKUP_PAGES = 5;
+
+/**
+ * Does the account own this phone number? Asks for the exact number (the PhoneNumber filter) and follows
+ * `next_page_uri` (at most MAX_LOOKUP_PAGES pages). true = the number is in a list of the account; false = the list
+ * (every page) is there and the number is not. Anything else (an answer that is not a list, an error, a timeout)
+ * throws: ownership is never assumed.
+ */
+export async function accountOwnsNumber(creds: TwilioCreds, number: string): Promise<boolean> {
+  let response = await request(creds, 'GET', `/IncomingPhoneNumbers.json?${new URLSearchParams({ PhoneNumber: number, PageSize: '50' }).toString()}`);
+  for (let page = 1; ; page++) {
+    const list = response.body.incoming_phone_numbers;
+    if (!Array.isArray(list)) throw unverifiable('phone number');
+    if (list.some((n) => n && typeof n === 'object' && (n as Record<string, unknown>).phone_number === number)) return true;
+    const next = response.body.next_page_uri;
+    if (typeof next !== 'string' || !next || page >= MAX_LOOKUP_PAGES) {
+      if (typeof next === 'string' && next) throw unverifiable('phone number'); // more pages than we follow: not sure
+      return false;
+    }
+    if (!next.startsWith('/2010-04-01/')) throw unverifiable('phone number');
+    response = await requestUrl(creds, 'GET', `https://api.twilio.com${next}`);
+  }
 }
 
-/** Does the account have this WhatsApp sender (registered through the senders API)? null = cannot tell. */
-export async function accountOwnsWhatsAppSender(creds: TwilioCreds, number: string): Promise<boolean | null> {
-  const query = new URLSearchParams({ Channel: 'whatsapp', PageSize: '100' });
-  const response = await requestUrl(creds, 'GET', `${TWILIO_MESSAGING_API_BASE}/v2/Channels/Senders?${query.toString()}`);
-  const list = response.body.senders;
-  if (!Array.isArray(list)) return null;
-  return list.some((x) => x && typeof x === 'object' && String((x as Record<string, unknown>).sender_id ?? '').replace(/^whatsapp:/i, '') === number);
+/** Does the account have this WhatsApp sender (senders API)? Same rules as accountOwnsNumber. */
+export async function accountOwnsWhatsAppSender(creds: TwilioCreds, number: string): Promise<boolean> {
+  let response = await requestUrl(creds, 'GET', `${TWILIO_MESSAGING_API_BASE}/v2/Channels/Senders?${new URLSearchParams({ Channel: 'whatsapp', PageSize: '100' }).toString()}`);
+  for (let page = 1; ; page++) {
+    const list = response.body.senders;
+    if (!Array.isArray(list)) throw unverifiable('WhatsApp sender');
+    if (list.some((x) => x && typeof x === 'object' && String((x as Record<string, unknown>).sender_id ?? '').replace(/^whatsapp:/i, '') === number)) return true;
+    const meta = response.body.meta as Record<string, unknown> | undefined;
+    const next = meta && typeof meta.next_page_url === 'string' ? meta.next_page_url : null;
+    if (!next) return false;
+    if (page >= MAX_LOOKUP_PAGES || !next.startsWith(`${TWILIO_MESSAGING_API_BASE}/`)) throw unverifiable('WhatsApp sender');
+    response = await requestUrl(creds, 'GET', next);
+  }
 }
 
-/** Does the account own this messaging service? A service of another account answers 404 to this account's credentials. */
+/** Does the account own this messaging service? Only an answer that carries the requested id confirms it; 404 means it is not the account's. */
 export async function accountOwnsMessagingService(creds: TwilioCreds, serviceSid: string): Promise<boolean> {
   try {
     const response = await requestUrl(creds, 'GET', `${TWILIO_MESSAGING_API_BASE}/v1/Services/${encodeURIComponent(serviceSid)}`);
-    const sid = response.body.sid;
-    return typeof sid !== 'string' || sid === serviceSid;
+    if (response.body.sid === serviceSid) return true;
+    throw unverifiable('messaging service');
   } catch (error) {
     if (error instanceof TwilioError && error.status === 404) return false;
     throw error;

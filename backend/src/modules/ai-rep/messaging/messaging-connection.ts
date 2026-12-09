@@ -230,12 +230,11 @@ export async function verifySendersOwnership(
     if (senders.messagingServiceSid && !(await accountOwnsMessagingService(creds, senders.messagingServiceSid))) {
       throw new BadRequestError('messagingServiceSid: this messaging service does not belong to your Twilio account. Use a service from the account whose id you entered.');
     }
-    if (senders.smsFrom && (await accountOwnsNumber(creds, senders.smsFrom)) === false) {
+    if (senders.smsFrom && !(await accountOwnsNumber(creds, senders.smsFrom))) {
       throw new BadRequestError('smsFrom: this number does not belong to your Twilio account. Use a number you own in Twilio.');
     }
     if (senders.whatsappFrom) {
-      const own = await accountOwnsNumber(creds, senders.whatsappFrom);
-      if (own === false && (await accountOwnsWhatsAppSender(creds, senders.whatsappFrom)) === false) {
+      if (!(await accountOwnsNumber(creds, senders.whatsappFrom)) && !(await accountOwnsWhatsAppSender(creds, senders.whatsappFrom))) {
         throw new BadRequestError('whatsappFrom: this WhatsApp sender does not belong to your Twilio account. Use a sender registered in your own account.');
       }
     }
@@ -243,7 +242,7 @@ export async function verifySendersOwnership(
     if ((error as { statusCode?: number })?.statusCode === 400) throw error; // already a plain message for the person
     if (error instanceof TwilioError) {
       if (error.kind === 'ACCOUNT') throw new BadRequestError(error.status === 401 || error.status === 403 ? 'Twilio did not accept the account id and auth token.' : `The Twilio account is not usable: ${cleanProviderText(error.message, 160, [creds.authToken, creds.accountSid])}`);
-      throw new BadRequestError('Twilio could not be reached to check the senders. Try again in a moment.');
+      throw new BadRequestError('Twilio could not be reached, or its answer could not be checked, so the senders could not be verified. Nothing was saved; try again in a moment.');
     }
     throw error;
   }

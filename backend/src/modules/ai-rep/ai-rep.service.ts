@@ -19,6 +19,7 @@ import { addWorkingDays, check, resolveTimeZone } from './ai-rep.guard';
 import { getSettings, knowledgeMissing } from './ai-rep.settings';
 import { AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { sendAsOwner } from './ai-rep.writer';
+import { rearmMessageWakeups } from './ai-rep.wakeups';
 
 const DAY = 24 * 60 * 60_000;
 const LEASE_MS = 5 * 60_000;
@@ -355,6 +356,7 @@ async function resume(tenantId: string, id: string, actor: ServiceActor) {
   const due = !enrollment.nextActionAt || enrollment.nextActionAt.getTime() < now.getTime();
   await save(enrollment, { status, stopReason: null, failureCount: 0, ...(status === 'ACTIVE' && due ? { nextActionAt: now } : {}) });
   await logEvent(enrollment, 'RESUMED', 'AI Sales Rep resumed for this lead', { metadata: { byUserId: actor.userId } });
+  await rearmMessageWakeups(tenantId, enrollment.id); // an unanswered WhatsApp or SMS question is answered now
   return enrollment;
 }
 
@@ -396,7 +398,11 @@ async function setPausedAll(tenantId: string, userId: string | null, paused: boo
 }
 
 const pauseAll = (tenantId: string, userId: string | null) => setPausedAll(tenantId, userId, true);
-const resumeAll = (tenantId: string, userId: string | null) => setPausedAll(tenantId, userId, false);
+const resumeAll = async (tenantId: string, userId: string | null) => {
+  const settings = await setPausedAll(tenantId, userId, false);
+  await rearmMessageWakeups(tenantId); // the wake-ups given up while paused
+  return settings;
+};
 
 async function overview(tenantId: string, actor: ServiceActor) {
   const ids = await visibleLeadIds(tenantId, actor);

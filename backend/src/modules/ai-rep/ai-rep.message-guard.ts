@@ -67,6 +67,8 @@ export interface MessageRequest {
   template?: boolean;
   /** For TEST and OPT_OUT_CONFIRMATION: the exact number to write to (otherwise chosen from the lead). */
   to?: string;
+  /** Numbers not to choose (the provider already refused them in this step). */
+  exclude?: string[];
 }
 
 export type MessageGuardResult =
@@ -150,8 +152,11 @@ export async function preflight(
     return { ok: false, skip: true, reason: hasRaw ? 'The phone number cannot be messaged (check its country code)' : 'Lead has no phone number' };
   }
   const suppressed = await suppressedNumbers(tenantId, channel, numbers);
-  const to = request.purpose === 'OPT_OUT_CONFIRMATION' ? numbers[0] : pickMessageNumber(numbers, suppressed);
-  if (!to) return { ok: false, skip: true, reason: `The number is on the ${label} do-not-message list` };
+  const to = request.purpose === 'OPT_OUT_CONFIRMATION' ? numbers[0] : pickMessageNumber(numbers, new Set([...suppressed, ...(request.exclude ?? [])]));
+  if (!to) {
+    const refused = numbers.some((n) => !suppressed.has(n));
+    return { ok: false, skip: true, reason: refused ? `The provider refused every number of this lead on ${label}` : `The number is on the ${label} do-not-message list` };
+  }
 
   // 5. SMS to India needs the owner's DLT confirmation.
   if (channel === 'SMS' && to.startsWith('+91') && !settings.smsIndiaDltConfirmed) {

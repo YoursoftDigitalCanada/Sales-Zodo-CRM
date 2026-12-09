@@ -11,6 +11,7 @@ import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { processEnrollment } from './ai-rep.engine';
 import { registerLease } from './ai-rep.lease';
+import { unansweredInboundCandidates } from './ai-rep.wakeups';
 
 const TICK_MS = 60 * 1000;
 const BATCH_SIZE = 10;
@@ -23,6 +24,8 @@ const STALE_TICK_MS = 15 * 60 * 1000;
 /** A run still going after this long is forgotten by the worker (its lease expired long ago). */
 const IN_FLIGHT_MAX_MS = 30 * 60 * 1000;
 const REPLY_RESERVE = 2;
+/** Places per tick for inbound messages that are due but have no wake-up. */
+const ANSWER_RESERVE = 2;
 const WATCHED_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'WAITING_HUMAN', 'PAUSED'];
 
 let timer: NodeJS.Timeout | null = null;
@@ -135,6 +138,10 @@ export async function runTick(fixedNow?: Date): Promise<number> {
             select,
         });
         const candidates = [...dueFirst, ...replyChecks, ...due.slice(dueFirst.length, dueFirst.length + (BATCH_SIZE - dueFirst.length - replyChecks.length))];
+        // Inbound WhatsApp / SMS messages that are due to be answered but have no wake-up (given up while the AI was paused):
+        // a couple of places of their own, never taken from the work above.
+        const answers = await unansweredInboundCandidates(now, ANSWER_RESERVE).catch(() => []);
+        for (const a of answers) if (!candidates.some((c) => c.id === a.id)) candidates.push(a);
 
         for (const candidate of candidates) {
             if (await claimAndRun(candidate, clock)) processed++;

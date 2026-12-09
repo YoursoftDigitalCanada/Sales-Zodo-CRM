@@ -9,6 +9,7 @@ import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-re
 import { assertLease, LeaseLostError } from './ai-rep.lease';
 import { applyCallResult, countAttempt, failCallByTimeout, giveUpCallStep } from './ai-rep.call-results';
 import { logEvent } from './ai-rep.events';
+import { roundRobin } from './ai-rep.fair';
 import { checkCall, CallGuardSettings, CONNECTION_NOT_READY, releaseCallSlot } from './ai-rep.guard';
 import { nextPlanAction } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
@@ -155,11 +156,8 @@ export async function settleOrphanCalls(now: Date = new Date(), limit = 5): Prom
     enrollment: { OR: [{ status: { in: ['STOPPED', 'COMPLETED'] } }, { nextActionType: null }, { nextActionType: { not: 'CALL' } }] },
   } satisfies Prisma.AiRepCallWhereInput;
   const tenants = await prisma.aiRepCall.groupBy({ by: ['tenantId'], where, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: limit });
-  const perTenant = Math.max(1, Math.floor(limit / Math.max(tenants.length, 1)));
-  const open: Awaited<ReturnType<typeof prisma.aiRepCall.findMany>> = [];
-  for (const { tenantId } of tenants) {
-    open.push(...(await prisma.aiRepCall.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { startedAt: 'asc' }], take: perTenant })));
-  }
+  const lists = await Promise.all(tenants.map(({ tenantId }) => prisma.aiRepCall.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { startedAt: 'asc' }], take: limit })));
+  const open = roundRobin(lists, limit);
   let closed = 0;
   for (const call of open) {
     try {

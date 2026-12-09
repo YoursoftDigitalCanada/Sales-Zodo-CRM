@@ -18,6 +18,7 @@ import {
 import { notifyTenantAdmins } from './messaging-notify';
 import { leadMessageNumbers, MessageLeadNumbers } from './messaging-lead';
 import { cleanProviderText } from '../ai-rep.text';
+import { roundRobin } from '../ai-rep.fair';
 
 const MINUTE = 60_000;
 export const HEALTH_CHECK_EVERY_MS = 15 * MINUTE;
@@ -161,10 +162,10 @@ export async function reconcileUnknownMessages(now: Date = new Date(), limit = B
   const where = { direction: 'OUTBOUND', status: 'ATTEMPTING', providerSid: null, createdAt: { lte: new Date(now.getTime() - RECONCILE_AFTER_MINUTES * MINUTE) } } as const;
   const tenants = await prisma.aiRepMessage.groupBy({ by: ['tenantId'], where, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: limit });
   if (!tenants.length) return 0;
-  const perTenant = Math.max(1, Math.floor(limit / tenants.length));
+  const lists = await Promise.all(tenants.map(({ tenantId }) => prisma.aiRepMessage.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { createdAt: 'asc' }], take: limit })));
+  const rows = roundRobin(lists, limit);
   let settled = 0;
-  for (const { tenantId } of tenants) {
-    const rows = await prisma.aiRepMessage.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { createdAt: 'asc' }], take: perTenant });
+  {
     for (const row of rows) {
       const old = now.getTime() - row.createdAt.getTime() >= GIVE_UP_AFTER_MINUTES * MINUTE;
       const giveUp = async () => {

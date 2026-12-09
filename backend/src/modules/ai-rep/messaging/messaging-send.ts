@@ -41,6 +41,8 @@ export interface SendParams {
   template?: { id: string; contentSid: string; variables: string[] };
   /** TEST / OPT_OUT_CONFIRMATION: the number to write to. */
   to?: string;
+  /** Numbers the provider already refused in this step: never chosen again. */
+  excludeNumbers?: string[];
   /** Unique per intended message: a repeat of the same key never sends again. */
   idempotencyKey: string;
   sentByUserId?: string | null;
@@ -57,7 +59,7 @@ export type SendResult =
   | { status: 'skip'; reason: string }
   | { status: 'block'; reason: string; outcome?: string }
   /** The provider refused this message: about this number, this message or the window; never about the channel. */
-  | { status: 'refused'; kind: 'NUMBER' | 'OPT_OUT' | 'MESSAGE' | 'WINDOW'; reason: string; code?: number }
+  | { status: 'refused'; kind: 'NUMBER' | 'OPT_OUT' | 'MESSAGE' | 'WINDOW'; reason: string; code?: number; /** the number the provider refused */ to?: string }
   /** A provider or account error: handled (counted, noticed); try again at retryAt. */
   | { status: 'error'; reason: string; retryAt: Date };
 
@@ -118,7 +120,7 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
   const { tenantId, channel, purpose } = p;
 
   // 1. Guard.
-  const guard = await checkMessage(p.settings, tenantId, p.lead, { channel, purpose, body: p.body, template: Boolean(p.template), to: p.to }, now);
+  const guard = await checkMessage(p.settings, tenantId, p.lead, { channel, purpose, body: p.body, template: Boolean(p.template), to: p.to, exclude: p.excludeNumbers }, now);
   if (!guard.ok) return toGuardOutcome(guard);
 
   // 2. Lease (the guard may have taken a daily slot: it is given back on every path that does not send).
@@ -314,13 +316,13 @@ async function failedSend(p: SendParams, row: SentRow, to: string, error: unknow
       return { status: 'error', reason: 'The messaging provider asked us to slow down', retryAt: new Date(now.getTime() + RATE_RETRY_MINUTES * MINUTE) };
     case 'OPT_OUT':
       await suppressLeadNumbers(tenantId, channel, p.lead, to, 'twilio:21610');
-      return { status: 'refused', kind: 'OPT_OUT', reason: 'The provider says this number has opted out', code };
+      return { status: 'refused', kind: 'OPT_OUT', reason: 'The provider says this number has opted out', code, to };
     case 'NUMBER':
       if (numberIsBad(code)) await suppressNumber(tenantId, channel, to, 'WRONG_NUMBER', `twilio:${code}`);
-      return { status: 'refused', kind: 'NUMBER', reason: error.message, code };
+      return { status: 'refused', kind: 'NUMBER', reason: error.message, code, to };
     case 'WINDOW':
-      return { status: 'refused', kind: 'WINDOW', reason: error.message, code };
+      return { status: 'refused', kind: 'WINDOW', reason: error.message, code, to };
     default:
-      return { status: 'refused', kind: 'MESSAGE', reason: error.message, code };
+      return { status: 'refused', kind: 'MESSAGE', reason: error.message, code, to };
   }
 }

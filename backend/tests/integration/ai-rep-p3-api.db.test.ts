@@ -30,6 +30,11 @@ d('messaging API (M6)', () => {
         posts.push(new URLSearchParams(String(init.body ?? '')));
         return new Response(JSON.stringify({ sid: `SM${randomUUID().replace(/-/g, '')}`, status: 'queued' }), { status: 201 });
       }
+      const url = String(_url);
+      if (accountReply.status === 200 && url.includes('/IncomingPhoneNumbers')) {
+        // the account owns the number asked for (a proper list answer: ownership is confirmed, never assumed)
+        return new Response(JSON.stringify({ incoming_phone_numbers: [{ phone_number: new URL(url).searchParams.get('PhoneNumber') }] }), { status: 200 });
+      }
       return new Response(JSON.stringify(accountReply.body), { status: accountReply.status });
     });
   });

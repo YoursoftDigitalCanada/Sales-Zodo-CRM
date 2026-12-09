@@ -38,6 +38,11 @@ const MAX_ANSWER_DELAY_MS = 20 * HOUR;
 const OUT_OF_OFFICE_WORKING_DAYS = 3;
 const AUTO_REPLY_PAUSE_WORKING_DAYS = 2;
 const MAX_BATCH = 20;
+/** Numbers of one lead asked at the provider in one step (phone and mobile). */
+const MAX_NUMBERS_PER_STEP = 2;
+/** Provider errors (account, rate limit) on one lead's plan messages in a day, after which the step is given up. */
+const MAX_ERRORS_PER_DAY = 8;
+const MAX_ERROR_DELAY_MINUTES = 6 * 60;
 
 export interface MessageLead {
   id: string;
@@ -179,19 +184,32 @@ export async function runMessageStep(
     body = renderSms(purpose, facts, knowledge);
   }
 
-  const result = await sendGuarded({
-    tenantId: enrollment.tenantId,
-    settings: guardCfg,
-    lead,
-    enrollment,
-    channel: choice.channel,
-    purpose: 'PLAN',
-    body,
-    template,
-    // The same plan step of the same run is the same message, however often this code runs.
-    idempotencyKey: `${enrollment.id}:${enrollment.startedAt.getTime()}:s${position}:${choice.channel}`,
-    now,
-  });
+  // A number the provider refuses is ended for this step: the lead's other number is tried once, in this same run,
+  // and the same number is never asked twice (a refusal that is not a "bad number" code leaves the number unmarked,
+  // so it is excluded here instead).
+  const tried: string[] = [];
+  let result: Awaited<ReturnType<typeof sendGuarded>>;
+  for (;;) {
+    result = await sendGuarded({
+      tenantId: enrollment.tenantId,
+      settings: guardCfg,
+      lead,
+      enrollment,
+      channel: choice.channel,
+      purpose: 'PLAN',
+      body,
+      template,
+      // The same plan step of the same run is the same message, however often this code runs (a refused attempt gives its key back).
+      idempotencyKey: `${enrollment.id}:${enrollment.startedAt.getTime()}:s${position}:${choice.channel}`,
+      excludeNumbers: tried,
+      now,
+    });
+    if (result.status === 'refused' && (result.kind === 'NUMBER' || result.kind === 'OPT_OUT') && result.to && !tried.includes(result.to) && tried.length < MAX_NUMBERS_PER_STEP) {
+      tried.push(result.to);
+      continue;
+    }
+    break;
+  }
 
   const where = choice.channel === 'SMS' ? 'SMS' : 'WhatsApp message';
   // Only a message that went out (or may have) finishes the step; a repeat that finds a refused message is not one.
@@ -217,9 +235,18 @@ export async function runMessageStep(
     case 'not_now':
       await save(enrollment, { product: enrollment.product, productReason: enrollment.productReason, nextActionType: planChannel, nextActionAt: result.retryAt });
       return { outcome: 'retry_later', detail: result.retryAt.toISOString() };
-    case 'error':
-      await save(enrollment, { product: enrollment.product, productReason: enrollment.productReason, nextActionType: planChannel, nextActionAt: result.retryAt });
+    case 'error': {
+      // Back-off, and a bound: each error doubles the wait (15 minutes, 30, 60 ... at most 6 hours), and a lead whose
+      // step keeps meeting provider errors is given up on with the reason, so nothing is asked of the provider for ever.
+      const failed = await prisma.aiRepMessage.count({
+        where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, direction: 'OUTBOUND', kind: 'PLAN', channel: choice.channel, status: 'FAILED', createdAt: { gte: new Date(now.getTime() - 24 * HOUR) } },
+      });
+      if (failed >= MAX_ERRORS_PER_DAY) return skipStep(enrollment, lead, steps, position, now, choice.channel, `the provider kept refusing it (${result.reason})`);
+      const waitMs = Math.min(MAX_ERROR_DELAY_MINUTES, RETRY_MINUTES * 2 ** Math.max(0, failed - 1)) * MINUTE;
+      const retryAt = new Date(Math.max(result.retryAt.getTime(), now.getTime() + waitMs));
+      await save(enrollment, { product: enrollment.product, productReason: enrollment.productReason, nextActionType: planChannel, nextActionAt: retryAt });
       return { outcome: 'retry_later', detail: result.reason };
+    }
     case 'block': {
       await logEvent(enrollment, 'SKIPPED', `AI Sales Rep did not message ${leadName(lead)}: ${result.reason}`, { channel: choice.channel, metadata: { reason: result.reason, block: true } });
       if (result.outcome) {
@@ -230,12 +257,8 @@ export async function runMessageStep(
       return { outcome: 'blocked', detail: result.reason };
     }
     case 'refused':
-      // This number is now on the channel's stop list: choose again (the other channel may still work). A message
-      // problem or a closed window cannot be fixed by waiting, so the step ends.
-      if (result.kind === 'NUMBER' || result.kind === 'OPT_OUT') {
-        await save(enrollment, { product: enrollment.product, productReason: enrollment.productReason, nextActionType: planChannel, nextActionAt: now });
-        return { outcome: 'retry_later', detail: result.reason };
-      }
+      // Every number of the lead has been tried (or is on the stop list), or the refusal is about the message or the
+      // window, which waiting cannot fix: the step ends with the reason and the plan moves on.
       return skipStep(enrollment, lead, steps, position, now, choice.channel, result.reason);
     case 'skip':
     default:

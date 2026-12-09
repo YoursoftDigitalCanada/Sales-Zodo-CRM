@@ -14,7 +14,7 @@ import { messageGuardSettings } from './ai-rep.message-engine';
 import { fillVariables, MessageFacts, renderTemplate } from './ai-rep.message-text';
 import { cleanProviderText, stripControl } from './ai-rep.text';
 import { logger } from '../../common/utils/logger';
-import { auditAgentAction } from '../ai-agent/agent-audit';
+import { auditService } from '../audit/audit.service';
 import type { AiRepEventType } from './ai-rep.types';
 import { TEMPLATE_PURPOSES } from './ai-rep.types';
 import { toE164 } from './voice/phone';
@@ -279,7 +279,8 @@ async function recordPersonChange(tenantId: string, leadId: string, actor: Servi
       await prisma.aiRepEvent.create({ data: { enrollmentId: enrollment.id, tenantId, leadId, type, channel, summary, metadata: { ...metadata, byUserId: actor.userId } as Prisma.InputJsonValue } });
     }
     if (actor.userId) {
-      await auditAgentAction({ tenantId, userId: actor.userId, employeeId: '' }, { action: 'UPDATE', tool: 'ai-rep', description: summary, entityType: 'Lead', entityId: leadId, details: { eventType: type, channel, ...metadata } });
+      // A person's action: the CRM's normal audit entry (never "via AI", which is for what the AI does).
+      await auditService.log({ tenantId, userId: actor.userId, action: 'UPDATE', module: 'ai-rep', description: summary.slice(0, 1000), entityType: 'Lead', entityId: leadId, newValues: { eventType: type, channel, ...metadata } });
     }
   } catch (error) {
     logger.warn('[AI Rep] could not log a messaging change', { type, error: (error as Error).message });

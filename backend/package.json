@@ -24,6 +24,7 @@
     "test:coverage": "jest --coverage"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1187.0",
     "@prisma/client": "^5.7.0",
     "@xmldom/xmldom": "^0.8.15",
     "axios": "^1.13.5",

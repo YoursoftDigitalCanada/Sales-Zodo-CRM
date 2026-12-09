@@ -413,6 +413,8 @@ note the new paths at the bottom of this document and continue.
 
 ## Progress
 
-Platform: - [ ] P1 - [ ] P2 - [ ] P3 - [ ] P4 - [ ] P5 - [ ] P6 - [ ] P7
+Platform: - [x] P1 - [x] P2 - [x] P3 - [x] P4 - [x] P5 - [x] P6 - [x] P7
 
-CRM: - [x] C1 - [x] C2 - [x] C3 - [x] C4 - [x] C5 - [x] C6 - [ ] C7
+CRM: - [x] C1 - [x] C2 - [x] C3 - [x] C4 - [x] C5 - [x] C6 - [x] C7
+
+C7: mocked end-to-end passed; real calls to the owner's phone still to do.

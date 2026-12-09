@@ -173,7 +173,7 @@ async function afterInbound(tenantId: string, f: InboundFacts, now: Date): Promi
   if (f.enrollmentId) {
     // The worker looks at the enrollment when the answer is due (earlier due times win).
     await prisma.aiRepEnrollment.updateMany({
-      where: { id: f.enrollmentId, tenantId, OR: [{ messageDueAt: null }, { messageDueAt: { gt: f.answerAfter } }] },
+      where: { id: f.enrollmentId, tenantId, OR: [{ messageDueAt: null }, { messageDueAt: { gt: f.answerAfter } }, { messageDueAt: { lte: now } }] },
       data: { messageDueAt: f.answerAfter },
     });
     return;

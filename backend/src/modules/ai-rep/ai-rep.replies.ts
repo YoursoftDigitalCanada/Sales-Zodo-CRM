@@ -120,7 +120,7 @@ const CLASSIFY_SCHEMA = {
   additionalProperties: false,
 };
 
-function knowledgeText(k: AiRepKnowledge): string {
+export function knowledgeText(k: AiRepKnowledge): string {
   const lines: string[] = [`Pitch: ${k.pitch}`];
   for (const p of k.products || []) {
     lines.push(
@@ -139,7 +139,7 @@ function knowledgeText(k: AiRepKnowledge): string {
   return lines.join('\n');
 }
 
-function touchesNeverSay(neverSay: string[], ...texts: string[]): boolean {
+export function touchesNeverSay(neverSay: string[], ...texts: string[]): boolean {
   const haystack = texts.join('\n').toLowerCase();
   return neverSay.some((topic) => {
     const t = topic.trim().toLowerCase();

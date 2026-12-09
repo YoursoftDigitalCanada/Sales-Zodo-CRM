@@ -72,11 +72,21 @@ export type AiRepReplyCategory = (typeof REPLY_CATEGORIES)[number];
 /** Lead statuses that end AI outreach. */
 export const CLOSED_LEAD_STATUSES = ['WON', 'LOST', 'DUPLICATE', 'UNQUALIFIED', 'OUT_OF_SERVICE_AREA'] as const;
 
-export const PLAN_CHANNELS = ['EMAIL', 'CALL'] as const;
+/** Which approved WhatsApp template a message is for. */
+export const TEMPLATE_PURPOSES = ['INTRO', 'MISSED_CALL', 'FOLLOW_UP'] as const;
+export type AiRepTemplatePurpose = (typeof TEMPLATE_PURPOSES)[number];
+
+export const PLAN_CHANNELS = ['EMAIL', 'CALL', 'WHATSAPP', 'SMS'] as const;
 export type AiRepPlanChannel = (typeof PLAN_CHANNELS)[number];
+/** A step that runs only when its condition holds; otherwise it is skipped with a reason. */
+export const PLAN_CONDITIONS = ['LAST_CALL_UNANSWERED'] as const;
+export type AiRepPlanCondition = (typeof PLAN_CONDITIONS)[number];
 export interface AiRepPlanStep {
   channel: AiRepPlanChannel;
   day: number;
+  /** WHATSAPP and SMS steps: what the message is for (picks the WhatsApp template and the wording). */
+  purpose?: AiRepTemplatePurpose;
+  onlyIf?: AiRepPlanCondition;
 }
 
 /** Final call statuses the platform reports. */
@@ -90,7 +100,3 @@ export const SALES_OUTCOMES = [
   'DO_NOT_CALL',
   'UNCLEAR',
 ] as const;
-
-/** Which approved WhatsApp template a message is for. */
-export const TEMPLATE_PURPOSES = ['INTRO', 'MISSED_CALL', 'FOLLOW_UP'] as const;
-export type AiRepTemplatePurpose = (typeof TEMPLATE_PURPOSES)[number];

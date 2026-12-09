@@ -3,6 +3,7 @@
 
 -- AlterTable
 ALTER TABLE "AiRepEnrollment" ADD COLUMN IF NOT EXISTS "messageDueAt" TIMESTAMP(3);
+CREATE INDEX IF NOT EXISTS "ai_rep_enrollment_message_due_idx" ON "AiRepEnrollment"("messageDueAt");
 
 -- AlterTable
 ALTER TABLE "AiRepSettings" ADD COLUMN IF NOT EXISTS "maxMessagesPerDay" INTEGER NOT NULL DEFAULT 200,
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS "AiRepWhatsAppTemplate" (
     "contentSid" TEXT NOT NULL,
     "language" TEXT NOT NULL DEFAULT 'en',
     "variables" JSONB NOT NULL DEFAULT '[]',
+    "preview" TEXT,
     "active" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,

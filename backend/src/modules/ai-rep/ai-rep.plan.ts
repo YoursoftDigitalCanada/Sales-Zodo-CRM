@@ -3,9 +3,22 @@
 // tenants that never set one keep exactly the Phase 1 behaviour.
 
 import { z } from 'zod';
-import { AiRepPlanStep, PLAN_CHANNELS } from './ai-rep.types';
+import { AiRepPlanStep, PLAN_CHANNELS, PLAN_CONDITIONS, TEMPLATE_PURPOSES } from './ai-rep.types';
 
-export const planStepSchema = z.object({ channel: z.enum(PLAN_CHANNELS), day: z.number().int().min(0).max(90) }).strict();
+export const planStepSchema = z
+  .object({
+    channel: z.enum(PLAN_CHANNELS),
+    day: z.number().int().min(0).max(90),
+    purpose: z.enum(TEMPLATE_PURPOSES).optional(),
+    onlyIf: z.enum(PLAN_CONDITIONS).optional(),
+  })
+  .strict()
+  .superRefine((step, ctx) => {
+    const message = step.channel === 'WHATSAPP' || step.channel === 'SMS';
+    if (message && !step.purpose) ctx.addIssue({ code: 'custom', path: ['purpose'], message: 'a WhatsApp or SMS step needs a purpose (INTRO, MISSED_CALL or FOLLOW_UP)' });
+    if (!message && step.purpose) ctx.addIssue({ code: 'custom', path: ['purpose'], message: 'only a WhatsApp or SMS step has a purpose' });
+    if (!message && step.onlyIf) ctx.addIssue({ code: 'custom', path: ['onlyIf'], message: 'only a WhatsApp or SMS step can have a condition' });
+  });
 
 export const planSchema = z
   .array(planStepSchema)
@@ -37,6 +50,17 @@ export interface ResolvedPlan {
   /** true when the tenant stored its own plan; false when built from emailSteps / stepGapDays. */
   custom: boolean;
 }
+
+/** The default plan when both calls and messaging are on (Phase 3). */
+export const DEFAULT_MESSAGING_PLAN: AiRepPlanStep[] = [
+  { channel: 'EMAIL', day: 0 },
+  { channel: 'CALL', day: 1 },
+  { channel: 'WHATSAPP', day: 1, purpose: 'MISSED_CALL', onlyIf: 'LAST_CALL_UNANSWERED' },
+  { channel: 'EMAIL', day: 3 },
+  { channel: 'CALL', day: 5 },
+  { channel: 'WHATSAPP', day: 7, purpose: 'FOLLOW_UP' },
+  { channel: 'EMAIL', day: 12 },
+];
 
 export const DEFAULT_PLAN: AiRepPlanStep[] = [
   { channel: 'EMAIL', day: 0 },

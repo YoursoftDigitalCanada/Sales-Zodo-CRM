@@ -7467,6 +7467,7 @@ model AiRepEnrollment {
   @@unique([tenantId, leadId], map: "ai_rep_enrollment_tenant_lead_key")
   @@index([status, nextActionAt], map: "ai_rep_enrollment_due_idx")
   @@index([tenantId, status], map: "ai_rep_enrollment_tenant_status_idx")
+  @@index([messageDueAt], map: "ai_rep_enrollment_message_due_idx")
 }
 
 model AiRepEvent {
@@ -7596,6 +7597,7 @@ model AiRepWhatsAppTemplate {
   contentSid String
   language   String   @default("en")
   variables  Json     @default("[]") // which fact fills {{1}}, {{2}} ...: LEAD_FIRST_NAME | REP_NAME | BUSINESS_NAME | PRODUCT
+  preview    String?  @db.Text // the approved text with {{1}} ... as written in the template (shown in the conversation)
   active     Boolean  @default(true)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt

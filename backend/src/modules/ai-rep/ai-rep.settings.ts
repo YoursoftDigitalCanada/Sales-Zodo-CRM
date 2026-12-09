@@ -78,6 +78,18 @@ const callFields = {
     .transform((v) => (v ? v : null)),
 };
 
+/** Messaging settings (Phase 3: WhatsApp and SMS). Everything is off until an admin switches it on. */
+const messageFields = {
+  smsEnabled: z.boolean(),
+  whatsappEnabled: z.boolean(),
+  smsIndiaDltConfirmed: z.boolean(),
+  requireMessagingConsent: z.boolean(),
+  messageStart: hhmm,
+  messageEnd: hhmm,
+  maxMessagesPerLeadPerDay: z.number().int().min(1).max(10),
+  maxMessagesPerDay: z.number().int().min(1).max(5000),
+};
+
 type CrossFields = { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] };
 type CrossIssue = { field: string; message: string };
 
@@ -105,6 +117,11 @@ function callIssues(s: { callStart: string; callEnd: string; callDays: number[] 
   return issues;
 }
 
+/** Cross-field rules for the messaging hours. */
+function messageIssues(s: { messageStart: string; messageEnd: string }): CrossIssue[] {
+  return s.messageStart >= s.messageEnd ? [{ field: 'messageStart', message: 'must be earlier than messageEnd' }] : [];
+}
+
 /**
  * Fields that are checked against each other. A save that changes one of them
  * also writes the others in its group, so the stored pair always passed the
@@ -117,10 +134,12 @@ const FIELD_GROUPS: Record<string, readonly string[]> = {
   quietEnd: ['quietStart', 'quietEnd'],
   callStart: ['callStart', 'callEnd'],
   callEnd: ['callStart', 'callEnd'],
+  messageStart: ['messageStart', 'messageEnd'],
+  messageEnd: ['messageStart', 'messageEnd'],
 };
 
 export const settingsSchema = z
-  .object({ ...settingsFields, ...z.object(callFields).partial().shape })
+  .object({ ...settingsFields, ...z.object(callFields).partial().shape, ...z.object(messageFields).partial().shape })
   .strict()
   .superRefine((s, ctx) => {
     for (const issue of crossIssues(s)) ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
@@ -129,8 +148,13 @@ export const settingsSchema = z
         ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
       }
     }
+    if (s.messageStart !== undefined && s.messageEnd !== undefined) {
+      for (const issue of messageIssues({ messageStart: s.messageStart, messageEnd: s.messageEnd })) {
+        ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
+      }
+    }
   });
-export const settingsUpdateSchema = z.object({ ...settingsFields, ...callFields }).partial().strict();
+export const settingsUpdateSchema = z.object({ ...settingsFields, ...callFields, ...messageFields }).partial().strict();
 
 export type AiRepSettingsValues = z.infer<typeof settingsSchema>;
 export type AiRepSettingsUpdate = z.infer<typeof settingsUpdateSchema>;
@@ -260,6 +284,14 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     maxCallAttempts: current.maxCallAttempts,
     maxCallsPerDay: current.maxCallsPerDay,
     voiceAgentId: current.voiceAgentId ?? null,
+    smsEnabled: current.smsEnabled,
+    whatsappEnabled: current.whatsappEnabled,
+    smsIndiaDltConfirmed: current.smsIndiaDltConfirmed,
+    requireMessagingConsent: current.requireMessagingConsent,
+    messageStart: current.messageStart,
+    messageEnd: current.messageEnd,
+    maxMessagesPerLeadPerDay: current.maxMessagesPerLeadPerDay,
+    maxMessagesPerDay: current.maxMessagesPerDay,
     ...patch,
   };
 
@@ -272,7 +304,7 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
   // Cross-field rules are checked on the merged result, but only for fields
   // this save writes: a problem in a stored value that is not being changed
   // must never block an unrelated save such as "Pause everything".
-  const issues = [...crossIssues(merged), ...callIssues(merged)].filter((i) => written.has(i.field));
+  const issues = [...crossIssues(merged), ...callIssues(merged), ...messageIssues(merged)].filter((i) => written.has(i.field));
   if (issues.length) throw new BadRequestError(issues.map((i) => `${i.field}: ${i.message}`).join('; '));
 
   // The ready rule applies when this save switches the feature on, or changes
@@ -292,6 +324,14 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     const connection = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true } });
     if (!connection?.enabled) throw new BadRequestError('Connect the AI calling service before switching calls on.');
     if (!merged.voiceAgentId) throw new BadRequestError('Choose the voice agent that makes the calls before switching calls on.');
+  }
+
+  // WhatsApp and SMS can only be switched on with a saved connection that has a sender for that channel.
+  if (patch.smsEnabled === true || patch.whatsappEnabled === true) {
+    const connection = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { smsFrom: true, whatsappFrom: true, messagingServiceSid: true } });
+    if (!connection) throw new BadRequestError('Connect the messaging account before switching WhatsApp or SMS on.');
+    if (patch.smsEnabled === true && !connection.smsFrom && !connection.messagingServiceSid) throw new BadRequestError('Add an SMS sender number to the messaging connection before switching SMS on.');
+    if (patch.whatsappEnabled === true && !connection.whatsappFrom) throw new BadRequestError('Add a WhatsApp sender number to the messaging connection before switching WhatsApp on.');
   }
 
   const data: Record<string, unknown> = { updatedByUserId: userId };

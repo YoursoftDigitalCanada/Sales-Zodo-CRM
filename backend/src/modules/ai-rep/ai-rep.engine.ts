@@ -16,6 +16,7 @@ import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentCon
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { leadCallNumber } from './voice/phone';
+import { handleInboundMessages, messagesCanReach, messagingOn, runMessageStep } from './ai-rep.message-engine';
 import { AiRepKnowledge, AiRepOutcome, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { chooseProduct, sendAsOwner, writeStepEmail } from './ai-rep.writer';
 
@@ -72,6 +73,8 @@ interface EngineLead {
   phone: string | null;
   mobileNo: string | null;
   country: string | null;
+  smsConsent: boolean;
+  whatsappConsent: boolean;
 }
 
 const LEAD_SELECT = {
@@ -92,6 +95,8 @@ const LEAD_SELECT = {
   phone: true,
   mobileNo: true,
   country: true,
+  smsConsent: true,
+  whatsappConsent: true,
 } as const;
 
 const numberArray = (value: unknown, fallback: number[]): number[] =>
@@ -362,7 +367,7 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   const email = (lead.email || '').trim();
   // A lead with a dialable phone and no email is worked by phone when calls are on and the plan has a CALL step:
   // its email steps are skipped, its call steps run. Without calls, a lead with no email is unreachable as before.
-  const phoneOnly = !email && callsCanReach(settings, lead);
+  const phoneOnly = !email && (callsCanReach(settings, lead) || messagesCanReach(settings, resolvePlan(settings), lead));
   if (!email && !phoneOnly) {
     await stopEnrollment(enrollment, 'Lead has no email address', 'UNREACHABLE', now);
     return { outcome: 'stopped', detail: 'no_email' };
@@ -377,6 +382,13 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   if (settings.callsEnabled || enrollment.nextActionType === 'CALL') {
     const open = await handleOpenCall(enrollment, now);
     if (open) return { outcome: open.outcome as EngineOutcome, detail: open.detail };
+  }
+
+  // 2c. WhatsApp and SMS from the lead. Only looked up when messaging is on (or a message is waiting), so tenants
+  // without messaging never read message rows. A lead's refusal in free words is handled here, before anything is sent.
+  if (messagingOn(settings) || enrollment.messageDueAt) {
+    const inbound = await handleInboundMessages(enrollment, lead, settings, now);
+    if (inbound) return { outcome: inbound.outcome as EngineOutcome, detail: inbound.detail };
   }
 
   // 3. Replies. Never send a scheduled step in the same run as a reply.
@@ -420,6 +432,13 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   // 6b. A call step is handled by the call engine (it has its own guard).
   if (plan.custom && plan.steps[position]?.channel === 'CALL') {
     const result = await runCallStep(enrollment, lead, settings, plan.steps, position, now);
+    return { outcome: result.outcome as EngineOutcome, detail: result.detail };
+  }
+
+  // 6b2. A WhatsApp or SMS step: its own channel choice and guard.
+  const stepChannel = plan.custom ? plan.steps[position]?.channel : undefined;
+  if (stepChannel === 'WHATSAPP' || stepChannel === 'SMS') {
+    const result = await runMessageStep(enrollment, lead, settings, plan.steps, position, now);
     return { outcome: result.outcome as EngineOutcome, detail: result.detail };
   }
 

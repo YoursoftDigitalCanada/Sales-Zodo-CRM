@@ -46,6 +46,55 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
 
 const leaseFree = (at: Date) => [{ leaseUntil: null }, { leaseUntil: { lte: at } }];
 
+/** Claims one candidate with a lease and runs the engine on it. True when the engine ran to its end. */
+async function claimAndRun(candidate: { id: string; tenantId: string; updatedAt: Date | null }, clock: () => Date): Promise<boolean> {
+            try {
+                // An earlier run of this row that is still going (abandoned as too slow) keeps it out of the batch, but only
+                // up to a hard limit: a run that never settles must not hold the row until a restart (the lease fence stops
+                // such a run from sending or saving if it ever wakes up). Compared by clock, not by timer.
+                const earlier = inFlight.get(candidate.id);
+                if (earlier && Date.now() - earlier.at < IN_FLIGHT_MAX_MS) return false;
+                const claimedAt = clock();
+                const leaseUntil = new Date(claimedAt.getTime() + LEASE_MS);
+                // Also require updatedAt to be what we read: any other claim or engine write
+                // moves it (@updatedAt), so a stale candidate list cannot re-claim a row that
+                // another worker process has just handled and released.
+                const claim = await prisma.aiRepEnrollment.updateMany({
+                    where: {
+                        id: candidate.id,
+                        tenantId: candidate.tenantId,
+                        OR: leaseFree(claimedAt),
+                        ...(candidate.updatedAt ? { updatedAt: candidate.updatedAt } : {}),
+                    },
+                    data: { leaseUntil },
+                });
+                if (claim.count === 0) return false;
+                try {
+                    registerLease(candidate.id, leaseUntil);
+                    const work = Promise.resolve(processEnrollment(candidate.id, claimedAt));
+                    // Held until the run ends, or released after a hard limit: a run that never settles must not keep its
+                    // enrollment out of the worker until a restart (the lease fence stops a late run from sending).
+                    const token = { at: Date.now() };
+                    inFlight.set(candidate.id, token);
+                    const done = () => {
+                        if (inFlight.get(candidate.id) === token) inFlight.delete(candidate.id); // never a newer run's entry
+                    };
+                    void work.then(done, done);
+                    await withTimeout(work, ENROLLMENT_TIMEOUT_MS, `enrollment ${candidate.id}`);
+                } finally {
+                    // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.
+                    await prisma.aiRepEnrollment.updateMany({
+                        where: { id: candidate.id, tenantId: candidate.tenantId },
+                        data: { updatedAt: new Date() },
+                    }).catch(() => undefined);
+                }
+                return true;
+            } catch (error) {
+                logger.error('[AI Rep worker] enrollment failed', { enrollmentId: candidate.id, error: (error as Error).message });
+                return false;
+            }
+}
+
 /**
  * One pass. Returns how many enrollments were processed. Never overlaps itself.
  * Pass `fixedNow` only in tests; otherwise the clock is read again for each claim,
@@ -88,55 +137,33 @@ export async function runTick(fixedNow?: Date): Promise<number> {
         const candidates = [...dueFirst, ...replyChecks, ...due.slice(dueFirst.length, dueFirst.length + (BATCH_SIZE - dueFirst.length - replyChecks.length))];
 
         for (const candidate of candidates) {
-            try {
-                // An earlier run of this row that is still going (abandoned as too slow) keeps it out of the batch, but only
-                // up to a hard limit: a run that never settles must not hold the row until a restart (the lease fence stops
-                // such a run from sending or saving if it ever wakes up). Compared by clock, not by timer.
-                const earlier = inFlight.get(candidate.id);
-                if (earlier && Date.now() - earlier.at < IN_FLIGHT_MAX_MS) continue;
-                const claimedAt = clock();
-                const leaseUntil = new Date(claimedAt.getTime() + LEASE_MS);
-                // Also require updatedAt to be what we read: any other claim or engine write
-                // moves it (@updatedAt), so a stale candidate list cannot re-claim a row that
-                // another worker process has just handled and released.
-                const claim = await prisma.aiRepEnrollment.updateMany({
-                    where: {
-                        id: candidate.id,
-                        tenantId: candidate.tenantId,
-                        OR: leaseFree(claimedAt),
-                        ...(candidate.updatedAt ? { updatedAt: candidate.updatedAt } : {}),
-                    },
-                    data: { leaseUntil },
-                });
-                if (claim.count === 0) continue;
-                try {
-                    registerLease(candidate.id, leaseUntil);
-                    const work = Promise.resolve(processEnrollment(candidate.id, claimedAt));
-                    // Held until the run ends, or released after a hard limit: a run that never settles must not keep its
-                    // enrollment out of the worker until a restart (the lease fence stops a late run from sending).
-                    const token = { at: Date.now() };
-                    inFlight.set(candidate.id, token);
-                    const done = () => {
-                        if (inFlight.get(candidate.id) === token) inFlight.delete(candidate.id); // never a newer run's entry
-                    };
-                    void work.then(done, done);
-                    await withTimeout(work, ENROLLMENT_TIMEOUT_MS, `enrollment ${candidate.id}`);
-                } finally {
-                    // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.
-                    await prisma.aiRepEnrollment.updateMany({
-                        where: { id: candidate.id, tenantId: candidate.tenantId },
-                        data: { updatedAt: new Date() },
-                    }).catch(() => undefined);
-                }
-                processed++;
-            } catch (error) {
-                logger.error('[AI Rep worker] enrollment failed', { enrollmentId: candidate.id, error: (error as Error).message });
-            }
+            if (await claimAndRun(candidate, clock)) processed++;
         }
     } finally {
         // A stale tick that finally returns must not clear the flag of the tick that replaced it.
         if (runningSince === startedMs) running = false;
     }
+    return processed;
+}
+
+/**
+ * Leads whose WhatsApp or SMS is waiting for its answer time (the batching delay). Separate from the main pass so a
+ * tenant without messaging never pays for it: the query is one cheap read of the settings first, then an indexed read of rows that carry a wake-up time.
+ */
+export async function runMessageWakeups(fixedNow?: Date): Promise<number> {
+    const clock = () => fixedNow ?? new Date();
+    const now = clock();
+    // No tenant has WhatsApp or SMS on: nothing to look at, and the enrollment table is not read at all.
+    const anyOn = await prisma.aiRepSettings.findFirst({ where: { OR: [{ smsEnabled: true }, { whatsappEnabled: true }] }, select: { tenantId: true } });
+    if (!anyOn) return 0;
+    const rows = await prisma.aiRepEnrollment.findMany({
+        where: { status: { in: WATCHED_STATUSES }, messageDueAt: { lte: now }, OR: leaseFree(now) },
+        orderBy: { messageDueAt: 'asc' },
+        take: BATCH_SIZE,
+        select: { id: true, tenantId: true, updatedAt: true },
+    });
+    let processed = 0;
+    for (const row of rows) if (await claimAndRun(row, clock)) processed++;
     return processed;
 }
 
@@ -175,6 +202,7 @@ export const aiRepWorker = {
         if (timer || (process.env.AI_REP_WORKER || '').toLowerCase() === 'off') return;
         const tick = () => {
             void runMaintenance().catch((error) => logger.warn('[AI Rep worker] maintenance failed', { error: (error as Error).message }));
+            void runMessageWakeups().catch((error) => logger.error('[AI Rep worker] message wake-ups failed', { error: (error as Error).message }));
             void runTick().catch((error) => logger.error('[AI Rep worker] tick failed', { error: (error as Error).message }));
         };
         timer = setInterval(tick, TICK_MS);

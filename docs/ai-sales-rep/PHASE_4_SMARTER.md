@@ -57,6 +57,37 @@ commented routes back on without reading what they do and testing them.
 - With booking on, "interested" no longer means an immediate handover: the AI
   first tries to book. Two failed attempts to agree a time → handover.
 
+### A1 finding (read on 9 December 2026) and the approach taken
+
+- `backend/src/modules/bookings/` is plain CRUD on the `Booking` model (a client's
+  service appointment: title, start, end, status, client, assignee). It has no
+  availability, no slot list, no public link, no reminders, and **no conflict
+  check at all**: two requests for the same time both succeed. Its routes stay
+  commented out and the module is left as it is; nothing in it was switched on.
+  `BookingPages.tsx` is not routed and shows made-up event types, views and
+  bookings.
+- **Approach (the simplest safe one):** a new small module
+  `backend/src/modules/ai-rep/booking/` with two new tables, `AiRepAvailability`
+  (one row per user who takes meetings, off by default, with an unguessable link
+  token) and `AiRepMeeting` (one row per booked meeting). A booked meeting also
+  writes a `CalendarEvent` (type MEETING, linked to the lead) so it shows on the
+  owner's calendar. `BookingPages.tsx` is rewritten on real data and routed.
+- **Double booking:** a Postgres exclusion constraint on `AiRepMeeting` (same
+  tenant, same owner, overlapping time, status BOOKED) is the guarantee; an
+  advisory lock per owner and an overlap check against buffers and calendar
+  events run first, so the loser gets "that time was just taken" and new options
+  instead of a database error.
+- **Choices where the design left room:** one set of working hours for all
+  working days (not per-day hours); the grid of slots is every `meetingMinutes`
+  from the start of the day, a slot is free when nothing (a meeting or a
+  calendar event) touches it or its buffer; the slot list only knows the CRM
+  calendar. **Open question for the owner:** if the owner also keeps meetings in
+  Google or Outlook, those are invisible here, so the working hours must be set to
+  hours that are really free (calendar sync would be its own task, see Risks).
+- The booking switch is `AiRepSettings.bookingEnabled` (default off). Without it,
+  and without an enabled availability for the lead's owner, "interested" is
+  handed over exactly as before.
+
 ### Tasks
 
 - **A1** Read the bookings module; write a short finding and agree the approach.

@@ -201,16 +201,37 @@ export async function resolveTimeZone(tenantId: string, lead: Pick<GuardLead, 't
   }
 }
 
-async function ownerMailboxReady(userId: string): Promise<boolean> {
+/** The owner's mailbox is ready when it belongs to the enrollment's tenant and has full SMTP details. */
+async function ownerMailboxReady(tenantId: string, userId: string): Promise<boolean> {
   try {
     const config = await mailboxRepository.getRuntimeConfig(userId);
-    return Boolean(config?.smtp?.host && config.smtp.user && config.smtp.pass);
+    return Boolean(config?.tenantId === tenantId && config.smtp?.host && config.smtp.user && config.smtp.pass);
   } catch {
     return false;
   }
 }
 
+// Owners already told that their mailbox is missing ("tenantId:userId"). The key
+// is cleared once the mailbox is seen connected again, so a later disconnect is
+// reported again. In memory only: a restart may send one more notice.
+const MAX_MAILBOX_NOTICES = 5_000;
+const mailboxNotified = new Set<string>();
+
+const ownerKey = (enrollment: GuardEnrollment): string => `${enrollment.tenantId}:${enrollment.ownerUserId}`;
+
+function clearMailboxNotice(enrollment: GuardEnrollment): void {
+  mailboxNotified.delete(ownerKey(enrollment));
+}
+
+/** Notifies the owner once while their mailbox stays missing (not once per lead or per check). */
 async function notifyMailboxMissing(enrollment: GuardEnrollment): Promise<void> {
+  const key = ownerKey(enrollment);
+  if (mailboxNotified.has(key)) return;
+  if (mailboxNotified.size >= MAX_MAILBOX_NOTICES) {
+    const oldest = mailboxNotified.values().next().value;
+    if (oldest !== undefined) mailboxNotified.delete(oldest);
+  }
+  mailboxNotified.add(key); // mark first so concurrent checks do not notify twice
   try {
     await notificationsService.create({
       userId: enrollment.ownerUserId,
@@ -223,13 +244,24 @@ async function notifyMailboxMissing(enrollment: GuardEnrollment): Promise<void> 
       metadata: { source: 'ai-rep', enrollmentId: enrollment.id },
     });
   } catch (error) {
+    mailboxNotified.delete(key); // let a later check try again
     logger.warn('[AI Rep] mailbox notification failed', { enrollmentId: enrollment.id, error: (error as Error).message });
   }
 }
 
-/** Random 0-40 minutes so emails do not all leave at the window start. */
-function jitterMs(): number {
-  return Math.floor(Math.random() * (MAX_RANDOM_OFFSET_MINUTES + 1)) * MINUTE;
+/**
+ * Random 0-40 whole minutes so emails do not all leave at the window start,
+ * capped below the window length so the retry still lands inside the window.
+ */
+function jitterMs(settings: Pick<GuardSettings, 'quietStart' | 'quietEnd'>): number {
+  const windowMinutes = minutesOf(settings.quietEnd) - minutesOf(settings.quietStart);
+  const maxOffset = Math.max(0, Math.min(MAX_RANDOM_OFFSET_MINUTES, windowMinutes - 1));
+  return Math.floor(Math.random() * (maxOffset + 1)) * MINUTE;
+}
+
+/** The next window start plus jitter. */
+function nextRetryAt(settings: GuardSettings, timeZone: string, now: Date): Date {
+  return new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs(settings));
 }
 
 export async function check(
@@ -265,15 +297,16 @@ export async function check(
   }
 
   // 5. Owner mailbox.
-  if (!(await ownerMailboxReady(enrollment.ownerUserId))) {
+  if (!(await ownerMailboxReady(enrollment.tenantId, enrollment.ownerUserId))) {
     await notifyMailboxMissing(enrollment);
     return { ok: false, block: 'PAUSE', reason: 'The lead owner has no connected email mailbox' };
   }
+  clearMailboxNotice(enrollment);
 
   // 6. Sending window in the lead's local time.
   const timeZone = await resolveTimeZone(enrollment.tenantId, lead);
   if (!inWindow(settings, timeZone, now)) {
-    return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
+    return { ok: false, retryAt: nextRetryAt(settings, timeZone, now) };
   }
 
   // 7. Per-lead daily limit (since local midnight).
@@ -286,7 +319,7 @@ export async function check(
     },
   });
   if (sentToday >= settings.maxPerLeadPerDay) {
-    return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
+    return { ok: false, retryAt: nextRetryAt(settings, timeZone, now) };
   }
 
   // 8. Per-tenant daily limit. Consumed only now, when a send is about to happen.
@@ -294,7 +327,7 @@ export async function check(
     await consumeLimit('emails', `ai-rep:${enrollment.tenantId}`, settings.maxPerTenantPerDay);
   } catch (error) {
     if (error instanceof TooManyRequestsError || (error as { statusCode?: number })?.statusCode === 429) {
-      return { ok: false, retryAt: new Date(nextWindowStart(settings, timeZone, now).getTime() + jitterMs()) };
+      return { ok: false, retryAt: nextRetryAt(settings, timeZone, now) };
     }
     throw error;
   }

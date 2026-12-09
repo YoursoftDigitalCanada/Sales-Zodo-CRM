@@ -878,7 +878,7 @@ describe("round 2", () => {
     expect(line(null)).toMatchObject({ state: "attention" });
   });
 
-  it("CH-UI-R3-BUG-2: saving a different Meta phone number id tells the owner that WhatsApp was switched off", async () => {
+  it("R3-BUG-2 (fixed): saving a different Meta phone number id tells the owner that WhatsApp was switched off", async () => {
     api.metaStatus.mockResolvedValue(metaOn());
     api.getSettings.mockResolvedValue({ settings: settings({ whatsappEnabled: true }), knowledgeReady: true, aiConfigured: true, suggestedProducts: [] });
     api.saveMeta.mockResolvedValue({ ...metaOn({ phoneNumberId: "555555555" }), whatsappSwitchedOff: true });
@@ -888,6 +888,19 @@ describe("round 2", () => {
     expect(api.saveMeta).toHaveBeenCalled();
     const alerts = [...host.querySelectorAll("[role=alert], .tpl-alert, .alert")].map((e) => e.textContent).join(" ");
     expect(`${alerts} ${toastDescriptions().join(" ")}`).toMatch(/WhatsApp (was|is) (switched|turned) off|switched off|turned off/i);
+  });
+
+  it("R4: a CRM-side pause clears from the card after reconnecting (status without pause)", async () => {
+    let status = calling({ readiness: READY, pause: { paused: true, kind: "TWILIO_ACCOUNT_PROBLEM", reason: null, since: "2026-12-09T10:00:00Z" } });
+    api.callingStatus.mockImplementation(async () => status);
+    api.connectCallNumber.mockImplementation(async () => { status = calling({ readiness: READY, pause: { paused: false, kind: null, reason: null, since: null } }); return { connected: true, previousCleanup: null }; });
+    await mount();
+    expect(text()).toContain("AI calling is paused: Twilio account problem");
+    await type(field("Account SID", "last"), SID);
+    await type(field("Auth token", "last"), "owntoken1234567890abcdef");
+    await type(field("Twilio phone number"), "+14165550199");
+    await click(button("Connect number"));
+    expect(text()).not.toContain("AI calling is paused");
   });
 
   it("round 3: a paused calling line (account problem) shows what to do and clears after connecting again", async () => {

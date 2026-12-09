@@ -628,15 +628,21 @@ describeDb('Channels & AI over HTTP', () => {
       expect((await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: '555000111222' })).status).toBe(200);
     });
 
-    it('CH-UI-R3-BUG-1: a Twilio account problem that paused calling here is visible in the status the page reads, whatever the platform readiness says', async () => {
+    it('R3-BUG-1 (fixed): a Twilio account problem that paused calling here is visible in the status the page reads, whatever the platform readiness says', async () => {
       await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: T.A }, data: { failureCount: 5, lastError: 'Twilio account problem: Your Twilio account is suspended.' } });
       require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
       const st = data(await api('ownerA', 'GET', '/calls/provisioning'));
       // platform readiness (mocked) still says it can place calls: the CRM-side pause has to show somewhere in the answer
-      expect(JSON.stringify(st)).toMatch(/paused|account problem|suspended/i);
+      expect(st.pause).toMatchObject({ paused: true, kind: 'TWILIO_ACCOUNT_PROBLEM' });
+      expect(st.pause.reason).toMatch(/suspended/);
     });
 
-    it('connecting the number again ends an account-problem pause; previousNumber names the old number when the status was read first', async () => {
+    it('an ordinary outage pause is reported as OUTAGE, not as an account problem; connecting the number again ends an account-problem pause', async () => {
+      await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: T.A }, data: { failureCount: 5, lastError: 'The calling platform could not be reached.' } });
+      require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
+      expect(data(await api('ownerA', 'GET', '/calls/provisioning')).pause).toMatchObject({ paused: true, kind: 'OUTAGE', reason: null });
+      await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: T.A }, data: { failureCount: 5, lastError: 'Twilio account problem: suspended' } });
+      expect(data(await api('ownerA', 'GET', '/calls/provisioning')).pause.kind).toBe('TWILIO_ACCOUNT_PROBLEM');
       await api('ownerA', 'GET', '/calls/provisioning');
       platform = (h) => (h.method === 'PUT' && h.url.pathname.endsWith('/twilio') ? { status: 200, body: { connected: true, twilioAccountSid: 'AC...aaaa', outboundNumber: '+14******0200', previousCleanup: 'failed', readiness: READINESS } } : platformOk(h));
       const r = await api('ownerA', 'PUT', '/calls/provisioning/twilio', { accountSid: OWN_SID, authToken: OWN_TOKEN, phoneNumber: '+14165550200' });

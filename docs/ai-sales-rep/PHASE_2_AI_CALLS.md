@@ -107,7 +107,15 @@ CRM ── PUT  …/do-not-call ────────────────
 Response: `{ "callId": "…", "status": "DIALING" }`. The same `idempotencyKey`
 returns the same call, never a second one. Errors the CRM must handle:
 `409 DO_NOT_CALL`, `422 OUTSIDE_CALLING_HOURS`, `429 BUSY` (the organisation is
-already on a call: try again in a few minutes), `402` usage limit.
+already on a call: try again in a few minutes), `402` usage limit,
+`400 DESTINATION_NOT_ALLOWED` (Twilio will not call this destination from this
+account: geographic permission, blocked or unverified trial number),
+`400 INVALID_DESTINATION` (not a valid number), `400 CALL_REJECTED` (any other
+refusal of this call; one-line message), `409 CALL_UNCONFIRMED_PENDING` (an
+earlier start to the same number was not confirmed: repeat that request with its
+idempotency key), `503 CALL_UNCONFIRMED` (the start may still be placed: repeat
+with the same key, never a new one). Error bodies are
+`{ statusCode, code, message, ... }`.
 
 ### Result event (webhook)
 

@@ -30,8 +30,10 @@ describe('voice client (C2)', () => {
   });
 
   it.each([
-    [409, 'DO_NOT_CALL'],
-    [422, 'OUTSIDE_CALLING_HOURS'],
+    // 409 and 422 without a `code` are not a do-not-call or a calling-hours answer: the code decides.
+    [409, 'HTTP'],
+    [422, 'HTTP'],
+    [400, 'HTTP'],
     [429, 'BUSY'],
     [402, 'USAGE_LIMIT'],
     [500, 'HTTP'],
@@ -46,7 +48,9 @@ describe('voice client (C2)', () => {
     [422, 'OUTSIDE_CALLING_HOURS', 'OUTSIDE_CALLING_HOURS'],
     [404, 'AGENT_NOT_FOUND', 'AGENT_NOT_FOUND'],
     [409, 'DO_NOT_CALL', 'DO_NOT_CALL'],
-    [404, 'CALL_NOT_FOUND', 'HTTP'],
+    [404, 'CALL_NOT_FOUND', 'CALL_NOT_FOUND'],
+    [409, 'IDEMPOTENCY_MISMATCH', 'IDEMPOTENCY_MISMATCH'],
+    [409, 'SOMETHING_NEW', 'HTTP'],
   ])('reads the platform error code: %i %s gives %s', async (status, code, kind) => {
     const f = jest.fn().mockResolvedValue(reply(status, { statusCode: status, code, message: 'm' }));
     await expect(client(f).startCall(request)).rejects.toMatchObject({ kind, code });

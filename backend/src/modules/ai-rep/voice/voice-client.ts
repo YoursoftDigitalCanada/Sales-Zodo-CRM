@@ -66,7 +66,19 @@ export interface VoiceResultEvent {
   hasRecording?: boolean;
 }
 
-export type VoiceErrorKind = 'DO_NOT_CALL' | 'OUTSIDE_CALLING_HOURS' | 'NO_PHONE_NUMBER' | 'AGENT_NOT_FOUND' | 'BUSY' | 'USAGE_LIMIT' | 'HTTP' | 'NETWORK';
+export type VoiceErrorKind =
+  | 'DO_NOT_CALL'
+  | 'OUTSIDE_CALLING_HOURS'
+  | 'NO_PHONE_NUMBER'
+  | 'AGENT_NOT_FOUND'
+  | 'BUSY'
+  | 'USAGE_LIMIT'
+  | 'IDEMPOTENCY_MISMATCH'
+  | 'CALL_FINISHED'
+  | 'CALL_NOT_FOUND'
+  | 'RECORDING_NOT_AVAILABLE'
+  | 'HTTP'
+  | 'NETWORK';
 
 export class VoiceError extends Error {
   constructor(
@@ -92,62 +104,117 @@ function cleanBase(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '');
 }
 
+/** A platform message may echo our request: the key and any bearer token are removed before it is stored or logged. */
+function scrub(text: string, secret: string): string {
+  let out = text;
+  if (secret) out = out.split(secret).join('[removed]');
+  return out.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [removed]');
+}
+
 /** The platform's error body is {statusCode, code, message, ...}: the `code` decides the kind. */
-async function errorBody(res: Response): Promise<{ code: string; message: string }> {
+async function readErrorBody(res: Response, secret: string): Promise<{ code: string; message: string }> {
   try {
     const body = (await res.json()) as { message?: unknown; error?: unknown; code?: unknown };
     const text = body.message ?? body.error;
     return {
       code: typeof body.code === 'string' ? body.code.toUpperCase() : '',
-      message: (Array.isArray(text) ? text.join('; ') : typeof text === 'string' ? text : '').slice(0, 200),
+      message: scrub(Array.isArray(text) ? text.join('; ') : typeof text === 'string' ? text : '', secret).slice(0, 200),
     };
   } catch {
     return { code: '', message: '' };
   }
 }
 
+/**
+ * The kind comes from the `code` in the error body, never from the status alone: a 409 or 422 with
+ * another code (or none) is not a do-not-call or a calling-hours answer. Only 429 and 402, whose
+ * meaning is the same whatever the body says, also map from the status. Anything else is `HTTP`.
+ */
 function typedError(res: Response, body: { code: string; message: string }): VoiceError {
   const { code, message } = body;
   const st = res.status;
-  if (code === 'DO_NOT_CALL' || (st === 409 && code !== 'CALL_FINISHED'))
-    return new VoiceError('DO_NOT_CALL', message || 'The number is on the platform do-not-call list', st, code);
-  if (code === 'NO_PHONE_NUMBER') return new VoiceError('NO_PHONE_NUMBER', message || 'The platform has no usable phone number', st, code);
-  if (code === 'OUTSIDE_CALLING_HOURS' || st === 422) return new VoiceError('OUTSIDE_CALLING_HOURS', message || 'Outside the platform calling hours', st, code);
-  if (code === 'BUSY' || st === 429) return new VoiceError('BUSY', message || 'The platform is already on a call', st, code);
-  if (code === 'USAGE_LIMIT' || st === 402) return new VoiceError('USAGE_LIMIT', message || 'The platform usage limit is reached', st, code);
-  if (code === 'AGENT_NOT_FOUND') return new VoiceError('AGENT_NOT_FOUND', message || 'The voice agent was not found on the platform', st, code);
-  return new VoiceError('HTTP', `Platform answered ${st}${code ? ` ${code}` : ''}`, st, code);
+  const fixed: Record<string, [VoiceErrorKind, string]> = {
+    DO_NOT_CALL: ['DO_NOT_CALL', 'The number is on the platform do-not-call list'],
+    OUTSIDE_CALLING_HOURS: ['OUTSIDE_CALLING_HOURS', 'Outside the platform calling hours'],
+    NO_PHONE_NUMBER: ['NO_PHONE_NUMBER', 'The platform has no usable phone number'],
+    BUSY: ['BUSY', 'The platform is already on a call'],
+    USAGE_LIMIT: ['USAGE_LIMIT', 'The platform usage limit is reached'],
+    AGENT_NOT_FOUND: ['AGENT_NOT_FOUND', 'The voice agent was not found on the platform'],
+    IDEMPOTENCY_MISMATCH: ['IDEMPOTENCY_MISMATCH', 'The platform has this idempotency key for a different request'],
+    CALL_FINISHED: ['CALL_FINISHED', 'The call is already finished'],
+    CALL_NOT_FOUND: ['CALL_NOT_FOUND', 'The platform does not know this call'],
+    RECORDING_NOT_AVAILABLE: ['RECORDING_NOT_AVAILABLE', 'The recording is not available'],
+  };
+  const hit = fixed[code];
+  if (hit) return new VoiceError(hit[0], message || hit[1], st, code);
+  if (!code && st === 429) return new VoiceError('BUSY', message || fixed.BUSY[1], st, code);
+  if (!code && st === 402) return new VoiceError('USAGE_LIMIT', message || fixed.USAGE_LIMIT[1], st, code);
+  // The platform's own message is kept (it is short and never carries our key) so the log says why.
+  return new VoiceError('HTTP', `Platform answered ${st}${code ? ` ${code}` : ''}${message ? `: ${message}` : ''}`, st, code);
 }
 
 export function createVoiceClient(options: VoiceClientOptions) {
   const base = cleanBase(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? VOICE_TIMEOUT_MS;
   // The default sender checks the resolved address and never follows redirects.
+  const errorBody = (res: Response) => readErrorBody(res, options.apiKey);
   const doFetch = options.fetchImpl ?? (guardedFetch as typeof fetch);
 
-  /** One request with a timeout; a second try only when the network failed. */
-  async function send(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<Response> {
+  /**
+   * One request with a timeout; a second try only when the network failed.
+   * The timeout covers the whole answer (headers and body) in the default `text` mode, because a
+   * platform that sends headers and then stalls must not hang the caller. `headers` is for calls whose
+   * body is not used when they succeed. A `stream` is only covered until its headers arrive (a
+   * recording can legitimately take long to play).
+   */
+  async function send(
+    method: string,
+    path: string,
+    body?: unknown,
+    extraHeaders: Record<string, string> = {},
+    mode: 'text' | 'headers' | 'stream' = 'text',
+  ): Promise<Response> {
     let lastError: unknown;
     for (let attempt = 1; attempt <= 2; attempt++) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+        }, timeoutMs);
+      });
+      timeout.catch(() => undefined);
       try {
-        return await doFetch(`${base}${BASE_PATH}${path}`, {
-          method,
-          headers: {
-            Authorization: `Bearer ${options.apiKey}`,
-            Accept: 'application/json',
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-            ...extraHeaders,
-          },
-          body: body !== undefined ? JSON.stringify(body) : undefined,
-          signal: controller.signal,
-          redirect: 'manual',
-        });
+        const work = (async () => {
+          const res = await doFetch(`${base}${BASE_PATH}${path}`, {
+            method,
+            headers: {
+              Authorization: `Bearer ${options.apiKey}`,
+              Accept: 'application/json',
+              ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+              ...extraHeaders,
+            },
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+            signal: controller.signal,
+            redirect: 'manual',
+          });
+          if (mode === 'stream' && res.ok) return res;
+          if (mode === 'headers' && res.ok) {
+            // The caller only needs the status: drop the body so the socket is released.
+            await res.body?.cancel().catch(() => undefined);
+            return res;
+          }
+          // Read the body here, inside the timeout, and hand back a complete response.
+          const text = await res.text();
+          return new Response([204, 205, 304].includes(res.status) ? null : text, { status: res.status, headers: res.headers });
+        })();
+        work.catch(() => undefined);
+        return await Promise.race([work, timeout]);
       } catch (error) {
         lastError = error;
       } finally {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
       }
     }
     // Never include the request (it carries the key) in the message.
@@ -157,7 +224,11 @@ export function createVoiceClient(options: VoiceClientOptions) {
 
   async function json<T>(res: Response): Promise<T> {
     if (!res.ok) throw typedError(res, await errorBody(res));
-    return (await res.json()) as T;
+    try {
+      return (await res.json()) as T;
+    } catch {
+      throw new VoiceError('HTTP', 'Platform answered with something that is not JSON', res.status);
+    }
   }
 
   return {
@@ -174,13 +245,13 @@ export function createVoiceClient(options: VoiceClientOptions) {
     },
 
     async cancelCall(callId: string): Promise<void> {
-      const res = await send('POST', `/calls/${encodeURIComponent(callId)}/cancel`, {});
+      const res = await send('POST', `/calls/${encodeURIComponent(callId)}/cancel`, {}, {}, 'headers');
       if (!res.ok) throw typedError(res, await errorBody(res));
     },
 
     /** Tells the platform not to dial these numbers (E.164). */
     async addDoNotCall(numbers: string[], reason: string): Promise<void> {
-      const res = await send('PUT', '/do-not-call', { numbers, reason });
+      const res = await send('PUT', '/do-not-call', { numbers, reason }, {}, 'headers');
       if (!res.ok) throw typedError(res, await errorBody(res));
     },
 
@@ -189,7 +260,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
       const res = await send('GET', `/calls/${encodeURIComponent(callId)}/recording`, undefined, {
         Accept: 'audio/*',
         ...(range ? { Range: range } : {}),
-      });
+      }, 'stream');
       if (!res.ok && res.status !== 206) throw typedError(res, await errorBody(res));
       if (!res.body) throw new VoiceError('HTTP', 'Platform sent no audio', res.status);
       // Only audio is relayed: anything else (html, scripts) must never be served from the CRM origin.
@@ -209,7 +280,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
 
     /** Connection test: the platform's health route for integration keys (assumed GET /health). */
     async health(): Promise<{ ok: true }> {
-      const res = await send('GET', '/health');
+      const res = await send('GET', '/health', undefined, {}, 'headers');
       if (!res.ok) throw typedError(res, await errorBody(res));
       return { ok: true };
     },

@@ -43,17 +43,43 @@ export function singleZoneForCountry(country: string | null | undefined): string
  * E.164 ("+14165550123") or null when the number cannot be normalised.
  * Accepts "+", "00" prefixes and national numbers when the country is known.
  */
+/** The known country whose calling code starts these digits (longest code first), if any. */
+function countryByDialPrefix(digits: string): CountryInfo | null {
+  return [...COUNTRIES].sort((x, y) => y.dial.length - x.dial.length).find((c) => digits.startsWith(c.dial)) ?? null;
+}
+
+/**
+ * Is a number written with its country code long enough to be real? North America is exactly 10
+ * digits after the 1; a country in the table allows one digit less or more than the lengths it lists
+ * (real numbers vary a little); any other country needs 6 digits after the code and 8 to 15 in all.
+ */
+function plausibleInternational(digits: string, country: CountryInfo | null): boolean {
+  if (!/^[1-9]\d{7,14}$/.test(digits)) return false;
+  if (!country) return digits.length >= 8; // the code of an unknown country is 1 to 3 digits: 6+ left
+  const national = digits.length - country.dial.length;
+  if (country.dial === '1') return national === 10 && !/^[01]/.test(digits.slice(1));
+  return national >= Math.min(...country.lengths) - 1 && national <= Math.max(...country.lengths) + 1;
+}
+
+/**
+ * E.164 ("+14165550123") or null when the number cannot be normalised.
+ * Accepts "+", "00" prefixes and national numbers when the country is known.
+ * A national trunk zero written after the country code ("+44 (0)20 ...", "+44 020 ...") is removed.
+ */
 export function toE164(raw: string | null | undefined, country?: string | null): string | null {
   if (!raw) return null;
   // Drop an extension ("x123", "ext 12") before looking at digits.
   const main = String(raw).replace(/\s*(?:ext\.?|extension|x|#)\s*\d+\s*$/i, '').trim();
   if (!main) return null;
   const hasPlus = main.startsWith('+') || main.startsWith('00');
-  let digits = main.replace(/\D/g, '');
+  // "(0)" is the optional trunk digit of an international number: it is never part of the number.
+  let digits = (hasPlus ? main.replace(/\(\s*0\s*\)/g, '') : main).replace(/\D/g, '');
   if (!digits) return null;
   if (hasPlus) {
     if (main.startsWith('00')) digits = digits.slice(2);
-    return /^[1-9]\d{6,14}$/.test(digits) ? `+${digits}` : null;
+    const known = countryByDialPrefix(digits);
+    if (known && known.dial !== '1' && digits[known.dial.length] === '0') digits = known.dial + digits.slice(known.dial.length + 1);
+    return plausibleInternational(digits, known) ? `+${digits}` : null;
   }
   const info = countryInfo(country);
   if (!info) return null;

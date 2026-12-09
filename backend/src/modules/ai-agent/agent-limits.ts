@@ -32,7 +32,7 @@ async function add(key: string, amount: number): Promise<number> {
     return value;
 }
 
-export type LimitName = 'turns' | 'emails' | 'writes' | 'searches' | 'imports' | 'tokens' | 'compose';
+export type LimitName = 'turns' | 'emails' | 'writes' | 'searches' | 'imports' | 'tokens' | 'compose' | 'calls';
 
 /** Count `amount` against a limit and throw when the day's cap is passed. */
 export async function consumeLimit(name: LimitName, scope: string, cap: number, amount = 1): Promise<void> {

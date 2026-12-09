@@ -4,10 +4,12 @@
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { TooManyRequestsError } from '../../common/errors/HttpErrors';
-import { consumeLimit, readUsage } from '../ai-agent/agent-limits';
+import { consumeLimit, readUsage, recordUsage } from '../ai-agent/agent-limits';
 import { isPersonalEmail, outreachService } from '../ai-agent/outreach.service';
 import { mailboxRepository } from '../emails/mailbox.repository';
 import { notificationsService } from '../notifications/notifications.service';
+import { leadCallNumber, singleZoneForCountry } from './voice/phone';
+import { connectionHealthy } from './voice/voice-connection';
 
 export interface GuardSettings {
   enabled: boolean;
@@ -352,4 +354,147 @@ export async function check(
   return { ok: true };
 }
 
-export const aiRepGuard = { check };
+// ---------------------------------------------------------------------------
+// Calls (Phase 2). Every AI call passes checkCall() before it is placed.
+// ---------------------------------------------------------------------------
+
+export interface CallGuardSettings {
+  enabled: boolean;
+  paused: boolean;
+  callsEnabled: boolean;
+  callStart: string;
+  callEnd: string;
+  callDays: number[];
+  maxCallAttempts: number;
+  maxCallsPerDay: number;
+  /** false = read the tenant's daily usage without counting a call against it. Default true. */
+  consumeTenantLimit?: boolean;
+}
+
+export interface CallGuardEnrollment extends GuardEnrollment {
+  callAttempts: number;
+  phoneBad?: boolean | null;
+}
+
+export interface CallGuardLead {
+  id: string;
+  phone?: string | null;
+  mobileNo?: string | null;
+  country?: string | null;
+  timezone?: string | null;
+  doNotContact?: boolean | null;
+}
+
+export type CallGuardResult =
+  | { ok: true; to: string; timeZone: string }
+  | { ok: false; retryAt: Date }
+  /** The call step cannot happen for this lead: the plan skips it (not a failure). */
+  | { ok: false; skip: true; reason: string }
+  | { ok: false; block: 'STOP'; reason: string; outcome?: string };
+
+const MIN_CALL_GAP_WORKING_DAYS = 1;
+
+/** The lead's own timezone, else the one zone of a single-zone country. Never the tenant's. */
+export function callTimeZone(lead: Pick<CallGuardLead, 'timezone' | 'country'>): string | null {
+  return validTimeZone(lead.timezone) ?? singleZoneForCountry(lead.country);
+}
+
+const callWindow = (s: CallGuardSettings) => ({ sendDays: s.callDays, quietStart: s.callStart, quietEnd: s.callEnd });
+
+export async function checkCall(
+  settings: CallGuardSettings,
+  enrollment: CallGuardEnrollment,
+  lead: CallGuardLead,
+  now: Date = new Date(),
+): Promise<CallGuardResult> {
+  // 1. The AI Sales Rep is on and not paused (same as email: look again soon).
+  if (!settings.enabled || settings.paused) {
+    return { ok: false, retryAt: new Date(now.getTime() + RETRY_DISABLED_MINUTES * MINUTE) };
+  }
+
+  // 2. Calls are switched on and the platform connection is healthy.
+  if (!settings.callsEnabled) return { ok: false, skip: true, reason: 'Calls are switched off' };
+  if (!(await connectionHealthy(enrollment.tenantId))) {
+    return { ok: false, skip: true, reason: 'The AI calling connection is not ready' };
+  }
+
+  // 3. Lead asked not to be contacted at all.
+  if (lead.doNotContact) {
+    return { ok: false, block: 'STOP', reason: 'Lead is marked do not contact', outcome: 'OPTED_OUT' };
+  }
+
+  // 4. A usable phone number (phone, then mobileNo), normalised with the lead's country.
+  const phone = leadCallNumber(lead);
+  if (!phone) {
+    const hasRaw = Boolean((lead.phone || '').trim() || (lead.mobileNo || '').trim());
+    return { ok: false, skip: true, reason: hasRaw ? 'The phone number cannot be dialled (check its country code)' : 'Lead has no phone number' };
+  }
+
+  // 5. Not on the phone suppression list, not a number already found to be wrong.
+  if (enrollment.phoneBad) return { ok: false, skip: true, reason: 'The phone number was marked wrong' };
+  const suppressed = await prisma.aiRepSuppression.findUnique({
+    where: { tenantId_channel_value: { tenantId: enrollment.tenantId, channel: 'PHONE', value: phone.number } },
+    select: { id: true },
+  });
+  if (suppressed) return { ok: false, skip: true, reason: 'The phone number is on the do-not-call list' };
+
+  // 6. A known timezone: without a local time the call is skipped.
+  const timeZone = callTimeZone(lead);
+  if (!timeZone) return { ok: false, skip: true, reason: 'The lead has no known timezone or single-timezone country' };
+
+  // 7. Attempts so far.
+  if ((enrollment.callAttempts ?? 0) >= settings.maxCallAttempts) {
+    return { ok: false, skip: true, reason: `Reached the maximum of ${settings.maxCallAttempts} call attempts` };
+  }
+
+  // 8. Calling hours and days in the lead's local time.
+  if (!inWindow(callWindow(settings), timeZone, now)) {
+    return { ok: false, retryAt: nextWindowStart(callWindow(settings), timeZone, now) };
+  }
+
+  // 9. Minimum gap since the last call to this lead (one working day).
+  const last = await prisma.aiRepCall.findFirst({
+    // A failed or cancelled call never reached the lead, so it does not start a gap (a failed call is retried after 30 minutes).
+    where: { tenantId: enrollment.tenantId, leadId: lead.id, status: { notIn: ['FAILED', 'CANCELLED'] } },
+    orderBy: { startedAt: 'desc' },
+    select: { startedAt: true },
+  });
+  if (last) {
+    const earliest = addWorkingDays(last.startedAt, MIN_CALL_GAP_WORKING_DAYS, { sendDays: settings.callDays }, timeZone);
+    if (now.getTime() < earliest.getTime()) {
+      const retryAt = inWindow(callWindow(settings), timeZone, earliest)
+        ? earliest
+        : nextWindowStart(callWindow(settings), timeZone, earliest);
+      return { ok: false, retryAt };
+    }
+  }
+
+  // 10. Per-tenant daily maximum. Counted only when a call is about to be placed.
+  const scope = `ai-rep:${enrollment.tenantId}`;
+  if (settings.consumeTenantLimit === false) {
+    if ((await readUsage('calls', scope)) >= settings.maxCallsPerDay) {
+      return { ok: false, retryAt: nextWindowStart(callWindow(settings), timeZone, now) };
+    }
+    return { ok: true, to: phone.number, timeZone };
+  }
+  try {
+    await consumeLimit('calls', scope, settings.maxCallsPerDay);
+  } catch (error) {
+    if (error instanceof TooManyRequestsError || (error as { statusCode?: number })?.statusCode === 429) {
+      return { ok: false, retryAt: nextWindowStart(callWindow(settings), timeZone, now) };
+    }
+    throw error;
+  }
+  return { ok: true, to: phone.number, timeZone };
+}
+
+/** Gives back a call slot that was counted by checkCall but never used (the platform refused or failed). */
+export async function releaseCallSlot(tenantId: string): Promise<void> {
+  try {
+    await recordUsage('calls', `ai-rep:${tenantId}`, -1);
+  } catch (error) {
+    logger.warn('[AI Rep] could not release call slot', { error: (error as Error).message });
+  }
+}
+
+export const aiRepGuard = { check, checkCall };

@@ -30,6 +30,7 @@ d('CH QA round 2', () => {
   const meta = require('../../src/modules/ai-rep/messaging/meta-connection');
   const conn = require('../../src/modules/ai-rep/messaging/messaging-connection');
   const prov = require('../../src/modules/ai-rep/voice/voice-provisioning');
+  const msgs = require('../../src/modules/ai-rep/ai-rep.messages');
   const { metaSignature, classifyMetaError } = require('../../src/modules/ai-rep/messaging/meta-whatsapp');
   const { sendGuarded, wentOut } = require('../../src/modules/ai-rep/messaging/messaging-send');
   const { reconcileUnknownMessages } = require('../../src/modules/ai-rep/messaging/messaging-health');
@@ -291,7 +292,7 @@ d('CH QA round 2', () => {
   });
 
   // =============================================================================================================
-  describe('webhook: businesses not on Meta, removed connections, refused signatures', () => {
+  describe('webhook: businesses not on Meta, removed connections, unsigned requests', () => {
     it('a business not on Meta: a correctly signed payload gets 200 and is ignored; a removed connection gets 403', async () => {
       const s = await seed({ twilio: true });
       await meta.setWhatsAppProvider(s.id, 'TWILIO');
@@ -316,29 +317,321 @@ d('CH QA round 2', () => {
       await post(body(change(s, { statuses: [{ id: sid, status: 'failed', recipient_id: s.leadPhone.replace('+', ''), errors: [{ code: 131026 }] }] })));
       expect((await prisma.aiRepMessage.findFirst({ where: { tenantId: s.id, providerSid: sid } })).status).toBe('FAILED');
     });
-    it('the refused-signature note is written for the right number only, at most once per 10 minutes, and the answer is the same for a number that does not exist', async () => {
+    it('CH-R2-BUG-1 (fixed): an unsigned or wrongly signed request changes nothing for any business and gets the same 403 whatever the number', async () => {
+      const victims = [await seed(), await seed(), await seed()];
+      const before = await Promise.all(victims.map((v) => prisma.aiRepMetaConnection.findUnique({ where: { tenantId: v.id } })));
+      const entries = victims.map((v) => change(v, { messages: [textMsg(v, 'x')] }));
+      const unsigned = await post(body(...entries), { secret: null });
+      const wrong = await post(body(...entries), { header: metaSignature('wrong', Buffer.from('x')) });
+      const garbage = await post(body(...entries), { header: 'sha256=zz' });
+      const ghost = await post(body(change({ ...victims[0], phone: '99999999999', waba: '5' } as S, { messages: [textMsg(victims[0], 'x')] })), { secret: null });
+      expect([unsigned.status, wrong.status, garbage.status]).toEqual([403, 403, 403]);
+      expect(ghost).toEqual(unsigned);
+      await settle();
+      const after = await Promise.all(victims.map((v) => prisma.aiRepMetaConnection.findUnique({ where: { tenantId: v.id } })));
+      expect(after).toEqual(before); // not one column, not updatedAt
+      for (const v of victims) expect((await meta.getMetaStatus(v.id)).signatureProblem).toBe(false);
+    });
+  });
+
+  // =============================================================================================================
+  describe('round 3: the derived "cannot verify" warning', () => {
+    const metaSend = (s: S, minutesAgo: number, o: { provider?: string; sid?: string | null } = {}) =>
+      prisma.aiRepMessage.create({
+        data: {
+          tenantId: s.id, leadId: s.lead.id, channel: 'WHATSAPP', direction: 'OUTBOUND', kind: 'PLAN', body: 'x', status: 'SENT',
+          providerSid: o.sid === undefined ? wamid() : o.sid, provider: o.provider ?? 'META', idempotencyKey: `k-${randomUUID()}`, fromNumber: s.display, toNumber: s.leadPhone,
+          createdAt: new Date(Date.now() - minutesAgo * 60_000),
+        },
+      });
+    const problem = async (s: S) => (await meta.getMetaStatus(s.id)).signatureProblem;
+    const stamp = async (s: S) => (await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: s.id } })).lastVerifiedWebhookAt as Date | null;
+
+    it('a business that never sent through Meta has no warning, with or without webhooks', async () => {
+      const s = await seed();
+      expect(await problem(s)).toBe(false);
+      await post(body(change(s, { messages: [textMsg(s, 'hi')] })));
+      await settle();
+      expect(await problem(s)).toBe(false);
+    });
+    it('boundary: a Meta send 119 minutes old gives no warning, 121 minutes old does; only sent (has an id), only Meta rows count', async () => {
+      const young = await seed();
+      await metaSend(young, 119);
+      expect(await problem(young)).toBe(false);
+      const old = await seed();
+      await metaSend(old, 121);
+      expect(await problem(old)).toBe(true);
+      const noId = await seed();
+      await metaSend(noId, 600, { sid: null });
+      expect(await problem(noId)).toBe(false); // an attempt with no provider id may never have left
+      const twilioRow = await seed();
+      await metaSend(twilioRow, 600, { provider: 'TWILIO' });
+      expect(await problem(twilioRow)).toBe(false);
+      const inbound = await seed();
+      await prisma.aiRepMessage.create({ data: { tenantId: inbound.id, leadId: inbound.lead.id, channel: 'WHATSAPP', direction: 'INBOUND', sentBy: 'LEAD', body: 'x', status: 'RECEIVED', providerSid: wamid(), provider: 'META', fromNumber: inbound.leadPhone, toNumber: inbound.display, createdAt: new Date(Date.now() - 600 * 60_000) } });
+      expect(await problem(inbound)).toBe(false);
+    });
+    it('one business\'s old sends never raise another business\'s warning; a signed webhook clears it for that number only', async () => {
       const a = await seed();
       const b = await seed();
-      const bad = metaSignature('wrong', Buffer.from('x'));
-      const r1 = await post(body(change(a, { messages: [textMsg(a, 'x')] })), { header: bad });
-      const none = { ...a, phone: '99999999999', waba: '5' };
-      const r2 = await post(body(change(none, { messages: [textMsg(a, 'x')] })), { header: bad });
-      expect(r1).toEqual(r2); // no oracle about which phone number ids exist
-      for (let i = 0; i < 5; i++) await post(body(change(a, { messages: [textMsg(a, `x${i}`)] })), { header: bad });
-      const row = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: a.id } });
-      expect(row.signatureRefusedCount).toBe(1);
-      expect((await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: b.id } })).signatureRefusedAt).toBeNull();
-      // a good signature clears it
-      await post(body(change(a, { messages: [textMsg(a, 'good')] })));
+      await metaSend(a, 300);
+      expect(await problem(a)).toBe(true);
+      expect(await problem(b)).toBe(false);
+      await post(body(change(a, { statuses: [{ id: wamid(), status: 'delivered', recipient_id: a.leadPhone.replace('+', '') }] })));
       await settle();
-      expect((await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: a.id } })).signatureRefusedAt).toBeNull();
+      expect(await problem(a)).toBe(false);
+      expect((await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: b.id } })).lastVerifiedWebhookAt).toBeNull();
     });
-    it('CH-R2-BUG-1: anybody on the internet can put a "cannot verify your Meta webhooks" warning on a business, for every phone number id they can name, with one unsigned request', async () => {
-      const victims = [await seed(), await seed(), await seed()];
-      const entries = victims.map((v) => change(v, { messages: [textMsg(v, 'x')] }));
-      const r = await post(body(...entries), { secret: null });
-      expect(r.status).toBe(403);
-      for (const v of victims) expect((await meta.getMetaStatus(v.id)).signatureProblem).toBe(false);
+    it('a newer old send brings the warning back after a webhook: the webhook must be newer than the last send older than 2 hours', async () => {
+      const s = await seed();
+      await metaSend(s, 400);
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: new Date(Date.now() - 500 * 60_000) } });
+      expect(await problem(s)).toBe(true); // webhook older than the send
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: new Date(Date.now() - 300 * 60_000) } });
+      expect(await problem(s)).toBe(false);
+      await metaSend(s, 130); // sent after that webhook, and older than 2 hours now
+      expect(await problem(s)).toBe(true);
+    });
+    it('nobody without the right secret can set or clear it: unsigned, wrongly signed, another business\'s secret, a mixed payload', async () => {
+      const a = await seed();
+      const b = await seed();
+      await meta.saveMetaConnection(b.id, { appSecret: 'qaOtherSecretB0123456789abc' });
+      await metaSend(a, 300);
+      expect(await problem(a)).toBe(true);
+      const t0 = await stamp(a);
+      expect(t0).toBeNull();
+      const pl = body(change(a, { messages: [textMsg(a, 'x')] }));
+      expect((await post(pl, { secret: null })).status).toBe(403);
+      expect((await post(pl, { header: metaSignature('wrong', Buffer.from(JSON.stringify(pl))) })).status).toBe(403);
+      expect((await post(pl, { secret: 'qaOtherSecretB0123456789abc' })).status).toBe(403); // B's secret on A's number
+      await settle();
+      expect(await stamp(a)).toBeNull();
+      expect(await problem(a)).toBe(true);
+      // one payload naming both, signed with B's secret: B is verified, A is not, and A's message is not processed
+      const mixed = body(change(a, { messages: [textMsg(a, 'sneaky')] }), change(b, { messages: [textMsg(b, 'hello')] }));
+      const r = await post(mixed, { secret: 'qaOtherSecretB0123456789abc' });
+      await settle();
+      expect(r.status).toBe(200);
+      expect(await stamp(a)).toBeNull();
+      expect(await stamp(b)).not.toBeNull();
+      expect(await prisma.aiRepMessage.count({ where: { tenantId: a.id, direction: 'INBOUND', body: 'sneaky' } })).toBe(0);
+      expect(await problem(a)).toBe(true);
+    });
+    it('the stamp is written at most once every 5 minutes per number, and again after 5 minutes', async () => {
+      const s = await seed();
+      await post(body(change(s, { messages: [textMsg(s, 'one')] })));
+      await settle();
+      const t1 = await stamp(s);
+      expect(t1).not.toBeNull();
+      for (let i = 0; i < 4; i++) await post(body(change(s, { messages: [textMsg(s, `again${i}`)] })));
+      await settle();
+      expect((await stamp(s))!.getTime()).toBe(t1!.getTime());
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: new Date(Date.now() - 6 * 60_000) } });
+      await post(body(change(s, { messages: [textMsg(s, 'later')] })));
+      await settle();
+      expect((await stamp(s))!.getTime()).toBeGreaterThan(Date.now() - 60_000);
+      // 4 minutes old: left alone
+      const four = new Date(Date.now() - 4 * 60_000);
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: four } });
+      await post(body(change(s, { messages: [textMsg(s, 'soon')] })));
+      await settle();
+      expect((await stamp(s))!.getTime()).toBe(four.getTime());
+    });
+    it('a signed webhook for a business that switched to Twilio still stamps (a fact about the signature) and the stamp is only about verified requests', async () => {
+      const s = await seed({ twilio: true });
+      await meta.setWhatsAppProvider(s.id, 'TWILIO');
+      await post(body(change(s, { messages: [textMsg(s, 'hello')] })), { secret: null });
+      await settle();
+      expect(await stamp(s)).toBeNull();
+      await post(body(change(s, { messages: [textMsg(s, 'hello')] })));
+      await settle();
+      expect(await stamp(s)).not.toBeNull();
+    });
+    it('a different phone number id: WhatsApp goes off, the stamp restarts; the same id with a new token changes neither', async () => {
+      const s = await seed();
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: new Date() } });
+      await prisma.aiRepSettings.update({ where: { tenantId: s.id }, data: { whatsappEnabled: true, smsEnabled: true } });
+      handler = phonesFor(s.phone, s.display);
+      const same = await meta.saveMetaConnection(s.id, { accessToken: `${TOKEN}2` });
+      expect(same.whatsappSwitchedOff).toBe(false);
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: s.id } })).whatsappEnabled).toBe(true);
+      expect(await stamp(s)).not.toBeNull();
+      const newPhone = `8499${String(++seq).padStart(6, '0')}`;
+      handler = phonesFor(newPhone, '+14165591999');
+      const changed = await meta.saveMetaConnection(s.id, { phoneNumberId: newPhone });
+      expect(changed.whatsappSwitchedOff).toBe(true);
+      const st = await prisma.aiRepSettings.findUnique({ where: { tenantId: s.id } });
+      expect([st.whatsappEnabled, st.smsEnabled]).toEqual([false, true]);
+      expect(await stamp(s)).toBeNull();
+    });
+    it('a different phone number id on a business whose WhatsApp was already off reports nothing switched off; a failed check (bad token) changes nothing', async () => {
+      const s = await seed();
+      await prisma.aiRepSettings.update({ where: { tenantId: s.id }, data: { whatsappEnabled: false } });
+      const newPhone = `8498${String(++seq).padStart(6, '0')}`;
+      handler = () => ({ status: 401, body: { error: { code: 190, message: 'bad token' } } });
+      await expect(meta.saveMetaConnection(s.id, { phoneNumberId: newPhone })).rejects.toThrow();
+      expect((await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: s.id } })).phoneNumberId).toBe(s.phone);
+      handler = phonesFor(newPhone, '+14165591998');
+      expect((await meta.saveMetaConnection(s.id, { phoneNumberId: newPhone })).whatsappSwitchedOff).toBe(false);
+    });
+    it('CH-R3-BUG-2 (low): after a number change the warning appears at once for a number that has never sent, because the old number\'s sends are still counted', async () => {
+      const s = await seed();
+      await metaSend(s, 300);
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: s.id }, data: { lastVerifiedWebhookAt: new Date() } });
+      expect(await problem(s)).toBe(false);
+      const newPhone = `8497${String(++seq).padStart(6, '0')}`;
+      handler = phonesFor(newPhone, '+14165591997');
+      await meta.saveMetaConnection(s.id, { phoneNumberId: newPhone });
+      // The new number has sent nothing and WhatsApp is off: there is nothing it could fail to verify.
+      expect(await problem(s)).toBe(false);
+    });
+  });
+
+  // =============================================================================================================
+  describe('round 3: a business that switched to Twilio keeps honouring opt-outs and statuses from its old Meta number, and nothing else', () => {
+    const suppressed = (s: S) => prisma.aiRepSuppression.count({ where: { tenantId: s.id, channel: 'WHATSAPP', value: s.leadPhone } });
+    it('STOP is honoured, START is handled like on the active provider, every other inbound message is dropped without any trace', async () => {
+      const s = await seed({ twilio: true });
+      await meta.setWhatsAppProvider(s.id, 'TWILIO');
+      const inbound = () => prisma.aiRepMessage.count({ where: { tenantId: s.id, direction: 'INBOUND' } });
+      for (const text of ['hello', 'yes please call me', 'please do not stop the delivery', 'STOP now', 'i want to cancel my order']) await post(body(change(s, { messages: [textMsg(s, text)] })));
+      await settle();
+      expect(await inbound()).toBe(0);
+      expect(await suppressed(s)).toBe(0);
+      expect((await prisma.lead.findUnique({ where: { id: s.lead.id } })).doNotContact).toBeFalsy();
+      await post(body(change(s, { messages: [textMsg(s, ' Stop. ')] })));
+      await settle();
+      expect(await suppressed(s)).toBe(1);
+      const outBefore = await prisma.aiRepMessage.count({ where: { tenantId: s.id, direction: 'OUTBOUND' } });
+      await post(body(change(s, { messages: [textMsg(s, 'START')] })));
+      await settle();
+      expect(await suppressed(s)).toBe(1); // by design START only lifts an SMS opt-out; a WhatsApp opt-out stays (same as on Twilio and on Meta while active)
+      expect(await prisma.aiRepMessage.count({ where: { tenantId: s.id, direction: 'INBOUND', body: { in: [' Stop. ', 'START'] } } })).toBe(2); // the keywords themselves are recorded
+      const smsSupp = await prisma.aiRepSuppression.count({ where: { tenantId: s.id, channel: 'SMS' } });
+      expect(smsSupp).toBe(0);
+      expect(twilioCalls).toHaveLength(0); // nothing was sent through Twilio on behalf of the old number
+      expect(await prisma.aiRepMessage.count({ where: { tenantId: s.id, direction: 'OUTBOUND' } })).toBe(outBefore);
+    });
+    it('a STOP for another tenant\'s lead number sent to this number stays inside this tenant', async () => {
+      const a = await seed({ twilio: true });
+      const b = await seed();
+      await meta.setWhatsAppProvider(a.id, 'TWILIO');
+      await post(body(change(a, { messages: [{ ...textMsg(a, 'STOP'), from: b.leadPhone.replace('+', '') }] })));
+      await settle();
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: b.id } })).toBe(0);
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: a.id, value: b.leadPhone } })).toBe(1);
+    });
+    it('statuses: a Meta row is updated; a Twilio row with the same id is not; a send with a lost answer is not adopted; a failure code of a Meta row still reaches the stop list', async () => {
+      const s = await seed({ twilio: true });
+      const mk = (o: any) => prisma.aiRepMessage.create({ data: { tenantId: s.id, leadId: s.lead.id, channel: 'WHATSAPP', direction: 'OUTBOUND', kind: 'PLAN', body: 'x', status: 'SENT', fromNumber: s.display, toNumber: s.leadPhone, idempotencyKey: `k-${randomUUID()}`, ...o } });
+      const metaSid = wamid();
+      const twilioSid = wamid();
+      await mk({ providerSid: metaSid, provider: 'META' });
+      await mk({ providerSid: twilioSid, provider: 'TWILIO' });
+      const lost = await mk({ providerSid: null, provider: 'META', status: 'ATTEMPTING', startUnconfirmed: true });
+      await meta.setWhatsAppProvider(s.id, 'TWILIO');
+      const st = (sid: string) => ({ id: sid, status: 'delivered', recipient_id: s.leadPhone.replace('+', '') });
+      await post(body(change(s, { statuses: [st(metaSid), st(twilioSid), { ...st(wamid()) }] })));
+      await settle();
+      expect((await prisma.aiRepMessage.findFirst({ where: { tenantId: s.id, providerSid: metaSid } })).status).toBe('DELIVERED');
+      expect((await prisma.aiRepMessage.findFirst({ where: { tenantId: s.id, providerSid: twilioSid } })).status).toBe('SENT');
+      const l = await prisma.aiRepMessage.findUnique({ where: { id: lost.id } });
+      expect(l.providerSid).toBeNull();
+      const sid2 = wamid();
+      await mk({ providerSid: sid2, provider: 'META' });
+      await post(body(change(s, { statuses: [{ id: sid2, status: 'failed', recipient_id: s.leadPhone.replace('+', ''), errors: [{ code: 131050 }] }] })));
+      await settle();
+      expect((await prisma.aiRepMessage.findFirst({ where: { tenantId: s.id, providerSid: sid2 } })).status).toBe('FAILED');
+      expect(await suppressed(s)).toBe(1);
+    });
+  });
+
+  // =============================================================================================================
+  describe('round 3: one active template per provider, purpose and language', () => {
+    const mkT = (tenantId: string, o: any = {}) =>
+      prisma.aiRepWhatsAppTemplate.create({ data: { tenantId, purpose: 'INTRO', name: 'n', contentSid: `HX${randomUUID().replace(/-/g, '')}`, language: 'en', variables: [], active: false, provider: 'TWILIO', ...o } });
+    const activeOf = async (tenantId: string) => (await prisma.aiRepWhatsAppTemplate.findMany({ where: { tenantId, active: true } })).map((t: any) => t.id).sort();
+    it('switching one on switches the others of the same provider, purpose and language off, and nothing else', async () => {
+      const s = await seed();
+      const other = await seed();
+      const a = await mkT(s.id, { active: true });
+      const b = await mkT(s.id);
+      const fr = await mkT(s.id, { language: 'fr', active: true });
+      const missed = await mkT(s.id, { purpose: 'MISSED_CALL', active: true });
+      const metaT = await mkT(s.id, { provider: 'META', providerStatus: 'APPROVED', variableCount: 0, active: true });
+      const foreign = await mkT(other.id, { active: true });
+      await msgs.updateTemplate(s.id, b.id, { active: true });
+      expect(await activeOf(s.id)).toEqual([b.id, fr.id, missed.id, metaT.id].sort());
+      expect(await activeOf(other.id)).toEqual([foreign.id]);
+      expect((await prisma.aiRepWhatsAppTemplate.findUnique({ where: { id: a.id } })).active).toBe(false);
+      await msgs.updateTemplate(s.id, a.id, { active: true });
+      expect(await activeOf(s.id)).toEqual([a.id, fr.id, missed.id, metaT.id].sort());
+    });
+    it('changing the purpose or language of an active template onto an occupied slot also leaves one; switching one off switches none on; a tenant cannot touch another tenant\'s', async () => {
+      const s = await seed();
+      const other = await seed();
+      const intro = await mkT(s.id, { active: true });
+      const missed = await mkT(s.id, { purpose: 'MISSED_CALL', active: true });
+      await msgs.updateTemplate(s.id, missed.id, { purpose: 'INTRO' });
+      expect(await activeOf(s.id)).toEqual([missed.id]);
+      await msgs.updateTemplate(s.id, missed.id, { active: false });
+      expect(await activeOf(s.id)).toEqual([]);
+      await expect(msgs.updateTemplate(other.id, intro.id, { active: true })).rejects.toThrow();
+      const fr = await mkT(s.id, { language: 'fr', active: true });
+      await msgs.updateTemplate(s.id, intro.id, { active: true });
+      await msgs.updateTemplate(s.id, fr.id, { language: 'en' });
+      expect(await activeOf(s.id)).toEqual([fr.id]);
+    });
+    it('six switches at once for one business leave exactly one active; two businesses switching at once do not touch each other', async () => {
+      const s = await seed();
+      const t = await Promise.all([1, 2, 3, 4, 5, 6].map(() => mkT(s.id)));
+      await Promise.all(t.map((x: any) => msgs.updateTemplate(s.id, x.id, { active: true })));
+      expect(await activeOf(s.id)).toHaveLength(1);
+      const o = await seed();
+      const ot = await Promise.all([1, 2, 3].map(() => mkT(o.id)));
+      const st = await Promise.all([1, 2, 3].map(() => mkT(s.id)));
+      await Promise.all([...ot.map((x: any) => msgs.updateTemplate(o.id, x.id, { active: true })), ...st.map((x: any) => msgs.updateTemplate(s.id, x.id, { active: true }))]);
+      expect(await activeOf(o.id)).toHaveLength(1);
+      expect(await activeOf(s.id)).toHaveLength(1);
+    });
+    it('CH-R3-BUG-1 (low): creating a template that is switched on (the default) leaves two active for the same purpose and language', async () => {
+      const s = await seed();
+      await msgs.createTemplate(s.id, { purpose: 'INTRO', name: 'first', contentSid: `HX${randomUUID().replace(/-/g, '')}` });
+      await msgs.createTemplate(s.id, { purpose: 'INTRO', name: 'second', contentSid: `HX${randomUUID().replace(/-/g, '')}` });
+      expect(await activeOf(s.id)).toHaveLength(1);
+    });
+  });
+
+  // =============================================================================================================
+  describe('round 3: clearing a sender and switching its channel off is one change', () => {
+    it('when the switch-off cannot be written, the sender is not cleared either (and the other way round)', async () => {
+      const s = await seed({ twilio: true });
+      await prisma.aiRepSettings.update({ where: { tenantId: s.id }, data: { smsEnabled: true } });
+      const fn = `qa_r3_block_${s.id.replace(/-/g, '')}`;
+      await prisma.$executeRawUnsafe(`CREATE FUNCTION ${fn}() RETURNS trigger AS $$ BEGIN IF NEW."smsEnabled" = false AND OLD."smsEnabled" = true THEN RAISE EXCEPTION 'qa block'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+      await prisma.$executeRawUnsafe(`CREATE TRIGGER ${fn} BEFORE UPDATE ON "AiRepSettings" FOR EACH ROW WHEN (NEW."tenantId" = '${s.id}') EXECUTE FUNCTION ${fn}()`);
+      try {
+        const before = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId: s.id } });
+        await expect(conn.saveMessagingConnection(s.id, { smsFrom: null })).rejects.toThrow();
+        const after = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId: s.id } });
+        expect(after.smsFrom).toBe(before.smsFrom);
+        expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: s.id } })).smsEnabled).toBe(true);
+      } finally {
+        await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${fn} ON "AiRepSettings"`);
+        await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${fn}()`);
+      }
+      await conn.saveMessagingConnection(s.id, { smsFrom: null });
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: s.id } })).smsEnabled).toBe(false);
+    });
+    it('parallel: clearing the SMS sender while switching SMS on never ends with a cleared sender and SMS on', async () => {
+      for (let i = 0; i < 6; i++) {
+        const s = await seed({ twilio: true });
+        await prisma.aiRepSettings.update({ where: { tenantId: s.id }, data: { smsEnabled: false } });
+        await Promise.allSettled([conn.saveMessagingConnection(s.id, { smsFrom: null }), prisma.aiRepSettings.update({ where: { tenantId: s.id }, data: { smsEnabled: true } })]);
+        const c = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId: s.id } });
+        const st = await prisma.aiRepSettings.findUnique({ where: { tenantId: s.id } });
+        if (!c.smsFrom && !c.messagingServiceSid) expect(st.smsEnabled).toBe(false);
+      }
     });
   });
 
@@ -398,9 +691,12 @@ d('CH QA round 2', () => {
       return { h, rotations: () => rotations };
     };
     const puts = () => calls.filter((c) => c.method === 'PUT' && /\/tenants\/[^/]+$/.test(c.path));
+    /** Round 3: an automatic new key is only asked for when this CRM has the marker that it once received keys for the business. */
+    const mark = (t: string) => prisma.aiRepSettings.upsert({ where: { tenantId: t }, create: { tenantId: t, callingProvisionedAt: new Date() }, update: { callingProvisionedAt: new Date() } });
 
     it('lost keys: with nothing stored, one automatic new key is asked for, once; with a connection stored, a null answer never rotates', async () => {
       const t = await tenant();
+      await mark(t);
       const p = lost();
       handler = p.h;
       await prov.turnOnCalling(t);
@@ -413,8 +709,24 @@ d('CH QA round 2', () => {
       expect(p.rotations()).toBe(1);
       expect(decryptSecret((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: t } })).apiKeyEncrypted)).toBe('key-1');
     });
+    it('round 3: a business that never had keys here (no marker) is refused with RECONNECT_NEEDED and no rotate request is ever sent; the marker is written when keys arrive', async () => {
+      const t = await tenant();
+      const p = lost();
+      handler = p.h;
+      const err: any = await prov.turnOnCalling(t).catch((e: any) => e);
+      expect(err.code ?? err.errorCode ?? err.message).toMatch(/RECONNECT_NEEDED/);
+      expect(puts().every((c) => !c.body.rotate)).toBe(true);
+      expect(p.rotations()).toBe(0);
+      expect(await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: t } })).toBeNull();
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: t } }))?.callingProvisionedAt ?? null).toBeNull();
+      // Reconnect (an explicit rotate) works, stores the keys and writes the marker; a later loss may then re-issue automatically
+      await prov.turnOnCalling(t, { rotate: true });
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: t } })).callingProvisionedAt).not.toBeNull();
+      expect(p.rotations()).toBe(1);
+    });
     it('cannot loop: a platform that never returns keys, even on rotate, ends after exactly two requests with an error and stores nothing', async () => {
       const t = await tenant();
+      await mark(t);
       handler = (c) => (c.method === 'PUT' ? { status: 200, body: { agentId: 'agent-1', apiKey: null, webhookSecret: null } } : { status: 200, body: {} });
       await expect(prov.turnOnCalling(t)).rejects.toThrow();
       expect(puts()).toHaveLength(2);
@@ -422,6 +734,7 @@ d('CH QA round 2', () => {
     });
     it('three concurrent enables on a platform that lost the keys: one rotation, one connection, matching key and secret', async () => {
       const t = await tenant();
+      await mark(t);
       const p = lost();
       handler = p.h;
       const r = await Promise.allSettled([prov.turnOnCalling(t), prov.turnOnCalling(t), prov.turnOnCalling(t)]);
@@ -445,6 +758,7 @@ d('CH QA round 2', () => {
     });
     it('CH-R2-BUG-4: the greeting is cleaned (bidi and zero-width characters too) before it reaches the platform and before it is stored; Reconnect without one keeps the stored greeting', async () => {
       const t = await tenant();
+      await mark(t);
       handler = lost().h;
       const bidi = String.fromCharCode(0x202e);
       const zw = String.fromCharCode(0x200b);
@@ -461,6 +775,7 @@ d('CH QA round 2', () => {
     });
     it('numbers with trailing or leading text are refused, not cleaned (connect number and test call); ordinary formats are accepted', async () => {
       const t = await tenant();
+      await mark(t);
       handler = lost().h;
       await prov.turnOnCalling(t);
       calls.length = 0;

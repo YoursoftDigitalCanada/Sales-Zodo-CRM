@@ -21,6 +21,7 @@ import { toE164 } from './voice/phone';
 import { leadMessageNumbers } from './messaging/messaging-lead';
 import { getMessagingCreds, getMessagingStatus, MessagingChannel, MESSAGING_MAX_FAILURES, verifySendersOwnership } from './messaging/messaging-connection';
 import { suppressNumber } from './messaging/messaging-health';
+import { testMetaConnection, whatsappProviderOf } from './messaging/meta-connection';
 import { sendGuarded, wentOut } from './messaging/messaging-send';
 import { SMS_OPT_OUT_LINE } from './messaging/messaging-keywords';
 import { checkAccount, TwilioError, whatsappWindowOpen } from './messaging/twilio-messaging';
@@ -64,6 +65,8 @@ async function visibleLead(tenantId: string, leadId: string, actor: ServiceActor
 /** Asks the account a cheap question. Never counts against a channel, never returns a secret. */
 export async function testMessagingConnection(tenantId: string): Promise<{ ok: boolean; message: string }> {
   const connection = await getMessagingCreds(tenantId);
+  // A tenant whose WhatsApp runs on its own Meta account and that has no Twilio account: test the Meta connection.
+  if (!connection && (await whatsappProviderOf(tenantId)) === 'META') return testMetaConnection(tenantId);
   if (!connection) return { ok: false, message: 'There is no connection to test. Save the account details first.' };
   try {
     await checkAccount(connection.creds);
@@ -90,10 +93,13 @@ export async function testMessagingConnection(tenantId: string): Promise<{ ok: b
 export async function messagingSummary(tenantId: string) {
   const [settings, status] = await Promise.all([getSettings(tenantId), getMessagingStatus(tenantId)]);
   if (!status.connected) return { connected: false as const, smsEnabled: settings.smsEnabled, whatsappEnabled: settings.whatsappEnabled };
+  const viaMeta = status.whatsappProvider === 'META';
+  const meta = viaMeta ? await prisma.aiRepMetaConnection.findUnique({ where: { tenantId }, select: { displayNumber: true } }) : null;
   return {
     connected: true as const,
     smsFrom: status.smsFrom,
-    whatsappFrom: status.whatsappFrom,
+    whatsappFrom: viaMeta ? meta?.displayNumber ?? null : status.whatsappFrom,
+    whatsappProvider: status.whatsappProvider,
     smsEnabled: settings.smsEnabled,
     whatsappEnabled: settings.whatsappEnabled,
     smsPaused: status.sms.paused,
@@ -104,7 +110,11 @@ export async function messagingSummary(tenantId: string) {
 
 // ── Templates ───────────────────────────────────────────────────────────────────
 
-const templateOut = (t: { id: string; purpose: string; name: string; contentSid: string; language: string; variables: unknown; preview: string | null; active: boolean; createdAt: Date; updatedAt: Date }) => ({
+const templateOut = (t: { id: string; purpose: string; name: string; contentSid: string; language: string; variables: unknown; preview: string | null; active: boolean; createdAt: Date; updatedAt: Date; provider?: string; providerStatus?: string | null; variableCount?: number | null; syncedAt?: Date | null }) => ({
+  provider: t.provider === 'META' ? 'META' : 'TWILIO',
+  providerStatus: t.providerStatus ?? null,
+  variableCount: t.variableCount ?? null,
+  syncedAt: t.syncedAt ?? null,
   id: t.id,
   purpose: t.purpose,
   name: t.name,
@@ -166,6 +176,13 @@ export async function updateTemplate(tenantId: string, id: string, input: Templa
   const variables = input.variables ?? templateOut(existing).variables;
   const preview = input.preview === undefined ? existing.preview : input.preview;
   checkTemplate({ variables, preview });
+  // A Meta template can only be switched on while Meta lists it as approved, and needs a purpose the plan understands.
+  if (existing.provider === 'META' && (input.active ?? existing.active)) {
+    if (existing.providerStatus !== 'APPROVED') throw new BadRequestError('active: this template is not approved by Meta (sync the templates to refresh its status)');
+    const purpose = input.purpose ?? existing.purpose;
+    if (!(TEMPLATE_PURPOSES as readonly string[]).includes(purpose)) throw new BadRequestError('purpose: choose what this template is for before switching it on');
+    if (variables.length !== (existing.variableCount ?? variables.length)) throw new BadRequestError(`variables: this template has ${existing.variableCount} placeholder${existing.variableCount === 1 ? '' : 's'}, so it needs that many variables`);
+  }
   try {
     await prisma.aiRepWhatsAppTemplate.updateMany({
       where: { id, tenantId },

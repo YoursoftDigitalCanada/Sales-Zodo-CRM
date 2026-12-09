@@ -60,6 +60,8 @@ export async function cleanTenants(prisma: any, tenants: string[]): Promise<void
     await prisma.aiRepCall.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepEnrollment.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepMessagingConnection.deleteMany({ where: { tenantId: t } });
+    await prisma.aiRepMetaConnection.deleteMany({ where: { tenantId: t } });
+    await prisma.aiRepVoiceConnection.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepSettings.deleteMany({ where: { tenantId: t } });
     await prisma.communicationLog.deleteMany({ where: { tenantId: t } });
     await prisma.leadActivity.deleteMany({ where: { lead: { tenantId: t } } });

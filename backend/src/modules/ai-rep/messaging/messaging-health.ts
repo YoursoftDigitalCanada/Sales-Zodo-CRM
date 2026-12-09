@@ -6,6 +6,8 @@
 import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
 import { classifyDeliveryError, checkAccount, findRecentMessages, TwilioError } from './twilio-messaging';
+import { META_BAD_NUMBER_CODES, classifyMetaDeliveryError, findWabaPhoneNumber } from './meta-whatsapp';
+import { getMetaCreds, whatsappProviderOf } from './meta-connection';
 import {
   claimMessagingNotice,
   getMessagingCreds,
@@ -82,15 +84,18 @@ export async function handleDeliveryFailure(
   row: { tenantId: string; channel: string; toNumber: string },
   errorCode: number | undefined,
   now: Date = new Date(),
+  provider: 'TWILIO' | 'META' = 'TWILIO',
 ): Promise<void> {
   const channel = row.channel as MessagingChannel;
-  const { kind } = classifyDeliveryError(errorCode);
+  const meta = provider === 'META';
+  const { kind } = meta ? classifyMetaDeliveryError(errorCode) : classifyDeliveryError(errorCode);
+  const source = meta ? 'meta' : 'twilio';
   if (kind === 'ACCOUNT') {
     await handleAccountError(row.tenantId, channel, `Delivery failed with error ${errorCode}`, now);
   } else if (kind === 'OPT_OUT') {
-    await suppressNumber(row.tenantId, channel, row.toNumber, 'OPT_OUT', 'twilio:21610');
-  } else if (kind === 'NUMBER' && numberIsBad(errorCode)) {
-    await suppressNumber(row.tenantId, channel, row.toNumber, 'WRONG_NUMBER', `twilio:${errorCode}`);
+    await suppressNumber(row.tenantId, channel, row.toNumber, 'OPT_OUT', meta ? `meta:${errorCode ?? 131050}` : 'twilio:21610');
+  } else if (kind === 'NUMBER' && (meta ? errorCode !== undefined && META_BAD_NUMBER_CODES.has(errorCode) : numberIsBad(errorCode))) {
+    await suppressNumber(row.tenantId, channel, row.toNumber, 'WRONG_NUMBER', `${source}:${errorCode}`);
   }
 }
 
@@ -117,17 +122,30 @@ export async function recoverMessagingChannels(now: Date = new Date(), limit = B
       data: { lastHealthCheckAt: now },
     });
     if (claim.count === 0) continue;
-    try {
-      const creds = await getMessagingCreds(row.tenantId);
-      if (!creds) continue;
-      await checkAccount(creds.creds);
-    } catch (error) {
-      logger.info('[AI Rep] messaging account still not answering', { tenantId: row.tenantId, error: (error as Error).message });
-      continue;
-    }
     const channels: MessagingChannel[] = [];
-    if (row.smsFailureCount >= MESSAGING_MAX_FAILURES) channels.push('SMS');
-    if (row.whatsappFailureCount >= MESSAGING_MAX_FAILURES) channels.push('WHATSAPP');
+    const viaMeta = (await whatsappProviderOf(row.tenantId)) === 'META';
+    // Each paused channel is tested at the provider that carries it: WhatsApp through Meta asks Meta, the rest asks Twilio.
+    if (row.smsFailureCount >= MESSAGING_MAX_FAILURES || (!viaMeta && row.whatsappFailureCount >= MESSAGING_MAX_FAILURES)) {
+      try {
+        const creds = await getMessagingCreds(row.tenantId);
+        if (creds) {
+          await checkAccount(creds.creds);
+          if (row.smsFailureCount >= MESSAGING_MAX_FAILURES) channels.push('SMS');
+          if (!viaMeta && row.whatsappFailureCount >= MESSAGING_MAX_FAILURES) channels.push('WHATSAPP');
+        }
+      } catch (error) {
+        logger.info('[AI Rep] messaging account still not answering', { tenantId: row.tenantId, error: (error as Error).message });
+      }
+    }
+    if (viaMeta && row.whatsappFailureCount >= MESSAGING_MAX_FAILURES) {
+      try {
+        const meta = await getMetaCreds(row.tenantId);
+        if (meta && (await findWabaPhoneNumber(meta.auth, meta.wabaId, meta.phoneNumberId))) channels.push('WHATSAPP');
+      } catch (error) {
+        logger.info('[AI Rep] Meta WhatsApp account still not answering', { tenantId: row.tenantId, error: (error as Error).message });
+      }
+    }
+    if (!channels.length) continue;
     await prisma.aiRepMessagingConnection.updateMany({
       where: { tenantId: row.tenantId },
       data: {
@@ -176,7 +194,9 @@ export async function reconcileUnknownMessages(now: Date = new Date(), limit = B
         return done.count > 0;
       };
       try {
-        const creds = await getMessagingCreds(row.tenantId);
+        // Meta has no way to look a sent message up: such a row is settled by its status webhook, or closed after an hour.
+        const metaRow = row.channel === 'WHATSAPP' && (await whatsappProviderOf(row.tenantId)) === 'META';
+        const creds = metaRow ? null : await getMessagingCreds(row.tenantId);
         let found: { sid: string; status: string } | null = null;
         if (creds) {
           const matches = await findRecentMessages(creds.creds, { from: row.fromNumber, to: row.toNumber, at: row.createdAt, channel: row.channel as MessagingChannel, body: row.body });

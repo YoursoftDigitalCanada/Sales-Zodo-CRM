@@ -1,0 +1,414 @@
+// One-click AI calling: the CRM sets a business up on the AI agent platform by itself (platform contract:
+// ai-agent-platform/docs/crm-provisioning.md). The platform address and the provisioning secret are operator-level server
+// settings (AI_VOICE_PLATFORM_URL, CRM_PROVISIONING_SECRET): they are never sent to the browser, and with either one
+// missing the feature says "not available on this server yet" while everything else keeps working.
+// All platform calls are server-side through the SSRF-guarded fetch with a whole-response timeout. A platform that is down,
+// slow or answers something that is not JSON changes nothing here. Secrets the platform returns are stored encrypted in the
+// existing voice connection the Phase 2 code already uses; the owner's Twilio token is passed on to the platform and is
+// never stored by the CRM.
+
+import { prisma } from '../../../config/database';
+import { logger } from '../../../common/utils/logger';
+import { BadRequestError, ServiceUnavailableError } from '../../../common/errors/HttpErrors';
+import { decryptSecret, encryptSecret } from '../../../common/utils/secret-crypto';
+import { agentConfig } from '../../ai-agent/agent-config';
+import { cleanProviderText } from '../ai-rep.text';
+import { withTenantLock } from '../ai-rep.lock';
+import { disconnect } from '../ai-rep.calls';
+import { guardedFetch, validVoiceBaseUrl } from './voice-address';
+import { toE164 } from './phone';
+
+export const PLATFORM_TIMEOUT_MS = 20_000;
+export const READINESS_CACHE_MS = 30_000;
+const SID_ACCOUNT = /^AC[0-9a-fA-F]{32}$/;
+const TOKEN = /^[A-Za-z0-9]{16,64}$/;
+
+export interface ProvisioningServer {
+  baseUrl: string;
+  secret: string;
+}
+
+/** The server's platform address and secret, or null when calling is not set up on this server. */
+export function provisioningServer(): ProvisioningServer | null {
+  const baseUrl = (process.env.AI_VOICE_PLATFORM_URL || '').trim().replace(/\/+$/, '');
+  const secret = (process.env.CRM_PROVISIONING_SECRET || '').trim();
+  if (!baseUrl || secret.length < 32 || !validVoiceBaseUrl(baseUrl)) return null;
+  return { baseUrl, secret };
+}
+
+export const NOT_AVAILABLE_MESSAGE = 'AI calling is not available on this server yet. The server operator has to connect it to the AI calling platform first.';
+
+/** Every code the platform can answer with, as a plain sentence that says what to do. */
+const PLATFORM_SENTENCES: Record<string, string> = {
+  UNAUTHORIZED: 'The AI calling platform did not accept this server. The server operator needs to check the provisioning secret.',
+  RATE_LIMITED: 'Too many requests to the AI calling platform. Wait a minute and try again.',
+  TENANT_NOT_FOUND: 'Your business is not set up for AI calling yet. Click "Turn on AI calling" first.',
+  ORGANIZATION_DELETED: 'Your business was removed from the AI calling platform. Contact support to set it up again.',
+  AGENT_MISSING: 'The AI calling agent is missing. Click "Reconnect" to set it up again.',
+  PLAN_LIMIT: 'Your AI calling plan does not include another phone number. Disconnect the current one first, or upgrade the plan.',
+  NO_PHONE_NUMBERS_CONFIGURED: 'No shared phone numbers are available. Connect your own Twilio number instead.',
+  NO_PHONE_NUMBER_AVAILABLE: 'No shared phone number is free. Connect your own Twilio number instead.',
+  PHONE_NUMBER_NOT_ALLOWED: 'That number cannot be used here. Use a number from your own Twilio account.',
+  PHONE_NUMBER_UNAVAILABLE: 'That number is already used by another business on the calling platform. Use a different number.',
+  PHONE_NUMBER_NOT_ON_ACCOUNT: 'That number is not on the Twilio account you entered. Check the number (with its country code) and the account.',
+  PHONE_NUMBER_NOT_VOICE_CAPABLE: 'That number cannot make voice calls (it has no voice capability, or it is attached to a SIP trunk). Use a Twilio number with Voice enabled.',
+  PHONE_NUMBER_ALREADY_ASSIGNED: 'That number is already assigned to another agent. Use a different number.',
+  TELEPHONY_UNAVAILABLE: 'Twilio could not be reached just now, so nothing was changed. Try again in a moment.',
+  TWILIO_CREDENTIALS_INVALID: 'Twilio did not accept that Account SID and Auth Token. Copy them again from the Twilio console (Account info).',
+  TWILIO_ACCOUNT_PROBLEM: 'Your Twilio account has a problem (it may be suspended, closed or out of balance). Fix it in the Twilio console, then connect the number again.',
+  TWILIO_NOT_CONNECTED: 'No Twilio number is connected yet. Connect your Twilio number first.',
+  OWN_TWILIO_IN_USE: 'This business already uses its own Twilio account for calls. Disconnect the number before using another way.',
+  NO_PHONE_NUMBER: 'No phone number is connected yet. Connect your Twilio number first.',
+  DO_NOT_CALL: 'That number is on the do-not-call list, so it cannot be called.',
+  OUTSIDE_CALLING_HOURS: 'It is outside calling hours (08:00 to 20:00 in your business time zone). Try the test call during the day.',
+  BUSY: 'A call is already in progress. Wait for it to finish, then try again.',
+  USAGE_LIMIT: 'The calling minutes of your plan are used up for this period. Upgrade the plan or wait for the next period.',
+  TEST_CALL_LIMIT: 'You have reached the limit of 5 test calls an hour. Try again later.',
+};
+
+/** The platform could not be reached, or answered something that is not an answer: nothing was changed. */
+export class PlatformDown extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PlatformDown';
+  }
+}
+
+/** The platform answered with an error code. */
+export class PlatformRefused extends Error {
+  constructor(
+    message: string,
+    readonly code: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'PlatformRefused';
+  }
+}
+
+const sentenceFor = (code: string, message: string, secrets: string[]): string =>
+  PLATFORM_SENTENCES[code] ?? `The AI calling platform refused the request${code ? ` (${cleanProviderText(code, 40)})` : ''}${message ? `: ${cleanProviderText(message, 160, secrets)}` : ''}.`;
+
+interface PlatformAnswer {
+  status: number;
+  body: Record<string, unknown>;
+}
+
+async function platform(server: ProvisioningServer, method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown, secrets: string[] = []): Promise<PlatformAnswer> {
+  const url = `${server.baseUrl}/api/v1/provisioning/crm${path}`;
+  let res: Response;
+  let text: string;
+  try {
+    res = await guardedFetch(url, {
+      method,
+      redirect: 'manual',
+      headers: { Authorization: `Bearer ${server.secret}`, Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(PLATFORM_TIMEOUT_MS),
+    });
+    text = await res.text();
+  } catch (error) {
+    throw new PlatformDown(`The AI calling platform could not be reached (${(error as Error)?.name === 'TimeoutError' || (error as Error)?.name === 'AbortError' ? 'timed out' : 'network error'}).`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  const obj = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  if (res.status >= 200 && res.status < 300) {
+    if (!obj) throw new PlatformDown('The AI calling platform answered with something that could not be understood.');
+    return { status: res.status, body: obj };
+  }
+  if (res.status >= 500 && res.status !== 503) throw new PlatformDown(`The AI calling platform had an error (${res.status}).`);
+  const code = obj && typeof obj.code === 'string' ? obj.code.toUpperCase() : '';
+  if (!obj && res.status !== 401 && res.status !== 429) throw new PlatformDown(`The AI calling platform answered with something that could not be understood (${res.status}).`);
+  const rawMessage = obj ? (Array.isArray(obj.message) ? obj.message.join('; ') : typeof obj.message === 'string' ? obj.message : '') : '';
+  const effectiveCode = code || (res.status === 401 ? 'UNAUTHORIZED' : res.status === 429 ? 'RATE_LIMITED' : '');
+  if (res.status === 503 && !code) throw new PlatformDown('The AI calling platform is not available right now.');
+  throw new PlatformRefused(sentenceFor(effectiveCode, rawMessage, [server.secret, ...secrets]), effectiveCode, res.status);
+}
+
+/** Platform errors become plain sentences for the owner; a platform that is down is a 503 and changes nothing. */
+function toHttp(error: unknown): never {
+  if (error instanceof PlatformDown) throw new ServiceUnavailableError(`${error.message} Nothing was changed; try again in a moment.`);
+  if (error instanceof PlatformRefused) throw new BadRequestError(error.message, error.code || 'PLATFORM_ERROR');
+  throw error;
+}
+
+function requireServer(): ProvisioningServer {
+  const server = provisioningServer();
+  if (!server) throw new BadRequestError(NOT_AVAILABLE_MESSAGE, 'CALLING_NOT_AVAILABLE');
+  return server;
+}
+
+// ── Readiness (cached briefly) ─────────────────────────────────────────────────
+
+export interface CallingReadiness {
+  canPlaceCalls: boolean;
+  problems: string[];
+  hasOutboundNumber: boolean;
+  /** Masked by the platform (country code and last four digits). */
+  outboundNumber: string | null;
+  plan: string | null;
+  trialEndsAt: string | null;
+  usesOwnTwilio: boolean;
+  twilioAccountSid: string | null;
+  twilioStatus: 'NOT_CONNECTED' | 'ACTIVE' | 'PROBLEM';
+  twilioLastError: string | null;
+  connectionActive: boolean;
+}
+
+const cache = new Map<string, { at: number; value: CallingReadiness | null }>();
+export const clearReadinessCache = (tenantId?: string): void => {
+  if (tenantId) cache.delete(tenantId);
+  else cache.clear();
+};
+
+const maskNumber = (v: unknown): string | null => {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  if (/^\+\d{1,4}\*{2,}\d{4}$/.test(t)) return t;
+  const digits = t.replace(/\D/g, '');
+  return digits.length >= 6 ? `+${digits.slice(0, Math.max(1, digits.length - 10))}${'*'.repeat(6)}${digits.slice(-4)}` : null;
+};
+
+/** The platform's readiness, cleaned: only known fields, bounded text, no provider text shown raw. */
+export function cleanReadiness(raw: unknown): CallingReadiness {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const trial = typeof r.trialEndsAt === 'string' && Number.isFinite(Date.parse(r.trialEndsAt)) ? new Date(r.trialEndsAt).toISOString() : null;
+  const status = r.twilioStatus === 'ACTIVE' || r.twilioStatus === 'PROBLEM' ? r.twilioStatus : 'NOT_CONNECTED';
+  return {
+    canPlaceCalls: r.canPlaceCalls === true,
+    problems: (Array.isArray(r.problems) ? r.problems : []).filter((p): p is string => typeof p === 'string').slice(0, 8).map((p) => cleanProviderText(p, 240)),
+    hasOutboundNumber: r.hasOutboundNumber === true,
+    outboundNumber: maskNumber(r.outboundNumber),
+    plan: typeof r.plan === 'string' && r.plan.trim() ? cleanProviderText(r.plan, 30) : null,
+    trialEndsAt: trial,
+    usesOwnTwilio: r.usesOwnTwilio === true,
+    twilioAccountSid: typeof r.twilioAccountSid === 'string' && /^AC\.\.\.[0-9A-Za-z]{4}$/.test(r.twilioAccountSid) ? r.twilioAccountSid : null,
+    twilioStatus: status,
+    twilioLastError: typeof r.twilioLastError === 'string' && r.twilioLastError.trim() ? cleanProviderText(r.twilioLastError, 200) : null,
+    connectionActive: r.connectionActive === true,
+  };
+}
+
+/** null = this business is not on the platform yet. Throws PlatformDown / PlatformRefused otherwise. */
+async function fetchReadiness(server: ProvisioningServer, tenantId: string, fresh = false): Promise<CallingReadiness | null> {
+  const hit = cache.get(tenantId);
+  if (!fresh && hit && Date.now() - hit.at < READINESS_CACHE_MS) return hit.value;
+  let value: CallingReadiness | null;
+  try {
+    const answer = await platform(server, 'GET', `/tenants/${encodeURIComponent(tenantId)}`);
+    value = cleanReadiness(answer.body.readiness ?? answer.body);
+  } catch (error) {
+    if (error instanceof PlatformRefused && error.code === 'TENANT_NOT_FOUND') value = null;
+    else throw error;
+  }
+  cache.set(tenantId, { at: Date.now(), value });
+  return value;
+}
+
+// ── Status ─────────────────────────────────────────────────────────────────────
+
+/** The tenant's own Twilio account already in the CRM messaging connection (never the server's), masked. */
+async function smsAccount(tenantId: string): Promise<{ accountSid: string; authToken: string } | null> {
+  const row = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { accountSid: true, authTokenEncrypted: true } });
+  if (!row?.accountSid || !row.authTokenEncrypted) return null;
+  const token = decryptSecret(row.authTokenEncrypted);
+  return token ? { accountSid: row.accountSid, authToken: token } : null;
+}
+
+const maskSid = (sid: string) => `${sid.slice(0, 2)}...${sid.slice(-4)}`;
+
+export async function getProvisioningStatus(tenantId: string) {
+  const server = provisioningServer();
+  const [connection, settings, sms] = await Promise.all([
+    prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true, failureCount: true, lastError: true } }),
+    prisma.aiRepSettings.findUnique({ where: { tenantId }, select: { voiceAgentId: true, callsEnabled: true } }),
+    smsAccount(tenantId),
+  ]);
+  const base = {
+    available: Boolean(server),
+    notAvailableMessage: server ? null : NOT_AVAILABLE_MESSAGE,
+    connected: Boolean(connection),
+    enabled: connection?.enabled ?? false,
+    agentChosen: Boolean(settings?.voiceAgentId),
+    callsEnabled: settings?.callsEnabled ?? false,
+    smsTwilioAccount: sms ? { accountSid: maskSid(sms.accountSid) } : null,
+  };
+  if (!server) return { ...base, readiness: null as CallingReadiness | null, readinessError: null as string | null };
+  try {
+    return { ...base, readiness: await fetchReadiness(server, tenantId), readinessError: null as string | null };
+  } catch (error) {
+    if (error instanceof PlatformDown) return { ...base, readiness: null as CallingReadiness | null, readinessError: `${error.message} The status could not be checked.` };
+    if (error instanceof PlatformRefused) return { ...base, readiness: null as CallingReadiness | null, readinessError: error.message };
+    throw error;
+  }
+}
+
+// ── Actions ────────────────────────────────────────────────────────────────────
+
+async function businessProfile(tenantId: string): Promise<{ name: string; timezone: string }> {
+  const [tenant, settings] = await Promise.all([
+    prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+    prisma.tenantSettings.findUnique({ where: { tenantId }, select: { timezone: true, integrations: true } }),
+  ]);
+  const integrations = (settings?.integrations && typeof settings.integrations === 'object' ? settings.integrations : {}) as Record<string, unknown>;
+  const company = typeof integrations.companyName === 'string' ? integrations.companyName : '';
+  const name = (company.trim() || tenant?.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!name) throw new BadRequestError('Set your company name in Settings, Company first.');
+  return { name, timezone: settings?.timezone || 'UTC' };
+}
+
+/** The address the platform posts results to (built from the configured public API origin, never from a request). */
+export function voiceWebhookUrl(tenantId: string): string | null {
+  const base = agentConfig.publicApiBase;
+  return base ? `${base.replace(/\/+$/, '')}/api/v1/public/ai-rep/voice-events/${tenantId}` : null;
+}
+
+export interface TurnOnInput {
+  /** The name the AI says when it greets ("Hi, this is the assistant of ..."). Defaults to the business name. */
+  greetingName?: string;
+  /** Only the explicit "Reconnect" action: asks the platform for new keys. */
+  rotate?: boolean;
+}
+
+/**
+ * "Turn on AI calling" / "Reconnect": finds or creates the business on the platform (idempotent), and stores the keys it
+ * returns, encrypted, in the existing voice connection. Under a per-tenant lock; the platform is called first and the
+ * keys are stored in one write afterwards, so a platform that is down leaves nothing half saved. Keys come back null on a
+ * repeat call: the stored ones are kept (new ones only on an explicit Reconnect).
+ */
+export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
+  const server = requireServer();
+  const webhookUrl = voiceWebhookUrl(tenantId);
+  if (!webhookUrl) throw new BadRequestError('The public address of this CRM is not configured on the server, so the calling platform cannot report results back.', 'CALLING_NOT_AVAILABLE');
+  const profile = await businessProfile(tenantId);
+  const greeting = (input.greetingName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || profile.name;
+
+  await withTenantLock(tenantId, 'calling', async () => {
+    const existing = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId } });
+    let answer: PlatformAnswer;
+    try {
+      answer = await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}`, {
+        businessName: profile.name,
+        timezone: profile.timezone,
+        webhookUrl,
+        agent: { greetingBusinessName: greeting },
+        ...(input.rotate ? { rotate: true } : {}),
+      });
+    } catch (error) {
+      toHttp(error);
+    }
+    const b = answer.body;
+    const agentId = typeof b.agentId === 'string' && b.agentId ? b.agentId : null;
+    const apiKey = typeof b.apiKey === 'string' && b.apiKey ? b.apiKey : null;
+    const secret = typeof b.webhookSecret === 'string' && b.webhookSecret ? b.webhookSecret : null;
+    if (!agentId || (apiKey === null) !== (secret === null)) throw new ServiceUnavailableError('The AI calling platform answered with something that could not be understood. Nothing was changed; try again.');
+    if (apiKey === null && !existing) {
+      // The business exists on the platform but this CRM holds no key (a repeat call returns none). Only Reconnect asks for new ones.
+      throw new BadRequestError('Your business is already set up on the AI calling platform, but this CRM has no key for it. Click "Reconnect" to get a new one.', 'RECONNECT_NEEDED');
+    }
+    await prisma.$transaction(async (tx) => {
+      if (apiKey && secret) {
+        const data = { baseUrl: server.baseUrl, apiKeyEncrypted: encryptSecret(apiKey), webhookSecretEncrypted: encryptSecret(secret), enabled: true, failureCount: 0, lastError: null };
+        await tx.aiRepVoiceConnection.upsert({ where: { tenantId }, create: { tenantId, ...data }, update: data });
+      } else {
+        await tx.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { baseUrl: server.baseUrl, enabled: true } });
+      }
+      await tx.aiRepSettings.upsert({ where: { tenantId }, create: { tenantId, voiceAgentId: agentId }, update: { voiceAgentId: agentId } });
+    });
+  });
+  clearReadinessCache(tenantId);
+  logger.info('[AI Rep] AI calling turned on', { tenantId, rotate: Boolean(input.rotate) });
+  return getProvisioningStatus(tenantId);
+}
+
+export interface ConnectNumberInput {
+  accountSid?: string;
+  authToken?: string;
+  phoneNumber: string;
+  /** Use the Twilio account already connected for SMS and WhatsApp, so the token is not typed twice. */
+  useSmsAccount?: boolean;
+}
+
+export async function connectNumber(tenantId: string, input: ConnectNumberInput) {
+  const server = requireServer();
+  const phone = toE164(input.phoneNumber);
+  if (!phone) throw new BadRequestError('phoneNumber: write the number with its country code, for example +14165550123');
+  let creds: { accountSid: string; authToken: string } | null;
+  if (input.useSmsAccount) {
+    creds = await smsAccount(tenantId);
+    if (!creds) throw new BadRequestError('No Twilio account is connected for SMS yet. Enter the Account SID and Auth Token here.');
+  } else {
+    const accountSid = (input.accountSid ?? '').trim();
+    const authToken = (input.authToken ?? '').trim();
+    if (!SID_ACCOUNT.test(accountSid)) throw new BadRequestError('accountSid: an Account SID starts with AC and has 34 characters');
+    if (!TOKEN.test(authToken)) throw new BadRequestError('authToken: paste the Auth Token from the Twilio console (letters and digits)');
+    creds = { accountSid, authToken };
+  }
+  const connection = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { id: true } });
+  if (!connection) throw new BadRequestError('Turn on AI calling first, then connect your number.', 'TENANT_NOT_FOUND');
+  const secrets = [creds.authToken, creds.accountSid];
+  const answer = await withTenantLock(tenantId, 'calling', async () => {
+    try {
+      return await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}/twilio`, { accountSid: creds!.accountSid, authToken: creds!.authToken, phoneNumber: phone }, secrets);
+    } catch (error) {
+      return toHttp(error);
+    }
+  });
+  clearReadinessCache(tenantId);
+  const b = answer.body;
+  return {
+    connected: b.connected === true,
+    outboundNumber: maskNumber(b.outboundNumber),
+    twilioAccountSid: typeof b.twilioAccountSid === 'string' && /^AC\.\.\.[0-9A-Za-z]{4}$/.test(b.twilioAccountSid) ? b.twilioAccountSid : maskSid(creds.accountSid),
+    previousCleanup: b.previousCleanup === 'restored' || b.previousCleanup === 'failed' ? b.previousCleanup : null,
+    readiness: b.readiness ? cleanReadiness(b.readiness) : null,
+  };
+}
+
+export async function disconnectNumber(tenantId: string) {
+  const server = requireServer();
+  const answer = await withTenantLock(tenantId, 'calling', async () => {
+    try {
+      return await platform(server, 'DELETE', `/tenants/${encodeURIComponent(tenantId)}/twilio`);
+    } catch (error) {
+      return toHttp(error);
+    }
+  });
+  clearReadinessCache(tenantId);
+  return { disconnected: answer.body.disconnected === true, webhooksRestored: answer.body.webhooksRestored === true };
+}
+
+export async function testCall(tenantId: string, to: string) {
+  const server = requireServer();
+  const phone = toE164(to);
+  if (!phone) throw new BadRequestError('to: write the number with its country code, for example +14165550123');
+  let answer: PlatformAnswer;
+  try {
+    answer = await platform(server, 'POST', `/tenants/${encodeURIComponent(tenantId)}/test-call`, { to: phone });
+  } catch (error) {
+    return toHttp(error);
+  }
+  clearReadinessCache(tenantId);
+  const callId = typeof answer.body.callId === 'string' ? answer.body.callId : null;
+  return { placed: Boolean(callId), callId, status: typeof answer.body.status === 'string' ? cleanProviderText(answer.body.status, 30) : 'DIALING', message: 'The test call is on its way. Answer your phone: the assistant will say it is a test call and hang up.' };
+}
+
+/** "Turn off AI calling": the platform revokes the key first; only then is the local connection removed and calls switched off. */
+export async function turnOffCalling(tenantId: string) {
+  const server = requireServer();
+  await withTenantLock(tenantId, 'calling', async () => {
+    try {
+      await platform(server, 'DELETE', `/tenants/${encodeURIComponent(tenantId)}/connection`);
+    } catch (error) {
+      if (!(error instanceof PlatformRefused && error.code === 'TENANT_NOT_FOUND')) toHttp(error);
+    }
+    await disconnect(tenantId);
+  });
+  clearReadinessCache(tenantId);
+  return getProvisioningStatus(tenantId);
+}

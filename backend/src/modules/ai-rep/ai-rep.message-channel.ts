@@ -8,6 +8,7 @@ import { prisma } from '../../config/database';
 import { MessageGuardLead, MessageGuardSettings, preflight } from './ai-rep.message-guard';
 import { AiRepTemplatePurpose } from './ai-rep.types';
 import type { MessagingChannel } from './messaging/messaging-connection';
+import { whatsappProviderOf } from './messaging/meta-connection';
 
 export interface ChosenTemplate {
   id: string;
@@ -24,7 +25,13 @@ export type ChannelChoice =
 
 /** The tenant's active template for a purpose (newest first), or null. */
 export async function findTemplate(tenantId: string, purpose: AiRepTemplatePurpose): Promise<ChosenTemplate | null> {
-  const row = await prisma.aiRepWhatsAppTemplate.findFirst({ where: { tenantId, purpose, active: true }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] });
+  // A template belongs to the provider it was made for: only the tenant's chosen provider's templates are used, and a
+  // Meta template only while Meta lists it as APPROVED.
+  const provider = await whatsappProviderOf(tenantId);
+  const row = await prisma.aiRepWhatsAppTemplate.findFirst({
+    where: { tenantId, purpose, active: true, provider, ...(provider === 'META' ? { providerStatus: 'APPROVED' } : {}) },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+  });
   if (!row) return null;
   const variables = Array.isArray(row.variables) ? (row.variables as unknown[]).filter((v): v is string => typeof v === 'string') : [];
   return { id: row.id, contentSid: row.contentSid, name: row.name, language: row.language, variables };

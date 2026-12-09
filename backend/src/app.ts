@@ -65,6 +65,8 @@ export function createApp(): Application {
   app.use(`/api/${config.app.apiVersion}/public/ai-rep/voice-events`, express.raw({ type: () => true, limit: '2mb' }));
   // Twilio's signed messaging webhooks: the form fields are checked as received, so the body is read raw here too.
   app.use(`/api/${config.app.apiVersion}/public/twilio/messaging`, express.raw({ type: () => true, limit: '64kb' }));
+  // Meta's signed WhatsApp webhook (X-Hub-Signature-256 is over the exact bytes), read raw as well.
+  app.use(`/api/${config.app.apiVersion}/public/meta/whatsapp`, express.raw({ type: () => true, limit: '1mb' }));
 
   // Body parsing
   app.use(express.json({ limit: '10mb' }));

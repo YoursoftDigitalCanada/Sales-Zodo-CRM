@@ -10,6 +10,7 @@ import { agentConfig } from '../../ai-agent/agent-config';
 import { NOTICE_MIN_GAP_MS } from '../voice/voice-connection';
 import { toE164 } from '../voice/phone';
 import { cleanProviderText } from '../ai-rep.text';
+import { getMetaCreds } from './meta-connection';
 import { accountOwnsMessagingService, accountOwnsNumber, accountOwnsWhatsAppSender, TwilioCreds, TwilioError } from './twilio-messaging';
 
 export type MessagingChannel = 'SMS' | 'WHATSAPP';
@@ -71,6 +72,7 @@ export async function getMessagingStatus(tenantId: string) {
     smsFrom: row.smsFrom,
     whatsappFrom: row.whatsappFrom,
     messagingServiceSid: row.messagingServiceSid,
+    whatsappProvider: (row.whatsappProvider === 'META' ? 'META' : 'TWILIO') as 'TWILIO' | 'META',
     sms: { paused: row.smsFailureCount >= MESSAGING_MAX_FAILURES, failureCount: row.smsFailureCount },
     whatsapp: { paused: row.whatsappFailureCount >= MESSAGING_MAX_FAILURES, failureCount: row.whatsappFailureCount },
     lastError: row.lastError ? cleanProviderText(row.lastError, 300) : null,
@@ -169,6 +171,16 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
 }
 
 export async function removeMessagingConnection(tenantId: string) {
+  const existing = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { whatsappProvider: true } });
+  if (existing?.whatsappProvider === 'META') {
+    // WhatsApp runs on the tenant's own Meta account: only the Twilio part (and with it SMS) is removed.
+    await prisma.aiRepMessagingConnection.updateMany({
+      where: { tenantId },
+      data: { accountSid: null, authTokenEncrypted: null, smsFrom: null, whatsappFrom: null, messagingServiceSid: null, smsFailureCount: 0, smsTransientCount: 0, smsTransientSince: null, lastError: null },
+    });
+    await prisma.aiRepSettings.updateMany({ where: { tenantId, smsEnabled: true }, data: { smsEnabled: false } });
+    return;
+  }
   await prisma.aiRepMessagingConnection.deleteMany({ where: { tenantId } });
   // Nothing can be sent without a connection.
   await prisma.aiRepSettings.updateMany({ where: { tenantId, OR: [{ smsEnabled: true }, { whatsappEnabled: true }] }, data: { smsEnabled: false, whatsappEnabled: false } });
@@ -252,6 +264,15 @@ export async function verifySendersOwnership(
 export async function channelReady(tenantId: string, channel: MessagingChannel): Promise<{ ok: true } | { ok: false; reason: string; paused?: boolean }> {
   const row = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId } });
   if (!row) return { ok: false, reason: 'The messaging connection is not set up' };
+  if (channel === 'WHATSAPP' && row.whatsappProvider === 'META') {
+    // WhatsApp through the tenant's own Meta account: a verified connection with readable secrets, and not paused.
+    const meta = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId }, select: { status: true } });
+    if (!meta) return { ok: false, reason: 'The Meta WhatsApp connection is not set up' };
+    if (meta.status === 'PROBLEM') return { ok: false, reason: 'The Meta WhatsApp connection has a problem: open Settings, Channels & AI, and run "Test connection"' };
+    if (!(await getMetaCreds(tenantId))) return { ok: false, reason: 'The Meta WhatsApp credentials are missing' };
+    if (row.whatsappFailureCount >= MESSAGING_MAX_FAILURES) return { ok: false, reason: 'WhatsApp is paused after repeated provider errors', paused: true };
+    return { ok: true };
+  }
   if (channel === 'SMS' ? !row.smsFrom && !row.messagingServiceSid : !row.whatsappFrom) return { ok: false, reason: `No ${channel === 'SMS' ? 'SMS' : 'WhatsApp'} sender number is set up` };
   if (!(await getMessagingCreds(tenantId))) return { ok: false, reason: 'The messaging credentials are missing' };
   if ((channel === 'SMS' ? row.smsFailureCount : row.whatsappFailureCount) >= MESSAGING_MAX_FAILURES) {

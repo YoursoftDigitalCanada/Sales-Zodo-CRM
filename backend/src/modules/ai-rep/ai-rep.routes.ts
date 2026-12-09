@@ -26,6 +26,14 @@ router.post('/enrollments/:id/stop', aiRepController.stop);
 router.post('/enrollments/:id/takeover', aiRepController.takeover);
 // Phone calls (Phase 2). The fixed path /calls/connection comes before /calls/:id.
 router.get('/calls', aiRepController.listCalls);
+// One-click AI calling (platform provisioning). These fixed paths also come before /calls/:id.
+router.get('/calls/provisioning', aiRepController.provisioningStatus);
+router.post('/calls/provisioning/enable', aiRepController.turnOnCalling);
+router.post('/calls/provisioning/reconnect', aiRepController.reconnectCalling);
+router.delete('/calls/provisioning', aiRepController.turnOffCalling);
+router.put('/calls/provisioning/twilio', aiRepController.connectCallNumber);
+router.delete('/calls/provisioning/twilio', aiRepController.disconnectCallNumber);
+router.post('/calls/provisioning/test-call', aiRepController.testCall);
 router.get('/calls/connection', aiRepController.getConnection);
 router.put('/calls/connection', aiRepController.saveConnection);
 router.delete('/calls/connection', aiRepController.deleteConnection);
@@ -39,6 +47,13 @@ router.get('/messaging/connection', aiRepController.getMessagingConnection);
 router.put('/messaging/connection', aiRepController.saveMessagingConnection);
 router.delete('/messaging/connection', aiRepController.deleteMessagingConnection);
 router.post('/messaging/connection/test', aiRepController.testMessagingConnection);
+router.get('/messaging/meta', aiRepController.getMetaConnection);
+router.put('/messaging/meta', aiRepController.saveMetaConnection);
+router.delete('/messaging/meta', aiRepController.deleteMetaConnection);
+router.post('/messaging/meta/test', aiRepController.testMetaConnection);
+router.post('/messaging/meta/verify-token/rotate', aiRepController.rotateMetaVerifyToken);
+router.post('/messaging/meta/templates/sync', aiRepController.syncMetaTemplates);
+router.put('/messaging/whatsapp-provider', aiRepController.setWhatsAppProvider);
 router.get('/messaging/templates', aiRepController.listTemplates);
 router.post('/messaging/templates', aiRepController.createTemplate);
 router.put('/messaging/templates/:id', aiRepController.updateTemplate);

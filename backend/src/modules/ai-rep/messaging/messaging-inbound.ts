@@ -53,9 +53,23 @@ export function readInbound(fields: FormFields) {
   return { sid, channel: from.channel as MessagingChannel, from: from.number, to: to.number, body };
 }
 
+/** One inbound message, whatever provider it came from. */
+export interface InboundMessage {
+  sid: string;
+  channel: MessagingChannel;
+  from: string;
+  to: string;
+  body: string;
+}
+
 export async function processInbound(tenantId: string, fields: FormFields, now: Date = new Date()): Promise<InboundResult> {
   const msg = readInbound(fields);
   if (!msg) return { invalid: true };
+  return processInboundMessage(tenantId, msg, now);
+}
+
+/** The inbound pipeline: opt-out words first, the message and any opt-out in one transaction, a duplicate id stores nothing. */
+export async function processInboundMessage(tenantId: string, msg: InboundMessage, now: Date = new Date()): Promise<InboundResult> {
   const keyword = messageKeyword(msg.body);
   const lead = await findLeadByNumber(tenantId, msg.from);
   const answerAfter = new Date(now.getTime() + answerDelayMs());
@@ -272,11 +286,22 @@ export async function findStatusMessage(fields: FormFields, rowId: string | unde
  * "delivered" changes nothing, a repeated callback changes nothing), and the effects of a failure or a delivery
  * happen only for the update that really changed the row.
  */
-export async function applyStatus(message: { id: string; tenantId: string; providerSid: string | null; channel: string; toNumber: string; leadId: string | null; enrollmentId: string | null }, fields: FormFields, now: Date = new Date()): Promise<{ changed: boolean }> {
-  const sid = first(fields, 'MessageSid') || first(fields, 'SmsSid');
-  const next = mapProviderStatus(first(fields, 'MessageStatus') || first(fields, 'SmsStatus'));
+export async function applyStatus(message: StatusTarget, fields: FormFields, now: Date = new Date()): Promise<{ changed: boolean }> {
   const codeText = first(fields, 'ErrorCode');
-  const code = /^\d{1,6}$/.test(codeText) ? Number(codeText) : undefined;
+  return applyStatusUpdate(
+    message,
+    { sid: first(fields, 'MessageSid') || first(fields, 'SmsSid'), status: first(fields, 'MessageStatus') || first(fields, 'SmsStatus'), errorCode: /^\d{1,9}$/.test(codeText) ? Number(codeText) : undefined },
+    now,
+  );
+}
+
+export type StatusTarget = { id: string; tenantId: string; providerSid: string | null; channel: string; toNumber: string; leadId: string | null; enrollmentId: string | null };
+
+/** One delivery update in provider-neutral form (`status` is the provider's word: sent, delivered, read, failed ...). */
+export async function applyStatusUpdate(message: StatusTarget, update: { sid: string; status: string; errorCode?: number }, now: Date = new Date(), provider: 'TWILIO' | 'META' = 'TWILIO'): Promise<{ changed: boolean }> {
+  const sid = update.sid;
+  const next = mapProviderStatus(update.status);
+  const code = update.errorCode;
   let changed = 0;
   try {
     const r = await prisma.aiRepMessage.updateMany({
@@ -291,7 +316,7 @@ export async function applyStatus(message: { id: string; tenantId: string; provi
   if (!changed) return { changed: false };
   const channel = message.channel as MessagingChannel;
   if (next === 'FAILED') {
-    await handleDeliveryFailure({ tenantId: message.tenantId, channel, toNumber: message.toNumber }, code, now);
+    await handleDeliveryFailure({ tenantId: message.tenantId, channel, toNumber: message.toNumber }, code, now, provider);
     if (message.leadId && message.enrollmentId) {
       const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: message.enrollmentId, tenantId: message.tenantId } });
       if (enrollment) await logEvent(enrollment, 'MESSAGE_FAILED', `A ${label(channel)} message could not be delivered${code ? ` (error ${code})` : ''}`, { channel, metadata: { messageId: message.id, errorCode: code ?? null } });

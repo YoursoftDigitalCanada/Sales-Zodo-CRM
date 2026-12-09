@@ -1,0 +1,38 @@
+import fs from 'fs';
+import path from 'path';
+import { Prisma } from '@prisma/client';
+
+/** AI Sales Rep channels: the additive migration for Meta WhatsApp. */
+const backendRoot = path.resolve(__dirname, '../..');
+const migrationName = '20261213000000_add_ai_rep_channels';
+const sql = fs.readFileSync(path.join(backendRoot, 'prisma/migrations', migrationName, 'migration.sql'), 'utf8');
+const model = (name: string) => {
+  const m = Prisma.dmmf.datamodel.models.find((x) => x.name === name);
+  if (!m) throw new Error(`no model ${name}`);
+  return m;
+};
+
+describe('AI Sales Rep channels schema', () => {
+  it('is a new, last, additive and re-runnable migration', () => {
+    const names = fs.readdirSync(path.join(backendRoot, 'prisma/migrations')).filter((n) => /^\d{14}_/.test(n)).sort();
+    expect(names[names.length - 1]).toBe(migrationName);
+    expect(sql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|INDEX)\b|DELETE\s+FROM|TRUNCATE|RENAME|ALTER\s+COLUMN/i);
+    for (const c of sql.match(/CREATE (UNIQUE )?(TABLE|INDEX)[^(;]*/g) || []) expect(c).toMatch(/IF NOT EXISTS/);
+    for (const a of sql.match(/ADD COLUMN[^,;]*/g) || []) expect(a).toMatch(/ADD COLUMN IF NOT EXISTS/);
+  });
+
+  it('the Meta connection is one per tenant, with a phone number id and a verify token that belong to one tenant only', () => {
+    const m = model('AiRepMetaConnection');
+    const names = m.fields.map((f) => f.name);
+    for (const f of ['tenantId', 'wabaId', 'phoneNumberId', 'displayNumber', 'accessTokenEncrypted', 'appSecretEncrypted', 'verifyToken', 'status', 'lastVerifiedAt', 'lastError']) expect(names).toContain(f);
+    expect(m.fields.find((f) => f.name === 'tenantId')?.isUnique).toBe(true);
+    expect(m.uniqueFields.map((u) => u.join(','))).toEqual(expect.arrayContaining(['phoneNumberId', 'verifyToken']));
+  });
+
+  it('the provider and template columns have safe defaults', () => {
+    expect(model('AiRepMessagingConnection').fields.find((f) => f.name === 'whatsappProvider')?.default).toBe('TWILIO');
+    const t = model('AiRepWhatsAppTemplate');
+    expect(t.fields.find((f) => f.name === 'provider')?.default).toBe('TWILIO');
+    for (const f of ['providerStatus', 'variableCount', 'syncedAt']) expect(t.fields.find((x) => x.name === f)?.isRequired).toBe(false);
+  });
+});

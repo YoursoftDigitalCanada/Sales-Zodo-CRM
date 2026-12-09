@@ -14,6 +14,8 @@ import { connectionInfo, disconnect, getCall, listCalls, markDoNotCall, openReco
 import { getSettings, knowledgeReady, suggestedProducts, updateSettings } from './ai-rep.settings';
 import * as messages from './ai-rep.messages';
 import { getMessagingStatus, removeMessagingConnection, saveMessagingConnection, verifySendersOwnership } from './messaging/messaging-connection';
+import { getMetaStatus, removeMetaConnection, rotateMetaVerifyToken, saveMetaConnection, setWhatsAppProvider, syncMetaTemplates, testMetaConnection } from './messaging/meta-connection';
+import { connectNumber, disconnectNumber, getProvisioningStatus, testCall, turnOffCalling, turnOnCalling } from './voice/voice-provisioning';
 import { ENROLLMENT_STATUSES, TEMPLATE_PURPOSES } from './ai-rep.types';
 
 const idSchema = z.string().uuid();
@@ -60,6 +62,22 @@ const messagingConnectionSchema = z.object({
     whatsappFrom: optionalText(40),
     messagingServiceSid: optionalText(60),
 }).strict();
+
+const metaConnectionSchema = z.object({
+    wabaId: z.string().trim().max(40).optional(),
+    phoneNumberId: z.string().trim().max(40).optional(),
+    accessToken: z.string().trim().min(1).max(1000).optional(),
+    appSecret: z.string().trim().min(1).max(200).optional(),
+}).strict();
+const providerSchema = z.object({ provider: z.enum(['TWILIO', 'META']) }).strict();
+const turnOnSchema = z.object({ greetingName: z.string().max(400).transform(cleanLine).pipe(z.string().max(120)).optional() }).strict();
+const connectNumberSchema = z.object({
+    accountSid: z.string().trim().max(60).optional(),
+    authToken: z.string().trim().max(100).optional(),
+    phoneNumber: z.string().trim().min(1).max(40),
+    useSmsAccount: z.boolean().optional(),
+}).strict();
+const testCallSchema = z.object({ to: z.string().trim().min(1).max(40) }).strict();
 
 const channelSchema = z.enum(['SMS', 'WHATSAPP']);
 const templateFields = {
@@ -298,6 +316,78 @@ export const aiRepController = {
         requireAdmin(req);
         const { tenantId } = context(req);
         ok(res, await messages.testMessagingConnection(tenantId));
+    }),
+
+    // ── Meta WhatsApp (own Meta account) ──────────────────────────────────
+    getMetaConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await getMetaStatus(context(req).tenantId));
+    }),
+
+    saveMetaConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await saveMetaConnection(context(req).tenantId, parse(metaConnectionSchema, req.body)));
+    }),
+
+    deleteMetaConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await removeMetaConnection(context(req).tenantId));
+    }),
+
+    testMetaConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await testMetaConnection(context(req).tenantId));
+    }),
+
+    rotateMetaVerifyToken: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await rotateMetaVerifyToken(context(req).tenantId));
+    }),
+
+    syncMetaTemplates: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await syncMetaTemplates(context(req).tenantId));
+    }),
+
+    setWhatsAppProvider: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await setWhatsAppProvider(context(req).tenantId, parse(providerSchema, req.body).provider));
+    }),
+
+    // ── One-click AI calling (platform provisioning) ──────────────────────
+    provisioningStatus: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await getProvisioningStatus(context(req).tenantId));
+    }),
+
+    turnOnCalling: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await turnOnCalling(context(req).tenantId, parse(turnOnSchema, req.body ?? {})));
+    }),
+
+    reconnectCalling: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await turnOnCalling(context(req).tenantId, { ...parse(turnOnSchema, req.body ?? {}), rotate: true }));
+    }),
+
+    turnOffCalling: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await turnOffCalling(context(req).tenantId));
+    }),
+
+    connectCallNumber: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await connectNumber(context(req).tenantId, parse(connectNumberSchema, req.body)));
+    }),
+
+    disconnectCallNumber: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await disconnectNumber(context(req).tenantId));
+    }),
+
+    testCall: wrap(async (req, res) => {
+        requireAdmin(req);
+        ok(res, await testCall(context(req).tenantId, parse(testCallSchema, req.body).to));
     }),
 
     messagingSummary: wrap(async (req, res) => {

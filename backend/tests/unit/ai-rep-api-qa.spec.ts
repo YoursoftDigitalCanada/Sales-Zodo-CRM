@@ -122,7 +122,14 @@ describe('routes and mounting', () => {
       'post /messaging/test', 'get /messaging/overview', 'get /leads/:leadId/messaging', 'put /leads/:leadId/messaging-consent',
       'post /leads/:leadId/do-not-message', 'get /leads/:leadId/conversation', 'post /leads/:leadId/messages',
     ];
-    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3].sort());
+    // The channels work (Meta WhatsApp, one-click AI calling) adds these; every one is covered in ai-rep-channels-*.db.test.ts.
+    const channels = [
+      'get /calls/provisioning', 'post /calls/provisioning/enable', 'post /calls/provisioning/reconnect', 'delete /calls/provisioning',
+      'put /calls/provisioning/twilio', 'delete /calls/provisioning/twilio', 'post /calls/provisioning/test-call',
+      'get /messaging/meta', 'put /messaging/meta', 'delete /messaging/meta', 'post /messaging/meta/test', 'post /messaging/meta/verify-token/rotate',
+      'post /messaging/meta/templates/sync', 'put /messaging/whatsapp-provider',
+    ];
+    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3, ...channels].sort());
   });
 
   it('runs loadEmployee, loadDataAccess and the sales_assistant.view permission before every route', () => {

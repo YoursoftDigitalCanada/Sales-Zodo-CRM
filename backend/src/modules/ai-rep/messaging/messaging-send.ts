@@ -18,6 +18,10 @@ import { nextWindowStart } from '../ai-rep.guard';
 import { getMessagingCreds, messagingWebhookUrls, MessagingChannel, recordMessagingSuccess } from './messaging-connection';
 import { handleAccountError, handleTransientError, mapProviderStatus, numberIsBad, suppressLeadNumbers, suppressNumber } from './messaging-health';
 import { sendSms, sendWhatsAppTemplate, sendWhatsAppText, TwilioError, SentMessage } from './twilio-messaging';
+import { getMetaCreds, MetaCreds, whatsappProviderOf } from './meta-connection';
+import { META_BAD_NUMBER_CODES, MetaError, sendMetaTemplate, sendMetaText } from './meta-whatsapp';
+
+const metaNumberIsBad = (code: number | undefined): boolean => code !== undefined && META_BAD_NUMBER_CODES.has(code);
 
 const MINUTE = 60_000;
 const ERROR_RETRY_MINUTES = 15;
@@ -131,12 +135,18 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
     throw error;
   }
 
-  const connection = await getMessagingCreds(tenantId);
-  if (!connection) {
+  // WhatsApp goes through the provider the tenant chose (its own Twilio account, or its own Meta account); the rest of
+  // the pipeline (attempt row, limits, idempotency, status handling) is the same for both.
+  const viaMeta = channel === 'WHATSAPP' && (await whatsappProviderOf(tenantId)) === 'META';
+  const meta: MetaCreds | null = viaMeta ? await getMetaCreds(tenantId) : null;
+  const twilio = viaMeta ? null : await getMessagingCreds(tenantId);
+  if (!meta && !twilio) {
     await releaseSlot(tenantId, purpose);
-    return { status: 'skip', reason: 'The messaging credentials are missing' };
+    return { status: 'skip', reason: viaMeta ? 'The Meta WhatsApp credentials are missing' : 'The messaging credentials are missing' };
   }
-  const from = channel === 'SMS' ? connection.smsFrom : connection.whatsappFrom;
+  const connection = twilio as NonNullable<typeof twilio>;
+  const provider = viaMeta ? 'META' : 'TWILIO';
+  const from = meta ? meta.displayNumber : channel === 'SMS' ? connection.smsFrom : connection.whatsappFrom;
 
   // 3. The attempt, recorded before the provider is called. Only a message that was really sent, or may have been,
   // keeps its key and blocks a repeat; a definite refusal frees the key (see closeRow), so the retry sends.
@@ -156,7 +166,7 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
           templateId: p.template?.id ?? null,
           idempotencyKey: p.idempotencyKey,
           status: 'ATTEMPTING',
-          fromNumber: from ?? connection.messagingServiceSid ?? '',
+          fromNumber: from ?? connection?.messagingServiceSid ?? '',
           toNumber: guard.to,
           sentByUserId: p.sentByUserId ?? null,
         },
@@ -228,7 +238,19 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
   let sent: SentMessage;
   const callback = statusCallbackUrl(row.id);
   try {
-    if (channel === 'SMS') {
+    if (meta) {
+      const lastIn = p.lead ? await lastInboundAt(tenantId, p.lead.id, 'WHATSAPP') : purpose === 'OPT_OUT_CONFIRMATION' ? await lastInboundFromNumber(tenantId, 'WHATSAPP', guard.to) : null;
+      if (p.template) {
+        const row = await prisma.aiRepWhatsAppTemplate.findFirst({ where: { id: p.template.id, tenantId } });
+        // Only an approved template of the Meta account can go out: anything else is a template problem, nothing is sent.
+        if (!row || row.provider !== 'META' || row.providerStatus !== 'APPROVED') {
+          throw new MetaError('This template is not an approved Meta template. Sync the templates and choose an approved one.', 'MESSAGE', undefined, undefined, true);
+        }
+        sent = await sendMetaTemplate(meta.auth, { phoneNumberId: meta.phoneNumberId, to: guard.to, name: row.name, language: row.language, variables: p.template.variables });
+      } else {
+        sent = await sendMetaText(meta.auth, { phoneNumberId: meta.phoneNumberId, to: guard.to, body: p.body, lastInboundAt: lastIn, now });
+      }
+    } else if (channel === 'SMS') {
       sent = await sendSms(connection.creds, {
         to: guard.to,
         body: p.body,
@@ -260,7 +282,7 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
       });
     }
   } catch (error) {
-    return failedSend(p, row, guard.to, error, now);
+    return failedSend(p, row, guard.to, error, now, provider);
   }
 
   // 6. Recorded. Conditional: a status callback may already have attached the id (and a later status).
@@ -286,7 +308,7 @@ async function closeRow(row: SentRow, errorCode: string | undefined): Promise<vo
   });
 }
 
-async function failedSend(p: SendParams, row: SentRow, to: string, error: unknown, now: Date): Promise<SendResult> {
+async function failedSend(p: SendParams, row: SentRow, to: string, error: unknown, now: Date, provider: 'TWILIO' | 'META'): Promise<SendResult> {
   const { tenantId, channel, purpose } = p;
   if (!(error instanceof TwilioError)) {
     // Not a provider answer (a bug): the outcome is unknown, so it is treated as one.
@@ -315,10 +337,10 @@ async function failedSend(p: SendParams, row: SentRow, to: string, error: unknow
     case 'RATE':
       return { status: 'error', reason: 'The messaging provider asked us to slow down', retryAt: new Date(now.getTime() + RATE_RETRY_MINUTES * MINUTE) };
     case 'OPT_OUT':
-      await suppressLeadNumbers(tenantId, channel, p.lead, to, 'twilio:21610');
+      await suppressLeadNumbers(tenantId, channel, p.lead, to, provider === 'META' ? `meta:${code ?? 131050}` : 'twilio:21610');
       return { status: 'refused', kind: 'OPT_OUT', reason: 'The provider says this number has opted out', code, to };
     case 'NUMBER':
-      if (numberIsBad(code)) await suppressNumber(tenantId, channel, to, 'WRONG_NUMBER', `twilio:${code}`);
+      if (provider === 'META' ? metaNumberIsBad(code) : numberIsBad(code)) await suppressNumber(tenantId, channel, to, 'WRONG_NUMBER', `${provider === 'META' ? 'meta' : 'twilio'}:${code}`);
       return { status: 'refused', kind: 'NUMBER', reason: error.message, code, to };
     case 'WINDOW':
       return { status: 'refused', kind: 'WINDOW', reason: error.message, code, to };

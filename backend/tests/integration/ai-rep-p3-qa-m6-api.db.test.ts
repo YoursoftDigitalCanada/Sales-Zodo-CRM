@@ -43,6 +43,7 @@ describeDb('Messaging API (M6) over HTTP', () => {
   let seq = 0;
   let twilio: Array<{ method: string; url: string; form: URLSearchParams }> = [];
   let twilioMode: 'ok' | 'refuse' | 'account401' | 'account401echo' = 'ok';
+  let ownership: 'owned' | 'none' | 'garbage' = 'owned';
   let T: Record<string, string> = {};
 
   async function api(actor: string, method: string, path: string, body?: unknown) {
@@ -104,6 +105,13 @@ describeDb('Messaging API (M6) over HTTP', () => {
       }
       if (twilioMode === 'account401') return new Response(JSON.stringify({ code: 20003, message: 'Authenticate' }), { status: 401 });
       if (twilioMode === 'account401echo') return new Response(JSON.stringify({ code: 20404, message: `not found for ${TOKEN}` }), { status: 404 });
+      if (s.includes('/IncomingPhoneNumbers.json')) {
+        const n = new URL(s).searchParams.get('PhoneNumber');
+        if (ownership === 'garbage') return new Response(JSON.stringify({ unexpected: true }), { status: 200 });
+        return new Response(JSON.stringify({ incoming_phone_numbers: ownership === 'owned' && n ? [{ phone_number: n }] : [] }), { status: 200 });
+      }
+      if (s.includes('/v1/Services/')) return new Response(JSON.stringify({ sid: decodeURIComponent(s.split('/v1/Services/')[1].split('?')[0]) }), { status: 200 });
+      if (s.includes('/Channels/Senders')) return new Response(JSON.stringify(ownership === 'garbage' ? { unexpected: true } : { senders: [] }), { status: 200 });
       return new Response(JSON.stringify({ status: 'active' }), { status: 200 });
     });
 
@@ -161,7 +169,7 @@ describeDb('Messaging API (M6) over HTTP', () => {
     await prisma.$disconnect();
   }, 60_000);
 
-  beforeEach(() => { twilio = []; twilioMode = 'ok'; });
+  beforeEach(() => { twilio = []; twilioMode = 'ok'; ownership = 'owned'; });
   const posts = () => twilio.filter((t) => t.method === 'POST');
 
   // ───────────────────────────────────────────────────────── permissions
@@ -709,6 +717,228 @@ describeDb('Messaging API (M6) over HTTP', () => {
       } else {
         expect(r.status).toBe(400);
       }
+    });
+  });
+
+  // ───────────────────────────────────────────────────────── round 2: attacks on the fixes
+  describe('round 2', () => {
+    const send = (actor: string, leadId: string, body: Record<string, unknown>) => api(actor, 'POST', `/leads/${leadId}/messages`, { clientKey: randomUUID(), ...body });
+
+    it('manual text goes out as typed: RTL, emoji, newlines kept; control characters removed; zero-width only refused; edges trimmed', async () => {
+      const l = await makeLead(T.A);
+      const typed = 'שלום עולם مرحبا 🙂👩‍👩‍👧 line1\nline2 *bold* _x_';
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: `  \u0000${typed}\u0007  ` })).status).toBe(200);
+      expect(posts()[0].form.get('Body')).toBe(typed);
+      for (const text of ['​‍﻿', '\u0000\u0001', ' \n\t ', '⁠']) {
+        expect([JSON.stringify(text), (await send('ownerA', l.id, { channel: 'SMS', text })).status]).toEqual([JSON.stringify(text), 400]);
+      }
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: 'a'.repeat(300) + '\u0000' })).status).toBe(200);
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: 'a'.repeat(301) })).status).toBe(400);
+    });
+
+    it('the same clientKey twice in a row: one message, one timeline entry, one event, one audit entry', async () => {
+      const l = await makeLead(T.A);
+      await prisma.aiRepEnrollment.create({ data: { tenantId: T.A, leadId: l.id, status: 'ACTIVE', ownerUserId: emp.ownerA.userId, nextActionType: 'EMAIL', nextActionAt: new Date(Date.now() + 3600_000) } as any });
+      const key = randomUUID();
+      const a = await send('ownerA', l.id, { channel: 'SMS', text: 'once', clientKey: key });
+      const b = await send('ownerA', l.id, { channel: 'SMS', text: 'once', clientKey: key });
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect(posts()).toHaveLength(1);
+      expect(await prisma.leadActivity.count({ where: { leadId: l.id, title: { contains: 'A person sent' } } })).toBe(1);
+      expect(await prisma.aiRepEvent.count({ where: { tenantId: T.A, leadId: l.id, type: 'MESSAGE_SENT' } })).toBe(1);
+      expect(await prisma.auditLog.count({ where: { tenantId: T.A, entityId: l.id, description: { contains: 'A person sent' } } })).toBe(1);
+    });
+
+    it('a refused send frees its key: the retry with the same clientKey really sends', async () => {
+      const l = await makeLead(T.A);
+      const key = randomUUID();
+      twilioMode = 'refuse';
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: 'retry me', clientKey: key })).status).toBe(400);
+      twilioMode = 'ok';
+      const r = await send('ownerA', l.id, { channel: 'SMS', text: 'retry me', clientKey: key });
+      expect(r.status).toBe(200);
+      expect(posts().filter((p) => p.form.get('Body') === 'retry me')).toHaveLength(2);
+      expect(await prisma.aiRepMessage.count({ where: { tenantId: T.A, leadId: l.id, status: 'FAILED' } })).toBeLessThanOrEqual(1);
+    });
+
+    it('the manual cap: 10 a day at the default limit (the 11th is refused and sends nothing); a refused one leaves no row', async () => {
+      const t = await makeTenant('cap10', { settings: { maxMessagesPerLeadPerDay: 2 } });
+      await makeEmployee('ownerCap10', t, 'Owner', true);
+      const l = await makeLead(t);
+      const codes: number[] = [];
+      for (let i = 0; i < 11; i++) codes.push((await send('ownerCap10', l.id, { channel: 'SMS', text: `m${i}` })).status);
+      expect(codes.slice(0, 10).every((c) => c === 200)).toBe(true);
+      expect(codes[10]).toBe(400);
+      expect(posts()).toHaveLength(10);
+      expect(await prisma.aiRepMessage.count({ where: { tenantId: t, leadId: l.id, direction: 'OUTBOUND' } })).toBe(10);
+    });
+
+    it('the manual cap is 30 for a generous AI limit (31st refused)', async () => {
+      const t = await makeTenant('cap30', { settings: { maxMessagesPerLeadPerDay: 8, maxMessagesPerDay: 5000 } });
+      await makeEmployee('ownerCap30', t, 'Owner', true);
+      const l = await makeLead(t);
+      let ok = 0;
+      let last = 0;
+      for (let i = 0; i < 31; i++) { last = (await send('ownerCap30', l.id, { channel: 'SMS', text: `m${i}` })).status; if (last === 200) ok++; }
+      expect(ok).toBe(30);
+      expect(last).toBe(400);
+    });
+
+    it('manual messages count toward the tenant daily maximum, and a refusal frees the slot', async () => {
+      const t = await makeTenant('tday', { settings: { maxMessagesPerDay: 3, maxMessagesPerLeadPerDay: 10 } });
+      await makeEmployee('ownerTDay', t, 'Owner', true);
+      const l1 = await makeLead(t);
+      const l2 = await makeLead(t);
+      const c = [];
+      for (const l of [l1, l1, l2, l2]) c.push((await send('ownerTDay', l.id, { channel: 'SMS', text: 'x' + c.length })).status);
+      expect(c).toEqual([200, 200, 200, 400]);
+      expect(posts()).toHaveLength(3);
+    });
+
+    it('fifteen manual sends at the same moment never pass the per-lead cap of 10', async () => {
+      const t = await makeTenant('capr', { settings: { maxMessagesPerLeadPerDay: 2 } });
+      await makeEmployee('ownerCapR', t, 'Owner', true);
+      const l = await makeLead(t);
+      await Promise.all(Array.from({ length: 15 }, (_, i) => send('ownerCapR', l.id, { channel: 'SMS', text: `race ${i}` })));
+      expect(posts().length).toBeLessThanOrEqual(10);
+    });
+
+    it('templates: NUL and control characters never reach the database; numbering 1..n in order; repeats of a number are fine', async () => {
+      const sid = (c: string) => `HX${c.repeat(32)}`;
+      const post = (b: Record<string, unknown>) => api('ownerA', 'POST', '/messaging/templates', { purpose: 'INTRO', variables: ['LEAD_FIRST_NAME'], preview: 'Hi {{1}}', ...b });
+      const nul = await post({ name: 'a\u0000b\u0007c', contentSid: sid('8') });
+      expect(nul.status).toBe(201);
+      expect(data(nul).name).toBe('abc');
+      expect((await post({ name: '\u0000\u0001', contentSid: sid('9') })).status).toBe(400);
+      const pv = await post({ name: 'pv', contentSid: sid('a'), preview: 'Hi\u0000 {{1}}\u0007' });
+      expect(pv.status).toBe(201);
+      expect(data(pv).preview).toBe('Hi {{1}}');
+      expect((await post({ name: 'rep', contentSid: sid('b'), preview: '{{1}} and {{1}}' })).status).toBe(201);
+      expect((await post({ name: 'two', contentSid: sid('c'), preview: '{{1}} {{2}}', variables: ['PRODUCT', 'PRODUCT'] })).status).toBe(201);
+      expect((await post({ name: 'g', contentSid: sid('d'), preview: '{{2}}', variables: ['PRODUCT', 'PRODUCT'] })).status).toBe(400);
+      expect((await post({ name: 'g2', contentSid: sid('e'), preview: '{{0}} {{1}}', variables: ['PRODUCT', 'PRODUCT'] })).status).toBe(400);
+      expect((await post({ name: 'g3', contentSid: sid('f'), preview: '{{ 1 }} {{3}}', variables: ['PRODUCT', 'PRODUCT', 'PRODUCT'] })).status).toBe(400);
+      const upd = await api('ownerA', 'PUT', `/messaging/templates/${data(nul).id}`, { name: 'n\u0000ew' });
+      expect(upd.status).toBe(200);
+      expect(data(upd).name).toBe('new');
+    });
+
+    it('cursor: out-of-range dates, a non-uuid id part and a negative year are 400; a real cursor still works', async () => {
+      const l = await makeLead(T.A);
+      const cur = (iso: string, id: string) => Buffer.from(`${iso}|${id}`).toString('base64url');
+      for (const c of [cur('+275760-09-13T00:00:00.000Z', randomUUID()), cur('-000001-01-01T00:00:00.000Z', randomUUID()), cur('2026-01-01T00:00:00.000Z', 'x'), cur('1500-01-01T00:00:00.000Z', randomUUID()), cur('2026-01-01T00:00:00.000Z', '')]) {
+        expect((await api('ownerA', 'GET', `/leads/${l.id}/conversation?before=${c}`)).status).toBe(400);
+      }
+      for (let i = 0; i < 3; i++) await prisma.aiRepMessage.create({ data: { tenantId: T.A, leadId: l.id, channel: 'SMS', direction: 'INBOUND', sentBy: 'LEAD', body: `c${i}`, status: 'RECEIVED', fromNumber: l.phone, toNumber: '+2', createdAt: new Date(Date.now() - i * 1000) } });
+      const p1 = data(await api('ownerA', 'GET', `/leads/${l.id}/conversation?limit=2`));
+      expect(p1.items).toHaveLength(2);
+      const p2 = data(await api('ownerA', 'GET', `/leads/${l.id}/conversation?limit=2&before=${p1.nextCursor}`));
+      expect(p2.items.map((i: any) => i.text)).toContain('c2');
+    });
+
+    it('consent, do-not-message and manual send write one event and one honest audit entry per real change, none for a repeat', async () => {
+      const l = await makeLead(T.A, { smsConsent: false, whatsappConsent: false });
+      await prisma.aiRepEnrollment.create({ data: { tenantId: T.A, leadId: l.id, status: 'ACTIVE', ownerUserId: emp.ownerA.userId, nextActionType: 'EMAIL', nextActionAt: new Date(Date.now() + 3600_000) } as any });
+      const ev = () => prisma.aiRepEvent.count({ where: { tenantId: T.A, leadId: l.id } });
+      const au = () => prisma.auditLog.count({ where: { tenantId: T.A, entityId: l.id, description: { contains: 'by a user' } } });
+      await api('ownerA', 'PUT', `/leads/${l.id}/messaging-consent`, { sms: true });
+      await api('ownerA', 'PUT', `/leads/${l.id}/messaging-consent`, { sms: true });
+      expect([await ev(), await au()]).toEqual([1, 1]);
+      await api('ownerA', 'POST', `/leads/${l.id}/do-not-message`, { channel: 'WHATSAPP', blocked: true });
+      await api('ownerA', 'POST', `/leads/${l.id}/do-not-message`, { channel: 'WHATSAPP', blocked: true });
+      expect([await ev(), await au()]).toEqual([2, 2]);
+      await api('ownerA', 'POST', `/leads/${l.id}/do-not-message`, { channel: 'WHATSAPP', blocked: false });
+      await api('ownerA', 'POST', `/leads/${l.id}/do-not-message`, { channel: 'WHATSAPP', blocked: false });
+      expect([await ev(), await au()]).toEqual([3, 3]);
+    });
+
+    it('M6-BUG-13: the audit entry of a person\'s consent or block change does not say "via AI"', async () => {
+      const l = await makeLead(T.A, { smsConsent: false });
+      await api('ownerA', 'PUT', `/leads/${l.id}/messaging-consent`, { sms: true });
+      const row = await prisma.auditLog.findFirst({ where: { tenantId: T.A, entityId: l.id, description: { contains: 'consent' } } });
+      expect(row).toBeTruthy();
+      expect(row.description).not.toMatch(/^via AI/);
+      expect(JSON.stringify(row.newValues)).not.toContain('"via":"ai-agent"');
+    });
+
+    it('emails in the conversation: own mailbox readable; another user\'s, a shared (no owner) mailbox and an admin viewing someone else\'s show only that they exist', async () => {
+      const t = await makeTenant('mail');
+      await makeEmployee('ownerMail', t, 'Owner', true);
+      await makeEmployee('repMail', t, 'Sales', false);
+      const l = await makeLead(t, { assignedToId: emp.repMail.id });
+      const mk = (subject: string, owner: string | null) => prisma.email.create({ data: { tenantId: t, leadId: l.id, fromAddress: 'a@x.test', toAddresses: [], subject, bodyText: `BODY-${subject}`, status: 'SENT', folder: 'SENT', sentAt: new Date(), mailboxOwnerUserId: owner } });
+      await mk('mine', emp.repMail.userId);
+      await mk('theirs', emp.ownerMail.userId);
+      await mk('shared', null);
+      const rep = await api('repMail', 'GET', `/leads/${l.id}/conversation`);
+      expect(rep.text).toContain('BODY-mine');
+      expect(rep.text).not.toContain('BODY-theirs');
+      expect(rep.text).not.toContain('BODY-shared');
+      expect(rep.text).not.toContain('"theirs"');
+      const admin = await api('ownerMail', 'GET', `/leads/${l.id}/conversation`);
+      expect(admin.text).toContain('BODY-theirs');
+      expect(admin.text).not.toContain('BODY-mine');
+      expect(data(rep).items.filter((i: any) => i.kind === 'EMAIL')).toHaveLength(3);
+    });
+
+    it('repliedBefore: false without an inbound message, true after one; a person may then reply without consent', async () => {
+      const l = await makeLead(T.A, { smsConsent: false });
+      expect(data(await api('ownerA', 'GET', `/leads/${l.id}/messaging`)).sms.repliedBefore).toBe(false);
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: 'hello' })).status).toBe(400);
+      await prisma.aiRepMessage.create({ data: { tenantId: T.A, leadId: l.id, channel: 'SMS', direction: 'INBOUND', sentBy: 'LEAD', body: 'call me', status: 'RECEIVED', fromNumber: l.phone, toNumber: '+2' } });
+      expect(data(await api('ownerA', 'GET', `/leads/${l.id}/messaging`)).sms.repliedBefore).toBe(true);
+      expect(data(await api('ownerA', 'GET', `/leads/${l.id}/messaging`)).whatsapp.repliedBefore).toBe(false);
+      expect((await send('ownerA', l.id, { channel: 'SMS', text: 'hello' })).status).toBe(200);
+    });
+
+    it('provider text is cleaned: tokens, SIDs, Bearer, multi-line, HTML, control characters', () => {
+      const { cleanProviderText } = require('../../src/modules/ai-rep/ai-rep.text');
+      const token = 'abcdef0123456789abcdef0123456789';
+      const out = cleanProviderText(`line1\nline2\u0000 token ${token} acct AC${'1'.repeat(32)} key SK${'a1'.repeat(16)} Authorization: Bearer eyJhbGciOi.abc.def <script>alert(1)</script>`, 400, [token]);
+      expect(out).not.toMatch(/[\n\u0000]/);
+      expect(out).not.toContain(token);
+      expect(out).not.toContain('1'.repeat(32));
+      expect(out).not.toContain('eyJhbGciOi');
+      expect(out).not.toMatch(/SK(a1){8}/);
+      expect(cleanProviderText('x'.repeat(500), 50).length).toBeLessThanOrEqual(50);
+      expect(cleanProviderText(null)).toBe('');
+      // ordinary words, numbers and short codes stay readable
+      expect(cleanProviderText('Invalid To number +14165550123 (code 21211)')).toBe('Invalid To number +14165550123 (code 21211)');
+    });
+
+    it('senders: a number the account does not own is refused on save and by the test', async () => {
+      const t = await makeTenant('own', { connection: false });
+      await makeEmployee('ownerOwn', t, 'Owner', true);
+      const base = { accountSid: SID, authToken: TOKEN };
+      ownership = 'none';
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(400);
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550178' })).status).toBe(400);
+      ownership = 'owned';
+      expect((await api('ownerOwn', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(200);
+      ownership = 'none';
+      expect(data(await api('ownerOwn', 'POST', '/messaging/connection/test'))).toMatchObject({ ok: false });
+    });
+
+    it('M6-BUG-12: a sender check whose answer has an unknown shape is refused (fail closed), on save and on the test', async () => {
+      const t = await makeTenant('own2', { connection: false });
+      await makeEmployee('ownerOwn2', t, 'Owner', true);
+      const base = { accountSid: SID, authToken: TOKEN };
+      ownership = 'garbage';
+      const g1 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' });
+      const g2 = await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, whatsappFrom: '+14165550178' });
+      expect([g1.status, g2.status]).toEqual([400, 400]);
+      expect(await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId: t } })).toBeNull();
+      ownership = 'owned';
+      expect((await api('ownerOwn2', 'PUT', '/messaging/connection', { ...base, smsFrom: '+14165550177' })).status).toBe(200);
+      ownership = 'garbage';
+      expect(data(await api('ownerOwn2', 'POST', '/messaging/connection/test'))).toMatchObject({ ok: false });
+    });
+
+    it('a tenant that is not listed cannot save a connection without its own account id and token', async () => {
+      const t = await makeTenant('nolist', { connection: false });
+      await makeEmployee('ownerNoList', t, 'Owner', true);
+      expect((await api('ownerNoList', 'PUT', '/messaging/connection', { smsFrom: '+14165550179' })).status).toBe(400);
+      expect(posts()).toHaveLength(0);
     });
   });
 });

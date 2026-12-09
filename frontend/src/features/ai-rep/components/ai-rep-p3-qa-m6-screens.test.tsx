@@ -422,3 +422,60 @@ describe("QA M6: overview and plan editor", () => {
     expect(button("Save call settings")!.disabled).toBe(true);
   });
 });
+
+describe("QA M6 round 2: lead card states", () => {
+  it("a failed summary shows an error with Try again that loads the card when it works; it is not a silent blank", async () => {
+    api.messagingSummary.mockRejectedValueOnce({ response: { data: { message: "Gateway timeout" } } });
+    await render(<LeadMessagesCard leadId="l1" canEdit />);
+    expect(text()).toContain("Could not check WhatsApp and SMS");
+    expect(text()).toContain("Gateway timeout");
+    await click(button("Try again"));
+    expect(document.body.querySelector('[role="switch"][aria-label="SMS consent"]')).toBeTruthy();
+  });
+
+  it("no consent and the lead has not written: the reason is shown and Send is disabled; once repliedBefore it is allowed; consent rule off allows it", async () => {
+    const nc = chan({ consent: { given: false, at: null, source: null }, repliedBefore: false });
+    api.leadMessaging.mockResolvedValue(lead({ sms: nc as never }));
+    await render(<LeadMessagesCard leadId="l1" canEdit />);
+    const area = () => document.body.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement;
+    await setValue(area(), "hello");
+    expect(text()).toContain("No SMS consent is recorded");
+    expect(button("Send")!.disabled).toBe(true);
+    await fresh();
+    api.leadMessaging.mockResolvedValue(lead({ sms: { ...nc, repliedBefore: true } as never }));
+    await render(<LeadMessagesCard leadId="l1" canEdit />);
+    await setValue(area(), "hello");
+    expect(button("Send")!.disabled).toBe(false);
+    await fresh();
+    api.leadMessaging.mockResolvedValue(lead({ requireConsent: false, sms: nc as never }));
+    await render(<LeadMessagesCard leadId="l1" canEdit />);
+    await setValue(area(), "hello");
+    expect(button("Send")!.disabled).toBe(false);
+  });
+
+  it("every blocked state keeps Send disabled even with text, on WhatsApp too (window closed, with and without consent)", async () => {
+    const bad: Array<Partial<LeadMessaging>> = [
+      { whatsapp: chan({ windowOpen: false }) as never },
+      { whatsapp: chan({ windowOpen: true, optedOut: true }) as never },
+      { whatsapp: chan({ windowOpen: true, blockedByUser: true }) as never },
+      { whatsapp: chan({ windowOpen: true, wrongNumber: true }) as never },
+      { whatsapp: chan({ windowOpen: true, consent: { given: false, at: null, source: null }, repliedBefore: false }) as never },
+    ];
+    for (const over of bad) {
+      await fresh();
+      api.leadMessaging.mockResolvedValue(lead(over));
+      await render(<LeadMessagesCard leadId="l1" canEdit />);
+      await click(button("Send on"));
+      await click([...document.body.querySelectorAll("button")].find((o) => o.textContent?.trim() === "WhatsApp" && o.getAttribute("aria-haspopup") !== "listbox"));
+      await setValue(document.body.querySelector('textarea[aria-label="Message"]') as HTMLTextAreaElement, "hello");
+      expect([JSON.stringify(Object.keys(over)), button("Send")!.disabled]).toEqual([JSON.stringify(Object.keys(over)), true]);
+    }
+  });
+
+  it("an email from another mailbox shows that it exists, with the explanation and no text", async () => {
+    api.conversation.mockResolvedValue({ items: [{ kind: "EMAIL", id: "e1", at: "2026-12-09T15:00:00Z", channel: "EMAIL", direction: "OUTBOUND", title: "Email from another mailbox", text: "", status: "SENT", restricted: true }], nextCursor: null });
+    await render(<LeadMessagesCard leadId="l1" canEdit />);
+    expect(text()).toContain("Email from another mailbox");
+    expect(text()).toContain("visible only in the owner's mailbox");
+  });
+});

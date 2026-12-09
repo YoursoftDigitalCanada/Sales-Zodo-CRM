@@ -22,6 +22,7 @@ vi.mock("@/hooks/usePermissionAccess", () => ({ useCanPerformAction: () => true,
 import WhatsAppIntegrationPage from "./integrations/WhatsAppIntegrationPage";
 import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { leadMessagingNumber } from "@/features/whatsapp/whatsapp-store";
 
 let root: Root; let container: HTMLDivElement;
 const flush = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
@@ -157,5 +158,49 @@ describe("QA M6: the WhatsApp button", () => {
     api.messagingSummary.mockResolvedValue(summary({ whatsappFrom: null }));
     await render(<WhatsAppActionButton contactName="Ada" phoneNumber="+14165550123" leadId="l1" />);
     expect(button("WhatsApp")!.disabled).toBe(true);
+  });
+});
+
+describe("QA M6 round 2: honest page, reachable explanation, lead number", () => {
+  it("no plan claims team assignment, analytics, automation or multiple numbers; one connected number reads 1/1 with the replace warning", async () => {
+    for (const plan of ["basic", "standard", "premium"]) {
+      localStorage.setItem("tenant", JSON.stringify({ plan }));
+      await act(async () => root.unmount()); container.remove(); document.body.innerHTML = "";
+      container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
+      api.messagingSummary.mockResolvedValue(summary());
+      await render(<WhatsAppIntegrationPage />);
+      const t = text().toLowerCase();
+      for (const w of ["team assignment", "analytics", "multiple numbers", "automation ready", "automation support", "premium only", "upgrade anytime"]) expect([plan, w, t.includes(w)]).toEqual([plan, w, false]);
+      if (plan !== "basic") {
+        expect(text()).toContain("1/1");
+        expect(text()).toContain("Connecting another would replace it");
+        expect(button("Connect Twilio")!.disabled).toBe(true);
+      }
+    }
+  });
+
+  it("the client-record button explanation is reachable by keyboard and by tap: focusable wrapper, Enter and click show it, Escape hides it", async () => {
+    api.messagingSummary.mockResolvedValue(summary());
+    await render(<WhatsAppActionButton contactName="Acme" phoneNumber="+14165550123" />);
+    const wrap = document.body.querySelector('[role="group"][tabindex="0"]') as HTMLElement;
+    expect(wrap).toBeTruthy();
+    expect(wrap.getAttribute("aria-label")).toContain("kept on the lead");
+    const note = () => document.body.querySelector('[role="note"]') as HTMLElement;
+    expect(note().hidden).toBe(true);
+    await act(async () => { wrap.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+    expect(note().hidden).toBe(false);
+    expect(note().textContent).toContain("kept on the lead");
+    await act(async () => { wrap.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(note().hidden).toBe(true);
+    await act(async () => { wrap.click(); });
+    expect(note().hidden).toBe(false);
+  });
+
+  it("leadMessagingNumber: mobile first, blank mobile falls back to phone, nothing gives null", () => {
+    expect(leadMessagingNumber({ mobileNo: "+1 416", phone: "+2" })).toBe("+1 416");
+    expect(leadMessagingNumber({ mobileNo: "   ", phone: " +2 " })).toBe("+2");
+    expect(leadMessagingNumber({ mobileNo: null, phone: "+2" })).toBe("+2");
+    expect(leadMessagingNumber({ mobileNo: "", phone: "  " })).toBeNull();
+    expect(leadMessagingNumber({})).toBeNull();
   });
 });

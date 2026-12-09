@@ -13,15 +13,17 @@ import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
 import { recordUsage } from '../../ai-agent/agent-limits';
 import { assertLease } from '../ai-rep.lease';
-import { checkMessage, lastInboundAt, manualCapPerLead, MAX_TESTS_PER_HOUR, MessageGuardLead, MessageGuardResult, MessageGuardSettings, MessagePurpose, planMessagesToday } from '../ai-rep.message-guard';
+import { checkMessage, lastInboundAt, lastInboundFromNumber, manualCapPerLead, MAX_TESTS_PER_HOUR, MessageGuardLead, MessageGuardResult, MessageGuardSettings, MessagePurpose, planMessagesToday } from '../ai-rep.message-guard';
 import { nextWindowStart } from '../ai-rep.guard';
 import { getMessagingCreds, messagingWebhookUrls, MessagingChannel, recordMessagingSuccess } from './messaging-connection';
-import { handleAccountError, mapProviderStatus, numberIsBad, suppressNumber } from './messaging-health';
+import { handleAccountError, handleTransientError, mapProviderStatus, numberIsBad, suppressLeadNumbers, suppressNumber } from './messaging-health';
 import { sendSms, sendWhatsAppTemplate, sendWhatsAppText, TwilioError, SentMessage } from './twilio-messaging';
 
 const MINUTE = 60_000;
 const ERROR_RETRY_MINUTES = 15;
 const RATE_RETRY_MINUTES = 5;
+/** The error code of a row closed after an hour without a trace at the provider: it may have been sent, so it keeps its key. */
+export const UNCONFIRMED = 'UNCONFIRMED';
 
 export type SentRow = Prisma.AiRepMessageGetPayload<Record<string, never>>;
 
@@ -58,6 +60,17 @@ export type SendResult =
   | { status: 'refused'; kind: 'NUMBER' | 'OPT_OUT' | 'MESSAGE' | 'WINDOW'; reason: string; code?: number }
   /** A provider or account error: handled (counted, noticed); try again at retryAt. */
   | { status: 'error'; reason: string; retryAt: Date };
+
+/**
+ * Did a message really go out, or may it have (confirmed, unconfirmed, or a repeat of one of those)? The ONLY results
+ * that finish a step or an answer. A repeat of a key counts only when the earlier message is live: sent, in flight,
+ * or closed as unconfirmed; one the provider refused has given up its key and is never what a repeat finds.
+ */
+export function wentOut(result: SendResult): result is Extract<SendResult, { status: 'sent' | 'unconfirmed' | 'duplicate' }> {
+  if (result.status === 'sent' || result.status === 'unconfirmed') return true;
+  if (result.status === 'duplicate') return result.message.status !== 'FAILED' || result.message.errorCode === UNCONFIRMED;
+  return false;
+}
 
 const toGuardOutcome = (g: Exclude<MessageGuardResult, { ok: true }>): SendResult => {
   if ('retryAt' in g) return { status: 'not_now', retryAt: g.retryAt };
@@ -123,34 +136,48 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
   }
   const from = channel === 'SMS' ? connection.smsFrom : connection.whatsappFrom;
 
-  // 3. The attempt, recorded before the provider is called.
-  let row: SentRow;
-  try {
-    row = await prisma.aiRepMessage.create({
-      data: {
-        tenantId,
-        leadId: p.lead?.id ?? null,
-        enrollmentId: p.enrollment?.id ?? null,
-        channel,
-        direction: 'OUTBOUND',
-        sentBy: purpose === 'MANUAL' ? 'USER' : 'AI',
-        kind: purpose,
-        body: p.body,
-        templateId: p.template?.id ?? null,
-        idempotencyKey: p.idempotencyKey,
-        status: 'ATTEMPTING',
-        fromNumber: from ?? connection.messagingServiceSid ?? '',
-        toNumber: guard.to,
-        sentByUserId: p.sentByUserId ?? null,
-      },
-    });
-  } catch (error) {
-    await releaseSlot(tenantId, purpose);
-    if ((error as { code?: string })?.code === 'P2002') {
-      const existing = await prisma.aiRepMessage.findFirst({ where: { tenantId, idempotencyKey: p.idempotencyKey } });
-      if (existing) return { status: 'duplicate', message: existing };
+  // 3. The attempt, recorded before the provider is called. Only a message that was really sent, or may have been,
+  // keeps its key and blocks a repeat; a definite refusal frees the key (see closeRow), so the retry sends.
+  let row: SentRow | null = null;
+  for (let tries = 0; tries < 2 && !row; tries++) {
+    try {
+      row = await prisma.aiRepMessage.create({
+        data: {
+          tenantId,
+          leadId: p.lead?.id ?? null,
+          enrollmentId: p.enrollment?.id ?? null,
+          channel,
+          direction: 'OUTBOUND',
+          sentBy: purpose === 'MANUAL' ? 'USER' : 'AI',
+          kind: purpose,
+          body: p.body,
+          templateId: p.template?.id ?? null,
+          idempotencyKey: p.idempotencyKey,
+          status: 'ATTEMPTING',
+          fromNumber: from ?? connection.messagingServiceSid ?? '',
+          toNumber: guard.to,
+          sentByUserId: p.sentByUserId ?? null,
+        },
+      });
+    } catch (error) {
+      if ((error as { code?: string })?.code === 'P2002') {
+        const existing = await prisma.aiRepMessage.findFirst({ where: { tenantId, idempotencyKey: p.idempotencyKey } });
+        if (existing && existing.status === 'FAILED' && existing.errorCode !== UNCONFIRMED) {
+          // A refused message that still holds its key (written before keys were freed): nothing was sent, free it and try again.
+          await prisma.aiRepMessage.updateMany({ where: { id: existing.id, tenantId, status: 'FAILED', idempotencyKey: p.idempotencyKey }, data: { idempotencyKey: null } });
+          continue;
+        }
+        await releaseSlot(tenantId, purpose);
+        if (existing) return { status: 'duplicate', message: existing };
+        throw error;
+      }
+      await releaseSlot(tenantId, purpose);
+      throw error;
     }
-    throw error;
+  }
+  if (!row) {
+    await releaseSlot(tenantId, purpose);
+    throw new Error('Could not record the message attempt');
   }
 
   // The per-lead daily maximum on the rows themselves: a run that finds the day already full (counting its own
@@ -224,7 +251,9 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
         body: p.body,
         statusCallback: callback,
         idempotencyKey: p.idempotencyKey,
-        lastInboundAt: p.lead ? await lastInboundAt(tenantId, p.lead.id, 'WHATSAPP') : null,
+        // The window is opened by the lead's own message: found by the lead, or (a sender that matches no lead, whose
+        // STOP is being confirmed) by the number that wrote.
+        lastInboundAt: p.lead ? await lastInboundAt(tenantId, p.lead.id, 'WHATSAPP') : purpose === 'OPT_OUT_CONFIRMATION' ? await lastInboundFromNumber(tenantId, 'WHATSAPP', guard.to) : null,
         now,
       });
     }
@@ -244,10 +273,14 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
   return { status: 'sent', message: fresh };
 }
 
+/**
+ * A definite refusal: nothing was sent. The row stays as the record (FAILED, with the provider's code) but gives up its
+ * idempotency key, so the same step or the same click can really send later. Only a sent or unconfirmed message blocks a repeat.
+ */
 async function closeRow(row: SentRow, errorCode: string | undefined): Promise<void> {
   await prisma.aiRepMessage.updateMany({
     where: { id: row.id, tenantId: row.tenantId, status: 'ATTEMPTING', providerSid: null },
-    data: { status: 'FAILED', errorCode: errorCode ?? null, startUnconfirmed: false },
+    data: { status: 'FAILED', errorCode: errorCode ?? null, startUnconfirmed: false, idempotencyKey: null },
   });
 }
 
@@ -264,7 +297,8 @@ async function failedSend(p: SendParams, row: SentRow, to: string, error: unknow
   if (!error.definite) {
     // The provider may have taken the request. The row stays; no second message is ever sent for this key.
     await prisma.aiRepMessage.updateMany({ where: { id: row.id, tenantId, status: 'ATTEMPTING', providerSid: null }, data: { startUnconfirmed: true } });
-    await handleAccountError(tenantId, channel, error.message, now);
+    // A timeout or 5xx is not a set-up error: it counts toward a pause only as a long run (see handleTransientError).
+    await handleTransientError(tenantId, channel, error.message, now);
     return { status: 'unconfirmed', message: row };
   }
 
@@ -279,7 +313,7 @@ async function failedSend(p: SendParams, row: SentRow, to: string, error: unknow
     case 'RATE':
       return { status: 'error', reason: 'The messaging provider asked us to slow down', retryAt: new Date(now.getTime() + RATE_RETRY_MINUTES * MINUTE) };
     case 'OPT_OUT':
-      await suppressNumber(tenantId, channel, to, 'OPT_OUT', 'twilio:21610');
+      await suppressLeadNumbers(tenantId, channel, p.lead, to, 'twilio:21610');
       return { status: 'refused', kind: 'OPT_OUT', reason: 'The provider says this number has opted out', code };
     case 'NUMBER':
       if (numberIsBad(code)) await suppressNumber(tenantId, channel, to, 'WRONG_NUMBER', `twilio:${code}`);

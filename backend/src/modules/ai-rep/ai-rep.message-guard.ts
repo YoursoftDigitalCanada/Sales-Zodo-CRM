@@ -97,6 +97,16 @@ export async function lastInboundAt(tenantId: string, leadId: string, channel: M
   return row?.createdAt ?? null;
 }
 
+/** Newest inbound message on this channel from this number (a sender that matches no lead): opens the WhatsApp window for the answer to it. */
+export async function lastInboundFromNumber(tenantId: string, channel: MessagingChannel, number: string): Promise<Date | null> {
+  const row = await prisma.aiRepMessage.findFirst({
+    where: { tenantId, channel, direction: 'INBOUND', fromNumber: number },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  return row?.createdAt ?? null;
+}
+
 export async function suppressedNumbers(tenantId: string, channel: MessagingChannel, numbers: string[]): Promise<Set<string>> {
   if (!numbers.length) return new Set();
   const rows = await prisma.aiRepSuppression.findMany({ where: { tenantId, channel, value: { in: numbers } }, select: { value: true } });

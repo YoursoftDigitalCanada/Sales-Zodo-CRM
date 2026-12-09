@@ -47,7 +47,7 @@ interface Candidate {
  * last digits (written in any format); each candidate is then confirmed with the same normalisation used for
  * sending. Two or more matches: the one with an open enrollment, else the most recently updated.
  */
-export async function findLeadByNumber(tenantId: string, number: string): Promise<{ id: string; enrollmentId: string | null } | null> {
+export async function findLeadByNumber(tenantId: string, number: string): Promise<({ id: string; enrollmentId: string | null } & MessageLeadNumbers) | null> {
   const digits = number.replace(/\D/g, '');
   if (digits.length < 7) return null;
   const tail = `%${digits.slice(-8)}`;
@@ -68,5 +68,5 @@ export async function findLeadByNumber(tenantId: string, number: string): Promis
   });
   const withOpen = matches.find((m) => open.some((e) => e.leadId === m.id));
   const chosen = withOpen ?? matches[0];
-  return { id: chosen.id, enrollmentId: open.find((e) => e.leadId === chosen.id)?.id ?? null };
+  return { id: chosen.id, enrollmentId: open.find((e) => e.leadId === chosen.id)?.id ?? null, phone: chosen.phone, mobileNo: chosen.mobileNo, country: chosen.country };
 }

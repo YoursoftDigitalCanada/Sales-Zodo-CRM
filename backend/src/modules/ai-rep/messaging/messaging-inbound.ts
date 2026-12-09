@@ -14,7 +14,7 @@ import { notificationsService } from '../../notifications/notifications.service'
 import { MessagingChannel, recordMessagingSuccess } from './messaging-connection';
 import { handleDeliveryFailure, mapProviderStatus } from './messaging-health';
 import { messageKeyword, OPT_OUT_CONFIRMATION } from './messaging-keywords';
-import { findLeadByNumber, parseTwilioAddress } from './messaging-lead';
+import { findLeadByNumber, leadMessageNumbers, parseTwilioAddress } from './messaging-lead';
 import { notifyTenantAdmins } from './messaging-notify';
 import { sendGuarded, writeCommunicationLog } from './messaging-send';
 
@@ -83,18 +83,30 @@ export async function processInbound(tenantId: string, fields: FormFields, now: 
         },
       });
       messageId = row.id;
+      // The lead's other numbers on this channel are covered too: a STOP by a lead is about the lead, not one number.
+      const others = lead ? leadMessageNumbers(lead).filter((n) => n !== msg.from) : [];
       if (keyword === 'STOP') {
         const r = await tx.aiRepSuppression.createMany({
           data: [{ tenantId, channel: msg.channel, value: msg.from, reason: 'OPT_OUT', source: 'inbound-stop' }],
           skipDuplicates: true,
         });
         created = r.count > 0;
+        if (others.length) {
+          await tx.aiRepSuppression.createMany({ data: others.map((value) => ({ tenantId, channel: msg.channel, value, reason: 'OPT_OUT', source: 'inbound-stop' })), skipDuplicates: true });
+        }
       } else if (keyword === 'START' && msg.channel === 'SMS') {
-        const r = await tx.aiRepSuppression.deleteMany({ where: { tenantId, channel: 'SMS', value: msg.from, reason: 'OPT_OUT' } });
+        const r = await tx.aiRepSuppression.deleteMany({ where: { tenantId, channel: 'SMS', value: { in: [msg.from, ...others] }, reason: 'OPT_OUT' } });
         removedOptOut = r.count;
         if (r.count > 0 && lead) {
           await tx.lead.updateMany({ where: { id: lead.id, tenantId }, data: { smsConsent: true, smsConsentAt: now, smsConsentSource: 'lead replied START' } });
         }
+      } else if (lead?.enrollmentId) {
+        // The wake-up for the answer is set in the SAME transaction as the message: if the process dies right after,
+        // the provider's retry is a duplicate, and the worker still finds the answer due. (Earlier due times win.)
+        await tx.aiRepEnrollment.updateMany({
+          where: { id: lead.enrollmentId, tenantId, OR: [{ messageDueAt: null }, { messageDueAt: { gt: answerAfter } }, { messageDueAt: { lte: now } }] },
+          data: { messageDueAt: answerAfter },
+        });
       }
     });
   } catch (error) {

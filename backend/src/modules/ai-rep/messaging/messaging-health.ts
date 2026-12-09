@@ -5,15 +5,18 @@
 
 import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
-import { classifyDeliveryError, checkAccount, findRecentMessage, TwilioError } from './twilio-messaging';
+import { classifyDeliveryError, checkAccount, findRecentMessages, TwilioError } from './twilio-messaging';
 import {
   claimMessagingNotice,
   getMessagingCreds,
   MESSAGING_MAX_FAILURES,
   MessagingChannel,
   recordMessagingFailure,
+  recordTransientFailure,
+  transientReset,
 } from './messaging-connection';
 import { notifyTenantAdmins } from './messaging-notify';
+import { leadMessageNumbers, MessageLeadNumbers } from './messaging-lead';
 import { cleanProviderText } from '../ai-rep.text';
 
 const MINUTE = 60_000;
@@ -34,6 +37,16 @@ export async function suppressNumber(tenantId: string, channel: MessagingChannel
   return count > 0;
 }
 
+/**
+ * An opt-out by a lead covers ALL of that lead's numbers on the channel (phone and mobile), not only the one that wrote
+ * or was refused. Returns true when any number was newly put on the list.
+ */
+export async function suppressLeadNumbers(tenantId: string, channel: MessagingChannel, lead: MessageLeadNumbers | null | undefined, number: string, source: string): Promise<boolean> {
+  const values = [...new Set([number, ...(lead ? leadMessageNumbers(lead) : [])])];
+  const { count } = await prisma.aiRepSuppression.createMany({ data: values.map((value) => ({ tenantId, channel, value, reason: 'OPT_OUT', source })), skipDuplicates: true });
+  return count > 0;
+}
+
 /** One account-level error: counts against the channel; the third in a row pauses it and tells the owners (once per 6 hours). */
 export async function handleAccountError(tenantId: string, channel: MessagingChannel, message: string, now: Date = new Date()): Promise<number> {
   const failures = await recordMessagingFailure(tenantId, channel, message);
@@ -45,6 +58,22 @@ export async function handleAccountError(tenantId: string, channel: MessagingCha
     });
   }
   return failures;
+}
+
+/**
+ * One timeout or 5xx (the provider could not be reached): it does NOT count as a set-up error. The channel is
+ * paused only by a long run (6 in a row over at least 30 minutes), and the owner is told the provider is unreachable.
+ */
+export async function handleTransientError(tenantId: string, channel: MessagingChannel, message: string, now: Date = new Date()): Promise<boolean> {
+  const paused = await recordTransientFailure(tenantId, channel, message, now);
+  if (paused && (await claimMessagingNotice(tenantId, channel, 'paused', now))) {
+    await notifyTenantAdmins(tenantId, {
+      title: `${label(channel)} messages paused`,
+      message: `The messaging provider has not answered for more than 30 minutes (several timeouts or server errors in a row), so ${label(channel)} messages are paused for now. This is a problem on the provider's side or in the network, not with your account set-up. Other channels continue. The CRM checks every 15 minutes and resumes by itself when the provider answers. Last error: ${cleanProviderText(message, 200)}`,
+      type: 'WARNING',
+    });
+  }
+  return paused;
 }
 
 /** What a failed delivery (from a status callback) means. Returns the error kind. */
@@ -100,7 +129,12 @@ export async function recoverMessagingChannels(now: Date = new Date(), limit = B
     if (row.whatsappFailureCount >= MESSAGING_MAX_FAILURES) channels.push('WHATSAPP');
     await prisma.aiRepMessagingConnection.updateMany({
       where: { tenantId: row.tenantId },
-      data: { ...(channels.includes('SMS') ? { smsFailureCount: 0 } : {}), ...(channels.includes('WHATSAPP') ? { whatsappFailureCount: 0 } : {}), lastError: null, lastOkAt: now },
+      data: {
+        ...(channels.includes('SMS') ? { smsFailureCount: 0, ...transientReset('SMS') } : {}),
+        ...(channels.includes('WHATSAPP') ? { whatsappFailureCount: 0, ...transientReset('WHATSAPP') } : {}),
+        lastError: null,
+        lastOkAt: now,
+      },
     });
     recovered++;
     for (const channel of channels) {
@@ -117,41 +151,68 @@ export async function recoverMessagingChannels(now: Date = new Date(), limit = B
 
 /**
  * Worker: an outbound row that stayed in ATTEMPTING (the answer was lost, or the process stopped mid-send) is
- * looked up at the provider by sender, recipient and time. Found: it takes the provider's id and status. Not found
- * after an hour: it is closed as FAILED (unconfirmed). It is NEVER sent again. A few per tick.
+ * looked up at the provider by sender, recipient, a time window around the attempt and its text. Found (exactly one
+ * message that no other row owns): it takes the provider's id and status. Not found, or not sure, after an hour: it
+ * is closed as FAILED with code UNCONFIRMED and keeps its key, so it is NEVER sent again. A row past an hour is
+ * closed whatever the state of its tenant's account. The batch is shared out between tenants (the tenant that waited
+ * longest first), so one tenant's rows can never hold the others back.
  */
 export async function reconcileUnknownMessages(now: Date = new Date(), limit = BATCH): Promise<number> {
-  const rows = await prisma.aiRepMessage.findMany({
-    where: { direction: 'OUTBOUND', status: 'ATTEMPTING', providerSid: null, createdAt: { lte: new Date(now.getTime() - RECONCILE_AFTER_MINUTES * MINUTE) } },
-    orderBy: { createdAt: 'asc' },
-    take: limit,
-  });
+  const where = { direction: 'OUTBOUND', status: 'ATTEMPTING', providerSid: null, createdAt: { lte: new Date(now.getTime() - RECONCILE_AFTER_MINUTES * MINUTE) } } as const;
+  const tenants = await prisma.aiRepMessage.groupBy({ by: ['tenantId'], where, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: limit });
+  if (!tenants.length) return 0;
+  const perTenant = Math.max(1, Math.floor(limit / tenants.length));
   let settled = 0;
-  for (const row of rows) {
-    try {
-      const creds = await getMessagingCreds(row.tenantId);
-      let found: { sid: string; status: string } | null = null;
-      if (creds) {
-        found = await findRecentMessage(creds.creds, { from: row.fromNumber, to: row.toNumber, after: row.createdAt, channel: row.channel as MessagingChannel });
-      }
-      if (found) {
-        // Conditional on "no id yet": a status callback that got there first has already attached it.
-        const status = mapProviderStatus(found.status);
-        const done = await prisma.aiRepMessage.updateMany({
-          where: { id: row.id, tenantId: row.tenantId, providerSid: null, status: 'ATTEMPTING' },
-          data: { providerSid: found.sid, status: status === 'FAILED' ? 'FAILED' : status, startUnconfirmed: false },
-        });
-        if (done.count) settled++;
-      } else if (now.getTime() - row.createdAt.getTime() >= GIVE_UP_AFTER_MINUTES * MINUTE) {
+  for (const { tenantId } of tenants) {
+    const rows = await prisma.aiRepMessage.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { createdAt: 'asc' }], take: perTenant });
+    for (const row of rows) {
+      const old = now.getTime() - row.createdAt.getTime() >= GIVE_UP_AFTER_MINUTES * MINUTE;
+      const giveUp = async () => {
         const done = await prisma.aiRepMessage.updateMany({
           where: { id: row.id, tenantId: row.tenantId, providerSid: null, status: 'ATTEMPTING' },
           data: { status: 'FAILED', errorCode: 'UNCONFIRMED', startUnconfirmed: false },
         });
-        if (done.count) settled++;
+        return done.count > 0;
+      };
+      try {
+        const creds = await getMessagingCreds(row.tenantId);
+        let found: { sid: string; status: string } | null = null;
+        if (creds) {
+          const matches = await findRecentMessages(creds.creds, { from: row.fromNumber, to: row.toNumber, at: row.createdAt, channel: row.channel as MessagingChannel, body: row.body });
+          // Messages another row of this tenant already owns are not this row's.
+          const owned = matches.length
+            ? new Set((await prisma.aiRepMessage.findMany({ where: { tenantId: row.tenantId, providerSid: { in: matches.map((m) => m.sid) } }, select: { providerSid: true } })).map((r) => r.providerSid))
+            : new Set<string | null>();
+          const free = matches.filter((m) => !owned.has(m.sid));
+          if (free.length === 1) found = free[0];
+          // several messages fit: not sure which is ours, so none is taken (the row stays unconfirmed)
+        }
+        if (found) {
+          // Conditional on "no id yet": a status callback that got there first has already attached it.
+          const status = mapProviderStatus(found.status);
+          const done = await prisma.aiRepMessage.updateMany({
+            where: { id: row.id, tenantId: row.tenantId, providerSid: null, status: 'ATTEMPTING' },
+            data: { providerSid: found.sid, status: status === 'FAILED' ? 'FAILED' : status, startUnconfirmed: false },
+          });
+          if (done.count) settled++;
+        } else if (old) {
+          if (await giveUp()) settled++;
+        } else {
+          await prisma.aiRepMessage.updateMany({ where: { id: row.id, tenantId: row.tenantId, status: 'ATTEMPTING', providerSid: null }, data: { updatedAt: new Date() } }); // to the back of the line
+        }
+      } catch (error) {
+        if (!(error instanceof TwilioError)) logger.warn('[AI Rep] could not reconcile a message', { messageId: row.id, error: (error as Error).message });
+        // The tenant's account does not answer: the channel's own health handles it. A row past the hour is closed anyway.
+        try {
+          if (old) {
+            if (await giveUp()) settled++;
+          } else {
+            await prisma.aiRepMessage.updateMany({ where: { id: row.id, tenantId: row.tenantId, status: 'ATTEMPTING', providerSid: null }, data: { updatedAt: new Date() } });
+          }
+        } catch (inner) {
+          logger.warn('[AI Rep] could not close a message', { messageId: row.id, error: (inner as Error).message });
+        }
       }
-    } catch (error) {
-      if (error instanceof TwilioError && error.kind === 'ACCOUNT') continue; // the channel's own health handles it; try again next tick
-      logger.warn('[AI Rep] could not reconcile a message', { messageId: row.id, error: (error as Error).message });
     }
   }
   return settled;

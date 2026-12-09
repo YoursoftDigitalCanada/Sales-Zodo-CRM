@@ -144,7 +144,7 @@ d('send pipeline (M4)', () => {
       await prisma.aiRepMessage.updateMany({ where: { tenantId: s.tenantId }, data: { createdAt: now } }); // the clock of this test is fixed
       reply = (c) =>
         c.method === 'GET'
-          ? { status: 200, body: { messages: c.url.includes(encodeURIComponent(s.leadPhone)) ? [{ sid: 'SMfound0000000001', status: 'delivered', direction: 'outbound-api', date_created: new Date(now.getTime() + 20_000).toUTCString() }] : [] } }
+          ? { status: 200, body: { messages: c.url.includes(encodeURIComponent(s.leadPhone)) ? [{ sid: 'SMfound0000000001', status: 'delivered', direction: 'outbound-api', body: `Hi Ada, a note from Acme. Reply STOP to opt out.`, date_created: new Date(now.getTime() + 20_000).toUTCString() }] : [] } }
           : { status: 201, body: {} };
       // too early: nothing is touched
       expect(await reconcileUnknownMessages(new Date(now.getTime() + 60_000))).toBe(0);

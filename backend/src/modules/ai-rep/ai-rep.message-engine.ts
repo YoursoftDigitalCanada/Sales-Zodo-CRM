@@ -18,8 +18,8 @@ import { nextPlanAction } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { AiRepKnowledge, AiRepOutcome, AiRepPlanStep } from './ai-rep.types';
 import { chooseProduct } from './ai-rep.writer';
-import { sendGuarded } from './messaging/messaging-send';
-import { suppressNumber } from './messaging/messaging-health';
+import { sendGuarded, wentOut } from './messaging/messaging-send';
+import { suppressLeadNumbers } from './messaging/messaging-health';
 import type { MessagingChannel } from './messaging/messaging-connection';
 
 type Settings = Awaited<ReturnType<typeof getSettings>>;
@@ -194,6 +194,11 @@ export async function runMessageStep(
   });
 
   const where = choice.channel === 'SMS' ? 'SMS' : 'WhatsApp message';
+  // Only a message that went out (or may have) finishes the step; a repeat that finds a refused message is not one.
+  if (result.status === 'duplicate' && !wentOut(result)) {
+    await save(enrollment, { product: enrollment.product, productReason: enrollment.productReason, nextActionType: planChannel, nextActionAt: new Date(now.getTime() + RETRY_MINUTES * MINUTE) });
+    return { outcome: 'retry_later', detail: 'earlier_attempt_failed' };
+  }
   switch (result.status) {
     case 'sent':
     case 'unconfirmed':
@@ -329,7 +334,8 @@ export async function handleInboundMessages(enrollment: Enrollment, lead: Messag
       // In the lead's own words: this channel's number is never messaged again.
       for (const m of new Set(rows.map((r) => `${r.channel}|${r.fromNumber}`))) {
         const [ch, number] = m.split('|');
-        await suppressNumber(enrollment.tenantId, ch as MessagingChannel, number, 'OPT_OUT', 'inbound-text');
+        // The lead's other numbers on the channel are covered too.
+        await suppressLeadNumbers(enrollment.tenantId, ch as MessagingChannel, lead, number, 'inbound-text');
       }
       await logEvent(enrollment, 'OPT_OUT', `${leadName(lead)} asked to stop ${label} messages`, { channel, metadata: { stopAll: result.stopAll } });
       if (result.stopAll) {
@@ -393,7 +399,7 @@ export async function handleInboundMessages(enrollment: Enrollment, lead: Messag
           idempotencyKey: `${enrollment.id}:answer:${newest.id}`,
           now,
         });
-        if (sent.status === 'sent' || sent.status === 'unconfirmed' || sent.status === 'duplicate') {
+        if (wentOut(sent)) {
           const earliest = addWorkingDays(now, AUTO_REPLY_PAUSE_WORKING_DAYS, guardCfg, timeZone);
           const nextAt = enrollment.nextActionAt && enrollment.nextActionAt.getTime() > earliest.getTime() ? enrollment.nextActionAt : earliest;
           await finish({ lastActionAt: now, nextActionAt: nextAt });

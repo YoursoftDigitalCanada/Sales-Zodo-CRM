@@ -20,7 +20,7 @@ const MINUTE = 60_000;
 const FAILED_RETRY_MINUTES = 30;
 const CALLBACK_NO_TIME_WORKING_DAYS = 2;
 const SUMMARY_WAIT_MINUTES = 60;
-const MAX_TRANSCRIPT_LINES = 600;
+const MAX_TRANSCRIPT_LINES = 3000; // the platform sends at most 3000 segments
 const MAX_TRANSCRIPT_TEXT = 2000;
 /** The enrollment is still being worked on by the AI, so a result may change its plan. */
 const ACTIVE_STATUSES = ['ACTIVE', 'PAUSED', 'PENDING_APPROVAL'];
@@ -31,16 +31,17 @@ type Settings = Awaited<ReturnType<typeof getSettings>>;
 const isFinalStatus = (s: unknown): boolean => (FINAL_CALL_STATUSES as readonly string[]).includes(String(s));
 const validOutcome = (o: unknown): string | null => ((SALES_OUTCOMES as readonly string[]).includes(String(o)) ? String(o) : null);
 
-function cleanTranscript(raw: VoiceResultEvent['transcript']): Prisma.InputJsonValue | undefined {
+/** Keeps up to MAX_TRANSCRIPT_LINES lines (the platform's own limit is 3000); `shortened` says when anything was cut. */
+function cleanTranscript(raw: VoiceResultEvent['transcript']): { lines: Array<Record<string, unknown>>; shortened: boolean } | undefined {
   if (!Array.isArray(raw)) return undefined;
-  return raw
-    .slice(0, MAX_TRANSCRIPT_LINES)
-    .filter((l) => l && typeof l.text === 'string')
-    .map((l) => ({
-      speaker: l.speaker === 'lead' ? 'lead' : 'agent',
-      text: l.text.slice(0, MAX_TRANSCRIPT_TEXT),
-      ...(typeof l.at === 'number' && Number.isFinite(l.at) ? { at: l.at } : {}),
-    }));
+  const valid = raw.filter((l) => l && typeof l.text === 'string');
+  const lines = valid.slice(0, MAX_TRANSCRIPT_LINES).map((l) => ({
+    speaker: l.speaker === 'lead' ? 'lead' : 'agent',
+    text: l.text.slice(0, MAX_TRANSCRIPT_TEXT),
+    ...(typeof l.at === 'number' && Number.isFinite(l.at) ? { at: l.at } : {}),
+  }));
+  const shortened = valid.length > MAX_TRANSCRIPT_LINES || valid.some((l) => l.text.length > MAX_TRANSCRIPT_TEXT);
+  return { lines, shortened };
 }
 
 function parseDate(value: unknown): Date | null {
@@ -329,7 +330,7 @@ export async function applyCallResult(
       ...(typeof event.nextAction === 'string' ? { nextAction: event.nextAction.slice(0, 1000) } : {}),
       ...(typeof event.sentiment === 'string' ? { sentiment: event.sentiment.slice(0, 100) } : {}),
       // call.finished carries an empty transcript and hasRecording false: never overwrite a real one with it.
-      ...(Array.isArray(transcript) && transcript.length ? { transcript } : {}),
+      ...(transcript && transcript.lines.length ? { transcript: transcript.lines as Prisma.InputJsonValue, transcriptShortened: transcript.shortened } : {}),
       ...(event.hasRecording === true ? { hasRecording: true } : {}),
       ...(outcome ? { salesOutcome: outcome } : {}),
       ...(callback ? { callbackAt: callback } : {}),

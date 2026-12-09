@@ -261,6 +261,11 @@ export function createVoiceClient(options: VoiceClientOptions) {
         Accept: 'audio/*',
         ...(range ? { Range: range } : {}),
       }, 'stream');
+      if (res.status === 416) {
+        // A Range the recording cannot satisfy: the platform's answer (and its Content-Range) goes to the player as is.
+        await res.body?.cancel().catch(() => undefined);
+        return { status: 416, contentType: 'audio/mpeg', contentLength: null, contentRange: res.headers.get('content-range'), stream: Readable.from([]) };
+      }
       if (!res.ok && res.status !== 206) throw typedError(res, await errorBody(res));
       if (!res.body) throw new VoiceError('HTTP', 'Platform sent no audio', res.status);
       // Only audio is relayed: anything else (html, scripts) must never be served from the CRM origin.

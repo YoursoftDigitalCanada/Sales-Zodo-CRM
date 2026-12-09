@@ -83,6 +83,16 @@ export async function summariseHistory(enrollment: CallEnrollment): Promise<stri
   }
 }
 
+/** The language to speak: the tenant's language setting (a lead has no language field); nothing when none is set (the platform's default applies). */
+async function callLanguage(enrollment: CallEnrollment): Promise<string> {
+  try {
+    const row = await prisma.tenantSettings.findUnique({ where: { tenantId: enrollment.tenantId }, select: { language: true } });
+    return clip(row?.language, 20);
+  } catch {
+    return '';
+  }
+}
+
 /** "Rakesh from Yoursoft Digital": the lead owner's first name and the business name. */
 async function callerName(enrollment: CallEnrollment): Promise<string> {
   try {
@@ -113,6 +123,7 @@ export async function buildStartCallRequest(input: {
   const chosen = (knowledge.products || []).find((p) => p.name === product);
   const name = [lead.firstName, lead.lastName].filter(Boolean).join(' ').trim() || lead.companyName || 'there';
   const history = await summariseHistory(enrollment);
+  const language = await callLanguage(enrollment);
   const never = (knowledge.neverSay || []).filter((t) => t && t.trim());
   return {
     idempotencyKey: input.idempotencyKey,
@@ -123,6 +134,7 @@ export async function buildStartCallRequest(input: {
       ...(lead.companyName ? { company: clip(lead.companyName, 120) } : {}),
       ...(lead.email ? { email: clip(lead.email, 200) } : {}),
       timezone: input.timeZone,
+      ...(language ? { language } : {}),
     },
     agentId: input.agentId,
     context: {

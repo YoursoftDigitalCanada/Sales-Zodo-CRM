@@ -4,6 +4,8 @@ const leadFindFirst = jest.fn();
 const leadFindMany = jest.fn();
 const suppressionFind = jest.fn();
 const suppressionUpsert = jest.fn();
+const suppressionFindMany = jest.fn();
+const suppressionUpdateMany = jest.fn();
 const enrollmentFind = jest.fn();
 const activityCreate = jest.fn();
 const settingsUpdateMany = jest.fn();
@@ -23,7 +25,7 @@ jest.mock('../../src/config/database', () => ({
   prisma: {
     aiRepCall: { findMany: (...a: unknown[]) => callFindMany(...a), findFirst: (...a: unknown[]) => callFindFirst(...a) },
     lead: { findFirst: (...a: unknown[]) => leadFindFirst(...a), findMany: (...a: unknown[]) => leadFindMany(...a) },
-    aiRepSuppression: { findUnique: (...a: unknown[]) => suppressionFind(...a), createMany: (...a: unknown[]) => suppressionUpsert(...a) },
+    aiRepSuppression: { findUnique: (...a: unknown[]) => suppressionFind(...a), createMany: (...a: unknown[]) => suppressionUpsert(...a), findMany: (...a: unknown[]) => suppressionFindMany(...a), updateMany: (...a: unknown[]) => suppressionUpdateMany(...a) },
     aiRepEnrollment: { findFirst: (...a: unknown[]) => enrollmentFind(...a), findMany: jest.fn().mockResolvedValue([]) },
     leadActivity: { create: (...a: unknown[]) => activityCreate(...a) },
     aiRepSettings: { updateMany: (...a: unknown[]) => settingsUpdateMany(...a), update: jest.fn() },
@@ -73,7 +75,7 @@ async function call(handler: any, req: any, res: any = {}) {
 }
 
 beforeEach(() => {
-  for (const fn of [callFindMany, callFindFirst, leadFindFirst, leadFindMany, suppressionFind, suppressionUpsert, enrollmentFind, activityCreate,
+  for (const fn of [callFindMany, callFindFirst, leadFindFirst, leadFindMany, suppressionFind, suppressionUpsert, suppressionFindMany, suppressionUpdateMany, enrollmentFind, activityCreate,
     settingsUpdateMany, connUpdateMany, logEvent, getVoiceClient, saveConnection, getConnectionStatus, removeConnection, recordVoiceSuccess,
     streamRecording, addDoNotCall, cancelCall, health]) fn.mockReset();
   callFindMany.mockResolvedValue([]);
@@ -81,6 +83,8 @@ beforeEach(() => {
   leadFindMany.mockResolvedValue([]);
   suppressionFind.mockResolvedValue(null);
   suppressionUpsert.mockResolvedValue({ count: 1 });
+  suppressionFindMany.mockResolvedValue([{ id: 'sup1', value: '+14165550123', platformNotifiedAt: null, reason: 'MANUAL' }]);
+  suppressionUpdateMany.mockResolvedValue({ count: 1 });
   enrollmentFind.mockResolvedValue(null);
   getVoiceClient.mockResolvedValue({
     streamRecording: (...a: unknown[]) => streamRecording(...a), addDoNotCall: (...a: unknown[]) => addDoNotCall(...a),
@@ -116,9 +120,10 @@ describe('GET /ai-rep/calls (C6)', () => {
   });
 
   it('a non-admin without a lead filter only gets calls of leads they can access', async () => {
-    leadFindMany.mockResolvedValue([{ id: UUID_A }]); // the caller's own leads, read without a cap
     await call(aiRepController.listCalls, makeReq({}));
-    expect(callFindMany.mock.calls[0][0].where).toMatchObject({ tenantId: 'tenant-a', leadId: { in: [UUID_A] } });
+    // the access rule goes into the query itself (through the lead relation); no lead ids are loaded
+    expect(leadFindMany).not.toHaveBeenCalled();
+    expect(callFindMany.mock.calls[0][0].where).toMatchObject({ tenantId: 'tenant-a', lead: { AND: [{ tenantId: 'tenant-a' }, expect.anything()] } });
   });
 });
 

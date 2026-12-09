@@ -18,6 +18,12 @@ const migrationFile = path.resolve(
   __dirname,
   '../../prisma/migrations/20261210000000_add_ai_sales_rep/migration.sql',
 );
+const phase2MigrationFile = path.resolve(
+  __dirname,
+  '../../prisma/migrations/20261211000000_add_ai_rep_calls/migration.sql',
+);
+// psql does not understand Prisma's "?schema=public" suffix (or any other query string).
+const psqlUrl = (u: string) => u.split('?')[0];
 
 describeDb('AI Sales Rep migration against a real database (Task 1)', () => {
   let prisma: PrismaClient;
@@ -44,10 +50,18 @@ describeDb('AI Sales Rep migration against a real database (Task 1)', () => {
   });
 
   it('migration.sql can be applied a second time without error (idempotent)', () => {
-    const result = spawnSync('psql', [url as string, '-v', 'ON_ERROR_STOP=1', '-q', '-f', migrationFile], {
+    const result = spawnSync('psql', [psqlUrl(url as string), '-v', 'ON_ERROR_STOP=1', '-q', '-f', migrationFile], {
       encoding: 'utf8',
     });
     // "already exists, skipping" NOTICEs are expected; errors are not
+    expect(result.stderr).not.toMatch(/ERROR|FATAL/);
+    expect(result.status).toBe(0);
+  });
+
+  it('the Phase 2 calls migration can be applied a second time without error (idempotent)', () => {
+    const result = spawnSync('psql', [psqlUrl(url as string), '-v', 'ON_ERROR_STOP=1', '-q', '-f', phase2MigrationFile], {
+      encoding: 'utf8',
+    });
     expect(result.stderr).not.toMatch(/ERROR|FATAL/);
     expect(result.status).toBe(0);
   });

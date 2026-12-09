@@ -26,33 +26,49 @@ const DEFAULT_LIST_LIMIT = 25;
 /** How long "Do not call" waits for the platform before answering the user. */
 const PLATFORM_WAIT_MS = 3000;
 const RETRY_MAX_ATTEMPTS = 20;
+const RETRY_BATCH = 20;
 
-// Do-not-call notices the platform has not accepted yet; the worker retries them on each tick.
-const pendingDoNotCall = new Map<string, { tenantId: string; numbers: string[]; attempts: number }>();
+type VoiceClientT = NonNullable<Awaited<ReturnType<typeof getVoiceClient>>>;
 
-function queueDoNotCallRetry(tenantId: string, numbers: string[], attempts = 0) {
-  pendingDoNotCall.set(`${tenantId}:${[...numbers].sort().join(',')}`, { tenantId, numbers, attempts });
+/** Tells the platform about these suppression rows (one request) and stamps them; counts a failed try. */
+async function notifyPlatform(client: VoiceClientT, rows: Array<{ id: string; value: string }>): Promise<boolean> {
+  const ids = rows.map((r) => r.id);
+  try {
+    await client.addDoNotCall(rows.map((r) => r.value), 'MANUAL');
+  } catch (error) {
+    logger.warn('[AI Rep] could not tell the platform about a do-not-call; the worker will retry', { error: (error as Error).message });
+    await prisma.aiRepSuppression.updateMany({ where: { id: { in: ids }, platformNotifiedAt: null }, data: { platformAttempts: { increment: 1 } } });
+    return false;
+  }
+  await prisma.aiRepSuppression.updateMany({ where: { id: { in: ids }, platformNotifiedAt: null }, data: { platformNotifiedAt: new Date() } });
+  return true;
 }
 
-/** Called by the worker tick: sends the queued notices again. Returns how many were delivered. */
+/**
+ * Called by the worker tick: sends MANUAL do-not-call numbers the platform has not been told about yet
+ * (stored in the database, so a restart loses nothing). A few per tick; tenants without a working
+ * connection are skipped (the rows wait, nothing is counted); a row is given up after RETRY_MAX_ATTEMPTS failures.
+ * Returns how many numbers were delivered.
+ */
 export async function retryPendingDoNotCall(): Promise<number> {
+  const pending = await prisma.aiRepSuppression.findMany({
+    where: { channel: 'PHONE', reason: 'MANUAL', platformNotifiedAt: null, platformAttempts: { lt: RETRY_MAX_ATTEMPTS } },
+    orderBy: { createdAt: 'asc' },
+    take: RETRY_BATCH,
+    select: { id: true, tenantId: true, value: true },
+  });
+  const byTenant = new Map<string, Array<{ id: string; value: string }>>();
+  for (const row of pending) byTenant.set(row.tenantId, [...(byTenant.get(row.tenantId) ?? []), row]);
   let delivered = 0;
-  for (const [key, item] of [...pendingDoNotCall]) {
-    pendingDoNotCall.delete(key);
-    try {
-      const client = await getVoiceClient(item.tenantId);
-      if (!client) continue; // disconnected: nothing to tell
-      await client.addDoNotCall(item.numbers, 'MANUAL');
-      delivered++;
-    } catch (error) {
-      if (item.attempts + 1 < RETRY_MAX_ATTEMPTS) queueDoNotCallRetry(item.tenantId, item.numbers, item.attempts + 1);
-      else logger.warn('[AI Rep] gave up telling the platform about a do-not-call', { tenantId: item.tenantId, error: (error as Error).message });
-    }
+  for (const [tenantId, rows] of byTenant) {
+    const client = await getVoiceClient(tenantId);
+    if (!client) continue;
+    if (await notifyPlatform(client, rows)) delivered += rows.length;
   }
   return delivered;
 }
 
-async function cancelOpenCalls(tenantId: string, leadId: string, client: NonNullable<Awaited<ReturnType<typeof getVoiceClient>>>) {
+async function cancelOpenCalls(tenantId: string, leadId: string, client: VoiceClientT) {
   try {
     const open = await prisma.aiRepCall.findMany({ where: { tenantId, leadId, resultHandledAt: null, platformCallId: { not: null } }, select: { platformCallId: true } });
     for (const call of open) {
@@ -104,16 +120,6 @@ async function assertLeadVisible(tenantId: string, leadId: string, actor: Servic
   return lead;
 }
 
-/** Lead ids the caller may see (no cap): a rep's call list is limited to these in the query itself. */
-async function visibleCallLeadIds(tenantId: string, actor: ServiceActor): Promise<string[] | null> {
-  if (!actor.leadWhere || Object.keys(actor.leadWhere).length === 0) return null;
-  const leads = await prisma.lead.findMany({
-    where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId }, actor.leadWhere as Record<string, unknown>),
-    select: { id: true },
-  });
-  return leads.map((l) => l.id);
-}
-
 export async function listCalls(tenantId: string, params: CallListParams, actor: ServiceActor) {
   const limit = Math.min(Math.max(params.limit ?? DEFAULT_LIST_LIMIT, 1), MAX_LIST_LIMIT);
   const where: Prisma.AiRepCallWhereInput = { tenantId };
@@ -127,8 +133,10 @@ export async function listCalls(tenantId: string, params: CallListParams, actor:
       : false;
     phone = { hasPhone: Boolean(callable), suppressed };
   } else {
-    const ids = await visibleCallLeadIds(tenantId, actor);
-    if (ids) where.leadId = { in: ids };
+    // One query: the rep's access is applied through the lead relation, no ids are loaded or sent.
+    if (actor.leadWhere && Object.keys(actor.leadWhere).length > 0) {
+      where.lead = mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId }, actor.leadWhere as Record<string, unknown>);
+    }
   }
   const rows = await prisma.aiRepCall.findMany({
     where,
@@ -179,19 +187,20 @@ export async function markDoNotCall(tenantId: string, leadId: string, actor: Ser
     skipDuplicates: true,
   });
 
-  // The platform is told in the background: a slow platform must not hold the answer.
-  let platformTold = false;
+  // The platform is told right away when it answers quickly. Otherwise the answer goes out and the stored
+  // row (platformNotifiedAt still null) is sent by the worker on a later tick.
+  const rows = await prisma.aiRepSuppression.findMany({
+    where: { tenantId, channel: 'PHONE', value: { in: numbers } },
+    select: { id: true, value: true, platformNotifiedAt: true, reason: true },
+  });
+  let platformTold = rows.length > 0 && rows.every((r) => r.platformNotifiedAt !== null || r.reason !== 'MANUAL');
   const client = await getVoiceClient(tenantId);
   if (client) {
-    const told = Promise.resolve().then(() => client.addDoNotCall(numbers, 'MANUAL')).then(
-      () => true,
-      (error) => {
-        logger.warn('[AI Rep] could not tell the platform about a do-not-call; will retry', { leadId, error: (error as Error).message });
-        queueDoNotCallRetry(tenantId, numbers);
-        return false;
-      },
-    );
-    platformTold = await Promise.race([told, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PLATFORM_WAIT_MS).unref())]);
+    const toSend = rows.filter((r) => r.platformNotifiedAt === null && r.reason === 'MANUAL');
+    if (toSend.length) {
+      const sent = notifyPlatform(client, toSend);
+      platformTold = await Promise.race([sent, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PLATFORM_WAIT_MS).unref())]);
+    }
     void cancelOpenCalls(tenantId, leadId, client);
   }
 

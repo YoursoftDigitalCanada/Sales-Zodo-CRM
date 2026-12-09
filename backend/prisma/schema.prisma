@@ -1300,6 +1300,7 @@ model FormBuilderSubmission {
 model Lead {
   id         String  @id @default(uuid())
   leadNumber String? // Auto-generated: LD-YYYY-0001
+  aiRepCalls AiRepCall[]
 
   // Basic Info
   salutation String?
@@ -7491,6 +7492,7 @@ model AiRepCall {
   enrollmentId    String
   enrollment      AiRepEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
   leadId          String
+  lead            Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
   attempt         Int             @default(1)
   idempotencyKey  String          @unique
   platformCallId  String?
@@ -7525,9 +7527,13 @@ model AiRepSuppression {
   value     String // E.164 number
   reason    String // DO_NOT_CALL | WRONG_NUMBER | MANUAL
   source    String?
+  /// When the AI calling service was told about a MANUAL opt-out; null = still to send (the worker retries).
+  platformNotifiedAt DateTime?
+  platformAttempts   Int       @default(0)
   createdAt DateTime @default(now())
 
   @@unique([tenantId, channel, value], map: "ai_rep_suppression_tenant_channel_value_key")
+  @@index([reason, platformNotifiedAt], map: "ai_rep_suppression_pending_idx")
 }
 
 /// Platform webhook events already handled (de-duplication on the event id).

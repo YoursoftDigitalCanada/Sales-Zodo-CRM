@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS "AiRepSuppression" (
     "value" TEXT NOT NULL,
     "reason" TEXT NOT NULL,
     "source" TEXT,
+    "platformNotifiedAt" TIMESTAMP(3),
+    "platformAttempts" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AiRepSuppression_pkey" PRIMARY KEY ("id")
@@ -113,3 +115,14 @@ BEGIN
   END IF;
 END $$;
 
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "ai_rep_suppression_pending_idx" ON "AiRepSuppression"("reason", "platformNotifiedAt");
+
+-- AddForeignKey (lets the calls list filter by the lead's access in one query)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'AiRepCall_leadId_fkey') THEN
+    ALTER TABLE "AiRepCall" ADD CONSTRAINT "AiRepCall_leadId_fkey" FOREIGN KEY ("leadId") REFERENCES "Lead"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+  END IF;
+END $$;

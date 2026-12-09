@@ -17,6 +17,7 @@ import { withTenantLock } from '../ai-rep.lock';
 import { disconnect } from '../ai-rep.calls';
 import { guardedFetch, validVoiceBaseUrl } from './voice-address';
 import { toE164 } from './phone';
+import { VOICE_MAX_FAILURES } from './voice-connection';
 
 export const PLATFORM_TIMEOUT_MS = 20_000;
 export const READINESS_CACHE_MS = 30_000;
@@ -256,10 +257,23 @@ async function smsAccount(tenantId: string): Promise<{ accountSid: string; authT
 
 const maskSid = (sid: string) => `${sid.slice(0, 2)}...${sid.slice(-4)}`;
 
+const ACCOUNT_PROBLEM_MARK = 'Twilio account problem';
+/** The pause on THIS side (not the platform's readiness): calling stopped here after repeated failures or an account problem. */
+function pauseOf(c: { enabled: boolean; failureCount: number; lastError: string | null; pausedAt: Date | null } | null) {
+  if (!c || !c.enabled || c.failureCount < VOICE_MAX_FAILURES) return { paused: false, kind: null as string | null, reason: null as string | null, since: null as Date | null };
+  const account = (c.lastError ?? '').startsWith(ACCOUNT_PROBLEM_MARK);
+  return {
+    paused: true,
+    kind: account ? 'TWILIO_ACCOUNT_PROBLEM' : 'OUTAGE',
+    reason: account ? cleanName((c.lastError ?? '').slice(ACCOUNT_PROBLEM_MARK.length).replace(/^:\s*/, ''), 200) || null : null,
+    since: c.pausedAt,
+  };
+}
+
 export async function getProvisioningStatus(tenantId: string) {
   const server = provisioningServer();
   const [connection, settings, sms] = await Promise.all([
-    prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true, failureCount: true, lastError: true } }),
+    prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true, failureCount: true, lastError: true, pausedAt: true } }),
     prisma.aiRepSettings.findUnique({ where: { tenantId }, select: { voiceAgentId: true, callsEnabled: true } }),
     smsAccount(tenantId),
   ]);
@@ -271,6 +285,7 @@ export async function getProvisioningStatus(tenantId: string) {
     agentChosen: Boolean(settings?.voiceAgentId),
     callsEnabled: settings?.callsEnabled ?? false,
     smsTwilioAccount: sms ? { accountSid: maskSid(sms.accountSid) } : null,
+    pause: pauseOf(connection),
   };
   if (!server) return { ...base, readiness: null as CallingReadiness | null, readinessError: null as string | null };
   try {
@@ -429,7 +444,7 @@ export async function connectNumber(tenantId: string, input: ConnectNumberInput)
   });
   clearReadinessCache(tenantId);
   // The platform re-verified the account when it saved the number: a pause for an account problem ends here.
-  await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId, lastError: { startsWith: 'Twilio account problem' } }, data: { failureCount: 0, lastError: null } });
+  await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId, lastError: { startsWith: 'Twilio account problem' } }, data: { failureCount: 0, lastError: null, pausedAt: null, accountNotifiedAt: null } });
   const b = answer.body;
   return {
     connected: b.connected === true,

@@ -160,8 +160,16 @@ export async function createTemplate(tenantId: string, input: Required<Pick<Temp
   const variables = input.variables ?? [];
   checkTemplate({ variables, preview: input.preview });
   try {
-    const row = await prisma.aiRepWhatsAppTemplate.create({
-      data: { tenantId, purpose: input.purpose, name: input.name, contentSid: input.contentSid, language: input.language ?? 'en', variables, preview: input.preview ?? null, active: input.active ?? true },
+    // The same rule and lock as an update: one active template per provider, purpose and language.
+    const row = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-rep:templates:${tenantId}`}))`;
+      const made = await tx.aiRepWhatsAppTemplate.create({
+        data: { tenantId, purpose: input.purpose, name: input.name, contentSid: input.contentSid, language: input.language ?? 'en', variables, preview: input.preview ?? null, active: input.active ?? true },
+      });
+      if (made.active && (TEMPLATE_PURPOSES as readonly string[]).includes(made.purpose)) {
+        await tx.aiRepWhatsAppTemplate.updateMany({ where: { tenantId, provider: made.provider, purpose: made.purpose, language: made.language, active: true, NOT: { id: made.id } }, data: { active: false } });
+      }
+      return made;
     });
     return templateOut(row);
   } catch (error) {

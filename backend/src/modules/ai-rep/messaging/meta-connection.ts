@@ -37,9 +37,9 @@ export function metaWebhookUrl(): string | null {
 const newVerifyToken = () => crypto.randomBytes(24).toString('base64url');
 
 const WEBHOOK_GRACE_MS = 2 * 60 * 60_000;
-async function noVerifiedWebhook(tenantId: string, lastVerified: Date | null): Promise<boolean> {
+async function noVerifiedWebhook(tenantId: string, lastVerified: Date | null, since: Date | null): Promise<boolean> {
   const latest = await prisma.aiRepMessage.findFirst({
-    where: { tenantId, direction: 'OUTBOUND', channel: 'WHATSAPP', provider: 'META', providerSid: { not: null }, createdAt: { lt: new Date(Date.now() - WEBHOOK_GRACE_MS) } },
+    where: { tenantId, direction: 'OUTBOUND', channel: 'WHATSAPP', provider: 'META', providerSid: { not: null }, createdAt: { lt: new Date(Date.now() - WEBHOOK_GRACE_MS), ...(since ? { gte: since } : {}) } },
     orderBy: { createdAt: 'desc' },
     select: { createdAt: true },
   });
@@ -71,7 +71,7 @@ export async function getMetaStatus(tenantId: string) {
     lastVerifiedWebhookAt: row.lastVerifiedWebhookAt,
     // Derived from facts only: messages were sent through Meta, a sensible time has passed, and no correctly signed webhook
     // (a delivery status or an inbound message) has arrived since. Nothing an outsider sends can set or clear it.
-    signatureProblem: await noVerifiedWebhook(tenantId, row.lastVerifiedWebhookAt),
+    signatureProblem: await noVerifiedWebhook(tenantId, row.lastVerifiedWebhookAt, row.phoneNumberIdSavedAt),
   };
 }
 
@@ -170,7 +170,7 @@ export async function saveMetaConnection(tenantId: string, input: MetaConnection
     const numberChanged = Boolean(existing && existing.phoneNumberId !== phoneNumberId);
     try {
       await prisma.$transaction(async (tx) => {
-        await tx.aiRepMetaConnection.upsert({ where: { tenantId }, create: { tenantId, verifyToken: newVerifyToken(), ...data }, update: numberChanged ? { ...data, lastVerifiedWebhookAt: null } : data });
+        await tx.aiRepMetaConnection.upsert({ where: { tenantId }, create: { tenantId, verifyToken: newVerifyToken(), ...data }, update: numberChanged ? { ...data, lastVerifiedWebhookAt: null, phoneNumberIdSavedAt: new Date() } : data });
         if (numberChanged) {
           const off = await tx.aiRepSettings.updateMany({ where: { tenantId, whatsappEnabled: true }, data: { whatsappEnabled: false } });
           switchedOff = off.count > 0;

@@ -7505,6 +7505,8 @@ model AiRepVoiceConnection {
   lastHealthCheckAt      DateTime? // last automatic health check while calls were paused (at most one per 15 minutes)
   pausedNotifiedAt       DateTime? // last "calls paused" notice to the owner (not repeated within 6 hours)
   resumedNotifiedAt      DateTime? // last "calls resumed" notice to the owner (not repeated within 6 hours)
+  accountNotifiedAt      DateTime? // last "Twilio account problem" notice (its own kind; a reconnect resets it)
+  pausedAt               DateTime? // when calls were paused on this side (outage or account problem); null while running
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 }
@@ -7637,6 +7639,7 @@ model AiRepMetaConnection {
   lastError            String?
   signatureRefusedAt   DateTime? // the last time a webhook for this number was refused because its signature did not match the app secret
   signatureRefusedCount Int      @default(0) // unused since fix round 2 (an unsigned request must not change any business's state)
+  phoneNumberIdSavedAt  DateTime? // when the current phone number id was saved (the warning counts only sends since)
   lastVerifiedWebhookAt DateTime? // the last time a correctly signed webhook arrived for this number (written only after the signature verified)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt

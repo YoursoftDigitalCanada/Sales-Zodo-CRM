@@ -8,7 +8,10 @@ import { consumeLimit, readUsage, recordUsage } from '../ai-agent/agent-limits';
 import { isPersonalEmail, outreachService } from '../ai-agent/outreach.service';
 import { mailboxRepository } from '../emails/mailbox.repository';
 import { notificationsService } from '../notifications/notifications.service';
-import { leadCallNumber, singleZoneForCountry } from './voice/phone';
+import { leadCallNumber, singleZoneForCountry, toE164 } from './voice/phone';
+
+/** Source of a suppression row written when the platform said this business's Twilio account may not call that number. */
+export const DESTINATION_BLOCKED_SOURCE = 'destination-not-allowed';
 import { connectionHealthy } from './voice/voice-connection';
 
 export interface GuardSettings {
@@ -452,19 +455,33 @@ export async function checkCall(
   }
 
   // 4. A usable phone number (phone, then mobileNo), normalised with the lead's country.
-  const phone = leadCallNumber(lead);
-  if (!phone) {
+  const first = leadCallNumber(lead);
+  if (!first) {
     const hasRaw = Boolean((lead.phone || '').trim() || (lead.mobileNo || '').trim());
     return { ok: false, skip: true, reason: hasRaw ? 'The phone number cannot be dialled (check its country code)' : 'Lead has no phone number' };
   }
 
   // 5. Not on the phone suppression list, not a number already found to be wrong.
   if (enrollment.phoneBad) return { ok: false, skip: true, reason: 'The phone number was marked wrong' };
-  const suppressed = await prisma.aiRepSuppression.findUnique({
+  let phone = first;
+  let suppressed = await prisma.aiRepSuppression.findUnique({
     where: { tenantId_channel_value: { tenantId: enrollment.tenantId, channel: 'PHONE', value: phone.number } },
-    select: { id: true },
+    select: { id: true, source: true },
   });
-  if (suppressed) return { ok: false, skip: true, reason: 'The phone number is on the do-not-call list' };
+  // A number this business's Twilio is not allowed to call is only skipped as a number: the lead's other number is tried.
+  if (suppressed?.source === DESTINATION_BLOCKED_SOURCE) {
+    const otherField = phone.field === 'phone' ? 'mobileNo' : 'phone';
+    const other = toE164(lead[otherField], lead.country);
+    if (other && other !== phone.number) {
+      const otherSuppressed = await prisma.aiRepSuppression.findUnique({
+        where: { tenantId_channel_value: { tenantId: enrollment.tenantId, channel: 'PHONE', value: other } },
+        select: { id: true, source: true },
+      });
+      phone = { number: other, field: otherField };
+      suppressed = otherSuppressed;
+    }
+  }
+  if (suppressed) return { ok: false, skip: true, reason: suppressed.source === DESTINATION_BLOCKED_SOURCE ? 'The calling account is not allowed to call this number' : 'The phone number is on the do-not-call list' };
 
   // 6. A known timezone: without a local time the call is skipped.
   const timeZone = callTimeZone(lead);

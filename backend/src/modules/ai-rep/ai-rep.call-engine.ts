@@ -11,7 +11,8 @@ import { assertLease, LeaseLostError } from './ai-rep.lease';
 import { applyCallResult, countAttempt, failCallByTimeout, giveUpCallStep } from './ai-rep.call-results';
 import { logEvent } from './ai-rep.events';
 import { roundRobin } from './ai-rep.fair';
-import { checkCall, CallGuardSettings, CONNECTION_NOT_READY, releaseCallSlot } from './ai-rep.guard';
+import { checkCall, CallGuardSettings, CONNECTION_NOT_READY, DESTINATION_BLOCKED_SOURCE, releaseCallSlot } from './ai-rep.guard';
+import { toE164 } from './voice/phone';
 import { nextPlanAction } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { AiRepKnowledge, AiRepOutcome, AiRepPlanStep } from './ai-rep.types';
@@ -355,7 +356,7 @@ export async function runCallStep(
       await releaseCallSlot(enrollment.tenantId);
       throw error;
     }
-    return failedStart(enrollment, lead, callRowId, error, now, { settings, timeZone: go.timeZone });
+    return failedStart(enrollment, lead, callRowId, error, now, { settings, timeZone: go.timeZone, replayed: Boolean(unconfirmed) });
   }
 
   // The plan step stays current until the result arrives; the poll time keeps the worker off it.
@@ -396,7 +397,7 @@ async function failedStart(
   callRowId: string,
   error: unknown,
   now: Date,
-  ctx: { settings: Settings; timeZone: string },
+  ctx: { settings: Settings; timeZone: string; replayed?: boolean },
 ): Promise<CallStepResult> {
   const keep = { product: enrollment.product, productReason: enrollment.productReason, nextActionType: 'CALL' };
   const vkind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
@@ -420,7 +421,13 @@ async function failedStart(
   // 409 CALL_UNCONFIRMED_PENDING: an earlier start to this number is still settling. Nothing was dialled; look again soon,
   // and this does not use up one of the lead's attempts or count against the connection.
   if (vkind === 'CALL_UNCONFIRMED_PENDING') {
-    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    // A re-check leaves no row behind: a row made only for this try is removed (so the lead's history is not filled with
+    // cancelled rows); a replayed unconfirmed row goes back to being an unconfirmed start.
+    if (ctx.replayed) {
+      await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: true } });
+    } else {
+      await prisma.aiRepCall.deleteMany({ where: { id: callRowId, tenantId: enrollment.tenantId, platformCallId: null } });
+    }
     await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + PENDING_RECHECK_MINUTES * MINUTE) });
     return { outcome: 'retry_later', detail: 'call_unconfirmed_pending' };
   }
@@ -430,6 +437,34 @@ async function failedStart(
     await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'FAILED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
     await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + RATE_LIMIT_RETRY_MINUTES * MINUTE) });
     return { outcome: 'retry_later', detail: 'rate_limited' };
+  }
+
+  // 400 DESTINATION_NOT_ALLOWED: this business's Twilio account may not call that number. The number is marked not callable
+  // for calls (not the lead, not the business); the lead's other number is tried once. Nothing pauses and no attempt is used.
+  if (vkind === 'DESTINATION_NOT_ALLOWED') {
+    const row = await prisma.aiRepCall.findFirst({ where: { id: callRowId, tenantId: enrollment.tenantId }, select: { toNumber: true } });
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    if (row) {
+      await prisma.aiRepSuppression.upsert({
+        where: { tenantId_channel_value: { tenantId: enrollment.tenantId, channel: 'PHONE', value: row.toNumber } },
+        create: { tenantId: enrollment.tenantId, channel: 'PHONE', value: row.toNumber, reason: 'WRONG_NUMBER', source: DESTINATION_BLOCKED_SOURCE, platformNotifiedAt: now },
+        update: {},
+      });
+    }
+    const others = [lead.phone, lead.mobileNo].map((n) => toE164(n, lead.country)).filter((n): n is string => Boolean(n) && n !== row?.toNumber);
+    const free = others;
+    let hasOther = false;
+    if (free.length) {
+      const blocked = await prisma.aiRepSuppression.findMany({ where: { tenantId: enrollment.tenantId, channel: 'PHONE', value: { in: free } }, select: { value: true } });
+      hasOther = free.some((n) => !blocked.some((b) => b.value === n));
+    }
+    if (!hasOther) {
+      await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: { phoneBad: true } });
+      enrollment.phoneBad = true;
+    }
+    await save(enrollment, { ...keep, nextActionAt: now });
+    await logEvent(enrollment, 'SKIPPED', `The calling account is not allowed to call ${leadName(lead)}'s number${hasOther ? '; the other number is tried next' : ''}`, { channel: 'CALL' });
+    return { outcome: 'retry_later', detail: 'bad_destination' };
   }
 
   // 400 about the destination: this lead's number cannot be called. Never pauses the tenant.
@@ -448,8 +483,9 @@ async function failedStart(
     await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'FAILED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
     const detail = `${TWILIO_PROBLEM_MARK}: ${(error as Error).message}`.replace(/\s+/g, ' ').slice(0, 300);
     await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: enrollment.tenantId }, data: { failureCount: VOICE_MAX_FAILURES, lastError: detail } });
+    await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: enrollment.tenantId, pausedAt: null }, data: { pausedAt: now } });
     await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + CONNECTION_RETRY_MINUTES * MINUTE) });
-    if (await claimOwnerNotice(enrollment.tenantId, 'paused', now)) {
+    if (await claimOwnerNotice(enrollment.tenantId, 'account', now)) {
       try {
         await notificationsService.create({
           userId: enrollment.ownerUserId,

@@ -27,7 +27,10 @@ describe('call start answers (voice client, fix round 2)', () => {
     expect(await kind(422, { code: 'TWILIO_ACCOUNT_PROBLEM', message: 'suspended' })).toBe('TWILIO_ACCOUNT_PROBLEM');
     expect(await kind(429, { code: 'RATE_LIMITED', message: 'x' })).toBe('RATE_LIMITED');
     expect(await kind(429, { code: 'BUSY', message: 'x' })).toBe('BUSY');
-    expect(await kind(400, { message: 'The destination number is unverified (trial account)' })).toBe('BAD_DESTINATION');
+    expect(await kind(400, { code: 'DESTINATION_NOT_ALLOWED', message: 'x' })).toBe('DESTINATION_NOT_ALLOWED');
+    expect(await kind(400, { code: 'INVALID_DESTINATION', message: 'x' })).toBe('BAD_DESTINATION');
+    expect(await kind(400, { code: 'CALL_REJECTED', message: 'x' })).toBe('HTTP');
+    expect(await kind(400, { message: 'The destination number is unverified (trial account)' })).toBe('HTTP'); // words decide nothing
     expect(await kind(400, { message: ['to must be E.164'] })).toBe('HTTP');
   });
 });

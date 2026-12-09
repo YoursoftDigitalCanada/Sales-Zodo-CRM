@@ -54,7 +54,7 @@ describe('AI Sales Rep schema (Task 1)', () => {
     it('sorts after every earlier timestamped migration', () => {
       const names = fs.readdirSync(migrationsRoot).filter((n) => /^\d{14}_/.test(n)).sort();
       // Later AI Sales Rep migrations (Phase 2 calls, Phase 3 messaging, channels) sort after this one.
-      expect(names.filter((n) => n > migrationName)).toEqual(['20261211000000_add_ai_rep_calls', '20261212000000_add_ai_rep_messaging', '20261213000000_add_ai_rep_channels', '20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2']);
+      expect(names.filter((n) => n > migrationName)).toEqual(['20261211000000_add_ai_rep_calls', '20261212000000_add_ai_rep_messaging', '20261213000000_add_ai_rep_channels', '20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2', '20261216000000_add_ai_rep_channels_fix3']);
     });
 
     it('is purely additive: no DROP, DELETE, TRUNCATE, RENAME, or column type change', () => {

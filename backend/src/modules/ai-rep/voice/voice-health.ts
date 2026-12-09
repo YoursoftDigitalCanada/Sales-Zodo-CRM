@@ -48,7 +48,7 @@ export async function recoverVoiceConnections(now: Date = new Date(), limit = BA
   const cutoff = new Date(now.getTime() - HEALTH_CHECK_EVERY_MS);
   const due = await prisma.aiRepVoiceConnection.findMany({
     // A Twilio account problem is not an outage: only the owner fixing the account (and connecting the number again) ends it.
-    where: { enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, NOT: { lastError: { startsWith: 'Twilio account problem' } }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
+    where: { enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, AND: [{ OR: [{ lastError: null }, { NOT: { lastError: { startsWith: 'Twilio account problem' } } }] }, { OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] }] },
     orderBy: { lastHealthCheckAt: { sort: 'asc', nulls: 'first' } },
     take: limit,
     select: { tenantId: true },
@@ -57,7 +57,7 @@ export async function recoverVoiceConnections(now: Date = new Date(), limit = BA
   for (const { tenantId } of due) {
     try {
       const claim = await prisma.aiRepVoiceConnection.updateMany({
-        where: { tenantId, enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, NOT: { lastError: { startsWith: 'Twilio account problem' } }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
+        where: { tenantId, enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, AND: [{ OR: [{ lastError: null }, { NOT: { lastError: { startsWith: 'Twilio account problem' } } }] }, { OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] }] },
         data: { lastHealthCheckAt: now },
       });
       if (claim.count === 0) continue;

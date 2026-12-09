@@ -80,6 +80,7 @@ export type VoiceErrorKind =
   | 'CALL_UNCONFIRMED'
   | 'CALL_UNCONFIRMED_PENDING'
   | 'BAD_DESTINATION'
+  | 'DESTINATION_NOT_ALLOWED'
   | 'TWILIO_ACCOUNT_PROBLEM'
   | 'RATE_LIMITED'
   | 'HTTP'
@@ -156,13 +157,14 @@ function typedError(res: Response, body: { code: string; message: string; detail
     RECORDING_NOT_AVAILABLE: ['RECORDING_NOT_AVAILABLE', 'The recording is not available'],
     CALL_UNCONFIRMED: ['CALL_UNCONFIRMED', 'The platform could not confirm the call start; the call may still be placed'],
     CALL_UNCONFIRMED_PENDING: ['CALL_UNCONFIRMED_PENDING', 'An earlier call to this number is still being confirmed'],
+    DESTINATION_NOT_ALLOWED: ['DESTINATION_NOT_ALLOWED', 'The business Twilio account may not call this number'],
+    INVALID_DESTINATION: ['BAD_DESTINATION', 'This is not a number that can be called'],
     TWILIO_ACCOUNT_PROBLEM: ['TWILIO_ACCOUNT_PROBLEM', 'The business Twilio account has a problem'],
     RATE_LIMITED: ['RATE_LIMITED', 'The platform is rate limiting requests'],
   };
   const hit = fixed[code];
   if (hit) return new VoiceError(hit[0], message || hit[1], st, code, details);
-  // The platform fails a call to a destination Twilio refuses (unverified trial number, geographic permission, blocked number) as a plain 400.
-  if (!code && st === 400 && /\b(destination|unverified|verified|trial|geographic|permission|blocked)\b/i.test(message)) return new VoiceError('BAD_DESTINATION', message, st, code);
+  // CALL_REJECTED and a 400 without a code are the generic path (HTTP): the words of a message never decide anything.
   if (!code && st === 429) return new VoiceError('BUSY', message || fixed.BUSY[1], st, code);
   if (!code && st === 402) return new VoiceError('USAGE_LIMIT', message || fixed.USAGE_LIMIT[1], st, code);
   // The platform's own message is kept (it is short and never carries our key) so the log says why.

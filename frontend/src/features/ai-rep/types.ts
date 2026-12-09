@@ -376,4 +376,6 @@ export interface CallingStatus {
   readiness: CallingReadiness | null;
   readinessError: string | null;
   platformMissing?: boolean;
+  /** Calling stopped on this side (repeated failures or a Twilio account problem), whatever the platform's readiness says. */
+  pause?: { paused: boolean; kind: "TWILIO_ACCOUNT_PROBLEM" | "OUTAGE" | null; reason: string | null; since: string | null };
 }

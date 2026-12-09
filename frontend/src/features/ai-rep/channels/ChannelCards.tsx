@@ -12,7 +12,7 @@ import { FieldGroup } from "../components/FieldGroup";
 import { TemplateUse } from "../components/TemplateUse";
 import { isUnapprovedMeta, purposeText, shadowedTemplates } from "../components/template-purpose";
 import { TestSend } from "../components/MessagingSettings";
-import { STATE_LABEL, STATE_TONE, type ChannelLine } from "./channels-status";
+import { pauseSentence, STATE_LABEL, STATE_TONE, type ChannelLine } from "./channels-status";
 
 const E164 = (n: string) => /^\+\d{7,15}$/.test(n.trim().replace(/[\s()-]/g, ""));
 const SID_OK = (s: string) => /^AC[0-9a-fA-F]{32}$/.test(s.trim());
@@ -246,6 +246,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
   const rotate = useAiRepAction(() => aiRepApi.rotateMetaVerifyToken(), "New verify token created");
   const [metaSaves, setMetaSaves] = useState(0);
   const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [offNote, setOffNote] = useState(false);
   const sync = useAiRepAction(() => aiRepApi.syncMetaTemplates(), "Templates synced");
   const runSync = () => sync.mutate(undefined, { onSuccess: (r) => {
     const x = r as { total: number; approved: number; created: number; removed: number };
@@ -320,7 +321,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
               <SecretField label="App secret" saved={Boolean(m?.hasAppSecret)} savedCount={metaSaves} value={secret} onChange={setSecret} disabled={!admin} hint={secretNeeded ? "Needed to check that messages really come from Meta" : undefined} />
             </div>
             <div className="ai-rep-plan-actions">
-              <button type="button" className="btn accent sm" disabled={!canSaveMeta} title={admin ? undefined : NOT_ADMIN} onClick={() => saveMeta.mutate(undefined, { onSuccess: (saved) => { setToken(""); setSecret(""); setResult(null); setMetaSaves((n) => n + 1); if (choice === "META" && provider !== "META" && (saved as { status?: string } | undefined)?.status === "CONNECTED") void switchTo("META"); } })}>{saveMeta.isPending ? "Checking with Meta…" : "Save"}</button>
+              <button type="button" className="btn accent sm" disabled={!canSaveMeta} title={admin ? undefined : NOT_ADMIN} onClick={() => saveMeta.mutate(undefined, { onSuccess: (saved) => { setToken(""); setSecret(""); setResult(null); setMetaSaves((n) => n + 1); setOffNote((saved as { whatsappSwitchedOff?: boolean } | undefined)?.whatsappSwitchedOff === true); if (choice === "META" && provider !== "META" && (saved as { status?: string } | undefined)?.status === "CONNECTED") void switchTo("META"); } })}>{saveMeta.isPending ? "Checking with Meta…" : "Save"}</button>
               <button type="button" className="btn outline sm" disabled={!admin || !m || testing} onClick={() => void runTest()}>{testing ? "Testing…" : "Test connection"}</button>
               {m ? <button type="button" className="btn ghost sm" disabled={!admin} onClick={() => void removeMeta()}>Remove</button> : null}
             </div>
@@ -346,6 +347,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
               <button type="button" className="btn outline sm" disabled={!admin || !m || m.status !== "CONNECTED" || sync.isPending} onClick={runSync}>{sync.isPending ? "Syncing…" : "Sync templates"}</button>
             </div>
           ) : null}
+          {offNote ? <TplAlert tone="amber">The phone number id changed, so WhatsApp was switched off. Test the connection, then switch WhatsApp on again.</TplAlert> : null}
           {syncNote ? <TplAlert tone="green">{syncNote}</TplAlert> : null}
           {shadowed.size > 0 ? <TplAlert tone="amber">Two templates are on for the same purpose and language. The newest is used first; the one marked "Not used" is never picked. Switch it off to tidy up.</TplAlert> : null}
           {templates.isLoading ? <TplLoading label="Loading templates…" /> : templates.isError ? <Retry error={templates.error} what="templates" onRetry={() => void templates.refetch()} /> : items.length === 0 ? (
@@ -434,6 +436,7 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
             ) : (
               <>
                 {notice ? <TplAlert tone={notice.tone}>{notice.text}</TplAlert> : null}
+                {st.pause?.paused ? <TplAlert tone="amber">{pauseSentence(st.pause.kind)}{st.pause.since ? ` (since ${new Date(st.pause.since).toLocaleDateString()})` : ""}</TplAlert> : null}
                 {!r && !st.readinessError ? <TplAlert tone="amber" action={<button type="button" className="btn soft sm" disabled={!admin || reconnect.isPending} onClick={() => void reconnectIt()}>Reconnect</button>}>Calling is not set up on the platform. Press Reconnect to set it up again.</TplAlert> : null}
                 <div className="ai-rep-conn-status"><strong>Readiness</strong><Chip tone={r?.canPlaceCalls ? "green" : "amber"}>{r ? (r.canPlaceCalls ? "Ready to call" : "Not ready") : "Needs attention"}</Chip></div>
                 {st.readinessError ? <TplAlert tone="amber" action={<button type="button" className="btn soft sm" onClick={() => void query.refetch()}>Check again</button>}>{st.readinessError}</TplAlert> : null}

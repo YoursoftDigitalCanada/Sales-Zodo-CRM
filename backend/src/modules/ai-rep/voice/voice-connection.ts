@@ -45,7 +45,7 @@ export async function saveConnection(tenantId: string, input: VoiceConnectionInp
     ...(webhookSecret ? { webhookSecretEncrypted: encryptSecret(webhookSecret) } : {}),
     ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
     // A new address or key starts clean.
-    ...(apiKey || (existing && existing.baseUrl !== baseUrl) ? { failureCount: 0, lastError: null } : {}),
+    ...(apiKey || (existing && existing.baseUrl !== baseUrl) ? { failureCount: 0, lastError: null, pausedAt: null } : {}),
   };
   await prisma.aiRepVoiceConnection.upsert({
     where: { tenantId },
@@ -101,8 +101,8 @@ export const NOTICE_MIN_GAP_MS = 6 * 60 * 60_000;
  * per tenant, so a platform that flaps does not send a pair of notices every cycle. Atomic: of several
  * callers at once only one gets true.
  */
-export async function claimOwnerNotice(tenantId: string, kind: 'paused' | 'resumed', now: Date = new Date()): Promise<boolean> {
-  const field = kind === 'paused' ? 'pausedNotifiedAt' : 'resumedNotifiedAt';
+export async function claimOwnerNotice(tenantId: string, kind: 'paused' | 'resumed' | 'account', now: Date = new Date()): Promise<boolean> {
+  const field = kind === 'paused' ? 'pausedNotifiedAt' : kind === 'account' ? 'accountNotifiedAt' : 'resumedNotifiedAt';
   const cutoff = new Date(now.getTime() - NOTICE_MIN_GAP_MS);
   const claim = await prisma.aiRepVoiceConnection.updateMany({
     where: { tenantId, OR: [{ [field]: null }, { [field]: { lte: cutoff } }] },
@@ -112,7 +112,7 @@ export async function claimOwnerNotice(tenantId: string, kind: 'paused' | 'resum
 }
 
 export async function recordVoiceSuccess(tenantId: string): Promise<void> {
-  await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { failureCount: 0, lastError: null, lastOkAt: new Date() } });
+  await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { failureCount: 0, lastError: null, lastOkAt: new Date(), pausedAt: null } });
 }
 
 /** Counts one failed start; returns the new count. */
@@ -123,5 +123,6 @@ export async function recordVoiceFailure(tenantId: string, message: string): Pro
   });
   if (!updated.count) return 0;
   const row = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { failureCount: true } });
+  if (row && row.failureCount >= VOICE_MAX_FAILURES) await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId, pausedAt: null }, data: { pausedAt: new Date() } });
   return row?.failureCount ?? 0;
 }

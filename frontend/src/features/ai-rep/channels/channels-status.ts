@@ -19,6 +19,11 @@ interface Inputs {
 }
 
 /** Pure: turns what the server says into one line per card. Never reads a secret, only whether it is saved. */
+export const pauseSentence = (kind: string | null | undefined): string =>
+  kind === "TWILIO_ACCOUNT_PROBLEM"
+    ? "AI calling is paused: Twilio account problem. Fix it in the Twilio console, then connect your number again."
+    : "AI calling is paused: the calling service could not be reached; it retries automatically.";
+
 export function channelChecklist({ settings, twilio, meta, calling }: Inputs): ChannelLine[] {
   const t = twilio && twilio.connected ? twilio : null;
   const provider = meta?.provider ?? "TWILIO";
@@ -60,6 +65,7 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
 
   if (!calling || !calling.available) lines.push({ id: "calling", label: "AI calling", state: "off", reason: calling?.notAvailableMessage || "AI calling is not available on this server yet." });
   else if (!calling.connected) lines.push({ id: "calling", label: "AI calling", state: "off", reason: "AI calling is not turned on." });
+  else if (calling.pause?.paused) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: pauseSentence(calling.pause.kind) });
   else if (calling.readinessError) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: calling.readinessError });
   else if (!calling.readiness) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: "Calling is not set up on the platform. Press Reconnect." });
   else if (!calling.readiness.canPlaceCalls) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: calling.readiness.problems[0] || "Not ready to place calls yet. Connect your Twilio number." });

@@ -323,7 +323,10 @@ export async function applyCallResult(
   await prisma.aiRepCall.updateMany({
     where: { id: call.id, tenantId },
     data: {
-      ...(final ? { status: event.status, endedAt: call.endedAt ?? now, startUnconfirmed: false } : {}),
+      ...(final ? { status: event.status, endedAt: call.endedAt ?? now } : {}),
+      // A real result from the platform settles an unconfirmed start. A timed-out close with no platform call id does NOT:
+      // the flag stays so the next try replays the SAME idempotency key (the call may have been placed).
+      ...(final && (call.platformCallId || event.callId) ? { startUnconfirmed: false } : {}),
       ...(event.callId && !call.platformCallId ? { platformCallId: event.callId } : {}),
       ...(typeof event.durationSeconds === 'number' ? { durationSeconds: Math.max(0, Math.round(event.durationSeconds)) } : {}),
       ...(typeof event.summary === 'string' ? { summary: event.summary.slice(0, 8000) } : {}),

@@ -284,6 +284,14 @@ describe("WhatsApp card", () => {
     expect(confirmDialog.mock.calls.at(-1)![0]).toMatch(/switches off "newer"/);
     expect(api.updateTemplate).toHaveBeenCalledWith("z", { active: true });
   });
+  it("round 3: a CRM-side pause shows its own sentence for an account problem and for an outage, and the checklist needs attention", async () => {
+    const run = (kind: "TWILIO_ACCOUNT_PROBLEM" | "OUTAGE") => channelChecklist({ settings: settings({ callsEnabled: true }), twilio: twilio() as never, meta: metaOff as never, calling: calling({ pause: { paused: true, kind, reason: null, since: "2026-12-09T10:00:00Z" } }) as never }).find((l) => l.id === "calling")!;
+    expect(run("TWILIO_ACCOUNT_PROBLEM")).toMatchObject({ state: "attention", reason: expect.stringMatching(/Twilio account problem.*Fix it in the Twilio console, then connect your number again/) });
+    expect(run("OUTAGE").reason).toMatch(/could not be reached; it retries automatically/);
+    api.callingStatus.mockResolvedValue(calling({ pause: { paused: true, kind: "TWILIO_ACCOUNT_PROBLEM", reason: null, since: null } }));
+    await mount();
+    expect(text()).toContain("AI calling is paused: Twilio account problem");
+  });
   it("round 2: the headline is Not set up when nothing needs attention and the AI is simply off", () => {
     const lines = channelChecklist({ settings: settings({ enabled: false }), twilio: twilio({ smsFrom: null }) as never, meta: metaOff as never, calling: undefined });
     expect(lines.some((l) => l.state === "attention")).toBe(false);

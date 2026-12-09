@@ -123,4 +123,14 @@ d('Channels fix round 2: single active template, one-transaction sender clear, p
     expect(out.whatsappSwitchedOff).toBe(true);
     expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: s.tenantId } })).whatsappEnabled).toBe(false);
   });
+
+  it('round 3: creating a template that is switched on switches the older one off for the same purpose and language', async () => {
+    const s = await seed({ connect: false });
+    const mk = (name: string, language: string) => api.createTemplate(s.tenantId, { purpose: 'INTRO', name, contentSid: `HX${randomUUID().replace(/-/g, '')}`, language });
+    await mk('first', 'en');
+    await mk('french', 'fr');
+    await mk('second', 'en');
+    const rows = await prisma.aiRepWhatsAppTemplate.findMany({ where: { tenantId: s.tenantId }, orderBy: { name: 'asc' } });
+    expect(rows.map((r: any) => [r.name, r.active])).toEqual([['first', false], ['french', true], ['second', true]]);
+  });
 });

@@ -30,6 +30,7 @@ const failCallByTimeout = jest.fn();
 const startCall = jest.fn();
 const getCall = jest.fn();
 const connUpdate = jest.fn();
+const callDelete = jest.fn();
 
 jest.mock('../../src/config/database', () => ({
   prisma: {
@@ -42,6 +43,7 @@ jest.mock('../../src/config/database', () => ({
       create: (...a: unknown[]) => callCreate(...a),
       count: (...a: unknown[]) => callCount(...a),
       updateMany: (...a: unknown[]) => callUpdate(...a),
+      deleteMany: (...a: unknown[]) => callDelete(...a),
     },
     aiRepSuppression: { upsert: (...a: unknown[]) => suppressionUpsert(...a) },
     aiRepVoiceConnection: { updateMany: (...a: unknown[]) => connUpdate(...a) },
@@ -132,7 +134,7 @@ beforeEach(() => {
   for (const fn of [enrollmentFind, enrollmentUpdate, leadFind, leadUpdate, eventCount, eventFind, callFindFirst, callCreate, callCount, callUpdate,
     suppressionUpsert, getSettings, guardCheck, checkCall, releaseCallSlot, findNewReplies, chooseProduct, writeStepEmail, sendAsOwner, logEvent,
     isSuppressed, notify, getVoiceClient, recordVoiceSuccess, recordVoiceFailure, buildStartCallRequest, applyCallResult, failCallByTimeout,
-    startCall, getCall, connUpdate]) fn.mockReset();
+    startCall, getCall, connUpdate, callDelete]) fn.mockReset();
   connUpdate.mockResolvedValue({ count: 1 });
   enrollmentFind.mockResolvedValue(enrollment());
   enrollmentUpdate.mockResolvedValue({ count: 1 });
@@ -144,6 +146,7 @@ beforeEach(() => {
   callCount.mockResolvedValue(0);
   callCreate.mockResolvedValue({ id: 'call1' });
   callUpdate.mockResolvedValue({ count: 1 });
+  callDelete.mockResolvedValue({ count: 1 });
   getSettings.mockResolvedValue(settings());
   guardCheck.mockResolvedValue({ ok: true });
   checkCall.mockResolvedValue({ ok: true, to: '+14165550123', timeZone: 'America/Toronto' });
@@ -192,7 +195,7 @@ describe('call start answers of the platform (fix round 2)', () => {
     startCall.mockRejectedValue(new VoiceError('CALL_UNCONFIRMED_PENDING', 'x', 409, 'CALL_UNCONFIRMED_PENDING', { callId: 'plat3' }));
     const r = await processEnrollment('en1', NOW);
     expect(r).toEqual({ outcome: 'retry_later', detail: 'call_unconfirmed_pending' });
-    expect(lastCallUpdate()).toMatchObject({ status: 'CANCELLED' });
+    expect(callDelete).toHaveBeenCalledTimes(1); // a re-check leaves no row behind
     expect(updates().some((d) => 'callAttempts' in d)).toBe(false);
     expect(lastUpdate()).toMatchObject({ nextActionAt: new Date(NOW.getTime() + 5 * MIN) });
     expect(recordVoiceFailure).not.toHaveBeenCalled();

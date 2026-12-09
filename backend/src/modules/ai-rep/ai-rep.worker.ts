@@ -9,6 +9,7 @@ import { recoverVoiceConnections } from './voice/voice-health';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { processEnrollment } from './ai-rep.engine';
+import { registerLease } from './ai-rep.lease';
 
 const TICK_MS = 60 * 1000;
 const BATCH_SIZE = 10;
@@ -18,12 +19,14 @@ const REPLY_CHECK_MS = 5 * 60 * 1000;
 const ENROLLMENT_TIMEOUT_MS = 4 * 60 * 1000;
 /** A tick still "running" after this long is hung (a database or network call that never returned): a new one may start. */
 const STALE_TICK_MS = 15 * 60 * 1000;
+const REPLY_RESERVE = 2;
 const WATCHED_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'WAITING_HUMAN', 'PAUSED'];
 
 let timer: NodeJS.Timeout | null = null;
 let startupTimer: NodeJS.Timeout | null = null;
 let running = false;
 let runningSince = 0;
+const inFlight = new Set<string>(); // rows whose run has not finished in this process, even if the tick stopped waiting for it
 let maintaining = false;
 let maintainingSince = 0;
 
@@ -53,27 +56,39 @@ export async function runTick(fixedNow?: Date): Promise<number> {
     let processed = 0;
     try {
         const now = clock();
-        const candidates = await prisma.aiRepEnrollment.findMany({
+        // Work that is due comes first, so a pile of rows waiting for a person (checked for replies every 5 minutes)
+        // cannot push a due call or email out of the batch. Reply checks keep REPLY_RESERVE places whenever there are
+        // any (oldest check first, and a checked row moves to the back through updatedAt), so due work cannot starve
+        // them either; places a side does not need go to the other side.
+        const select = { id: true, tenantId: true, updatedAt: true } as const;
+        const due = await prisma.aiRepEnrollment.findMany({
+            where: { status: 'ACTIVE', nextActionAt: { lte: now }, OR: leaseFree(now) },
+            orderBy: { updatedAt: 'asc' },
+            take: BATCH_SIZE,
+            select,
+        });
+        const dueFirst = due.slice(0, BATCH_SIZE - REPLY_RESERVE);
+        const replyChecks = await prisma.aiRepEnrollment.findMany({
             where: {
                 status: { in: WATCHED_STATUSES },
                 AND: [
                     { OR: leaseFree(now) },
-                    {
-                        OR: [
-                            { status: 'ACTIVE', nextActionAt: { lte: now } },
-                            { updatedAt: { lte: new Date(now.getTime() - REPLY_CHECK_MS) } },
-                        ],
-                    },
+                    { updatedAt: { lte: new Date(now.getTime() - REPLY_CHECK_MS) } },
+                    // rows that are due are the first read's business
+                    { OR: [{ status: { not: 'ACTIVE' } }, { nextActionAt: null }, { nextActionAt: { gt: now } }] },
                 ],
             },
             orderBy: { updatedAt: 'asc' },
-            take: BATCH_SIZE,
-            select: { id: true, tenantId: true, updatedAt: true },
+            take: BATCH_SIZE - dueFirst.length,
+            select,
         });
+        const candidates = [...dueFirst, ...replyChecks, ...due.slice(dueFirst.length, dueFirst.length + (BATCH_SIZE - dueFirst.length - replyChecks.length))];
 
         for (const candidate of candidates) {
             try {
+                if (inFlight.has(candidate.id)) continue; // an earlier run of this row is still going (abandoned as too slow)
                 const claimedAt = clock();
+                const leaseUntil = new Date(claimedAt.getTime() + LEASE_MS);
                 // Also require updatedAt to be what we read: any other claim or engine write
                 // moves it (@updatedAt), so a stale candidate list cannot re-claim a row that
                 // another worker process has just handled and released.
@@ -84,11 +99,15 @@ export async function runTick(fixedNow?: Date): Promise<number> {
                         OR: leaseFree(claimedAt),
                         ...(candidate.updatedAt ? { updatedAt: candidate.updatedAt } : {}),
                     },
-                    data: { leaseUntil: new Date(claimedAt.getTime() + LEASE_MS) },
+                    data: { leaseUntil },
                 });
                 if (claim.count === 0) continue;
                 try {
-                    await withTimeout(processEnrollment(candidate.id, claimedAt), ENROLLMENT_TIMEOUT_MS, `enrollment ${candidate.id}`);
+                    registerLease(candidate.id, leaseUntil);
+                    const work = Promise.resolve(processEnrollment(candidate.id, claimedAt));
+                    inFlight.add(candidate.id);
+                    void work.then(() => inFlight.delete(candidate.id), () => inFlight.delete(candidate.id));
+                    await withTimeout(work, ENROLLMENT_TIMEOUT_MS, `enrollment ${candidate.id}`);
                 } finally {
                     // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.
                     await prisma.aiRepEnrollment.updateMany({

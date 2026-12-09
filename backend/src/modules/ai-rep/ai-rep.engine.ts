@@ -8,6 +8,7 @@ import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { outreachService } from '../ai-agent/outreach.service';
 import { logEvent } from './ai-rep.events';
+import { assertLease, attachLease, LeaseLostError } from './ai-rep.lease';
 import { createOwnerTask, Enrollment, handOver, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
 import { handleOpenCall, runCallStep } from './ai-rep.call-engine';
 import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } from './ai-rep.guard';
@@ -206,6 +207,7 @@ async function handleReplies(
       if (!reason) {
         const guard = await check(guardCfg, enrollment, lead, now);
         if (guard.ok) {
+          await assertLease(enrollment);
           const sent = await sendAsOwner(enrollment, lead, { subject: result.answer!.subject, bodyText: result.answer!.body });
           const earliest = addWorkingDays(now, AUTO_REPLY_PAUSE_WORKING_DAYS, guardCfg, timeZone);
           const next =
@@ -481,6 +483,7 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   const sendGuard = await check(guardSettings(settings), enrollment, lead, now);
   if (!sendGuard.ok) return guardStop(enrollment, lead, sendGuard, now);
 
+  await assertLease(enrollment); // a run that lost its lease while writing must not send
   const sent = await sendAsOwner(enrollment, lead, { subject: written.subject, bodyText: written.bodyText });
 
   // 11. After a send: save the new step first so a later failure can never re-send it.
@@ -544,6 +547,7 @@ async function recordFailure(enrollment: Enrollment, error: unknown, now: Date):
 export async function processEnrollment(id: string, now: Date = new Date()): Promise<EngineResult> {
   const enrollment = await prisma.aiRepEnrollment.findUnique({ where: { id } });
   if (!enrollment) return { outcome: 'missing' };
+  attachLease(enrollment);
   if (enrollment.status === 'COMPLETED' || enrollment.status === 'STOPPED') {
     if (enrollment.leaseUntil) await save(enrollment, {});
     return { outcome: 'finished' };
@@ -551,6 +555,11 @@ export async function processEnrollment(id: string, now: Date = new Date()): Pro
   try {
     return await run(enrollment, now);
   } catch (error) {
+    if (error instanceof LeaseLostError) {
+      // Another run owns the enrollment now: this one sent and saved nothing and must not write a failure either.
+      logger.warn('[AI Rep] run stopped: its lease was taken over', { enrollmentId: id });
+      return { outcome: 'waiting', detail: 'lease_lost' };
+    }
     logger.warn('[AI Rep] enrollment failed', { enrollmentId: id, error: (error as Error)?.message });
     await recordFailure(enrollment, error, now);
     return { outcome: 'error', detail: error instanceof Error ? error.message : undefined };

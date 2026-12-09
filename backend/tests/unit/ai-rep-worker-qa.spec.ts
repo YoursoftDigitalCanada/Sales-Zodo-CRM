@@ -3,6 +3,14 @@
  * Prisma and the engine are mocked; nothing touches a database or the network.
  */
 const findMany = jest.fn();
+/**
+ * A tick reads twice: the due rows first, then the reply checks. The candidates come back from the first read only,
+ * so each row is offered once.
+ */
+const candidatesOf = (rows: unknown) => {
+  let n = 0;
+  findMany.mockImplementation(async () => (n++ % 2 === 0 ? rows : []));
+};
 const updateMany = jest.fn();
 const processEnrollment = jest.fn();
 const loggerError = jest.fn();
@@ -45,8 +53,10 @@ describe('ai rep worker: query shape', () => {
   it('due branch requires status ACTIVE and nextActionAt <= now; reply branch uses updatedAt <= now - 5 min', async () => {
     const now = new Date('2026-12-10T10:00:00Z');
     await runTick(now);
-    const where = findMany.mock.calls[0][0].where;
-    const json = JSON.stringify(where);
+    // Due read first (ACTIVE and due), then the reply-check read (watched statuses, last checked 5 minutes ago).
+    const dueWhere = findMany.mock.calls[0][0].where;
+    const where = findMany.mock.calls[1][0].where;
+    const json = JSON.stringify(dueWhere) + JSON.stringify(where);
     expect(json).toContain('"status":"ACTIVE"');
     expect(json).toContain(`"nextActionAt":{"lte":"${now.toISOString()}"}`);
     expect(json).toContain(`"updatedAt":{"lte":"${new Date(now.getTime() - 5 * MIN).toISOString()}"}`);
@@ -58,7 +68,7 @@ describe('ai rep worker: query shape', () => {
 
   it('claim is a conditional updateMany scoped by id, tenantId and free lease', async () => {
     const now = new Date('2026-12-10T10:00:00Z');
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }]);
     await runTick(now);
     const where = claimCalls()[0][0].where;
     expect(where.id).toBe('e1');
@@ -67,7 +77,7 @@ describe('ai rep worker: query shape', () => {
   });
 
   it('every update (claim and bump) is scoped to the candidate tenant', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't2' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't2' }]);
     await runTick();
     for (const c of updateMany.mock.calls) {
       const id = c[0].where.id;
@@ -84,7 +94,7 @@ describe('ai rep worker: query shape', () => {
 
 describe('ai rep worker: failure isolation', () => {
   it('a throwing claim for one row does not stop the others', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
     updateMany.mockRejectedValueOnce(new Error('db hiccup'));
     expect(await runTick()).toBe(1);
     expect(processEnrollment).toHaveBeenCalledTimes(1);
@@ -92,7 +102,7 @@ describe('ai rep worker: failure isolation', () => {
   });
 
   it('a failing updatedAt bump does not throw or stop the batch', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
     updateMany.mockImplementation(async (arg: any) => {
       if ('updatedAt' in arg.data) throw new Error('bump failed');
       return { count: 1 };
@@ -102,7 +112,7 @@ describe('ai rep worker: failure isolation', () => {
   });
 
   it('updatedAt is bumped even when the engine throws', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }]);
     processEnrollment.mockRejectedValueOnce(new Error('boom'));
     expect(await runTick()).toBe(0);
     expect(bumpCalls()).toHaveLength(1);
@@ -110,7 +120,7 @@ describe('ai rep worker: failure isolation', () => {
   });
 
   it('a lost claim is not bumped and not processed', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }]);
     updateMany.mockResolvedValueOnce({ count: 0 });
     expect(await runTick()).toBe(0);
     expect(processEnrollment).not.toHaveBeenCalled();
@@ -120,12 +130,12 @@ describe('ai rep worker: failure isolation', () => {
   it('a failing findMany rejects but releases the running flag so the next tick runs', async () => {
     findMany.mockRejectedValueOnce(new Error('db down'));
     await expect(runTick()).rejects.toThrow('db down');
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }]);
     expect(await runTick()).toBe(1);
   });
 
   it('a duplicate id returned in one batch is processed once (second claim fails)', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e1', tenantId: 't1' }]);
     updateMany
       .mockResolvedValueOnce({ count: 1 }) // claim #1
       .mockResolvedValueOnce({ count: 1 }) // bump
@@ -135,7 +145,7 @@ describe('ai rep worker: failure isolation', () => {
   });
 
   it('processes rows one at a time, never in parallel', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }, { id: 'e3', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }, { id: 'e3', tenantId: 't1' }]);
     let inFlight = 0;
     let maxInFlight = 0;
     processEnrollment.mockImplementation(async () => {
@@ -155,7 +165,7 @@ describe('ai rep worker: lease timing', () => {
     jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
     const start = new Date('2026-12-10T10:00:00Z');
     jest.setSystemTime(start);
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
     // First enrollment is slow (e.g. LLM + SMTP): the wall clock moves 6 minutes.
     processEnrollment.mockImplementationOnce(async () => {
       jest.setSystemTime(new Date(start.getTime() + 6 * MIN));

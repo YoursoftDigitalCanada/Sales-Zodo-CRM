@@ -8,6 +8,7 @@ import { notificationsService } from '../notifications/notifications.service';
 import { tasksService } from '../tasks/tasks.service';
 import { createTaskSchema } from '../tasks/tasks.validators';
 import { logEvent } from './ai-rep.events';
+import { LeaseLostError, leaseOf, releaseLease } from './ai-rep.lease';
 import { AiRepEventType, AiRepOutcome, AiRepStatus } from './ai-rep.types';
 
 const DAY = 24 * 60 * 60_000;
@@ -29,7 +30,16 @@ export const leadName = (lead: NamedLead) =>
  */
 export async function save(enrollment: Enrollment, data: Prisma.AiRepEnrollmentUpdateManyMutationInput): Promise<void> {
   const patch: Prisma.AiRepEnrollmentUpdateManyMutationInput = { failureCount: 0, ...data, leaseUntil: null };
-  await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: patch });
+  // A run that holds a worker lease saves only while that lease is still its own (same conditional update).
+  const lease = leaseOf(enrollment);
+  const written = await prisma.aiRepEnrollment.updateMany({
+    where: { id: enrollment.id, tenantId: enrollment.tenantId, ...(lease ? { leaseUntil: lease } : {}) },
+    data: patch,
+  });
+  if (lease) {
+    if (written.count === 0) throw new LeaseLostError();
+    releaseLease(enrollment); // saving released the lease
+  }
   Object.assign(enrollment, patch);
 }
 

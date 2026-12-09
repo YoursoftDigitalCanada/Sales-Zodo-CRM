@@ -126,6 +126,16 @@ export function zonedInstant(year: number, month: number, day: number, hour: num
   const wall = Date.UTC(year, month - 1, day, hour, minute);
   let instant = wall - zoneOffsetMs(wall, timeZone);
   instant = wall - zoneOffsetMs(instant, timeZone); // settle across a DST change
+  const back = localParts(new Date(instant), timeZone);
+  if (Date.UTC(back.year, back.month - 1, back.day, back.hour, back.minute) !== wall) {
+    // That wall-clock time does not exist (the clocks jumped over it, for example midnight in Havana or Santiago): the first real instant at or after it.
+    const step = 15 * 60_000;
+    let t = instant - 4 * 3_600_000;
+    for (let i = 0; i < 40; i++, t += step) {
+      const p = localParts(new Date(t), timeZone);
+      if (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) >= wall) return new Date(t);
+    }
+  }
   return new Date(instant);
 }
 

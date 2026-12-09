@@ -102,6 +102,15 @@ const safe = (kind: NoticeKind) => async (meeting: MeetingRow): Promise<void> =>
       // A move starts the reminders over for the new time.
       await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { reminder24SentAt: null, reminder1SentAt: null } });
     }
+    if (kind === 'CONFIRMATION' || kind === 'MOVED') {
+      // The same claim the worker sweep makes: whichever gets there first sends, the other finds it taken (no double send when this one is slow).
+      const now = new Date();
+      const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmedAt: null, status: 'BOOKED' }, data: { confirmedAt: now } });
+      if (claim.count !== 1) return;
+      const result = await sendNotice(meeting, kind, now);
+      if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: now }, data: { confirmedAt: null } });
+      return;
+    }
     await sendNotice(meeting, kind);
   } catch (error) {
     logger.warn('[AI Rep] meeting notice failed', { meetingId: meeting.id, kind, error: (error as Error).message });
@@ -125,21 +134,25 @@ export async function sweepMeetings(now: Date = new Date(), scope: { tenantId?: 
   for (const meeting of rows) {
     try {
       const untilStart = meeting.startsAt.getTime() - now.getTime();
+      let confirmedNow = false;
       if (!meeting.confirmedAt && now.getTime() - meeting.createdAt.getTime() > MINUTE) {
         const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: null, status: 'BOOKED', updatedAt: meeting.updatedAt }, data: { confirmedAt: now } });
         if (claim.count === 1) {
           const result = await sendNotice(meeting, meeting.rescheduledCount > 0 ? 'MOVED' : 'CONFIRMATION', now);
-          if (result.status === 'sent') sent++;
+          if (result.status === 'sent') { sent++; confirmedNow = true; }
           else if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: now }, data: { confirmedAt: null } });
         }
       }
       const due: Array<{ field: 'reminder24SentAt' | 'reminder1SentAt'; kind: NoticeKind }> = [];
-      const settled = now.getTime() - meeting.createdAt.getTime() > 30 * MINUTE; // no reminder for a meeting just made
+      // The guest was told about the booking (or the move) at `told`: no reminder within 30 minutes of that, and none of the 24 hour kind
+      // unless the meeting is about 20 hours or more after it. A moved meeting counts from the time of the move (its confirmation).
+      const told = meeting.rescheduledCount > 0 ? meeting.confirmedAt ?? now : meeting.createdAt;
+      const settled = !confirmedNow && now.getTime() - told.getTime() > 30 * MINUTE;
       if (!settled) { /* none yet */ } else if (untilStart <= HOUR && untilStart > 0) due.push({ field: 'reminder1SentAt', kind: 'REMINDER_1' });
       else if (untilStart <= 24 * HOUR && untilStart > REMINDER_24_MIN_LEAD_MS) {
         // A meeting made less than about 20 hours ahead gets no "24 hour" reminder (the guest was told moments ago); the 1 hour one still goes.
-        const bookedAhead = meeting.startsAt.getTime() - meeting.createdAt.getTime();
-        if (meeting.rescheduledCount > 0 || bookedAhead >= REMINDER_24_MIN_BOOKED_AHEAD_MS) due.push({ field: 'reminder24SentAt', kind: 'REMINDER_24' });
+        const bookedAhead = meeting.startsAt.getTime() - told.getTime();
+        if (bookedAhead >= REMINDER_24_MIN_BOOKED_AHEAD_MS) due.push({ field: 'reminder24SentAt', kind: 'REMINDER_24' });
         else if (!meeting.reminder24SentAt) await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, status: 'BOOKED', reminder24SentAt: null }, data: { reminder24SentAt: now } });
       }
       for (const { field, kind } of due) {

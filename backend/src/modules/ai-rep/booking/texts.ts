@@ -35,15 +35,30 @@ const hello = (c: TextContext): string => (first(c.guestName) ? `Hi ${first(c.gu
  * Removes anything link-like from text a guest typed (web addresses, "www.", bare domains, email addresses, paths), so a
  * form cannot be used to put a link in a message sent from the owner's mailbox.
  */
+const LINK_TLDS = new Set(['com', 'net', 'org', 'io', 'co', 'info', 'biz', 'xyz', 'top', 'ru', 'cn', 'tk', 'ml', 'ga', 'cf', 'gq', 'app', 'dev', 'me', 'ly', 'link', 'click', 'site', 'online', 'shop', 'store', 'live', 'icu', 'vip', 'cc', 'tv', 'us', 'uk', 'ca', 'in', 'de', 'fr']);
+const HOST_SHAPE = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u; // anchored, one way to match: linear
+const MAX_LINK_INPUT = 4000;
+
+/** One word (no spaces) that is, or carries, a link or an address. Plain string checks and one anchored pattern: time grows with the length, never with its square. */
+function looksLikeLink(word: string): boolean {
+  const lower = word.toLowerCase();
+  if (lower.includes('://')) return true;
+  const at = lower.indexOf('@');
+  if (at >= 0 && lower.indexOf('.', at + 1) > at + 1) return true;
+  const trimmed = lower.replace(/^[^\p{L}\p{N}]+/u, '');
+  if (trimmed.startsWith('www.') || trimmed.startsWith('ftp.')) return true;
+  const end = trimmed.search(/[/?#:]/);
+  const host = (end < 0 ? trimmed : trimmed.slice(0, end)).replace(/[^\p{L}\p{N}]+$/u, '');
+  if (!HOST_SHAPE.test(host)) return false;
+  if (end >= 0 && trimmed[end] === '/') return true; // evil.example/path
+  return LINK_TLDS.has(host.slice(host.lastIndexOf('.') + 1));
+}
+
 export function stripLinks(value: string): string {
-  return String(value ?? '')
-    .replace(/\b[a-z][a-z0-9+.-]*:\/\/\S*/gi, ' ')
-    .replace(/\b(?:www\.|ftp\.)\S*/gi, ' ')
-    .replace(/\S+@\S+\.\S+/g, ' ')
-    .replace(/\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+\/\S*/gu, ' ')
-    .replace(/\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.(?:com|net|org|io|co|info|biz|xyz|top|ru|cn|tk|ml|ga|cf|gq|app|dev|me|ly|link|click|site|online|shop|store|live|icu|vip|cc|tv|us|uk|ca|in|de|fr)\b(?:[/?#:]\S*)?/giu, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const text = String(value ?? '').slice(0, MAX_LINK_INPUT);
+  const kept: string[] = [];
+  for (const word of text.split(/\s+/)) if (word && !looksLikeLink(word)) kept.push(word);
+  return kept.join(' ');
 }
 const when = (d: Date, tz: string): string => `${formatSlot(d, tz)} ${zoneLabel(d, tz)}`;
 

@@ -22,7 +22,7 @@ import { logEvent } from '../ai-rep.events';
 import { callTimeZone, localParts, resolveTimeZone, validTimeZone, zonedInstant } from '../ai-rep.guard';
 import { getSettings } from '../ai-rep.settings';
 import { onMeetingBooked } from '../booking/booking.hooks';
-import { bookMeeting, MAX_OPEN_PER_GUEST } from '../booking/booking.service';
+import { bookMeeting } from '../booking/booking.service';
 import { getAvailability } from '../booking/availability';
 import { pickOffers, Slot } from '../booking/slots';
 import { getFreeSlots } from '../booking/slots.service';
@@ -128,9 +128,9 @@ const forget = (tenantId: string, key: string) => prisma.aiRepWebhookEvent.delet
 type OpenCall = NonNullable<Awaited<ReturnType<typeof findOpenCall>>>;
 
 /** The call this request is about, only when it is open, in this tenant and for this lead. */
-async function findOpenCall(tenantId: string, callId: string, leadId: string) {
+async function findOpenCall(tenantId: string, callId: string, leadId: string, anyStatus = false) {
   return prisma.aiRepCall.findFirst({
-    where: { tenantId, platformCallId: callId, leadId, status: 'DIALING', resultHandledAt: null, endedAt: null },
+    where: anyStatus ? { tenantId, platformCallId: callId, leadId } : { tenantId, platformCallId: callId, leadId, status: 'DIALING', resultHandledAt: null, endedAt: null },
     select: { id: true, tenantId: true, enrollmentId: true, leadId: true, toNumber: true, offeredSlots: true, callbackAt: true },
   });
 }
@@ -274,8 +274,7 @@ async function bookFromCall(ctx: Ctx, args: { slot: string }): Promise<ToolReply
   }
   const existing = await prisma.aiRepMeeting.findFirst({ where: { tenantId: ctx.tenantId, ownerUserId: ctx.enrollment.ownerUserId, leadId: ctx.lead.id, status: 'BOOKED', startsAt }, select: { id: true } });
   if (existing) return { success: true, message: `Already booked for ${spokenTime(startsAt, tz)}.`, data: { when: isoInZone(startsAt, tz) } };
-  const open = await prisma.aiRepMeeting.count({ where: { tenantId: ctx.tenantId, ownerUserId: ctx.enrollment.ownerUserId, leadId: ctx.lead.id, status: 'BOOKED', startsAt: { gt: ctx.now } } });
-  if (open >= MAX_OPEN_PER_GUEST) return { success: false, message: 'There are already upcoming meetings booked. Say that someone will follow up.' };
+  // The limit of upcoming meetings per lead is checked inside bookMeeting, inside the owner's lock.
 
   const result = await bookMeeting({
     tenantId: ctx.tenantId,
@@ -351,7 +350,18 @@ export async function blockNumber(tenantId: string, number: string): Promise<voi
 }
 
 async function markDoNotCall(ctx: Ctx): Promise<ToolReply> {
-  await blockNumber(ctx.tenantId, ctx.call.toNumber);
+  // The suppression and the record of this request id are written together: an opt-out is never lost, and a replay is a harmless success.
+  const suppress = prisma.aiRepSuppression.upsert({
+    where: { tenantId_channel_value: { tenantId: ctx.tenantId, channel: 'PHONE', value: ctx.call.toNumber } },
+    create: { tenantId: ctx.tenantId, channel: 'PHONE', value: ctx.call.toNumber, reason: 'DO_NOT_CALL', source: DNC_TOOL_SOURCE, platformNotifiedAt: new Date() },
+    update: {},
+  });
+  try {
+    await prisma.$transaction([suppress, prisma.aiRepWebhookEvent.create({ data: { tenantId: ctx.tenantId, id: `tool:${ctx.requestId}`.slice(0, 200) } })]);
+  } catch (error) {
+    if ((error as { code?: string })?.code !== 'P2002') throw error;
+    await blockNumber(ctx.tenantId, ctx.call.toNumber); // this request id was seen before: the number is on the list either way
+  }
   // The plan's call steps are skipped from now on (the guard sees the number on the list); emails continue.
   if (await claimOnce(ctx.tenantId, `tool:dnc:${ctx.call.id}`)) {
     await logEvent(ctx.enrollment, 'DO_NOT_CALL', `${leadName(ctx.lead)} asked not to be called again during the call: the number is blocked; emails continue`, { channel: 'CALL', metadata: { callId: ctx.call.id, source: 'tool' } });
@@ -383,7 +393,8 @@ export interface ToolRequest {
  */
 export async function runCallTool(tenantId: string, request: ToolRequest, now: Date = new Date()): Promise<ToolReply> {
   const tool = request.tool as ToolName;
-  const call = await findOpenCall(tenantId, request.callId, request.externalLeadId);
+  // An opt-out is honoured for any real call of this tenant and lead, open or closed; the other tools need the call to be open.
+  const call = await findOpenCall(tenantId, request.callId, request.externalLeadId, tool === 'mark_do_not_call');
   if (!call) return NOT_THIS_CALL;
   const [enrollment, lead] = await Promise.all([
     prisma.aiRepEnrollment.findFirst({ where: { id: call.enrollmentId, tenantId, leadId: call.leadId } }),
@@ -463,9 +474,10 @@ export async function callToolHandler(req: Request, res: Response): Promise<void
 
   const key = `tool:${body.requestId}`;
   try {
-    if (!(await claimOnce(tenantId, key))) {
+    // An opt-out records its request id together with the suppression (see markDoNotCall), never before it.
+    if (tool !== 'mark_do_not_call' && !(await claimOnce(tenantId, key))) {
       // A repeat of a request already handled: never run it twice. A repeated opt-out is still a success.
-      res.status(200).json(tool === 'mark_do_not_call' ? { success: true, message: 'Noted. You will not be called again.' } : { success: false, message: 'That request was already handled.' });
+      res.status(200).json({ success: false, message: 'That request was already handled.' });
       return;
     }
   } catch (error) {
@@ -479,7 +491,7 @@ export async function callToolHandler(req: Request, res: Response): Promise<void
     res.status(200).json(reply);
   } catch (error) {
     logger.error('[AI Rep] call tool failed', { tool, error: (error as Error).message });
-    await forget(tenantId, key);
+    if (tool !== 'mark_do_not_call') await forget(tenantId, key);
     reject(res, 500, 'TEMPORARY_ERROR'); // the platform tells the AI to say someone will follow up, and sends call.follow_up_needed
   }
 }

@@ -228,16 +228,19 @@ d('AI call tools (P4 B2)', () => {
       for (const t of [a, b]) expect(await events(t)).toHaveLength(0);
     });
 
-    it('the state-changing tools refuse too: no meeting, no callback, no opt-out for a closed or foreign call', async () => {
+    it('the state-changing tools refuse too: no meeting and no callback for a closed or foreign call; an opt-out is honoured for a closed call of this lead, never for a foreign one', async () => {
       const a = await world();
       const b = await world();
       const closed = await person(a.owner);
       await prisma.aiRepCall.update({ where: { id: closed.call.id }, data: { status: 'FAILED', endedAt: new Date(), resultHandledAt: new Date() } });
       for (const [name, args] of [['book_meeting', { slot: '2030-01-01T10:00:00-05:00' }], ['request_callback', { time: 'tomorrow at 3pm' }], ['mark_do_not_call', {}]] as const) {
-        expect((await tool(closed, name, args as any)).body).toEqual({ success: false, message: NOT_THIS_CALL });
+        // An opt-out is never lost: a closed call of this tenant and lead still records it (round 3).
+        if (name === 'mark_do_not_call') expect((await tool(closed, name, args as any)).body).toMatchObject({ success: true });
+        else expect((await tool(closed, name, args as any)).body).toEqual({ success: false, message: NOT_THIS_CALL });
         expect((await tool({ tenantId: b.tenantId, lead: a.lead, call: a.call }, name, args as any)).body).toEqual({ success: false, message: NOT_THIS_CALL });
       }
-      expect(await prisma.aiRepSuppression.count({ where: { tenantId: { in: [a.tenantId, b.tenantId] } } })).toBe(0);
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: a.tenantId } })).toBe(1);
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: b.tenantId } })).toBe(0);
       expect(await prisma.aiRepMeeting.count({ where: { tenantId: { in: [a.tenantId, b.tenantId] } } })).toBe(0);
       expect(await tasks(a)).toHaveLength(0);
     });

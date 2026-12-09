@@ -76,6 +76,20 @@ export function parseCallbackTime(input: string, timeZone: string, now: Date, de
     const unit = rel[2];
     const ms = unit.startsWith('min') ? 60_000 : unit.startsWith('h') ? 3_600_000 : unit === 'day' ? DAY : 7 * DAY;
     if (!n) return null;
+    if (unit === 'day' || unit === 'week') {
+      // "in 3 days at 3pm": the day moves, the stated time of day stays (in the lead's zone).
+      const rest = text.replace(rel[0], ' ').replace(/\b(\d{1,2})(st|nd|rd|th)\b/g, ' ');
+      const said = clockOf(rest);
+      const partWord = /\b(morning|noon|midday|afternoon|evening)\b/.exec(rest);
+      let minutesOfDay: number | null = said;
+      if (said !== null && !/(am|pm|a\.m\.|p\.m\.)/.test(rest) && said < 12 * 60 && partWord && ['afternoon', 'evening'].includes(partWord[1])) minutesOfDay = said + 12 * 60;
+      if (minutesOfDay === null && partWord) minutesOfDay = PARTS_OF_DAY[partWord[1]][0] * 60 + PARTS_OF_DAY[partWord[1]][1];
+      if (minutesOfDay !== null) {
+        const local = localParts(now, zone);
+        const d = addDays(local.year, local.month, local.day, n * (unit === 'day' ? 1 : 7));
+        return accept(zonedInstant(d.year, d.month, d.day, Math.floor(minutesOfDay / 60), minutesOfDay % 60, zone), false);
+      }
+    }
     return accept(new Date(now.getTime() + n * ms), false);
   }
 

@@ -18,7 +18,7 @@ import type { Slot } from './slots';
 import { getFreeSlots } from './slots.service';
 import { parseStartsAt, START_TIME_MESSAGE } from './start-time';
 import './notices'; // registers the confirmation hooks
-import { onMeetingBooked, onMeetingMoved, onMeetingCancelled } from './booking.hooks';
+import { onMeetingBooked, onMeetingMoved, onMeetingCancelled, waitUpTo } from './booking.hooks';
 
 const MAX_SLOTS = 400;
 const day = /^\d{4}-\d{2}-\d{2}$/;
@@ -145,7 +145,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     const result = await rescheduleMeeting({ tenantId: meeting.tenantId, meetingId: meeting.id, startsAt: new Date(body.startsAt), by: 'GUEST' });
     if (result.status === 'taken') return fail(res, 409, 'That time was just taken. Here are other times.', 'SLOT_TAKEN', { alternatives: result.alternatives.map(slotJson) });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    await onMeetingMoved(result.meeting);
+    await waitUpTo(onMeetingMoved(result.meeting));
     const availability = await getAvailability(result.meeting.tenantId, result.meeting.ownerUserId);
     ok(res, await meetingJson(result.meeting, availability, new Date()));
   }));
@@ -155,7 +155,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     if (!meeting) return gone(res);
     const result = await cancelMeeting({ tenantId: meeting.tenantId, meetingId: meeting.id, by: 'GUEST' });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    if (result.changed) await onMeetingCancelled(result.meeting);
+    if (result.changed) await waitUpTo(onMeetingCancelled(result.meeting));
     const availability = await getAvailability(result.meeting.tenantId, result.meeting.ownerUserId);
     ok(res, await meetingJson(result.meeting, availability, new Date()));
   }));
@@ -196,7 +196,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     });
     if (result.status === 'taken') return fail(res, 409, 'That time was just taken. Here are other times.', 'SLOT_TAKEN', { alternatives: result.alternatives.map(slotJson) });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    await onMeetingBooked(result.meeting);
+    await waitUpTo(onMeetingBooked(result.meeting));
     // The booker gets the manage link (to change or cancel) and the times; the same link is in the confirmation email.
     ok(res, { ...(await meetingJson(result.meeting, row, new Date())), manageToken: result.meeting.manageToken }, 201);
   }));

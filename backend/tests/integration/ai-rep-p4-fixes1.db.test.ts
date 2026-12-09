@@ -139,7 +139,7 @@ d('booking fixes round 1 (database)', () => {
   describe('the open-meetings limit', () => {
     it('is by person (capitals, +tag, dots), and ten at the same moment get three', async () => {
       const o = await make();
-      const variants = ['bob@x-qa.invalid', 'BOB@x-qa.invalid', 'b.o.b@x-qa.invalid', 'bob+two@X-QA.invalid', 'bob+three@x-qa.invalid'];
+      const variants = ['bob@gmail.com', 'BOB@gmail.com', 'b.o.b@gmail.com', 'bob+two@GoogleMail.com', 'bob+three@gmail.com'];
       const out = await Promise.all(variants.concat(variants).map((e, i) => book(o, slotN(i), e)));
       expect(out.filter((r: any) => r.status === 'booked')).toHaveLength(3);
       for (const r of out.filter((x: any) => x.status === 'refused')) expect(r.reason).toMatch(/already have 3 upcoming/);
@@ -195,6 +195,47 @@ d('booking fixes round 1 (database)', () => {
       expect(up.map((m: any) => m.guestName)).toEqual(['F1']);
       const past = await booking.listMeetings({ tenantId: o.tenantId, to: now, order: 'desc', limit: 3 });
       expect(past.map((m: any) => m.guestName)).toEqual(['P209', 'P208', 'P207']);
+    });
+  });
+
+  describe('round 3', () => {
+    it('the link cap is used only by bookings that happen: refused and taken attempts give the place back', async () => {
+      const o = await make();
+      const row = await avail.getAvailability(o.tenantId, o.userId);
+      expect((await book(o, slotN(0), 'first@x-qa.invalid')).status).toBe('booked');
+      for (let i = 0; i < 5; i++) expect((await book(o, slotN(0), `late${i}@x-qa.invalid`)).status).toBe('taken');
+      expect(await limits.noticesToday(o.tenantId, 'LINK', row.id, NOW)).toBe(1);
+      await book(o, new Date('nope'), 'bad@x-qa.invalid');
+      expect(await limits.noticesToday(o.tenantId, 'LINK', row.id, NOW)).toBe(1);
+    });
+    it('the AI booking from a call is held to the three-open limit inside the lock, ten at once make three', async () => {
+      const o = await make();
+      const lead = await prisma.lead.create({ data: { tenantId: o.tenantId, firstName: 'Cal', lastName: 'Ler', email: 'cal@x-qa.invalid' } });
+      const out = await Promise.all(Array.from({ length: 10 }, (_, i) => book(o, slotN(i), 'cal@x-qa.invalid', { leadId: lead.id, source: 'CALL' })));
+      expect(out.filter((r: any) => r.status === 'booked')).toHaveLength(3);
+      for (const r of out.filter((x: any) => x.status === 'refused')) expect(r.reason).toMatch(/already upcoming meetings/);
+    });
+    it('maintenance removes counter rows older than two days and keeps the rest', async () => {
+      const o = await make();
+      const mk = (day: string, key: string) => prisma.aiRepNoticeCap.create({ data: { tenantId: o.tenantId, scope: 'ADDRESS', key, day, count: 1 } });
+      await mk('2026-12-01', 'old'); await mk('2026-12-07', 'edge'); await mk('2026-12-09', 'today');
+      await limits.purgeNoticeCaps(NOW);
+      expect((await prisma.aiRepNoticeCap.findMany({ where: { tenantId: o.tenantId } })).map((r: any) => r.key).sort()).toEqual(['edge', 'today']);
+    });
+    it('a moved meeting gets no 24 hour reminder unless it is about 20 hours after the move, and never within 30 minutes of the move notice', async () => {
+      const o = await make();
+      const start = T('19:00'); // Thursday 14:00 Toronto
+      const r = await book(o, start, 'mv@x-qa.invalid', { now: new Date(start.getTime() - 3 * 24 * HOUR) });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: new Date(start.getTime() - 3 * 24 * HOUR), confirmedAt: new Date(start.getTime() - 3 * 24 * HOUR) } });
+      // moved 10 hours before the start
+      const moveAt = new Date(start.getTime() - 10 * HOUR);
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { rescheduledCount: 1, confirmedAt: moveAt, reminder24SentAt: null, reminder1SentAt: null } });
+      await sweepMeetings(new Date(start.getTime() - 9 * HOUR), { tenantId: o.tenantId });
+      expect(sent).toHaveLength(0);
+      // moved with the confirmation not yet sent, the sweep sends it and no reminder alongside
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { confirmedAt: null, reminder24SentAt: null } });
+      await sweepMeetings(new Date(start.getTime() - 23 * HOUR), { tenantId: o.tenantId });
+      expect(sent.map((m: any) => m.subject).join('|')).not.toMatch(/Reminder/);
     });
   });
 

@@ -10,7 +10,8 @@ describe('normalizeEmail', () => {
   it.each([
     ['Bob@QA.invalid', 'bob@qa.invalid'],
     ['bob+one@qa.invalid', 'bob@qa.invalid'],
-    ['b.o.b+tag@qa.invalid', 'bob@qa.invalid'],
+    ['b.o.b+tag@qa.invalid', 'b.o.b@qa.invalid'],
+    ['b.o.b+tag@gmail.com', 'bob@gmail.com'],
     ['J.Smith+x@Googlemail.com', 'jsmith@gmail.com'],
     ['  a@b.co ', 'a@b.co'],
     ['+only@x.co', '+only@x.co'],

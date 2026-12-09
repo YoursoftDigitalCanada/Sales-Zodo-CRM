@@ -15,7 +15,7 @@ import { stripControl } from '../ai-rep.text';
 import { validTimeZone } from '../ai-rep.guard';
 import { AvailabilityRow, getAvailability, newManageToken, rulesOf } from './availability';
 import { computeSlots, formatSlot, pickOffers, Slot } from './slots';
-import { MAX_BOOKINGS_PER_ADDRESS_PER_DAY, MAX_BOOKINGS_PER_LINK_PER_DAY, normalizeEmail, takeNotice } from './limits';
+import { giveBackNotice, MAX_BOOKINGS_PER_ADDRESS_PER_DAY, MAX_BOOKINGS_PER_LINK_PER_DAY, normalizeEmail, takeNotice } from './limits';
 import { plausibleStart } from './start-time';
 import { stripLinks } from './texts';
 import { employeeIdOf, loadBusy } from './slots.service';
@@ -61,7 +61,11 @@ export type BookResult =
   | { status: 'refused'; reason: string };
 
 class SlotTaken extends Error {}
-class TooManyOpen extends Error {}
+class TooManyOpen extends Error {
+  constructor(readonly via: 'link' | 'call' = 'link') {
+    super('too many open meetings');
+  }
+}
 
 const isOverlapError = (error: unknown): boolean => {
   const text = `${(error as { message?: string })?.message ?? ''} ${(error as { meta?: { message?: string } })?.meta?.message ?? ''}`;
@@ -130,7 +134,10 @@ export async function bookMeeting(p: BookParams): Promise<BookResult> {
     }
   }
 
-  const ownerEmployeeId = await employeeIdOf(prisma, p.tenantId, p.ownerUserId);
+  // The place under the link's daily cap is used only by a booking that happens: it is given back when the time was taken or refused.
+  const linkPlace = p.source === 'LINK';
+  const giveBackLinkPlace = () => (linkPlace ? giveBackNotice(p.tenantId, 'LINK', availability.id, now).catch(() => undefined) : Promise.resolve());
+  const ownerEmployeeId = await employeeIdOf(prisma, p.tenantId, p.ownerUserId).catch(async (e) => { await giveBackLinkPlace(); throw e; });
   let meeting: MeetingRow;
   try {
     meeting = await prisma.$transaction(
@@ -141,6 +148,11 @@ export async function bookMeeting(p: BookParams): Promise<BookResult> {
           const key = normalizeEmail(email);
           const open = await tx.aiRepMeeting.findMany({ where: { tenantId: p.tenantId, ownerUserId: p.ownerUserId, status: 'BOOKED', startsAt: { gt: now }, guestEmail: { not: null } }, select: { guestEmail: true }, take: 2000 });
           if (open.filter((m) => normalizeEmail(m.guestEmail) === key).length >= MAX_OPEN_PER_GUEST) throw new TooManyOpen();
+        }
+        if (p.source === 'CALL' && lead) {
+          // The AI booking from a call: the same limit for the lead, checked inside the lock too.
+          const open = await tx.aiRepMeeting.count({ where: { tenantId: p.tenantId, ownerUserId: p.ownerUserId, leadId: lead.id, status: 'BOOKED', startsAt: { gt: now } } });
+          if (open >= MAX_OPEN_PER_GUEST) throw new TooManyOpen('call');
         }
         const busy = await loadBusy(tx, { tenantId: p.tenantId, userId: p.ownerUserId, from: startsAt, to: endsAt });
         const free = computeSlots(rules, busy, now, { from: startsAt, to: startsAt });
@@ -184,6 +196,8 @@ export async function bookMeeting(p: BookParams): Promise<BookResult> {
       { timeout: LOCK_TIMEOUT_MS, maxWait: LOCK_TIMEOUT_MS },
     );
   } catch (error) {
+    await giveBackLinkPlace();
+    if (error instanceof TooManyOpen && error.via === 'call') return { status: 'refused', reason: 'There are already upcoming meetings booked. Say that someone will follow up.' };
     if (error instanceof TooManyOpen) return { status: 'refused', reason: `You already have ${MAX_OPEN_PER_GUEST} upcoming meetings. Change one of them instead.` };
     if (error instanceof SlotTaken || isOverlapError(error)) {
       return { status: 'taken', alternatives: await alternativesFor(availability, p.tenantId, p.ownerUserId, guestTimezone, now) };

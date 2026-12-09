@@ -10,3 +10,14 @@ export const setMeetingHooks = (h: Partial<typeof hooks>): void => void Object.a
 export const onMeetingBooked: Hook = (m) => hooks.booked(m);
 export const onMeetingMoved: Hook = (m) => hooks.moved(m);
 export const onMeetingCancelled: Hook = (m) => hooks.cancelled(m);
+
+/** Waits for a hook, but never longer than `ms` (a slow mail server must not hold the guest's page). The work carries on in the background. */
+export async function waitUpTo(work: void | Promise<void>, ms = 3000): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); });
+  try {
+    await Promise.race([Promise.resolve(work).catch(() => undefined), limit]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}

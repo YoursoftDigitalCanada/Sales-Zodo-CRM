@@ -12,7 +12,7 @@ export const MAX_BOOKINGS_PER_LINK_PER_DAY = 150;
 /** Public bookings from one address in a day, counting cancelled ones (booking and cancelling again and again). */
 export const MAX_BOOKINGS_PER_ADDRESS_PER_DAY = 12;
 
-/** The same person's address however it is written: lower case, no +tag, no dots in the name part, googlemail = gmail. */
+/** The same person's address however it is written: lower case, no +tag, no dots in the name part at gmail, googlemail = gmail. */
 export function normalizeEmail(value: string | null | undefined): string {
   const text = String(value ?? '').trim().toLowerCase();
   const at = text.lastIndexOf('@');
@@ -22,7 +22,7 @@ export function normalizeEmail(value: string | null | undefined): string {
   const plus = local.indexOf('+');
   if (plus > 0) local = local.slice(0, plus);
   if (domain === 'googlemail.com') domain = 'gmail.com';
-  local = local.replace(/\./g, ''); // dots are ignored by gmail and many others; for a limit, treating j.smith and jsmith as one person is the safe error
+  if (domain === 'gmail.com') local = local.replace(/\./g, ''); // only gmail ignores dots; elsewhere j.smith and jsmith are different people
   return `${local}@${domain}`;
 }
 
@@ -52,4 +52,11 @@ export async function giveBackNotice(tenantId: string, scope: Scope, key: string
 export async function noticesToday(tenantId: string, scope: Scope, key: string, now: Date = new Date()): Promise<number> {
   const row = await prisma.aiRepNoticeCap.findUnique({ where: { tenantId_scope_key_day: { tenantId, scope, key, day: dayKey(now) } }, select: { count: true } });
   return row?.count ?? 0;
+}
+
+/** Maintenance: the daily counters are only needed for the day they count; older rows are removed (two days are kept for clock differences). */
+export async function purgeNoticeCaps(now: Date = new Date()): Promise<number> {
+  const cutoff = dayKey(new Date(now.getTime() - 2 * 86_400_000));
+  const result = await prisma.aiRepNoticeCap.deleteMany({ where: { day: { lt: cutoff } } });
+  return result.count;
 }

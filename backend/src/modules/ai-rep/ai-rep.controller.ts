@@ -13,7 +13,7 @@ import { aiRepService, ServiceActor } from './ai-rep.service';
 import { connectionInfo, disconnect, getCall, listCalls, markDoNotCall, openRecording, saveConnectionSettings, testConnection } from './ai-rep.calls';
 import { getSettings, knowledgeReady, suggestedProducts, updateSettings } from './ai-rep.settings';
 import * as messages from './ai-rep.messages';
-import { getMessagingStatus, removeMessagingConnection, saveMessagingConnection } from './messaging/messaging-connection';
+import { getMessagingStatus, removeMessagingConnection, saveMessagingConnection, verifySendersOwnership } from './messaging/messaging-connection';
 import { ENROLLMENT_STATUSES, TEMPLATE_PURPOSES } from './ai-rep.types';
 
 const idSchema = z.string().uuid();
@@ -284,7 +284,7 @@ export const aiRepController = {
     saveMessagingConnection: wrap(async (req, res) => {
         requireAdmin(req);
         const { tenantId } = context(req);
-        ok(res, await saveMessagingConnection(tenantId, parse(messagingConnectionSchema, req.body)));
+        ok(res, await saveMessagingConnection(tenantId, parse(messagingConnectionSchema, req.body), { verify: verifySendersOwnership }));
     }),
 
     deleteMessagingConnection: wrap(async (req, res) => {

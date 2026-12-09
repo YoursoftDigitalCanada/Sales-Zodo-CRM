@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS "AiRepMessagingConnection" (
     "messagingServiceSid" TEXT,
     "smsFailureCount" INTEGER NOT NULL DEFAULT 0,
     "whatsappFailureCount" INTEGER NOT NULL DEFAULT 0,
+    "smsTransientCount" INTEGER NOT NULL DEFAULT 0,
+    "smsTransientSince" TIMESTAMP(3),
+    "whatsappTransientCount" INTEGER NOT NULL DEFAULT 0,
+    "whatsappTransientSince" TIMESTAMP(3),
     "lastError" TEXT,
     "lastOkAt" TIMESTAMP(3),
     "lastHealthCheckAt" TIMESTAMP(3),
@@ -100,6 +104,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ai_rep_messaging_sms_from_key" ON "AiRepMessa
 
 -- CreateIndex
 CREATE UNIQUE INDEX IF NOT EXISTS "ai_rep_messaging_whatsapp_from_key" ON "AiRepMessagingConnection"("whatsappFrom");
+
+-- CreateIndex
+CREATE UNIQUE INDEX IF NOT EXISTS "ai_rep_messaging_service_sid_key" ON "AiRepMessagingConnection"("messagingServiceSid");
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "ai_rep_wa_template_purpose_idx" ON "AiRepWhatsAppTemplate"("tenantId", "purpose", "active");

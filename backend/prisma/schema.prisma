@@ -7574,6 +7574,10 @@ model AiRepMessagingConnection {
   messagingServiceSid       String?
   smsFailureCount           Int       @default(0) // consecutive account-level errors (3 pause the channel)
   whatsappFailureCount      Int       @default(0)
+  smsTransientCount         Int       @default(0) // consecutive timeouts / 5xx (the provider unreachable): pause only after a long run
+  smsTransientSince         DateTime? // when the current run of transient errors began
+  whatsappTransientCount    Int       @default(0)
+  whatsappTransientSince    DateTime?
   lastError                 String?
   lastOkAt                  DateTime?
   lastHealthCheckAt         DateTime? // last automatic check while a channel was paused (at most one per 15 minutes)
@@ -7586,6 +7590,7 @@ model AiRepMessagingConnection {
 
   @@unique([smsFrom], map: "ai_rep_messaging_sms_from_key")
   @@unique([whatsappFrom], map: "ai_rep_messaging_whatsapp_from_key")
+  @@unique([messagingServiceSid], map: "ai_rep_messaging_service_sid_key")
 }
 
 /// An approved WhatsApp template (Twilio Content SID) for one purpose.

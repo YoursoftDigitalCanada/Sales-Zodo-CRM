@@ -19,9 +19,9 @@ import type { AiRepEventType } from './ai-rep.types';
 import { TEMPLATE_PURPOSES } from './ai-rep.types';
 import { toE164 } from './voice/phone';
 import { leadMessageNumbers } from './messaging/messaging-lead';
-import { getMessagingCreds, getMessagingStatus, MessagingChannel, MESSAGING_MAX_FAILURES } from './messaging/messaging-connection';
+import { getMessagingCreds, getMessagingStatus, MessagingChannel, MESSAGING_MAX_FAILURES, verifySendersOwnership } from './messaging/messaging-connection';
 import { suppressNumber } from './messaging/messaging-health';
-import { sendGuarded } from './messaging/messaging-send';
+import { sendGuarded, wentOut } from './messaging/messaging-send';
 import { SMS_OPT_OUT_LINE } from './messaging/messaging-keywords';
 import { checkAccount, TwilioError, whatsappWindowOpen } from './messaging/twilio-messaging';
 
@@ -67,7 +67,15 @@ export async function testMessagingConnection(tenantId: string): Promise<{ ok: b
   if (!connection) return { ok: false, message: 'There is no connection to test. Save the account details first.' };
   try {
     await checkAccount(connection.creds);
-    return { ok: true, message: 'Connected. The messaging account answered.' };
+    // Each sender must belong to the account that is used.
+    try {
+      await verifySendersOwnership(connection.creds, { smsFrom: connection.smsFrom, whatsappFrom: connection.whatsappFrom, messagingServiceSid: connection.messagingServiceSid });
+    } catch (error) {
+      // (AppError resets its prototype, so a subclass is recognised by its status, not by instanceof)
+      if ((error as { statusCode?: number })?.statusCode === 400) return { ok: false, message: (error as Error).message };
+      throw error;
+    }
+    return { ok: true, message: 'Connected. The messaging account answered and owns the sender numbers.' };
   } catch (error) {
     if (error instanceof TwilioError) {
       if (error.kind === 'ACCOUNT' && (error.status === 401 || error.status === 403)) return { ok: false, message: 'The messaging account did not accept the account id and token.' };
@@ -240,7 +248,7 @@ function sendOutcome(result: Awaited<ReturnType<typeof sendGuarded>>, channel: M
       return { sent: true, status: result.status, messageId: result.message.id };
     case 'duplicate':
       // The stored outcome of the earlier attempt with this key is reported as it is: a failed message is not "sent".
-      if (result.message.status === 'FAILED') {
+      if (!wentOut(result)) {
         throw new BadRequestError('This message did not send the first time (the provider refused it). Nothing was sent now; write the message again to send it.');
       }
       return { sent: true, status: result.status, messageId: result.message.id };

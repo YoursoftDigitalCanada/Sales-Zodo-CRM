@@ -53,7 +53,7 @@ export async function inboundHandler(req: Request, res: Response): Promise<void>
     return;
   }
   const to = parseTwilioAddress(fieldOf(fields, 'To'));
-  const tenantId = to ? await tenantBySender(to.number, to.channel) : null;
+  const tenantId = to ? await tenantBySender(to.number, to.channel, { messagingServiceSid: fieldOf(fields, 'MessagingServiceSid'), accountSid: fieldOf(fields, 'AccountSid') }) : null;
   if (!tenantId || !(await authentic(req, tenantId, fields))) {
     forbidden(res);
     return;

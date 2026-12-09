@@ -112,7 +112,13 @@ interface TwilioResponse {
 }
 
 async function request(creds: TwilioCreds, method: 'GET' | 'POST', path: string, form?: Record<string, string | undefined>, headers: Record<string, string> = {}): Promise<TwilioResponse> {
-  const url = `${TWILIO_API_BASE}/Accounts/${encodeURIComponent(creds.accountSid)}${path}`;
+  return requestUrl(creds, method, `${TWILIO_API_BASE}/Accounts/${encodeURIComponent(creds.accountSid)}${path}`, form, headers);
+}
+
+/** The fixed Twilio hosts only (the account API and the messaging API): never an address taken from data. */
+const TWILIO_MESSAGING_API_BASE = 'https://messaging.twilio.com';
+
+async function requestUrl(creds: TwilioCreds, method: 'GET' | 'POST', url: string, form?: Record<string, string | undefined>, headers: Record<string, string> = {}): Promise<TwilioResponse> {
   let res: Response;
   let text: string;
   try {
@@ -244,25 +250,74 @@ export async function checkAccount(creds: TwilioCreds): Promise<void> {
   if (typeof status === 'string' && status !== 'active') throw new TwilioError(`The Twilio account is ${status}`, 'ACCOUNT', undefined, response.status, true);
 }
 
-/** Looks for a message we may have sent whose answer was lost (same sender and recipient, sent after `after`). */
-export async function findRecentMessage(
+/** Whitespace-insensitive text comparison (the provider may fold line breaks). */
+const sameText = (a: string, b: string): boolean => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/** How far around the attempt (before the provider call was made, and after) a message of ours can have been created. */
+export const LOOKUP_BEFORE_MS = 60_000;
+export const LOOKUP_AFTER_MS = 10 * 60_000;
+
+/**
+ * Looks for the message(s) a lost answer may hide: sent from the same sender to the same recipient, created within
+ * a short window around the attempt (not a calendar day), with the same text. Returns every match: the caller
+ * adopts one only when exactly one is left after removing the ids it already knows, and otherwise leaves the row
+ * unconfirmed (never re-sent, never marked failed).
+ */
+export async function findRecentMessages(
   creds: TwilioCreds,
-  p: { from: string; to: string; after: Date; channel: 'SMS' | 'WHATSAPP' },
-): Promise<SentMessage | null> {
+  p: { from: string; to: string; at: Date; channel: 'SMS' | 'WHATSAPP'; body: string },
+): Promise<SentMessage[]> {
+  const viaService = /^MG[0-9a-fA-F]{32}$/.test(p.from);
   const f = p.channel === 'WHATSAPP' ? wa(p.from) : p.from;
   const t = p.channel === 'WHATSAPP' ? wa(p.to) : p.to;
-  const query = new URLSearchParams({ From: f, To: t, DateSent: p.after.toISOString().slice(0, 10), PageSize: '20' });
+  const from = p.at.getTime() - LOOKUP_BEFORE_MS;
+  const to = p.at.getTime() + LOOKUP_AFTER_MS;
+  const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const query = new URLSearchParams({ To: t, 'DateSent>': iso(from - 1000), 'DateSent<': iso(to + 1000), PageSize: '50' });
+  if (!viaService) query.set('From', f);
   const response = await request(creds, 'GET', `/Messages.json?${query.toString()}`);
   const list = Array.isArray(response.body.messages) ? (response.body.messages as Array<Record<string, unknown>>) : [];
-  let best: { sid: string; status: string; at: number } | null = null;
+  const found: SentMessage[] = [];
   for (const m of list) {
     if (m.direction !== 'outbound-api' && m.direction !== undefined) continue;
-    const at = Date.parse(String(m.date_created ?? ''));
-    if (!Number.isFinite(at) || at < p.after.getTime() - 60_000) continue;
     if (typeof m.sid !== 'string') continue;
-    if (!best || at > best.at) best = { sid: m.sid, status: typeof m.status === 'string' ? m.status : 'queued', at };
+    const at = Date.parse(String(m.date_created ?? ''));
+    if (!Number.isFinite(at) || at < from || at > to) continue;
+    if (viaService && m.messaging_service_sid !== p.from) continue;
+    // The body is the marker: a different message to the same person in the same minutes is not ours.
+    if (typeof m.body !== 'string' || !sameText(m.body, p.body)) continue;
+    found.push({ sid: m.sid, status: typeof m.status === 'string' ? m.status : 'queued' });
   }
-  return best ? { sid: best.sid, status: best.status } : null;
+  return found;
+}
+
+/** Does the account own this phone number (an SMS-capable or WhatsApp number)? Throws a classified TwilioError when the account cannot be asked. null = the answer was not a list (cannot tell). */
+export async function accountOwnsNumber(creds: TwilioCreds, number: string): Promise<boolean | null> {
+  const response = await request(creds, 'GET', `/IncomingPhoneNumbers.json?${new URLSearchParams({ PhoneNumber: number, PageSize: '5' }).toString()}`);
+  const list = response.body.incoming_phone_numbers;
+  if (!Array.isArray(list)) return null;
+  return list.some((n) => n && typeof n === 'object' && (n as Record<string, unknown>).phone_number === number);
+}
+
+/** Does the account have this WhatsApp sender (registered through the senders API)? null = cannot tell. */
+export async function accountOwnsWhatsAppSender(creds: TwilioCreds, number: string): Promise<boolean | null> {
+  const query = new URLSearchParams({ Channel: 'whatsapp', PageSize: '100' });
+  const response = await requestUrl(creds, 'GET', `${TWILIO_MESSAGING_API_BASE}/v2/Channels/Senders?${query.toString()}`);
+  const list = response.body.senders;
+  if (!Array.isArray(list)) return null;
+  return list.some((x) => x && typeof x === 'object' && String((x as Record<string, unknown>).sender_id ?? '').replace(/^whatsapp:/i, '') === number);
+}
+
+/** Does the account own this messaging service? A service of another account answers 404 to this account's credentials. */
+export async function accountOwnsMessagingService(creds: TwilioCreds, serviceSid: string): Promise<boolean> {
+  try {
+    const response = await requestUrl(creds, 'GET', `${TWILIO_MESSAGING_API_BASE}/v1/Services/${encodeURIComponent(serviceSid)}`);
+    const sid = response.body.sid;
+    return typeof sid !== 'string' || sid === serviceSid;
+  } catch (error) {
+    if (error instanceof TwilioError && error.status === 404) return false;
+    throw error;
+  }
 }
 
 /**

@@ -2,7 +2,7 @@
 import {
   checkAccount,
   classifyTwilioError,
-  findRecentMessage,
+  findRecentMessages,
   sendSms,
   sendWhatsAppTemplate,
   sendWhatsAppText,
@@ -161,19 +161,24 @@ describe('account check and lookup', () => {
     fetchMock.mockReturnValue(respond(401, { code: 20003, message: 'x' }));
     await expect(checkAccount(creds)).rejects.toMatchObject({ kind: 'ACCOUNT' });
   });
-  it('findRecentMessage returns the newest outbound message after the cut-off, or null', async () => {
-    const after = new Date('2026-12-09T12:00:00Z');
+  it('findRecentMessages matches by sender, recipient, a window around the attempt and the text, never by recipient alone', async () => {
+    const at = new Date('2026-12-09T12:00:00Z');
     fetchMock.mockReturnValue(
       respond(200, {
         messages: [
-          { sid: 'SMold', date_created: 'Tue, 08 Dec 2026 10:00:00 +0000', status: 'delivered', direction: 'outbound-api' },
-          { sid: 'SMnew', date_created: 'Wed, 09 Dec 2026 12:00:30 +0000', status: 'sent', direction: 'outbound-api' },
+          { sid: 'SMold', date_created: 'Tue, 08 Dec 2026 10:00:00 +0000', status: 'delivered', direction: 'outbound-api', body: 'Hello Ada' },
+          { sid: 'SMother', date_created: 'Wed, 09 Dec 2026 12:00:20 +0000', status: 'sent', direction: 'outbound-api', body: 'A different text' },
+          { sid: 'SMnew', date_created: 'Wed, 09 Dec 2026 12:00:30 +0000', status: 'sent', direction: 'outbound-api', body: 'Hello   Ada' },
+          { sid: 'SMlate', date_created: 'Wed, 09 Dec 2026 13:00:00 +0000', status: 'sent', direction: 'outbound-api', body: 'Hello Ada' },
         ],
       }),
     );
-    expect(await findRecentMessage(creds, { from: '+14165550000', to: '+14165550123', after, channel: 'SMS' })).toEqual({ sid: 'SMnew', status: 'sent' });
+    expect(await findRecentMessages(creds, { from: '+14165550000', to: '+14165550123', at, channel: 'SMS', body: 'Hello Ada' })).toEqual([{ sid: 'SMnew', status: 'sent' }]);
+    const url = String(fetchMock.mock.calls[0][0]);
+    expect(url).toContain('To=%2B14165550123');
+    expect(url).not.toContain('DateSent=');
     fetchMock.mockReturnValue(respond(200, { messages: [] }));
-    expect(await findRecentMessage(creds, { from: '+14165550000', to: '+14165550123', after, channel: 'WHATSAPP' })).toBeNull();
+    expect(await findRecentMessages(creds, { from: '+14165550000', to: '+14165550123', at, channel: 'WHATSAPP', body: 'x' })).toEqual([]);
     expect(fetchMock.mock.calls[1][0]).toContain('From=whatsapp%3A%2B14165550000');
   });
 });

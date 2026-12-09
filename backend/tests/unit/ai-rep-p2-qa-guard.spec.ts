@@ -148,12 +148,18 @@ describe('attempts, minimum gap, daily maximum, tenant scope', () => {
     expect((await checkCall(settings, enr({ callAttempts: 2 }), toronto, now)).ok).toBe(true);
     expect(await checkCall(settings, enr({ callAttempts: 3 }), toronto, now)).toMatchObject({ skip: true });
   });
-  it('minimum gap of 1 working day: a call last Friday 10:00 blocks Saturday and Sunday and frees Monday 10:00', async () => {
+  it('minimum gap of 1 working day (calendar): a call last Friday 10:00 blocks Saturday and Sunday and the Monday morning before 09:30, and frees Monday 09:30', async () => {
     callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-11T15:00:00Z'), salesOutcome: null });
     const e = enr();
-    expect(iso(await checkCall(settings, e, toronto, new Date('2026-12-14T14:59:00Z')))).toBe('2026-12-14T15:00:00.000Z');
-    expect((await checkCall(settings, e, toronto, new Date('2026-12-14T15:00:00Z'))).ok).toBe(true);
+    expect(iso(await checkCall(settings, e, toronto, new Date('2026-12-12T16:00:00Z')))).toBe('2026-12-14T14:30:00.000Z');
+    expect(iso(await checkCall(settings, e, toronto, new Date('2026-12-14T14:29:00Z')))).toBe('2026-12-14T14:30:00.000Z');
+    expect((await checkCall(settings, e, toronto, new Date('2026-12-14T14:30:00Z'))).ok).toBe(true);
     expect(callFindFirst.mock.calls[0][0].where).toMatchObject({ tenantId: e.tenantId, leadId: 'l1', status: { notIn: ['FAILED', 'CANCELLED'] } });
+  });
+  it('gap after an afternoon call on a Wednesday: Thursday 09:30 is allowed, Wednesday evening is not', async () => {
+    callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-09T19:00:00Z'), salesOutcome: null }); // Wed 14:00 Toronto
+    expect((await checkCall(settings, enr(), toronto, new Date('2026-12-10T14:30:00Z'))).ok).toBe(true);
+    expect((await checkCall(settings, enr(), toronto, new Date('2026-12-10T14:29:00Z'))).ok).toBe(false);
   });
   it('a callback the lead asked for is not held back by the gap', async () => {
     callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-09T14:50:00Z'), salesOutcome: 'CALLBACK_REQUESTED' });

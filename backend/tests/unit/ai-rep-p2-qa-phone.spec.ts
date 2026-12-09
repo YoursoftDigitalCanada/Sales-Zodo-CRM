@@ -1,0 +1,43 @@
+import { toE164, leadCallNumber } from '../../src/modules/ai-rep/voice/phone';
+import { validRegionZone } from '../../src/modules/ai-rep/ai-rep.guard';
+
+describe('phone length rules by country (round 2)', () => {
+  it.each([
+    ['+91 98765 43210', null, '+919876543210'],
+    ['98765 43210', 'India', '+919876543210'],
+    ['09876543210', 'India', '+919876543210'],
+    ['(416) 555-0123', 'Canada', '+14165550123'],
+    ['+1 416 555 0123', null, '+14165550123'],
+    ['020 7946 0958', 'UK', '+442079460958'],
+    ['+44 (0)20 7946 0958', null, '+442079460958'],
+    ['+61 412 345 678', null, '+61412345678'],
+    ['+971 50 123 4567', null, '+971501234567'],
+    ['050 123 4567', 'UAE', '+971501234567'],
+  ])('accepts %s (%s)', (raw, country, want) => {
+    expect(toE164(raw, country)).toBe(want);
+  });
+  it.each([
+    ['+1 416 555 012', null], ['+1 116 555 0123', null],
+    ['+44 20 7946', null], ['+971 50 12', null], ['+61 4', null], ['12345', 'Canada'], ['0000000', 'India'], ['+', null], ['abc', 'UK'],
+  ])('rejects %s (%s)', (raw, country) => {
+    expect(toE164(raw, country)).toBeNull();
+  });
+  it('phone first then mobileNo, bad phone falls through', () => {
+    expect(leadCallNumber({ phone: '123', mobileNo: '+91 98765 43210' })).toEqual({ number: '+919876543210', field: 'mobileNo' });
+  });
+});
+
+describe('C2-BUG-5: a listed country with a fixed length does not accept one digit more or less after +', () => {
+  it.each(['+91 98765 4321', '+91 98765 432101', '+44 20 7946 095', '+65 6123 456'])('rejects %s', (raw) => {
+    expect(toE164(raw, null)).toBeNull();
+  });
+});
+
+describe('validRegionZone', () => {
+  it.each(['America/Toronto', 'Asia/Kolkata', 'Pacific/Auckland', 'Australia/Sydney', 'America/Argentina/Buenos_Aires'])('keeps %s', (z) => {
+    expect(validRegionZone(z)).toBeTruthy();
+  });
+  it.each(['EST', 'UTC', 'GMT', 'Etc/GMT+5', 'US/Eastern', 'EST5EDT', 'Nowhere/City', '', null, undefined, 'America/'])('drops %s', (z) => {
+    expect(validRegionZone(z as any)).toBeFalsy();
+  });
+});

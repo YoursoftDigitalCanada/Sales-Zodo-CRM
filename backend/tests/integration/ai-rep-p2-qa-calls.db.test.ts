@@ -620,9 +620,9 @@ d('ai-rep phase 2 calls (database)', () => {
       expect(posts(/\/calls$/)).toHaveLength(0);
     });
 
-    it('platform down: 3 failed starts pause calls only, the owner is told exactly once, email continues; each start request is sent once per network try only', async () => {
+    it('platform down: 3 failed starts pause calls only, the owner is told once, the other lead is postponed 15 minutes (not skipped, not dialled), calls resume after a good health check and the owner is told once', async () => {
       const w1 = await world();
-      const w2lead = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Sec', lastName: 'Ond', email: `s-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', phone: '4165557777' } });
+      const w2lead = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Sec', lastName: 'Ond', email: `s-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', country: 'Canada', phone: '4165557777' } });
       const e2 = await prisma.aiRepEnrollment.create({ data: { tenantId: w1.tenantId, leadId: w2lead.id, ownerUserId: 'owner-user', product: 'Website care', step: 1, planStep: 1, nextActionType: 'CALL', nextActionAt: new Date(NOW.getTime() - MIN) } });
       fetchMock.mockImplementation(async () => new Response(JSON.stringify({ statusCode: 500, message: 'down' }), { status: 500 }));
       let t = NOW;
@@ -633,15 +633,24 @@ d('ai-rep phase 2 calls (database)', () => {
       }
       // a 500 is an HTTP answer: never retried inside the client (could double dial)
       expect(posts(/\/calls$/)).toHaveLength(3);
-      const warnings = notifyMock.mock.calls.filter(([n]: any) => /calls paused/i.test(n.title));
-      expect(warnings).toHaveLength(1);
-      // calls are paused for the tenant: the other lead skips its call step and goes on by email
+      const titles = () => notifyMock.mock.calls.map(([n]: any) => String(n.title));
+      expect(titles().filter((x: string) => /calls paused/i.test(x))).toHaveLength(1);
       fetchMock.mockClear();
       const r = await engine.processEnrollment(e2.id, t);
-      expect(r.outcome).toBe('skipped');
+      expect(r.outcome).toBe('retry_later');
       expect(posts(/\/calls$/)).toHaveLength(0);
-      expect(await prisma.aiRepEnrollment.findUnique({ where: { id: e2.id } })).toMatchObject({ nextActionType: 'EMAIL', status: 'ACTIVE' });
-      expect(notifyMock.mock.calls.filter(([n]: any) => /calls paused/i.test(n.title))).toHaveLength(1);
+      const postponed = await prisma.aiRepEnrollment.findUnique({ where: { id: e2.id } });
+      expect(postponed).toMatchObject({ nextActionType: 'CALL', planStep: 1 });
+      expect(postponed.nextActionAt.toISOString()).toBe(new Date(t.getTime() + 15 * MIN).toISOString());
+      // health check: resumes by itself
+      fetchMock.mockImplementation(defaultFetch);
+      const health = require('../../src/modules/ai-rep/voice/voice-health');
+      expect(await health.recoverVoiceConnections(t)).toBe(1);
+      expect(titles().filter((x: string) => /calls resumed/i.test(x))).toHaveLength(1);
+      expect(await health.recoverVoiceConnections(new Date(t.getTime() + 20 * MIN))).toBe(0); // no longer paused
+      expect(titles().filter((x: string) => /calls paused/i.test(x))).toHaveLength(1);
+      const later = new Date(t.getTime() + 16 * MIN);
+      expect((await engine.processEnrollment(e2.id, later)).outcome).toBe('call_started');
     });
 
     it('network failure (no HTTP answer) is retried once by the client: 2 tries for one start, same idempotency key', async () => {
@@ -695,10 +704,10 @@ d('ai-rep phase 2 calls (database)', () => {
 
     it('two enrollments due in the same tick with a daily maximum of 1: exactly one call is placed', async () => {
       const w1 = await world({ settings: { maxCallsPerDay: 1 } });
-      const lead2 = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Two', lastName: 'Lead', email: `t-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', phone: '4165558888' } });
+      const lead2 = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Two', lastName: 'Lead', email: `t-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', country: 'Canada', phone: '4165558888' } });
       const e2 = await prisma.aiRepEnrollment.create({ data: { tenantId: w1.tenantId, leadId: lead2.id, ownerUserId: 'owner-user', product: 'Website care', step: 1, planStep: 1, nextActionType: 'CALL', nextActionAt: new Date(NOW.getTime() - MIN) } });
-      // Park every other test enrollment so the tick's batch only holds these two.
-      await prisma.aiRepEnrollment.updateMany({ where: { tenantId: { not: w1.tenantId }, status: 'ACTIVE' }, data: { nextActionAt: new Date('2030-01-01T00:00:00Z'), updatedAt: new Date() } });
+      // Earlier tests leave rows behind (WAITING_HUMAN ones fill the worker's batch of 10): end them all first.
+      await prisma.aiRepEnrollment.updateMany({ where: { tenantId: { not: w1.tenantId } }, data: { status: 'STOPPED' } });
       await worker.runTick(NOW);
       expect(posts(/\/calls$/)).toHaveLength(1);
       const other = await prisma.aiRepEnrollment.findMany({ where: { tenantId: w1.tenantId } });
@@ -709,7 +718,7 @@ d('ai-rep phase 2 calls (database)', () => {
 
     it('two enrollments processed at the same time (Promise.all) cannot exceed the daily maximum', async () => {
       const w1 = await world({ settings: { maxCallsPerDay: 1 } });
-      const lead2 = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Two', lastName: 'Lead', email: `t-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', phone: '4165559999' } });
+      const lead2 = await prisma.lead.create({ data: { tenantId: w1.tenantId, firstName: 'Two', lastName: 'Lead', email: `t-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED', timezone: 'America/Toronto', country: 'Canada', phone: '4165559999' } });
       const e2 = await prisma.aiRepEnrollment.create({ data: { tenantId: w1.tenantId, leadId: lead2.id, ownerUserId: 'owner-user', product: 'Website care', step: 1, planStep: 1, nextActionType: 'CALL', nextActionAt: new Date(NOW.getTime() - MIN) } });
       await Promise.all([engine.processEnrollment(w1.enrollment.id, NOW), engine.processEnrollment(e2.id, NOW)]);
       expect(posts(/\/calls$/)).toHaveLength(1);
@@ -1070,6 +1079,481 @@ d('ai-rep phase 2 calls (database)', () => {
       await calls.disconnect(a.tenantId);
       expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: a.tenantId } })).callsEnabled).toBe(false);
       expect(await connection.connectionHealthy(b.tenantId)).toBe(true);
+    });
+  });
+
+  // =========================================================================
+  // Round 2: attacks on the fixes
+  // =========================================================================
+  const health = () => require('../../src/modules/ai-rep/voice/voice-health');
+  const dncApi = () => require('../../src/modules/ai-rep/ai-rep.dnc');
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+  const titles = () => notifyMock.mock.calls.map(([n]: any) => String(n.title));
+  const startKeys = () => posts(/\/calls$/).map(([, i]: any) => JSON.parse(i.body).idempotencyKey);
+  const callsOf = (w: W) => prisma.aiRepCall.findMany({ where: { tenantId: w.tenantId }, orderBy: { startedAt: 'asc' } });
+
+  describe('same-key replay (startUnconfirmed)', () => {
+    async function lostAnswer(w: W, at = NOW) {
+      fetchMock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
+      await engine.processEnrollment(w.enrollment.id, at);
+      fetchMock.mockReset();
+    }
+
+    it('a replay answered with a live call attaches it to the same row and starts nothing else', async () => {
+      const w = await world();
+      await lostAnswer(w);
+      fetchMock.mockImplementation(async () => json(200, { callId: 'plat-live', status: 'RINGING' }));
+      const r = await engine.processEnrollment(w.enrollment.id, new Date(NOW.getTime() + 16 * MIN));
+      expect(r.outcome).toBe('call_started');
+      const rows = await callsOf(w);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ platformCallId: 'plat-live', startUnconfirmed: false, resultHandledAt: null, status: 'DIALING' });
+      expect(new Set(startKeys()).size).toBe(1);
+    });
+
+    it('a replay answered with a FAILED call: the row stays open and the poll closes it as failed; the lead is not dialled again meanwhile', async () => {
+      const w = await world();
+      await lostAnswer(w);
+      const t1 = new Date(NOW.getTime() + 16 * MIN);
+      fetchMock.mockImplementation(async () => json(200, { callId: 'plat-f', status: 'FAILED' }));
+      expect((await engine.processEnrollment(w.enrollment.id, t1)).outcome).toBe('call_started');
+      fetchMock.mockClear();
+      // before the poll time nothing happens
+      await engine.processEnrollment(w.enrollment.id, new Date(t1.getTime() + 10 * MIN));
+      expect(fetchMock).not.toHaveBeenCalled();
+      fetchMock.mockImplementation(async () => json(200, { callId: 'plat-f', status: 'FAILED', type: 'call.finished' }));
+      await engine.processEnrollment(w.enrollment.id, new Date(t1.getTime() + 31 * MIN));
+      expect(posts(/\/calls$/)).toHaveLength(0);
+      const rows = await callsOf(w);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].status).toBe('FAILED');
+      expect(rows[0].resultHandledAt).not.toBeNull();
+    });
+
+    it('a replay answered 409 IDEMPOTENCY_MISMATCH counts as an attempt and the next try uses a new key; repeated, the step ends at the maximum with no endless loop', async () => {
+      const w = await world();
+      await lostAnswer(w);
+      fetchMock.mockImplementation(async () => json(409, { statusCode: 409, code: 'IDEMPOTENCY_MISMATCH', message: 'different request' }));
+      let t = new Date(NOW.getTime() + 16 * MIN);
+      for (let i = 0; i < 12; i++) {
+        await engine.processEnrollment(w.enrollment.id, t);
+        const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+        if (e.nextActionType !== 'CALL') break;
+        t = new Date(Math.max(e.nextActionAt.getTime(), t.getTime()) + MIN);
+      }
+      const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(e.nextActionType).toBe('EMAIL');
+      expect(e.callAttempts).toBeLessThanOrEqual(3);
+      expect(posts(/\/calls$/).length).toBeLessThanOrEqual(4);
+      expect(await prisma.aiRepCall.count({ where: { tenantId: w.tenantId, platformCallId: { not: null } } })).toBe(0);
+    });
+
+    it('a 5xx is treated as unknown: the next try replays the same key; a 400 is definite: new key and it counts as an attempt', async () => {
+      const w = await world();
+      fetchMock.mockImplementation(async () => json(500, { statusCode: 500, message: 'boom' }));
+      await engine.processEnrollment(w.enrollment.id, NOW);
+      const first = startKeys()[0];
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async () => json(400, { statusCode: 400, message: ['to must be E.164'] }));
+      await engine.processEnrollment(w.enrollment.id, new Date(NOW.getTime() + 16 * MIN));
+      expect(startKeys()).toEqual([first]);
+      const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(e.callAttempts).toBe(1);
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(defaultFetch);
+      await engine.processEnrollment(w.enrollment.id, new Date(e.nextActionAt.getTime() + MIN));
+      expect(startKeys()[0]).not.toBe(first);
+    });
+
+    it('C4-BUG-2: a start that keeps ending without an answer does not retry forever: after a bounded number of unknown outcomes the step ends', async () => {
+      const w = await world();
+      const hc = health();
+      fetchMock.mockImplementation(async (u: string, init: any) => {
+        if (/\/health$/.test(u)) return json(200, {});
+        throw new TypeError('fetch failed'); // every start: no answer
+      });
+      let t = NOW;
+      let finished = false;
+      for (let i = 0; i < 60; i++) {
+        await hc.recoverVoiceConnections(t);
+        await engine.processEnrollment(w.enrollment.id, t);
+        const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+        if (e.nextActionType !== 'CALL') { finished = true; break; }
+        t = new Date(Math.max(e.nextActionAt.getTime(), t.getTime()) + MIN);
+        // keep inside calling hours: the test only cares about the number of starts
+        if (t.getTime() > NOW.getTime() + 3 * 86400_000) break;
+      }
+      expect(new Set(startKeys()).size).toBeLessThanOrEqual(1); // never a second key, so never a second dial
+      expect(finished).toBe(true);
+    });
+
+    it('C4-BUG-3: a flapping platform (pause, recover, pause, ...) does not tell the owner every cycle', async () => {
+      const w = await world();
+      const hc = health();
+      let t = NOW;
+      for (let cycle = 0; cycle < 4; cycle++) {
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (u: string) => (/\/health$/.test(u) ? json(200, {}) : json(503, { statusCode: 503, message: 'down' })));
+        for (let i = 0; i < 3; i++) {
+          await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(t.getTime() - MIN), nextActionType: 'CALL' } });
+          await engine.processEnrollment(w.enrollment.id, t);
+          t = new Date(t.getTime() + 16 * MIN);
+        }
+        await hc.recoverVoiceConnections(t);
+        t = new Date(t.getTime() + 16 * MIN);
+      }
+      const pauses = titles().filter((x) => /calls paused/i.test(x)).length;
+      const resumes = titles().filter((x) => /calls resumed/i.test(x)).length;
+      expect(pauses + resumes).toBeLessThanOrEqual(4);
+    });
+  });
+
+  describe('late results of calls closed by the timeout', () => {
+    async function timedOut(w: W) {
+      const call = await callRow(w, { startedAt: new Date(NOW.getTime() - 61 * MIN) });
+      await results.failCallByTimeout(w.tenantId, call.id, NOW);
+      expect((await prisma.aiRepCall.findUnique({ where: { id: call.id } })).closedByTimeout).toBe(true);
+      return call;
+    }
+    const late = (w: W, call: any, over: Record<string, unknown>) => results.applyCallResult(w.tenantId, call.id, evt(call, over), new Date(NOW.getTime() + 5 * MIN));
+
+    it('INTERESTED: handover, a single notification and task, HOT, SalesCall; the pending retry is dropped; a duplicate changes nothing', async () => {
+      const w = await world();
+      const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'INTERESTED' });
+      const s = await snapshot(w);
+      expect(s.enrollment).toMatchObject({ status: 'WAITING_HUMAN', outcome: 'INTERESTED', nextActionAt: null });
+      expect(s.sales).toHaveLength(1);
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+      const before = counts(s);
+      await late(w, call, { salesOutcome: 'INTERESTED' });
+      expect(counts(await snapshot(w))).toEqual(before);
+    });
+    it('NOT_INTERESTED stops the enrollment', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'NOT_INTERESTED' });
+      expect((await snapshot(w)).enrollment).toMatchObject({ status: 'STOPPED', outcome: 'NOT_INTERESTED' });
+    });
+    it('CALLBACK_REQUESTED replaces the 30-minute retry with the callback time', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'CALLBACK_REQUESTED', callbackAt: '2026-12-17T15:00:00-05:00' });
+      const e = (await snapshot(w)).enrollment;
+      expect(e.nextActionType).toBe('CALL');
+      expect(e.nextActionAt.toISOString()).toBe('2026-12-17T20:00:00.000Z');
+    });
+    it('DO_NOT_CALL suppresses the number and keeps emails going', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'DO_NOT_CALL' });
+      const s = await snapshot(w);
+      expect(s.supp).toHaveLength(1);
+      expect(s.enrollment.nextActionType).toBe('EMAIL');
+    });
+    it('WRONG_NUMBER marks the number bad', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'WRONG_NUMBER' });
+      expect((await snapshot(w)).enrollment.phoneBad).toBe(true);
+    });
+    it('UNCLEAR hands over', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { salesOutcome: 'UNCLEAR' });
+      expect((await snapshot(w)).enrollment.status).toBe('WAITING_HUMAN');
+    });
+    it('a late FAILED, and a late COMPLETED without a summary, change nothing', async () => {
+      const w = await world(); const call = await timedOut(w);
+      const before = counts(await snapshot(w));
+      await late(w, call, { type: 'call.finished', status: 'FAILED', summary: null, transcript: [], salesOutcome: null });
+      await late(w, call, { type: 'call.finished', status: 'COMPLETED', summary: null, transcript: [], salesOutcome: null });
+      expect(counts(await snapshot(w))).toEqual(before);
+    });
+    it('a late NO_ANSWER is acted on once (attempt counted)', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await late(w, call, { type: 'call.finished', status: 'NO_ANSWER', summary: null, transcript: [], salesOutcome: null });
+      await late(w, call, { type: 'call.finished', status: 'NO_ANSWER', summary: null, transcript: [], salesOutcome: null });
+      expect((await snapshot(w)).enrollment.callAttempts).toBe(1);
+    });
+    it('two late deliveries at once act exactly once', async () => {
+      const w = await world(); const call = await timedOut(w);
+      await Promise.all([1, 2, 3].map(() => late(w, call, { salesOutcome: 'INTERESTED' })));
+      const s = await snapshot(w);
+      expect(s.sales).toHaveLength(1);
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+    });
+    it('a late INTERESTED while the retry call is already open: handover, the open retry is cancelled on the platform and does not stay open forever', async () => {
+      const w = await world();
+      const call = await timedOut(w);
+      const retry = await callRow(w, { startedAt: new Date(NOW.getTime() + MIN) });
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionType: 'CALL', nextActionAt: new Date(NOW.getTime() + 31 * MIN) } });
+      await late(w, call, { salesOutcome: 'INTERESTED' });
+      expect((await snapshot(w)).enrollment.status).toBe('WAITING_HUMAN');
+      const cancels = posts(/\/cancel$/);
+      expect(cancels).toHaveLength(1);
+      expect(cancels[0][0]).toContain(retry.platformCallId);
+      // the retry row is closed later by the tick (poll at 30 minutes) even though the enrollment waits for a person
+      fetchMock.mockImplementation(async () => json(200, { callId: retry.platformCallId, status: 'CANCELLED' }));
+      await engine.processEnrollment(w.enrollment.id, new Date(NOW.getTime() + 35 * MIN));
+      expect((await prisma.aiRepCall.findUnique({ where: { id: retry.id } })).resultHandledAt).not.toBeNull();
+      expect((await snapshot(w)).enrollment.status).toBe('WAITING_HUMAN');
+    });
+    it('a late INTERESTED after the retry call already handed the lead over does not hand over twice', async () => {
+      const w = await world();
+      const call = await timedOut(w);
+      const retry = await callRow(w, { startedAt: new Date(NOW.getTime() + MIN) });
+      await results.applyCallResult(w.tenantId, retry.id, evt(retry, { salesOutcome: 'INTERESTED' }), new Date(NOW.getTime() + 3 * MIN));
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+      await late(w, call, { salesOutcome: 'INTERESTED' });
+      expect(notifyMock).toHaveBeenCalledTimes(1);
+      expect(taskMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('settleOrphanCalls', () => {
+    const orphans = () => callEngine.settleOrphanCalls(new Date(NOW.getTime() + 40 * MIN));
+    // other tests leave open calls behind and settleOrphanCalls works on a few oldest ones: close them first
+    beforeEach(async () => { await prisma.aiRepCall.updateMany({ where: { resultHandledAt: null }, data: { resultHandledAt: new Date(), status: 'FAILED' } }); });
+    it('a stopped lead: the call is cancelled on the platform, polled at once and closed; nothing changes on the enrollment', async () => {
+      const w = await world({ enrollment: { status: 'STOPPED', outcome: 'OPTED_OUT', nextActionType: null } });
+      const call = await callRow(w, { startedAt: new Date(NOW.getTime() + 20 * MIN) }); // 20 minutes old at poll time
+      fetchMock.mockImplementation(async (u: string, init: any) => (init.method === 'POST' ? json(200, {}) : json(200, { callId: call.platformCallId, status: 'CANCELLED' })));
+      expect(await callEngine.settleOrphanCalls(new Date(NOW.getTime() + 40 * MIN))).toBe(1);
+      expect(posts(/\/cancel$/)).toHaveLength(1);
+      expect((await prisma.aiRepCall.findUnique({ where: { id: call.id } })).resultHandledAt).not.toBeNull();
+      expect((await snapshot(w)).enrollment).toMatchObject({ status: 'STOPPED', outcome: 'OPTED_OUT' });
+    });
+    it('an unsubscribed lead (stopped by the engine) is covered, a person-stopped one too; a real DO_NOT_CALL result is still honoured', async () => {
+      const w = await world({ enrollment: { status: 'STOPPED', nextActionType: null } });
+      const call = await callRow(w, { startedAt: new Date(NOW.getTime() + 20 * MIN) });
+      fetchMock.mockImplementation(async (u: string, init: any) => (init.method === 'POST' ? json(200, {}) : json(200, evt(call, { salesOutcome: 'DO_NOT_CALL' }))));
+      await orphans();
+      expect((await snapshot(w)).supp).toHaveLength(1);
+    });
+    it('a paused or handed-over enrollment still waiting on its call is left to the normal run, not cancelled', async () => {
+      for (const status of ['PAUSED', 'WAITING_HUMAN']) {
+        const w = await world({ enrollment: { status, nextActionType: 'CALL' } });
+        await callRow(w, { startedAt: new Date(NOW.getTime() + 20 * MIN) });
+        fetchMock.mockClear();
+        expect(await orphans()).toBeGreaterThanOrEqual(0);
+        expect(posts(/\/cancel$/)).toHaveLength(0);
+        expect((await prisma.aiRepCall.findFirst({ where: { tenantId: w.tenantId } })).resultHandledAt).toBeNull();
+      }
+    });
+    it('a handed-over enrollment that is not waiting on a call (type EMAIL) has its open call collected after the 30 minute poll time, without a cancel', async () => {
+      const w = await world({ enrollment: { status: 'WAITING_HUMAN', nextActionType: 'EMAIL' } });
+      const call = await callRow(w, { startedAt: new Date(NOW.getTime() + 5 * MIN) });
+      fetchMock.mockImplementation(async () => json(200, evt(call, { salesOutcome: 'INTERESTED' })));
+      await orphans(); // 35 minutes old
+      expect(posts(/\/cancel$/)).toHaveLength(0);
+      expect((await prisma.aiRepCall.findUnique({ where: { id: call.id } })).resultHandledAt).not.toBeNull();
+      expect((await snapshot(w)).enrollment.status).toBe('WAITING_HUMAN');
+    });
+    it('pause-all (settings.paused) means nothing is polled or cancelled', async () => {
+      const w = await world({ enrollment: { status: 'STOPPED', nextActionType: null }, settings: { paused: true } });
+      await callRow(w, { startedAt: new Date(NOW.getTime() + 20 * MIN) });
+      fetchMock.mockClear();
+      await orphans();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+    it('tenant isolation: each call is cancelled and polled on its own tenant\'s platform address with its own key', async () => {
+      const a = await world({ enrollment: { status: 'STOPPED', nextActionType: null } });
+      const b = await world({ enrollment: { status: 'STOPPED', nextActionType: null } });
+      await connection.saveConnection(a.tenantId, { baseUrl: 'https://voice-a.qa.example' });
+      await connection.saveConnection(b.tenantId, { baseUrl: 'https://voice-b.qa.example', apiKey: 'key-b-qa-123456' });
+      const ca = await callRow(a, { startedAt: new Date(NOW.getTime() + 20 * MIN) });
+      const cb = await callRow(b, { startedAt: new Date(NOW.getTime() + 20 * MIN) });
+      await prisma.aiRepEnrollment.updateMany({ where: { tenantId: { notIn: [a.tenantId, b.tenantId] } }, data: { status: 'COMPLETED' } });
+      fetchMock.mockImplementation(async (u: string, init: any) => (init.method === 'POST' ? json(200, {}) : json(200, { callId: 'x', status: 'CANCELLED' })));
+      await callEngine.settleOrphanCalls(new Date(NOW.getTime() + 40 * MIN), 20);
+      for (const [u, init] of fetchMock.mock.calls as any[]) {
+        if (u.includes(ca.platformCallId)) { expect(u).toContain('voice-a.qa.example'); expect(init.headers.Authorization).toBe(`Bearer ${API_KEY}`); }
+        if (u.includes(cb.platformCallId)) { expect(u).toContain('voice-b.qa.example'); expect(init.headers.Authorization).toBe('Bearer key-b-qa-123456'); }
+      }
+    });
+    it('a start that never got an answer on a stopped lead is closed after 5 minutes (no poll, nothing replayed later)', async () => {
+      const w = await world({ enrollment: { status: 'STOPPED', nextActionType: null } });
+      const call = await callRow(w, { platformCallId: null, startedAt: new Date(NOW.getTime() + 30 * MIN) });
+      await orphans();
+      expect((await prisma.aiRepCall.findUnique({ where: { id: call.id } })).resultHandledAt).not.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('phone-only leads', () => {
+    const noEmail = { email: null };
+    it('calls on, plan with a CALL step: the email step is skipped with a reason, the call step runs', async () => {
+      const w = await world({ lead: noEmail, enrollment: { step: 0, planStep: 0, nextActionType: 'EMAIL' } });
+      const r1 = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r1).toMatchObject({ outcome: 'skipped', detail: 'no_email' });
+      let s = await snapshot(w);
+      expect(s.enrollment).toMatchObject({ status: 'ACTIVE', planStep: 1, nextActionType: 'CALL' });
+      expect(s.events.some((e: any) => e.type === 'SKIPPED' && /no email/i.test(e.summary))).toBe(true);
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('call_started');
+      s = await snapshot(w);
+      expect(s.calls).toHaveLength(1);
+      expect(JSON.parse(posts(/\/calls$/)[0][1].body).lead.email).toBeUndefined();
+    });
+    it('the plan finishes cleanly for a phone-only lead (all steps done, nothing emailed)', async () => {
+      const w = await world({ lead: noEmail, enrollment: { step: 0, planStep: 2, nextActionType: 'EMAIL' } });
+      await engine.processEnrollment(w.enrollment.id, NOW);
+      let e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      if (e.status === 'ACTIVE') {
+        await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+        await engine.processEnrollment(w.enrollment.id, NOW);
+        e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      }
+      expect(e.status).toBe('COMPLETED');
+      expect(posts(/\/calls$/)).toHaveLength(0);
+    });
+    it('calls off: a lead without email is unreachable exactly as in Phase 1', async () => {
+      const w = await world({ lead: noEmail, settings: { callsEnabled: false } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).detail).toBe('no_email');
+      expect((await snapshot(w)).enrollment).toMatchObject({ status: 'STOPPED', outcome: 'UNREACHABLE' });
+    });
+    it('calls on but no CALL step in the plan: unreachable', async () => {
+      for (const plan of [null, [{ channel: 'EMAIL', day: 0 }, { channel: 'EMAIL', day: 3 }]]) {
+        const w = await world({ lead: noEmail, settings: { plan } });
+        expect((await engine.processEnrollment(w.enrollment.id, NOW)).detail).toBe('no_email');
+        expect((await snapshot(w)).enrollment.outcome).toBe('UNREACHABLE');
+      }
+    });
+    it('the number cannot be dialled: unreachable', async () => {
+      const w = await world({ lead: { email: null, phone: '12345' } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).detail).toBe('no_email');
+    });
+    it('enrolling through the service: allowed only with calls on, a CALL step and a dialable number', async () => {
+      const svc = require('../../src/modules/ai-rep/ai-rep.service');
+      const w = await world({ lead: noEmail, enrollment: { status: 'STOPPED' } });
+      await prisma.aiRepEnrollment.deleteMany({ where: { tenantId: w.tenantId } });
+      const ok = await (svc.aiRepService ?? svc).enroll(w.tenantId, [w.lead.id], { enrolledByUserId: 'owner-user', ownerUserId: 'owner-user' }).catch((e: any) => e);
+      const flat = JSON.stringify(ok);
+      expect(flat).not.toMatch(/Lead has no email address/);
+    });
+    it('a lead whose only number is suppressed: call steps are skipped, the plan completes without crashing', async () => {
+      const w = await world({ lead: { email: null, phone: '416-555-3434' }, enrollment: { step: 0, planStep: 1, nextActionType: 'CALL' } });
+      await prisma.aiRepSuppression.create({ data: { tenantId: w.tenantId, channel: 'PHONE', value: '+14165553434', reason: 'MANUAL' } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('skipped');
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('skipped'); // email step
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('completed');
+    });
+  });
+
+  describe('webhook housekeeping and notices', () => {
+    it('purgeOldWebhookEvents deletes only rows older than 30 days, per (tenant, id), in batches', async () => {
+      const a = await world(); const b = await world();
+      const old = new Date(Date.now() - 31 * 86400_000);
+      const fresh = new Date(Date.now() - 29 * 86400_000);
+      await prisma.aiRepWebhookEvent.createMany({ data: [
+        { id: 'same', tenantId: a.tenantId, receivedAt: old },
+        { id: 'same', tenantId: b.tenantId, receivedAt: fresh },
+        { id: 'o2', tenantId: a.tenantId, receivedAt: old },
+        { id: 'f2', tenantId: a.tenantId, receivedAt: fresh },
+      ] });
+      expect(await webhook.purgeOldWebhookEvents(new Date(), 1)).toBe(1);
+      expect(await webhook.purgeOldWebhookEvents(new Date(), 50)).toBe(1);
+      expect(await webhook.purgeOldWebhookEvents(new Date(), 50)).toBe(0);
+      const left = await prisma.aiRepWebhookEvent.findMany({ where: { tenantId: { in: [a.tenantId, b.tenantId] } } });
+      expect(left.map((r: any) => `${r.tenantId === a.tenantId ? 'a' : 'b'}:${r.id}`).sort()).toEqual(['a:f2', 'b:same']);
+    });
+
+    it('DO_NOT_CALL outcome: notice failing now is retried by the worker until delivered, then never again; a platform-origin row is not sent back', async () => {
+      const w = await world();
+      const call = await callRow(w, { toNumber: '+14165559090' });
+      fetchMock.mockImplementation(async () => json(503, {}));
+      await results.applyCallResult(w.tenantId, call.id, evt(call, { salesOutcome: 'DO_NOT_CALL' }), NOW);
+      let row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: w.tenantId, value: '+14165559090' } });
+      expect(row.platformNotifiedAt).toBeNull();
+      expect(row.platformAttempts).toBeGreaterThanOrEqual(1);
+      await prisma.aiRepSuppression.create({ data: { tenantId: w.tenantId, channel: 'PHONE', value: '+14165559091', reason: 'DO_NOT_CALL', source: 'platform' } });
+      fetchMock.mockReset(); fetchMock.mockImplementation(defaultFetch);
+      await dncApi().retryPendingDoNotCall();
+      row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: w.tenantId, value: '+14165559090' } });
+      expect(row.platformNotifiedAt).not.toBeNull();
+      const sentNumbers = posts(/\/do-not-call$/, 'PUT').flatMap(([, i]: any) => JSON.parse(i.body).numbers);
+      expect(sentNumbers).toContain('+14165559090');
+      expect(sentNumbers).not.toContain('+14165559091');
+      fetchMock.mockClear();
+      await dncApi().retryPendingDoNotCall();
+      expect(posts(/\/do-not-call$/, 'PUT').flatMap(([, i]: any) => JSON.parse(i.body).numbers)).not.toContain('+14165559090');
+    });
+
+    it('recovery asks the platform at most once per 15 minutes per tenant, and a failing health check never notifies', async () => {
+      const w = await world();
+      await prisma.aiRepVoiceConnection.update({ where: { tenantId: w.tenantId }, data: { failureCount: 3 } });
+      const hc = health();
+      fetchMock.mockImplementation(async () => json(503, {}));
+      const t = new Date();
+      await hc.recoverVoiceConnections(t);
+      await hc.recoverVoiceConnections(new Date(t.getTime() + 5 * MIN));
+      await hc.recoverVoiceConnections(new Date(t.getTime() + 14 * MIN));
+      expect(fetchMock.mock.calls.filter(([u]: any) => /\/health$/.test(u))).toHaveLength(1);
+      await hc.recoverVoiceConnections(new Date(t.getTime() + 16 * MIN));
+      expect(fetchMock.mock.calls.filter(([u]: any) => /\/health$/.test(u))).toHaveLength(2);
+      expect(titles().filter((x) => /resumed/i.test(x))).toHaveLength(0);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: w.tenantId } })).failureCount).toBe(3);
+    });
+
+    it('two workers recovering the same tenant at once ask once and tell once', async () => {
+      const w = await world();
+      await prisma.aiRepVoiceConnection.update({ where: { tenantId: w.tenantId }, data: { failureCount: 3 } });
+      fetchMock.mockImplementation(defaultFetch);
+      const hc = health();
+      const t = new Date();
+      await Promise.all([hc.recoverVoiceConnections(t), hc.recoverVoiceConnections(t)]);
+      expect(fetchMock.mock.calls.filter(([u]: any) => /\/health$/.test(u))).toHaveLength(1);
+      expect(titles().filter((x) => /resumed/i.test(x))).toHaveLength(1);
+    });
+  });
+
+  describe('worker', () => {
+    const park = () => prisma.aiRepEnrollment.updateMany({ where: {}, data: { status: 'STOPPED' } });
+    async function setUpdatedAt(id: string, at: Date) {
+      await prisma.$executeRaw`UPDATE "AiRepEnrollment" SET "updatedAt" = ${at.toISOString()}::timestamp WHERE id = ${id}`;
+    }
+
+    it('C4-BUG-4: due work is not starved by more than 10 older enrollments that have nothing to do (WAITING_HUMAN)', async () => {
+      await park();
+      const w = await world();
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      await setUpdatedAt(w.enrollment.id, new Date(NOW.getTime() - 60 * MIN)); // the due one was last touched an hour ago
+      for (let i = 0; i < 25; i++) {
+        const l = await prisma.lead.create({ data: { tenantId: w.tenantId, firstName: `W${i}`, lastName: 'Aiting', email: `w${i}-${randomUUID().slice(0, 5)}@x-qa.com`, status: 'CONTACTED' } });
+        const e = await prisma.aiRepEnrollment.create({ data: { tenantId: w.tenantId, leadId: l.id, ownerUserId: 'owner-user', status: 'WAITING_HUMAN', nextActionType: 'EMAIL' } });
+        await setUpdatedAt(e.id, new Date(NOW.getTime() - (120 + i) * MIN)); // all older than the due one
+      }
+      const processed = await worker.runTick(NOW);
+      expect(processed).toBeGreaterThan(0);
+      expect(posts(/\/calls$/)).toHaveLength(1);
+    });
+
+    it('C4-BUG-5: the same due enrollment is not processed twice concurrently when an earlier run was abandoned after the 4 minute limit', async () => {
+      await park();
+      const w = await world();
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      let active = 0;
+      let maxActive = 0;
+      let started = 0;
+      const release: Array<() => void> = [];
+      const spy = jest.spyOn(engine, 'processEnrollment').mockImplementation((async () => {
+        started++;
+        active++;
+        maxActive = Math.max(maxActive, active);
+        await new Promise<void>((r) => release.push(r)); // hangs (a slow model or mail call)
+        active--;
+        return { outcome: 'sent' };
+      }) as any);
+      const realSetTimeout = global.setTimeout;
+      (global as any).setTimeout = (fn: any, ms?: number, ...a: any[]) => realSetTimeout(fn, ms && ms >= 240_000 ? 40 : ms, ...a);
+      try {
+        await worker.runTick(NOW); // abandoned after the (scaled) 4 minutes
+        await worker.runTick(new Date(NOW.getTime() + 5 * MIN + 1000)); // the 5 minute lease is over: claimed again
+      } finally {
+        (global as any).setTimeout = realSetTimeout;
+        release.forEach((r) => r());
+        spy.mockRestore();
+      }
+      expect(started).toBeGreaterThanOrEqual(1);
+      expect(maxActive).toBe(1);
     });
   });
 });

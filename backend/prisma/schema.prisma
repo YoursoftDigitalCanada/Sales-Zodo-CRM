@@ -7401,6 +7401,14 @@ model AiRepSettings {
   maxPerLeadPerDay    Int      @default(1)
   maxPerTenantPerDay  Int      @default(100)
   allowPersonalEmails Boolean  @default(false)
+  plan                Json? // ordered steps [{ channel: EMAIL | CALL, day }]; null = built from emailSteps / stepGapDays
+  callsEnabled        Boolean  @default(false)
+  callStart           String   @default("09:30") // calling window start, lead's local time
+  callEnd             String   @default("17:30") // calling window end
+  callDays            Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  maxCallAttempts     Int      @default(3) // per lead
+  maxCallsPerDay      Int      @default(50) // per tenant
+  voiceAgentId        String? // the agent on the AI agent platform that makes the calls
   updatedByUserId     String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -7425,6 +7433,8 @@ model AiRepEnrollment {
   outcome          String? // INTERESTED | NOT_INTERESTED | NO_RESPONSE | OPTED_OUT | UNREACHABLE | TAKEN_OVER
   stopReason       String?
   failureCount     Int       @default(0)
+  callAttempts     Int       @default(0) // calls that reached a final result without a conversation
+  phoneBad         Boolean   @default(false) // wrong number: no more calls
   leaseUntil       DateTime?
   startedAt        DateTime  @default(now())
   endedAt          DateTime?
@@ -7432,6 +7442,7 @@ model AiRepEnrollment {
   updatedAt        DateTime  @updatedAt
 
   events AiRepEvent[]
+  calls  AiRepCall[]
 
   @@unique([tenantId, leadId], map: "ai_rep_enrollment_tenant_lead_key")
   @@index([status, nextActionAt], map: "ai_rep_enrollment_due_idx")
@@ -7454,6 +7465,76 @@ model AiRepEvent {
   @@index([enrollmentId, createdAt], map: "ai_rep_event_enrollment_idx")
   @@index([tenantId, createdAt], map: "ai_rep_event_tenant_idx")
   @@index([tenantId, leadId], map: "ai_rep_event_lead_idx")
+}
+
+/// How a tenant reaches the AI agent platform (phone calls). The key and the
+/// webhook secret are stored encrypted (secret-crypto), never in plain text.
+model AiRepVoiceConnection {
+  id                     String    @id @default(uuid())
+  tenantId               String    @unique
+  baseUrl                String
+  apiKeyEncrypted        String
+  webhookSecretEncrypted String
+  enabled                Boolean   @default(true)
+  failureCount           Int       @default(0) // consecutive failed start attempts
+  lastError              String?
+  lastOkAt               DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+}
+
+/// One phone call placed (or being placed) by the AI Sales Rep.
+model AiRepCall {
+  id              String          @id @default(uuid())
+  tenantId        String
+  enrollmentId    String
+  enrollment      AiRepEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  leadId          String
+  attempt         Int             @default(1)
+  idempotencyKey  String          @unique
+  platformCallId  String?
+  toNumber        String
+  status          String          @default("DIALING") // DIALING | COMPLETED | NO_ANSWER | BUSY | VOICEMAIL | FAILED | CANCELLED
+  salesOutcome    String? // INTERESTED | MEETING_REQUESTED | CALLBACK_REQUESTED | NOT_INTERESTED | WRONG_NUMBER | DO_NOT_CALL | UNCLEAR
+  callbackAt      DateTime?
+  durationSeconds Int?
+  summary         String?         @db.Text
+  nextAction      String?
+  sentiment       String?
+  transcript      Json?
+  hasRecording    Boolean         @default(false)
+  resultHandledAt DateTime? // the CRM has acted on the result
+  startedAt       DateTime        @default(now())
+  endedAt         DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([tenantId, leadId, startedAt], map: "ai_rep_call_lead_idx")
+  @@index([enrollmentId, startedAt], map: "ai_rep_call_enrollment_idx")
+  @@index([tenantId, startedAt], map: "ai_rep_call_tenant_idx")
+  @@index([tenantId, status], map: "ai_rep_call_status_idx")
+}
+
+/// A stored opt-out for a channel other than email (email uses EmailSuppression).
+model AiRepSuppression {
+  id        String   @id @default(uuid())
+  tenantId  String
+  channel   String // PHONE | SMS | WHATSAPP
+  value     String // E.164 number
+  reason    String // DO_NOT_CALL | WRONG_NUMBER | MANUAL
+  source    String?
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, channel, value], map: "ai_rep_suppression_tenant_channel_value_key")
+}
+
+/// Platform webhook events already handled (de-duplication on the event id).
+model AiRepWebhookEvent {
+  id         String   @id // the platform's event id
+  tenantId   String
+  receivedAt DateTime @default(now())
+
+  @@index([tenantId, receivedAt], map: "ai_rep_webhook_event_tenant_idx")
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

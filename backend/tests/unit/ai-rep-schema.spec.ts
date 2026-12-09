@@ -53,7 +53,8 @@ describe('AI Sales Rep schema (Task 1)', () => {
 
     it('sorts after every earlier timestamped migration', () => {
       const names = fs.readdirSync(migrationsRoot).filter((n) => /^\d{14}_/.test(n)).sort();
-      expect(names[names.length - 1]).toBe(migrationName);
+      // Later AI Sales Rep migrations (Phase 2 calls) sort after this one.
+      expect(names.filter((n) => n > migrationName)).toEqual(['20261211000000_add_ai_rep_calls']);
     });
 
     it('is purely additive: no DROP, DELETE, TRUNCATE, RENAME, or column type change', () => {

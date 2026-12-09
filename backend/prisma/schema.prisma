@@ -7482,6 +7482,8 @@ model AiRepVoiceConnection {
   lastError              String?
   lastOkAt               DateTime?
   lastHealthCheckAt      DateTime? // last automatic health check while calls were paused (at most one per 15 minutes)
+  pausedNotifiedAt       DateTime? // last "calls paused" notice to the owner (not repeated within 6 hours)
+  resumedNotifiedAt      DateTime? // last "calls resumed" notice to the owner (not repeated within 6 hours)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 }
@@ -7510,6 +7512,7 @@ model AiRepCall {
   resultHandledAt DateTime? // the CRM has acted on the result
   startUnconfirmed Boolean        @default(false) // the start request may have reached the platform: the next try replays this key
   closedByTimeout  Boolean        @default(false) // closed as FAILED because no result came in 60 minutes: a real result that arrives later is still acted on
+  unknownStarts    Int            @default(0) // starts of this key that ended with no answer; the key is given up after 5
   salesCallId     String? // the SalesCall row written for the Calls page
   startedAt       DateTime        @default(now())
   endedAt         DateTime?

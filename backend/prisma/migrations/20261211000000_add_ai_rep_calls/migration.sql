@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS "AiRepVoiceConnection" (
     "lastError" TEXT,
     "lastOkAt" TIMESTAMP(3),
     "lastHealthCheckAt" TIMESTAMP(3),
+    "pausedNotifiedAt" TIMESTAMP(3),
+    "resumedNotifiedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -53,6 +55,7 @@ CREATE TABLE IF NOT EXISTS "AiRepCall" (
     "resultHandledAt" TIMESTAMP(3),
     "startUnconfirmed" BOOLEAN NOT NULL DEFAULT false,
     "closedByTimeout" BOOLEAN NOT NULL DEFAULT false,
+    "unknownStarts" INTEGER NOT NULL DEFAULT 0,
     "salesCallId" TEXT,
     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "endedAt" TIMESTAMP(3),

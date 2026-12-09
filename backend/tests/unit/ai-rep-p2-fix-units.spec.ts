@@ -1,6 +1,14 @@
 // Fixer tests (Phase 2): pieces that need no database. Typed errors by code, timezone names,
 // phone trunk zeros, a stalled body, and a hung enrollment that must not freeze the worker.
 const findMany = jest.fn();
+/**
+ * A tick reads twice: the due rows first, then the reply checks. The candidates come back from the first read only,
+ * so each row is offered once.
+ */
+const candidatesOf = (rows: unknown) => {
+  let n = 0;
+  findMany.mockImplementation(async () => (n++ % 2 === 0 ? rows : []));
+};
 const updateMany = jest.fn();
 const processEnrollment = jest.fn();
 
@@ -121,7 +129,7 @@ describe('C2-BUG-1 (worker): a hung or throwing enrollment never leaves the tick
 
   it('a hung enrollment is let go after its time limit, the next one runs, and the next tick is not blocked', async () => {
     jest.useFakeTimers();
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e1', tenantId: 't1' }, { id: 'e2', tenantId: 't1' }]);
     processEnrollment.mockImplementation((id: string) => (id === 'e1' ? new Promise(() => undefined) : Promise.resolve({ outcome: 'sent' })));
     const tick = runTick();
     await jest.advanceTimersByTimeAsync(4 * 60 * 1000 + 10);
@@ -129,7 +137,7 @@ describe('C2-BUG-1 (worker): a hung or throwing enrollment never leaves the tick
     expect(processEnrollment).toHaveBeenCalledWith('e2', expect.any(Date));
     findMany.mockResolvedValue([]);
     await runTick();
-    expect(findMany).toHaveBeenCalledTimes(2); // the second tick really ran
+    expect(findMany).toHaveBeenCalledTimes(4); // the second tick really ran (two reads per tick)
   });
 
   it('a tick whose query never returns is replaced by a new one after 15 minutes', async () => {
@@ -142,11 +150,11 @@ describe('C2-BUG-1 (worker): a hung or throwing enrollment never leaves the tick
     expect(findMany).toHaveBeenCalledTimes(1); // still treated as running
     await jest.advanceTimersByTimeAsync(15 * 60_000);
     expect(await runTick()).toBe(0);
-    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany).toHaveBeenCalledTimes(3); // the hung read, then the replacing tick's two reads
   });
 
   it('an enrollment that throws does not leave the flag set', async () => {
-    findMany.mockResolvedValue([{ id: 'e1', tenantId: 't1' }]);
+    candidatesOf([{ id: 'e-throws', tenantId: 't1' }]);
     processEnrollment.mockRejectedValueOnce(new Error('boom'));
     expect(await runTick()).toBe(0);
     processEnrollment.mockResolvedValue({ outcome: 'sent' });

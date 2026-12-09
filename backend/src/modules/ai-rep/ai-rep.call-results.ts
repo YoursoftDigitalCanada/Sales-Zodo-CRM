@@ -172,6 +172,16 @@ export async function countAttempt(enrollment: Enrollment, call: Call, settings:
   });
 }
 
+/** This call attempt cannot go on (its start was never answered): it counts as an attempt and the plan moves to its next step. */
+export async function giveUpCallStep(enrollment: Enrollment, settings: Settings, now: Date, label: string): Promise<void> {
+  const attempts = enrollment.callAttempts + 1;
+  await save(enrollment, { callAttempts: attempts, lastActionAt: now, ...advance(enrollment, settings, now) });
+  await logEvent(enrollment, 'SKIPPED', `${label}: call attempt ${attempts} of ${settings.maxCallAttempts} used up, no more tries; the plan continues`, {
+    channel: 'CALL',
+    metadata: { attempts },
+  });
+}
+
 type ResultLead = NonNullable<Awaited<ReturnType<typeof loadLead>>>;
 
 async function act(call: Call, enrollment: Enrollment, lead: ResultLead, settings: Settings, now: Date, failureStreak: number): Promise<void> {
@@ -399,6 +409,12 @@ async function dropPendingRetry(call: Call, enrollment: Enrollment, now: Date): 
   const current = await prisma.aiRepEnrollment.findFirst({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, select: { status: true } });
   if (!current || current.status === 'ACTIVE' || current.status === 'PAUSED' || current.status === 'PENDING_APPROVAL') return;
   await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId, status: current.status }, data: { nextActionAt: null } });
+  // A retry that was started but not yet answered (no platform call id) is closed so its start is neither sent nor
+  // replayed; one the platform already has is cancelled there below.
+  await prisma.aiRepCall.updateMany({
+    where: { tenantId: call.tenantId, enrollmentId: call.enrollmentId, id: { not: call.id }, platformCallId: null, OR: [{ resultHandledAt: null }, { startUnconfirmed: true }] },
+    data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false },
+  });
   const others = await prisma.aiRepCall.findMany({
     where: { tenantId: call.tenantId, enrollmentId: call.enrollmentId, resultHandledAt: null, id: { not: call.id }, platformCallId: { not: null } },
     select: { platformCallId: true },

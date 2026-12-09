@@ -5,7 +5,8 @@
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
-import { applyCallResult, countAttempt, failCallByTimeout } from './ai-rep.call-results';
+import { assertLease, LeaseLostError } from './ai-rep.lease';
+import { applyCallResult, countAttempt, failCallByTimeout, giveUpCallStep } from './ai-rep.call-results';
 import { logEvent } from './ai-rep.events';
 import { checkCall, CallGuardSettings, CONNECTION_NOT_READY, releaseCallSlot } from './ai-rep.guard';
 import { nextPlanAction } from './ai-rep.plan';
@@ -14,7 +15,7 @@ import { AiRepKnowledge, AiRepOutcome, AiRepPlanStep } from './ai-rep.types';
 import { chooseProduct } from './ai-rep.writer';
 import { buildStartCallRequest } from './voice/call-context';
 import { VoiceError } from './voice/voice-client';
-import { connectionPaused, getVoiceClient, recordVoiceFailure, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice/voice-connection';
+import { claimOwnerNotice, connectionPaused, getVoiceClient, recordVoiceFailure, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice/voice-connection';
 
 const MINUTE = 60_000;
 const POLL_AFTER_MINUTES = 30;
@@ -25,6 +26,11 @@ const BUSY_RETRY_MINUTES = 5;
 const HOURS_RETRY_MINUTES = 60;
 const ERROR_RETRY_MINUTES = 15;
 const CONNECTION_RETRY_MINUTES = 15;
+/** A start whose answer never came is replayed with the same key at most this many times in all, backing off, then given up. */
+const MAX_UNKNOWN_STARTS = 5;
+const UNKNOWN_START_BACKOFF_MINUTES = [15, 15, 15, 60]; // wait after the 1st, 2nd, ... unanswered start of one key
+const unknownStartBackoff = (tries: number): number =>
+  UNKNOWN_START_BACKOFF_MINUTES[Math.min(Math.max(tries, 1), UNKNOWN_START_BACKOFF_MINUTES.length) - 1];
 
 type Settings = Awaited<ReturnType<typeof getSettings>>;
 
@@ -83,7 +89,7 @@ async function settleOpenCall(open: OpenCall, now: Date, eager = false): Promise
     // on the way back). The row is closed so nothing waits for it, but marked "unconfirmed": the next try
     // replays this same idempotency key, so the platform returns the call it may already have placed.
     if (ageMinutes >= UNCONFIRMED_AFTER_MINUTES) {
-      await prisma.aiRepCall.updateMany({ where: { id: open.id, tenantId: open.tenantId }, data: { startUnconfirmed: true } });
+      await prisma.aiRepCall.updateMany({ where: { id: open.id, tenantId: open.tenantId }, data: { startUnconfirmed: true, unknownStarts: { increment: 1 } } });
       await failCallByTimeout(open.tenantId, open.id, now);
       settled = true;
     }
@@ -268,6 +274,18 @@ export async function runCallStep(
   let attempt: number;
   let idempotencyKey: string;
   let callRowId: string;
+  if (unconfirmed && unconfirmed.unknownStarts >= MAX_UNKNOWN_STARTS) {
+    // This key has ended without an answer too often: stop replaying it. It is never dialled under a new key
+    // either (the platform may have placed it); the attempt counts and the plan moves on.
+    await prisma.aiRepCall.updateMany({ where: { id: unconfirmed.id, tenantId: enrollment.tenantId }, data: { startUnconfirmed: false } });
+    await releaseCallSlot(enrollment.tenantId);
+    await logEvent(enrollment, 'ERROR', `The AI calling platform never answered the start of the call to ${leadName(lead)} (${unconfirmed.unknownStarts} tries): giving up on this attempt`, {
+      channel: 'CALL',
+      metadata: { callId: unconfirmed.id, unknownStarts: unconfirmed.unknownStarts },
+    });
+    await giveUpCallStep(enrollment, settings, now, `The call to ${leadName(lead)} could not be started`);
+    return { outcome: 'skipped', detail: 'start_never_answered' };
+  }
   if (unconfirmed) {
     const reopened = await prisma.aiRepCall.updateMany({
       where: { id: unconfirmed.id, tenantId: enrollment.tenantId, startUnconfirmed: true, resultHandledAt: { not: null } },
@@ -305,10 +323,23 @@ export async function runCallStep(
   }
 
   try {
+    // A run that lost its lease (it was abandoned as too slow and another run took over) must not dial.
+    await assertLease(enrollment);
     const started = await client.startCall(request);
     await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { platformCallId: started.callId, startUnconfirmed: false } });
+    const now2 = await prisma.aiRepCall.findFirst({ where: { id: callRowId, tenantId: enrollment.tenantId }, select: { status: true, resultHandledAt: true } });
+    if (now2?.status === 'CANCELLED' && now2.resultHandledAt) {
+      // A late result stopped this retry while the request was in flight: hang up on the platform.
+      await client.cancelCall(started.callId).catch(() => undefined);
+    }
     await recordVoiceSuccess(enrollment.tenantId);
   } catch (error) {
+    if (error instanceof LeaseLostError) {
+      // Nothing was sent. The row is left for the run that holds the lease (it is closed after 5 minutes if unused).
+      await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId, platformCallId: null }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+      await releaseCallSlot(enrollment.tenantId);
+      throw error;
+    }
     return failedStart(enrollment, lead, callRowId, error, now, { settings, timeZone: go.timeZone });
   }
 
@@ -350,7 +381,7 @@ async function failedStart(
   const close = (status: string) =>
     prisma.aiRepCall.updateMany({
       where: { id: callRowId, tenantId: enrollment.tenantId },
-      data: { status, endedAt: now, resultHandledAt: now, startUnconfirmed: !definite },
+      data: { status, endedAt: now, resultHandledAt: now, startUnconfirmed: !definite, ...(definite ? {} : { unknownStarts: { increment: 1 } }) },
     });
   await releaseCallSlot(enrollment.tenantId);
   const kind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
@@ -407,9 +438,24 @@ async function failedStart(
 
   // Usage limit, bad key, network error or a platform error (5xx): counts against the connection's health.
   const failures = await recordVoiceFailure(enrollment.tenantId, message);
-  await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + ERROR_RETRY_MINUTES * MINUTE) });
+  let retryMinutes = ERROR_RETRY_MINUTES;
+  let gaveUp = false;
+  if (!definite) {
+    // No answer at all: the same key is replayed, later each time, and given up after MAX_UNKNOWN_STARTS.
+    const row = await prisma.aiRepCall.findFirst({ where: { id: callRowId, tenantId: enrollment.tenantId }, select: { unknownStarts: true } });
+    const tries = row?.unknownStarts ?? 1;
+    retryMinutes = unknownStartBackoff(tries);
+    gaveUp = tries >= MAX_UNKNOWN_STARTS;
+  }
   await logEvent(enrollment, 'ERROR', `AI Sales Rep could not place the call: ${message.slice(0, 200)}`, { channel: 'CALL', metadata: { kind, failures, outcomeKnown: definite } });
-  if (failures === VOICE_MAX_FAILURES) {
+  if (gaveUp) {
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { startUnconfirmed: false } });
+    await logEvent(enrollment, 'ERROR', `The AI calling platform never answered the start of the call to ${leadName(lead)} (${MAX_UNKNOWN_STARTS} tries): giving up on this attempt`, { channel: 'CALL' });
+    await giveUpCallStep(enrollment, ctx.settings, now, `The call to ${leadName(lead)} could not be started`);
+  } else {
+    await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + retryMinutes * MINUTE) });
+  }
+  if (failures === VOICE_MAX_FAILURES && (await claimOwnerNotice(enrollment.tenantId, 'paused', now))) {
     await notifyOwner(
       enrollment,
       'AI calls paused',

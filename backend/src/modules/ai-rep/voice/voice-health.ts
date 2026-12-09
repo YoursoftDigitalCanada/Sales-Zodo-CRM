@@ -7,7 +7,7 @@ import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
 import { notificationsService } from '../../notifications/notifications.service';
 import { VoiceError } from './voice-client';
-import { getVoiceClient, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice-connection';
+import { claimOwnerNotice, getVoiceClient, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice-connection';
 
 export const HEALTH_CHECK_EVERY_MS = 15 * 60_000;
 const BATCH = 5;
@@ -20,8 +20,9 @@ async function ownerOf(tenantId: string): Promise<string | null> {
   return enrollment?.ownerUserId ?? null;
 }
 
-async function notifyResumed(tenantId: string): Promise<void> {
+async function notifyResumed(tenantId: string, now: Date): Promise<void> {
   try {
+    if (!(await claimOwnerNotice(tenantId, 'resumed', now))) return; // told recently: a flapping platform is not announced every time
     const userId = await ownerOf(tenantId);
     if (!userId) return;
     await notificationsService.create({
@@ -75,7 +76,7 @@ export async function recoverVoiceConnections(now: Date = new Date(), limit = BA
       });
       if (reset.count > 0) {
         recovered++;
-        await notifyResumed(tenantId);
+        await notifyResumed(tenantId, now);
       } else {
         await recordVoiceSuccess(tenantId);
       }

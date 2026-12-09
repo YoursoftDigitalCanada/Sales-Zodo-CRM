@@ -76,12 +76,16 @@ jest.mock('../../src/modules/ai-rep/voice/voice-connection', () => ({
   getVoiceClient: (...a: unknown[]) => getVoiceClient(...a),
   recordVoiceSuccess: (...a: unknown[]) => recordVoiceSuccess(...a),
   recordVoiceFailure: (...a: unknown[]) => recordVoiceFailure(...a),
+  claimOwnerNotice: async () => true,
+  connectionPaused: async () => false,
   VOICE_MAX_FAILURES: 3,
 }));
 jest.mock('../../src/modules/ai-rep/voice/call-context', () => ({ buildStartCallRequest: (...a: unknown[]) => buildStartCallRequest(...a) }));
 jest.mock('../../src/modules/ai-rep/ai-rep.call-results', () => ({
   applyCallResult: (...a: unknown[]) => applyCallResult(...a),
   failCallByTimeout: (...a: unknown[]) => failCallByTimeout(...a),
+  countAttempt: jest.fn(),
+  giveUpCallStep: jest.fn(),
 }));
 
 import { VoiceError } from '../../src/modules/ai-rep/voice/voice-client';

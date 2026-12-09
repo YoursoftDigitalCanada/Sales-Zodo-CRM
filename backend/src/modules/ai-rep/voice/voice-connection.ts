@@ -94,6 +94,23 @@ export async function connectionPaused(tenantId: string): Promise<boolean> {
   return Boolean(row && row.enabled && row.apiKeyEncrypted && row.failureCount >= VOICE_MAX_FAILURES);
 }
 
+export const NOTICE_MIN_GAP_MS = 6 * 60 * 60_000;
+
+/**
+ * Claims the right to tell the owner that calls paused or resumed. At most one notice of each kind per 6 hours
+ * per tenant, so a platform that flaps does not send a pair of notices every cycle. Atomic: of several
+ * callers at once only one gets true.
+ */
+export async function claimOwnerNotice(tenantId: string, kind: 'paused' | 'resumed', now: Date = new Date()): Promise<boolean> {
+  const field = kind === 'paused' ? 'pausedNotifiedAt' : 'resumedNotifiedAt';
+  const cutoff = new Date(now.getTime() - NOTICE_MIN_GAP_MS);
+  const claim = await prisma.aiRepVoiceConnection.updateMany({
+    where: { tenantId, OR: [{ [field]: null }, { [field]: { lte: cutoff } }] },
+    data: { [field]: now },
+  });
+  return claim.count > 0;
+}
+
 export async function recordVoiceSuccess(tenantId: string): Promise<void> {
   await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { failureCount: 0, lastError: null, lastOkAt: new Date() } });
 }

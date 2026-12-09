@@ -508,4 +508,100 @@ d('ai-rep phase 2 fixes (database)', () => {
       expect(await webhook.purgeOldWebhookEvents(NOW, 10)).toBe(0);
     });
   });
+
+  // ---------------------------------------------------------------------------------------------
+  describe('round 2', () => {
+    it('late result: a retry row started but not yet answered is closed so its start is not sent or replayed', async () => {
+      const w = await world();
+      const real = await callRow(w, { status: 'FAILED', resultHandledAt: new Date(NOW.getTime() - 50 * MIN), closedByTimeout: true, endedAt: new Date(NOW.getTime() - 50 * MIN) });
+      const retry = await callRow(w, { platformCallId: null, status: 'DIALING', startUnconfirmed: true, resultHandledAt: new Date(NOW.getTime() - 1 * MIN) });
+      const open = await callRow(w, { platformCallId: null, status: 'DIALING', startUnconfirmed: false, resultHandledAt: null });
+      await results.applyCallResult(w.tenantId, real.id, evt(real, { status: 'COMPLETED', salesOutcome: 'NOT_INTERESTED' }), NOW);
+      expect((await enr(w)).status).toBe('STOPPED'); // a final result: the retry must not go ahead
+      for (const c of [retry, open]) {
+        const row = await prisma.aiRepCall.findUnique({ where: { id: c.id } });
+        expect(row.status).toBe('CANCELLED');
+        expect(row.startUnconfirmed).toBe(false);
+        expect(row.resultHandledAt).not.toBeNull();
+      }
+      await engine.processEnrollment(w.enrollment.id, new Date(NOW.getTime() + 20 * MIN));
+      expect(sent(/\/calls$/)).toHaveLength(0); // nothing is dialled for the cancelled rows
+    });
+
+    it('C4-BUG-2: a key that never gets an answer is replayed at most 5 times, then the attempt is closed and counted', async () => {
+      const w = await world();
+      fetchMock.mockImplementation(async () => { throw new TypeError('fetch failed'); });
+      let t = NOW;
+      for (let i = 0; i < 12; i++) {
+        await prisma.aiRepEnrollment.updateMany({ where: { id: w.enrollment.id, nextActionType: 'CALL' }, data: { nextActionAt: new Date(t.getTime() - MIN) } });
+        await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: w.tenantId }, data: { failureCount: 0 } });
+        await engine.processEnrollment(w.enrollment.id, t);
+        t = new Date(t.getTime() + 61 * MIN);
+      }
+      const row = await prisma.aiRepCall.findFirst({ where: { enrollmentId: w.enrollment.id } });
+      expect(await prisma.aiRepCall.count({ where: { enrollmentId: w.enrollment.id } })).toBe(1); // one key, never a second dial
+      expect(row.unknownStarts).toBe(5);
+      expect(row.startUnconfirmed).toBe(false);
+      const e = await enr(w);
+      expect(e.callAttempts).toBe(1);
+      expect(e.nextActionType).not.toBe('CALL');
+    });
+
+    it('C4-BUG-3: at most one pause and one resume notice within 6 hours', async () => {
+      const w = await world();
+      const first = await connection.claimOwnerNotice(w.tenantId, 'paused', NOW);
+      const again = await connection.claimOwnerNotice(w.tenantId, 'paused', new Date(NOW.getTime() + 5 * 60 * MIN));
+      const other = await connection.claimOwnerNotice(w.tenantId, 'resumed', new Date(NOW.getTime() + 5 * 60 * MIN));
+      const later = await connection.claimOwnerNotice(w.tenantId, 'paused', new Date(NOW.getTime() + 6 * 60 * MIN + 1));
+      expect([first, again, other, later]).toEqual([true, false, true, true]);
+    });
+
+    it('C4-BUG-5: a run that lost its lease sends nothing and saves nothing', async () => {
+      const lease = require('../../src/modules/ai-rep/ai-rep.lease');
+      const w = await world();
+      const mine = new Date(NOW.getTime() + 5 * MIN);
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { leaseUntil: new Date(NOW.getTime() + 11 * MIN) } }); // another run holds it now
+      lease.registerLease(w.enrollment.id, mine);
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r.detail).toBe('lease_lost');
+      expect(sent(/\/calls$/)).toHaveLength(0);
+      const e = await enr(w);
+      expect(e.callAttempts).toBe(0);
+      expect(e.leaseUntil.getTime()).toBe(NOW.getTime() + 11 * MIN);
+    });
+
+    it('C4-BUG-4: reply checks keep places when due work fills the batch, and due work comes first', async () => {
+      await prisma.aiRepEnrollment.updateMany({ where: {}, data: { status: 'STOPPED' } });
+      const due: string[] = [];
+      for (let i = 0; i < 12; i++) {
+        const w = await world();
+        await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+        due.push(w.enrollment.id);
+      }
+      const waiting = await world({ enrollment: { status: 'WAITING_HUMAN', nextActionType: 'EMAIL' } });
+      await prisma.$executeRaw`UPDATE "AiRepEnrollment" SET "updatedAt" = ${new Date(NOW.getTime() - 600 * MIN).toISOString()}::timestamp WHERE id = ${waiting.enrollment.id}`;
+      const spy = jest.spyOn(engine, 'processEnrollment').mockResolvedValue({ outcome: 'sent' } as any);
+      try {
+        expect(await worker.runTick(NOW)).toBe(10);
+        const ids = spy.mock.calls.map((c: any) => c[0]);
+        expect(ids).toContain(waiting.enrollment.id); // a reply check is not starved by 12 due rows
+        expect(ids.filter((id: string) => due.includes(id))).toHaveLength(9);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('C6-BUG-6: tenants without a working connection do not take batch places from others', async () => {
+      const bad = await world({ noConnection: true });
+      const good = await world();
+      await prisma.aiRepSuppression.createMany({
+        data: Array.from({ length: 25 }, (_, i) => ({ tenantId: bad.tenantId, channel: 'PHONE', value: `+1416555${String(2000 + i)}`, reason: 'MANUAL', source: 'MANUAL', platformNotifiedAt: null, createdAt: new Date(NOW.getTime() - 9000 * MIN) })),
+      });
+      await prisma.aiRepSuppression.create({ data: { tenantId: good.tenantId, channel: 'PHONE', value: '+14165559999', reason: 'MANUAL', source: 'MANUAL' } });
+      const delivered = (await dnc.retryPendingDoNotCall()) + (await dnc.retryPendingDoNotCall());
+      expect(delivered).toBeGreaterThanOrEqual(1);
+      const row = await prisma.aiRepSuppression.findFirst({ where: { tenantId: good.tenantId, value: '+14165559999' } });
+      expect(row.platformNotifiedAt).not.toBeNull();
+    });
+  });
 });

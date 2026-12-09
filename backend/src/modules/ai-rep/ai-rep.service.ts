@@ -26,6 +26,11 @@ const MAX_SEARCH_LEADS = 500;
 const MAX_EVENTS_FOR_LEAD = 50;
 const LATEST_EVENTS = 20;
 const HUMAN_ANSWER_PAUSE_WORKING_DAYS = 2;
+// The enrollment has no column for the status before a pause, so the pause reason
+// records it when it matters: a lead handed to a person must go back to the person
+// on resume, even when the hand-over left no draft and no outcome.
+const PAUSED_REASON = 'Paused by a user';
+const PAUSED_WAITING_HUMAN_REASON = 'Paused by a user while it was waiting for a person';
 
 /** Who is calling. `leadWhere` is `access.leadWhere()` for users who do not see every lead. */
 export interface ServiceActor {
@@ -300,8 +305,12 @@ async function pause(tenantId: string, id: string, actor: ServiceActor) {
   if (!OPEN_STATUSES.includes(enrollment.status as AiRepStatus) || enrollment.status === 'PAUSED') {
     throw new BadRequestError('Only a lead being worked on can be paused');
   }
-  await save(enrollment, { status: 'PAUSED', stopReason: 'Paused by a user' });
-  await logEvent(enrollment, 'PAUSED', 'AI Sales Rep paused for this lead', { metadata: { byUserId: actor.userId } });
+  const fromStatus = enrollment.status;
+  await save(enrollment, {
+    status: 'PAUSED',
+    stopReason: fromStatus === 'WAITING_HUMAN' ? PAUSED_WAITING_HUMAN_REASON : PAUSED_REASON,
+  });
+  await logEvent(enrollment, 'PAUSED', 'AI Sales Rep paused for this lead', { metadata: { byUserId: actor.userId, fromStatus } });
   return enrollment;
 }
 
@@ -310,7 +319,9 @@ async function resume(tenantId: string, id: string, actor: ServiceActor) {
   if (enrollment.status !== 'PAUSED') throw new BadRequestError('Only a paused lead can be resumed');
   const draft = (enrollment.pendingDraft || null) as PendingDraft | null;
   let status: AiRepStatus = 'ACTIVE';
-  if (draft?.kind === 'REPLY' || enrollment.outcome === 'INTERESTED') status = 'WAITING_HUMAN';
+  if (draft?.kind === 'REPLY' || enrollment.outcome === 'INTERESTED' || enrollment.stopReason === PAUSED_WAITING_HUMAN_REASON) {
+    status = 'WAITING_HUMAN';
+  }
   else if (draft) status = 'PENDING_APPROVAL';
   const now = new Date();
   const due = !enrollment.nextActionAt || enrollment.nextActionAt.getTime() < now.getTime();

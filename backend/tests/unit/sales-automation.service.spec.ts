@@ -339,6 +339,58 @@ describe('SalesAutomationService', () => {
     expect(mockAiRepEnroll).not.toHaveBeenCalled();
   });
 
+  it.each(['lead.created', 'lead.stale', 'lead.contacted', 'lead.qualified'])(
+    'QA: assign_ai_sales_rep is allowed on %s and enrols as a system actor',
+    async (trigger) => {
+      mockAiRepEnroll.mockResolvedValue([{ leadId: 'lead-q', enrolled: true, enrollmentId: 'enr-q' }]);
+      mockDb.salesAutomationRule.findMany.mockResolvedValueOnce([
+        { id: `rule-${trigger}`, conditions: {}, actions: ['assign_ai_sales_rep'], runOncePerEntity: false },
+      ]);
+      await salesAutomationService.executeTrigger(trigger, 'Lead', 'lead-q', { tenantId: 'tenant-1', leadId: 'lead-q', leadName: 'Q' });
+      expect(mockAiRepEnroll).toHaveBeenCalledWith('tenant-1', ['lead-q'], { userId: null, system: true });
+    },
+  );
+
+  it('QA: assign_ai_sales_rep on a non-lead trigger does nothing', async () => {
+    mockDb.salesAutomationRule.findMany.mockResolvedValueOnce([
+      { id: 'rule-deal', conditions: {}, actions: ['assign_ai_sales_rep'], runOncePerEntity: false },
+    ]);
+    await salesAutomationService.executeTrigger('deal.won', 'Deal', 'deal-1', { tenantId: 'tenant-1', dealId: 'deal-1' });
+    expect(mockAiRepEnroll).not.toHaveBeenCalled();
+  });
+
+  it('QA: a skipped AI Rep enrolment (feature off) must not use up the automation trigger for that lead', async () => {
+    mockAiRepEnroll.mockResolvedValueOnce([{ leadId: 'lead-s', enrolled: false, reason: 'AI Sales Rep is switched off' }]);
+    mockAiRepEnroll.mockResolvedValueOnce([{ leadId: 'lead-s', enrolled: true, enrollmentId: 'enr-s' }]);
+    const rule = { id: 'rule-stale', conditions: {}, actions: ['assign_ai_sales_rep'], runOncePerEntity: false };
+    mockDb.salesAutomationRule.findMany.mockResolvedValueOnce([rule]).mockResolvedValueOnce([rule]);
+    await salesAutomationService.executeTrigger('lead.stale', 'Lead', 'lead-s', { tenantId: 'tenant-1', leadId: 'lead-s', leadName: 'S' });
+    await salesAutomationService.executeTrigger('lead.stale', 'Lead', 'lead-s', { tenantId: 'tenant-1', leadId: 'lead-s', leadName: 'S' });
+    // Second stale trigger (after the owner switched the feature on) must reach the AI Rep.
+    expect(mockAiRepEnroll).toHaveBeenCalledTimes(2);
+  });
+
+  it('QA round 2: the per-attempt AI Rep key does not weaken idempotency of the other actions in the same rule', async () => {
+    mockAiRepEnroll.mockResolvedValue([{ leadId: 'lead-r2', enrolled: false, reason: 'Already enrolled' }]);
+    mockDb.salesAutomationRule.findMany.mockResolvedValue([
+      { id: 'rule-r2', conditions: {}, actions: ['assign_ai_sales_rep', 'create_followup_task', 'notify_owner'], runOncePerEntity: false },
+    ]);
+    const event = { tenantId: 'tenant-1', leadId: 'lead-r2', leadName: 'R2', ownerId: 'employee-1', ownerUserId: 'user-1' };
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-r2', event);
+    await salesAutomationService.executeTrigger('lead.created', 'Lead', 'lead-r2', event);
+    // The AI Rep is asked each time (enroll itself refuses a double enrolment) ...
+    expect(mockAiRepEnroll).toHaveBeenCalledTimes(2);
+    for (const call of mockAiRepEnroll.mock.calls) {
+      expect(call[0]).toBe('tenant-1');
+      expect(call[1]).toEqual(['lead-r2']);
+      expect(call[2]).toMatchObject({ system: true });
+    }
+    // ... but the follow-up task and owner notification are still created once.
+    expect(mockDb.task.create).toHaveBeenCalledTimes(1);
+    const { notificationsService } = require('../../src/modules/notifications/notifications.service');
+    expect(notificationsService.create).toHaveBeenCalledTimes(1);
+  });
+
   it('publishing the same lead.created event twice creates one follow-up task and one notification', async () => {
     mockDb.salesAutomationRule.findMany.mockResolvedValue([
       { id: 'rule-lead', conditions: {}, actions: ['create_followup_task', 'notify_owner'], runOncePerEntity: false },

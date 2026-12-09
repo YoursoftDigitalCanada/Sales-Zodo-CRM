@@ -439,7 +439,8 @@ async function list(tenantId: string, params: ListParams, actor: ServiceActor) {
     });
     allowed = matches.map((m) => m.id);
   }
-  if (params.leadIds?.length) {
+  // A leadIds filter that was given but is empty (for example "leadIds=,") matches no leads.
+  if (params.leadIds) {
     const wanted = new Set(params.leadIds);
     allowed = allowed ? allowed.filter((id) => wanted.has(id)) : params.leadIds;
   }

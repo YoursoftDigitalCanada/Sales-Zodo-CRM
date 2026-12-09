@@ -5,7 +5,7 @@
  */
 import express from 'express';
 import type { AddressInfo } from 'net';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHmac } from 'crypto';
 
 const actors = new Map<string, { employee: any; permissions: string[] }>();
 
@@ -134,6 +134,7 @@ describeDb('Channels & AI over HTTP', () => {
     const { moduleGuard } = require('../../src/common/middleware/module.middleware');
     const router = require('../../src/modules/ai-rep/ai-rep.routes').default;
     const { metaPublicRoutes } = require('../../src/modules/ai-rep/messaging/meta-events.public-routes');
+    app.use('/api/v1/public/meta/whatsapp', express.raw({ type: () => true, limit: '1mb' }));
     app.use('/api/v1/public', metaPublicRoutes);
     app.use(express.json());
     app.use((req: any, _res, next) => {
@@ -498,6 +499,136 @@ describeDb('Channels & AI over HTTP', () => {
     });
   });
 
+  // ───────────────────────────────────────────────────────── round 2
+  describe('round 2: attacks on the fixes', () => {
+    it('numbers with trailing text are refused with a sentence that says what to write, before the platform is called', async () => {
+      hits.length = 0;
+      for (const bad of ['+14165550123 ext 5', '+1416555012x', '4165550123; drop', '+14165550123 (home)']) {
+        for (const [m, p, b] of [
+          ['POST', '/calls/provisioning/test-call', { to: bad }],
+          ['PUT', '/calls/provisioning/twilio', { phoneNumber: bad, useSmsAccount: true }],
+        ] as Array<[string, string, any]>) {
+          const r = await api('ownerA', m, p, b);
+          expect(r.status).toBe(400);
+          expect(r.body.message).toMatch(/country code|for example \+1/);
+        }
+      }
+      expect(hits).toHaveLength(0);
+    });
+
+    it('the stored greeting survives Reconnect and a later Turn on without a name', async () => {
+      await api('ownerA', 'POST', '/calls/provisioning/enable', { greetingName: 'Acme Roofing' });
+      for (const path of ['/calls/provisioning/reconnect', '/calls/provisioning/enable']) {
+        hits.length = 0;
+        expect((await api('ownerA', 'POST', path, {})).status).toBe(200);
+        const put = hits.find((h) => h.method === 'PUT' && /tenants\/[^/]+$/.test(h.url.pathname))!;
+        expect(put.body.agent.greetingBusinessName).toBe('Acme Roofing');
+      }
+    });
+
+    it('platformMissing: connected here, unknown there, is reported so the page can offer Reconnect', async () => {
+      platform = () => ({ status: 404, body: { code: 'TENANT_NOT_FOUND', message: 'x' } });
+      require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
+      const st = data(await api('ownerA', 'GET', '/calls/provisioning'));
+      expect(st).toMatchObject({ connected: true, readiness: null, platformMissing: true });
+      platform = platformOk;
+      require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
+      expect(data(await api('ownerA', 'POST', '/calls/provisioning/reconnect', {})).platformMissing).toBe(false);
+    });
+
+    it('a partly failed disconnect names the numbers; the platform being off is "not available", not an error page', async () => {
+      platform = (h) => (h.method === 'DELETE' && h.url.pathname.endsWith('/twilio') ? { status: 503, body: { restoredNumbers: ['+14******0199'], notRestoredNumbers: ['+14******0200'] } } : platformOk(h));
+      const r = await api('ownerA', 'DELETE', '/calls/provisioning/twilio');
+      expect(r.status).toBe(503);
+      expect(r.body.message).toMatch(/0200/);
+      expect(r.body.message).toMatch(/Twilio console/);
+      platform = () => ({ status: 404, body: { message: 'Cannot DELETE' } });
+      require('../../src/modules/ai-rep/voice/voice-provisioning').clearReadinessCache();
+      const st = data(await api('ownerA', 'GET', '/calls/provisioning'));
+      expect(st.available).toBe(false);
+      platform = platformOk;
+    });
+
+    it('clearing the SMS number switches SMS off; removing the Twilio account switches SMS and Twilio WhatsApp off but leaves Meta WhatsApp and AI calling alone', async () => {
+      const { saveMessagingConnection } = require('../../src/modules/ai-rep/messaging/messaging-connection');
+      await saveMessagingConnection(T.B, { accountSid: `AC${'4'.repeat(32)}`, authToken: SMS_TOKEN, smsFrom: '+14165550401', whatsappFrom: '+14165550402' });
+      await prisma.aiRepSettings.update({ where: { tenantId: T.B }, data: { enabled: true, smsEnabled: true, whatsappEnabled: true } });
+      // clear only the SMS number
+      const cleared = await api('ownerB', 'PUT', '/messaging/connection', { smsFrom: null });
+      expect(cleared.status).toBe(200);
+      let s = await prisma.aiRepSettings.findUnique({ where: { tenantId: T.B } });
+      expect(s).toMatchObject({ smsEnabled: false, whatsappEnabled: true });
+      // calling on the SMS account, then the account is removed: calling keeps working (the platform holds its own copy)
+      await api('ownerB', 'POST', '/calls/provisioning/enable', {});
+      await api('ownerB', 'PUT', '/calls/provisioning/twilio', { phoneNumber: '+14165550199', useSmsAccount: true });
+      hits.length = 0;
+      const rm = await api('ownerB', 'DELETE', '/messaging/connection');
+      expect(rm.status).toBe(200);
+      expect(hits).toHaveLength(0); // removing the SMS account never touches the calling platform
+      s = await prisma.aiRepSettings.findUnique({ where: { tenantId: T.B } });
+      expect(s).toMatchObject({ smsEnabled: false, whatsappEnabled: false });
+      const st = data(await api('ownerB', 'GET', '/calls/provisioning'));
+      expect(st).toMatchObject({ connected: true, smsTwilioAccount: null });
+      expect(st.readiness.canPlaceCalls).toBe(true);
+      // "use the SMS account" now says plainly that there is none
+      const again = await api('ownerB', 'PUT', '/calls/provisioning/twilio', { phoneNumber: '+14165550199', useSmsAccount: true });
+      expect(again.status).toBe(400);
+    });
+
+    it('a Meta tenant keeps WhatsApp on when the Twilio sender is cleared', async () => {
+      await api('ownerA', 'PUT', '/messaging/meta', META_BODY);
+      await api('ownerA', 'POST', '/messaging/meta/test');
+      const { saveMessagingConnection } = require('../../src/modules/ai-rep/messaging/messaging-connection');
+      await saveMessagingConnection(T.A, { accountSid: `AC${'5'.repeat(32)}`, authToken: SMS_TOKEN, smsFrom: '+14165550501' });
+      expect((await api('ownerA', 'PUT', '/messaging/whatsapp-provider', { provider: 'META' })).status).toBe(200);
+      await prisma.aiRepSettings.update({ where: { tenantId: T.A }, data: { whatsappEnabled: true } });
+      expect((await api('ownerA', 'DELETE', '/messaging/connection')).status).toBe(200);
+      expect((await prisma.aiRepSettings.findUnique({ where: { tenantId: T.A } })).whatsappEnabled).toBe(true);
+    });
+
+    it('"cannot verify, check the app secret": a wrongly signed webhook raises the flag, a new app secret clears it', async () => {
+      const st0 = data(await api('ownerA', 'GET', '/messaging/meta'));
+      expect(st0.signatureProblem).toBe(false);
+      const path = new URL(st0.webhookUrl).pathname;
+      const body = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ id: META_BODY.wabaId, changes: [{ field: 'messages', value: { metadata: { phone_number_id: META_BODY.phoneNumberId }, messages: [] } }] }] });
+      const post = (secret: string) => realFetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hub-signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}` }, body });
+      expect((await post('wrongsecretwrongsecret1')).status).toBe(403);
+      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(true);
+      // the same secret again (no new one typed) does not clear it; a new secret does
+      await api('ownerA', 'PUT', '/messaging/meta', { wabaId: META_BODY.wabaId, phoneNumberId: META_BODY.phoneNumberId });
+      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(true);
+      await api('ownerA', 'PUT', '/messaging/meta', { ...META_BODY, appSecret: 'newappsecret0123456789ab' });
+      expect(data(await api('ownerA', 'GET', '/messaging/meta')).signatureProblem).toBe(false);
+      expect((await post('newappsecret0123456789ab')).status).toBe(200);
+    });
+
+    it('template rules: two active templates for one purpose are allowed and the newest is the one used; an unapproved one cannot be switched on; switching one off works', async () => {
+      await api('ownerA', 'POST', '/messaging/meta/templates/sync');
+      meta = (h) => (h.url.pathname.endsWith('/message_templates')
+        ? { status: 200, body: { data: [
+          { name: 'welcome', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: 'Hi {{1}}, this is {{2}}' }] },
+          { name: 'welcome2', language: 'en', status: 'APPROVED', components: [{ type: 'BODY', text: 'Hello {{1}}, {{2}} here' }] },
+          { name: 'later', language: 'en', status: 'PENDING', components: [{ type: 'BODY', text: 'Hello' }] },
+        ] } }
+        : metaOk(h));
+      await api('ownerA', 'POST', '/messaging/meta/templates/sync');
+      const items = () => api('ownerA', 'GET', '/messaging/templates').then((r) => data(r).items as any[]);
+      const w1 = (await items()).find((t) => t.name === 'welcome');
+      const w2 = (await items()).find((t) => t.name === 'welcome2');
+      const later = (await items()).find((t) => t.name === 'later');
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${w1.id}`, { purpose: 'FOLLOW_UP', active: true })).status).toBe(200);
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${w2.id}`, { purpose: 'FOLLOW_UP', active: true })).status).toBe(200);
+      const { findTemplate } = require('../../src/modules/ai-rep/ai-rep.message-channel');
+      await prisma.aiRepMessagingConnection.updateMany({ where: { tenantId: T.A }, data: { whatsappProvider: 'META' } });
+      const used = await findTemplate(T.A, 'FOLLOW_UP');
+      expect([w1.id, w2.id]).toContain(used.id);
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${later.id}`, { purpose: 'INTRO', active: true })).status).toBe(400);
+      expect((await api('ownerA', 'PUT', `/messaging/templates/${used.id}`, { active: false })).status).toBe(200);
+      const next = await findTemplate(T.A, 'FOLLOW_UP');
+      expect(next.id).not.toBe(used.id);
+    });
+  });
+
   // ───────────────────────────────────────────────────────── shared settings
   describe('one settings record behind the Automation card and the AI Sales Rep tab', () => {
     it('a partial save from either place changes only its own fields', async () => {
@@ -505,8 +636,8 @@ describeDb('Channels & AI over HTTP', () => {
       await api('ownerA', 'PUT', '/settings', { emailSteps: 3, stepGapDays: [0, 3, 7], quietStart: '08:00', allowPersonalEmails: true }); // AI Sales Rep tab
       const mid = data(await api('ownerA', 'PUT', '/settings', { maxCallsPerDay: 7, maxMessagesPerDay: 150, maxPerTenantPerDay: 90 })).settings; // Automation card
       expect(mid).toMatchObject({ emailSteps: 3, quietStart: '08:00', allowPersonalEmails: true, maxCallsPerDay: 7, maxMessagesPerDay: 150, maxPerTenantPerDay: 90 });
-      const end = data(await api('ownerA', 'PUT', '/settings', { smsEnabled: true, messageStart: '10:00', messageEnd: '18:00' })).settings; // SMS card
-      expect(end).toMatchObject({ emailSteps: 3, quietStart: '08:00', maxCallsPerDay: 7, maxMessagesPerDay: 150, smsEnabled: true });
+      const end = data(await api('ownerA', 'PUT', '/settings', { smsIndiaDltConfirmed: true, messageStart: '10:00', messageEnd: '18:00' })).settings; // SMS card
+      expect(end).toMatchObject({ emailSteps: 3, quietStart: '08:00', maxCallsPerDay: 7, maxMessagesPerDay: 150, smsIndiaDltConfirmed: true });
       expect(end.knowledge).toEqual(s0.knowledge);
       expect(end.plan).toEqual(s0.plan);
     });

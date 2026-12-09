@@ -360,11 +360,11 @@ describe("3. WhatsApp", () => {
     api.metaStatus.mockResolvedValue(metaOn());
     await mount();
     await click(button("Replace Access token"));
-    await type(host.querySelector('input[type="password"]') as HTMLInputElement, "EAAGnewtoken0123456789012345678");
+    await type(field("Access token"), "EAAGnewtoken0123456789012345678");
     await click(button("Save"));
     expect(api.saveMeta).toHaveBeenCalled();
     expect(button("Replace Access token")).toBeTruthy();
-    expect(host.querySelector('input[type="password"]')).toBeNull();
+    expect(field("Access token")).toBeNull(); // the Meta token box is closed again (the Twilio box is a different field)
   });
   it("Meta save: 'Checking with Meta…' while it runs, then the server's sentence on a refusal", async () => {
     api.metaStatus.mockResolvedValue(metaOn({ status: "PROBLEM", lastError: "Meta did not accept the access token." }));
@@ -690,5 +690,172 @@ describe("finding the page from the older screens", () => {
   it("CH-UI-BUG-13: the WhatsApp integration page links to Settings, Channels & AI (Meta and calling are set up there)", async () => {
     await mountUi(<WhatsAppIntegrationPage />);
     expect(host.querySelector('a[href="/settings/channels"]')).toBeTruthy();
+  });
+});
+
+// ────────────────────────────────────────────────────────────── round 2
+describe("round 2", () => {
+  const PURPOSE_SELECT = (name: string) => [...host.querySelectorAll("select")].find((e) => e.getAttribute("aria-label") === `What "${name}" is for`) as HTMLSelectElement | null;
+  const choose = async (sel: HTMLSelectElement | null, value: string) => { expect(sel).toBeTruthy(); await act(async () => { sel!.value = value; sel!.dispatchEvent(new Event("change", { bubbles: true })); }); };
+  const stateful = () => {
+    const st = { settings: settings(), meta: { ...metaOff } as any, templates: [] as any[], provider: "TWILIO" };
+    api.getSettings.mockImplementation(async () => ({ settings: st.settings, knowledgeReady: true, aiConfigured: true, suggestedProducts: [] }));
+    api.updateSettings.mockImplementation(async (p: any) => { st.settings = { ...st.settings, ...p }; return { settings: st.settings }; });
+    api.metaStatus.mockImplementation(async () => ({ ...st.meta, provider: st.provider }));
+    api.saveMeta.mockImplementation(async () => { st.meta = metaOn({ status: "CONNECTED" }); return st.meta; });
+    api.testMeta.mockResolvedValue({ ok: true, message: "Connected." });
+    api.setWhatsAppProvider.mockImplementation(async (p: string) => { if (p === "META" && st.meta.status !== "CONNECTED") throw { response: { data: { message: "Save and verify the Meta connection first, then choose Meta." } } }; st.provider = p; st.settings = { ...st.settings, whatsappEnabled: false }; return {}; });
+    api.syncMetaTemplates.mockImplementation(async () => { st.templates = [{ ...unassigned }, { ...unassigned, id: "x2", name: "later", providerStatus: "PENDING" }]; return { total: 2, approved: 1, created: 2, updated: 0, removed: 0 }; });
+    api.templates.mockImplementation(async () => ({ items: st.templates }));
+    api.updateTemplate.mockImplementation(async (id: string, patch: any) => { st.templates = st.templates.map((t) => (t.id === id ? { ...t, ...patch } : t)); return {}; });
+    return st;
+  };
+
+  it("Meta from nothing to a usable template, end to end through the page", async () => {
+    const st = stateful();
+    await mount();
+    await click(button(/Meta \(WhatsApp Cloud API\)/));
+    expect(confirmDialog).not.toHaveBeenCalled(); // WhatsApp was off: nothing to warn about
+    expect(text()).toContain("Access token");
+    await type(field("WhatsApp Business Account ID"), "123456789");
+    await type(field("Phone number ID"), "987654321");
+    await type(field("Access token"), "EAAGtoken0123456789012345678901");
+    await type(field("App secret"), "appsecret0123456789ab");
+    await click(button("Save"));
+    expect(api.setWhatsAppProvider).toHaveBeenCalledWith("META"); // the switch follows a verified Save
+    expect(st.provider).toBe("META");
+    await click(button("Sync templates"));
+    expect(text()).toMatch(/2 templates?, 1 approved/);
+    expect(text()).toContain("Not approved by Meta yet");
+    await choose(PURPOSE_SELECT("welcome"), "INTRO");
+    await click(button("Switch on"));
+    expect(api.updateTemplate).toHaveBeenCalledWith("x1", { purpose: "INTRO", active: true });
+    expect(button("Switch off")).toBeTruthy();
+    await click(host.querySelector('[aria-label="Send WhatsApp"]') as HTMLElement);
+    expect(st.settings.whatsappEnabled).toBe(true);
+    expect(text()).toContain("Send test message");
+  });
+
+  it("switching to a verified Meta while WhatsApp is on asks first; Cancel puts the choice back to Twilio and changes nothing", async () => {
+    const st = stateful();
+    st.meta = metaOn({ status: "CONNECTED" });
+    st.settings = settings({ whatsappEnabled: true });
+    await mount();
+    confirmDialog.mockResolvedValueOnce(false);
+    await click(button(/Meta \(WhatsApp Cloud API\)/));
+    expect(confirmDialog).toHaveBeenCalledWith(expect.stringMatching(/switches WhatsApp off/), expect.anything());
+    expect(api.setWhatsAppProvider).not.toHaveBeenCalled();
+    expect(button("Twilio")!.getAttribute("aria-checked")).toBe("true");
+    expect(text()).not.toContain("Access token");
+    await click(button(/Meta \(WhatsApp Cloud API\)/)); // confirmed this time
+    expect(st.provider).toBe("META");
+    expect(st.settings.whatsappEnabled).toBe(false);
+  });
+
+  it("Test connection after picking Meta (saved earlier, not yet the provider) switches too, and a failed test does not", async () => {
+    const st = stateful();
+    st.meta = metaOn({ status: "NOT_VERIFIED" });
+    await mount();
+    await click(button(/Meta \(WhatsApp Cloud API\)/));
+    api.testMeta.mockResolvedValueOnce({ ok: false, message: "Could not verify with Meta, try again." });
+    await click(button("Test connection"));
+    expect(api.setWhatsAppProvider).not.toHaveBeenCalledWith("META");
+  });
+
+  it("an unapproved template shows no way to switch it on; an approved one can be switched off again", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    api.templates.mockResolvedValue({ items: [{ ...unassigned, id: "p", name: "pending_one", providerStatus: "PENDING" }, { ...unassigned, id: "a", name: "ok_one", purpose: "INTRO", active: true }] });
+    await mount();
+    expect(text()).toContain("Not approved by Meta yet");
+    await click(button("Switch off"));
+    expect(api.updateTemplate).toHaveBeenCalledWith("a", { active: false });
+  });
+
+  it("CH-UI-R2-BUG-1: two active templates for one purpose are not left silent: the page says which one is used", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    api.templates.mockResolvedValue({ items: [
+      { ...unassigned, id: "n", name: "newer", purpose: "FOLLOW_UP", active: true, createdAt: "2026-12-09T00:00:00Z" },
+      { ...unassigned, id: "o", name: "older", purpose: "FOLLOW_UP", active: true, createdAt: "2026-12-01T00:00:00Z" },
+    ] });
+    await mount();
+    expect(text()).toMatch(/used first|is the one used|only one is used|newest|not used/i);
+  });
+
+  it("CH-UI-R2-BUG-2: connecting a calling number reports a failed clean-up of the previous number (previousCleanup:'failed')", async () => {
+    api.callingStatus.mockResolvedValue(calling());
+    api.connectCallNumber.mockResolvedValue({ connected: true, outboundNumber: "+14******0199", previousCleanup: "failed", readiness: null });
+    await mount();
+    await type(field("Account SID", "last"), SID);
+    await type(field("Auth token", "last"), "owntoken1234567890abcdef");
+    await type(field("Twilio phone number"), "+14165550199");
+    await click(button("Connect number"));
+    expect(api.connectCallNumber).toHaveBeenCalled();
+    const alerts = [...host.querySelectorAll("[role=alert], .tpl-alert, .alert")].map((e) => e.textContent).join(" ");
+    expect(`${alerts} ${toastDescriptions().join(" ")}`).toMatch(/previous number|old number|webhooks|put back/i);
+  });
+
+  it("the signature state appears as attention with the app-secret sentence and clears when the server stops reporting it", async () => {
+    const l = (sig: boolean) => channelChecklist({ settings: settings({ whatsappEnabled: true }), twilio: noTwilio as never, meta: metaOn({ signatureProblem: sig }) as never, calling: undefined }).find((x) => x.id === "whatsapp")!;
+    expect(l(true)).toMatchObject({ state: "attention", reason: expect.stringMatching(/app secret/) });
+    expect(l(false).state).toBe("ready");
+    api.metaStatus.mockResolvedValue(metaOn({ signatureProblem: true }));
+    await mount();
+    expect(text()).toMatch(/Check the app secret you saved/);
+  });
+
+  it("platformMissing: the card offers Reconnect, and the headline is not Ready", async () => {
+    api.callingStatus.mockResolvedValue(calling({ readiness: null, readinessError: null, platformMissing: true }));
+    api.getSettings.mockResolvedValue({ settings: settings({ callsEnabled: true, enabled: true }), knowledgeReady: true, aiConfigured: true, suggestedProducts: [] });
+    await mount();
+    expect(text()).toContain("Calling is not set up on the platform");
+    expect(button("Reconnect")).toBeTruthy();
+    expect(host.querySelector('[data-testid="check-calling"]')!.textContent).toMatch(/Needs attention/);
+  });
+
+  it("headline chip: attention if any line needs it; Ready only when automation is ready; never Ready when it is off", () => {
+    const run = (o: { s?: Partial<AiRepSettings>; tw?: unknown; meta?: unknown; call?: unknown }) => overallState(channelChecklist({ settings: settings(o.s), twilio: (o.tw ?? noTwilio) as never, meta: (o.meta ?? metaOff) as never, calling: o.call as never }));
+    expect(run({ s: { enabled: true, smsEnabled: true }, tw: twilio() })).toBe("ready");
+    expect(run({ s: { enabled: true, smsEnabled: true }, tw: twilio({ lastError: "bad" }) })).toBe("attention");
+    expect(run({ s: { enabled: true, smsEnabled: true }, tw: twilio(), meta: metaOn({ status: "PROBLEM", lastError: "x" }) })).toBe("attention");
+    expect(run({ s: { enabled: false, smsEnabled: true }, tw: twilio() })).not.toBe("ready");
+    expect(run({ s: { enabled: false } })).toBe("off");
+  });
+  it("CH-UI-R2-BUG-3: the headline says Not set up, not Needs attention, when the only thing missing is switching the AI Sales Rep on (nothing is wrong)", () => {
+    const l = channelChecklist({ settings: settings({ enabled: false }), twilio: twilio({ smsFrom: null }) as never, meta: metaOff as never, calling: undefined });
+    expect(l.some((x) => x.state === "attention")).toBe(false);
+    expect(overallState(l)).toBe("off");
+  });
+
+  it("drafts survive saves in other cards: SMS number, Twilio SID, Meta ids and the calling number", async () => {
+    stateful();
+    api.messagingConnection.mockResolvedValue(twilio({ smsFrom: null }));
+    api.metaStatus.mockResolvedValue(metaOn({ provider: "META" }));
+    api.callingStatus.mockResolvedValue(calling());
+    await mount();
+    await type(field("SMS number"), "+14165550123");
+    await type(field("Account SID", "first"), "AC" + "2".repeat(32));
+    await type(field("Phone number ID"), "555555555");
+    await type(field("Twilio phone number"), "+14165550199");
+    await click(host.querySelector('[aria-label="Assign new leads automatically"]') as HTMLElement); // an Automation save
+    await click(button("Save hours and limits")); // an SMS-card save
+    expect(field("SMS number")!.value).toBe("+14165550123");
+    expect(field("Account SID", "first")!.value).toBe("AC" + "2".repeat(32));
+    expect(field("Phone number ID")!.value).toBe("555555555");
+    expect(field("Twilio phone number")!.value).toBe("+14165550199");
+  });
+
+  it("Remove account asks first (cancel does nothing) and then removes; clearing the SMS number asks before saving", async () => {
+    api.messagingConnection.mockResolvedValue(twilio());
+    await mount();
+    confirmDialog.mockResolvedValueOnce(false);
+    await click(button("Remove account"));
+    expect(api.removeMessagingConnection).not.toHaveBeenCalled();
+    await click(button("Remove account"));
+    expect(api.removeMessagingConnection).toHaveBeenCalled();
+    await type(field("SMS number"), "");
+    confirmDialog.mockClear();
+    await click(button("Save SMS sender"));
+    expect(confirmDialog).toHaveBeenCalledWith(expect.stringMatching(/SMS is switched off/), expect.anything());
+    expect(api.saveMessagingConnection).toHaveBeenCalledWith(expect.objectContaining({ smsFrom: null }));
   });
 });

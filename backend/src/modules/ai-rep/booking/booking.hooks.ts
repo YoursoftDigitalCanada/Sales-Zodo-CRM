@@ -3,7 +3,7 @@
 // meeting up. These never throw and never block the response.
 import type { MeetingRow } from './booking.service';
 
-type Hook = (meeting: MeetingRow) => void;
+type Hook = (meeting: MeetingRow) => void | Promise<void>;
 const hooks: { booked: Hook; moved: Hook; cancelled: Hook } = { booked: () => undefined, moved: () => undefined, cancelled: () => undefined };
 
 export const setMeetingHooks = (h: Partial<typeof hooks>): void => void Object.assign(hooks, h);

@@ -11,6 +11,7 @@ import { CopilotAccess } from '../../copilot/copilot-permission.guard';
 import { getSettings } from '../ai-rep.settings';
 import { AvailabilityRow, bookingUrl, getAvailability, regenerateToken, updateAvailability } from './availability';
 import { cancelMeeting, listMeetings, MeetingRow, ownerName, rescheduleMeeting } from './booking.service';
+import './notices'; // registers the confirmation hooks
 import { onMeetingCancelled, onMeetingMoved } from './booking.hooks';
 import { getFreeSlots } from './slots.service';
 

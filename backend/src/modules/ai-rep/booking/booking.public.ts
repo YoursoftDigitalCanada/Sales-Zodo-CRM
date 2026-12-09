@@ -16,6 +16,7 @@ import { bookMeeting, cancelMeeting, findByManageToken, MeetingRow, rescheduleMe
 import { buildIcs } from './ics';
 import type { Slot } from './slots';
 import { getFreeSlots } from './slots.service';
+import './notices'; // registers the confirmation hooks
 import { onMeetingBooked, onMeetingMoved, onMeetingCancelled } from './booking.hooks';
 
 const MAX_SLOTS = 400;

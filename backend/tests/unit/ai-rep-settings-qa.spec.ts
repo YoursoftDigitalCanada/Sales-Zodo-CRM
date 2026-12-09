@@ -81,10 +81,10 @@ beforeEach(() => {
 describe('types and constants match the design', () => {
   it('lists every status, outcome, event type, reply category and closed lead status', () => {
     expect([...ENROLLMENT_STATUSES].sort()).toEqual(['ACTIVE', 'COMPLETED', 'PAUSED', 'PENDING_APPROVAL', 'STOPPED', 'WAITING_HUMAN']);
-    expect([...OUTCOMES].sort()).toEqual(['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'TAKEN_OVER', 'UNREACHABLE']);
+    expect([...OUTCOMES].sort()).toEqual(['INTERESTED', 'MEETING_BOOKED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'TAKEN_OVER', 'UNREACHABLE']);
     expect([...EVENT_TYPES].sort()).toEqual([
       'AUTO_REPLIED', 'CALL_FINISHED', 'CALL_STARTED', 'COMPLETED', 'DO_NOT_CALL', 'DRAFT_APPROVED', 'DRAFT_READY', 'EMAIL_SENT', 'ENROLLED', 'ERROR', 'HANDOVER',
-      'MESSAGE_FAILED', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'OPT_IN', 'OPT_OUT', 'PAUSED', 'PRODUCT_CHOSEN', 'REPLY_RECEIVED', 'RESCHEDULED', 'RESUMED', 'SKIPPED', 'STOPPED', 'TAKEN_OVER',
+      'MEETING_BOOKED', 'MEETING_CANCELLED', 'MEETING_OFFERED', 'MEETING_REMINDER', 'MEETING_RESCHEDULED', 'MESSAGE_FAILED', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'OPT_IN', 'OPT_OUT', 'PAUSED', 'PRODUCT_CHOSEN', 'REPLY_RECEIVED', 'RESCHEDULED', 'RESUMED', 'SKIPPED', 'STOPPED', 'TAKEN_OVER',
     ]);
     expect([...REPLY_CATEGORIES].sort()).toEqual([
       'interested', 'meeting_request', 'not_interested', 'other', 'out_of_office', 'question', 'unsubscribe', 'wrong_person',

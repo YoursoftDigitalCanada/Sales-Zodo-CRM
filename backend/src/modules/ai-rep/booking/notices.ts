@@ -1,0 +1,130 @@
+// Messages about a meeting that already exists: the confirmation, a new time, a cancellation, and the 24-hour and
+// 1-hour reminders. All of them go through send.ts (the guards). A sweep from the worker catches everything the
+// immediate hooks missed (a restart, a closed sending window, a failed send), so a booked meeting is always confirmed
+// and reminded once, never twice: each message has a claim on the meeting row (confirmedAt, reminder24SentAt,
+// reminder1SentAt) and, on SMS and WhatsApp, an idempotency key.
+import { prisma } from '../../../config/database';
+import { logger } from '../../../common/utils/logger';
+import { guardSettings } from '../ai-rep.engine';
+import { logEvent } from '../ai-rep.events';
+import { validTimeZone } from '../ai-rep.guard';
+import { messageGuardSettings } from '../ai-rep.message-engine';
+import { getSettings } from '../ai-rep.settings';
+import { bookingUrl, getAvailability, manageUrl } from './availability';
+import { setMeetingHooks } from './booking.hooks';
+import { MeetingRow, ownerName } from './booking.service';
+import { Sent, sendToGuest } from './send';
+import { cancellationText, confirmationText, reminderText, TextChannel, TextContext, TextOut } from './texts';
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+export type NoticeKind = 'CONFIRMATION' | 'MOVED' | 'CANCELLED' | 'REMINDER_24' | 'REMINDER_1';
+/** A reminder is not worth sending once the meeting is this close (or past), and a 24 h one not once the 1 h one is due. */
+const REMINDER_24_MIN_LEAD_MS = 2 * HOUR;
+const SWEEP_BATCH = 100;
+
+const channelOf = (m: MeetingRow): TextChannel => (m.channel === 'SMS' || m.channel === 'WHATSAPP' ? m.channel : 'EMAIL');
+
+export async function sendNotice(meeting: MeetingRow, kind: NoticeKind, now: Date = new Date()): Promise<Sent> {
+  const settings = await getSettings(meeting.tenantId);
+  const email = guardSettings(settings);
+  const guards = {
+    // The guest asked for the meeting, so the notices about it do not need the AI rep switched on; a pause-all still
+    // holds the reminders (a confirmation or cancellation answers the guest's own action).
+    email: { ...email, enabled: true, paused: kind.startsWith('REMINDER') ? settings.paused : false },
+    message: messageGuardSettings(settings),
+  };
+  const lead = meeting.leadId
+    ? await prisma.lead.findFirst({
+        where: { id: meeting.leadId, tenantId: meeting.tenantId },
+        select: { id: true, firstName: true, lastName: true, email: true, phone: true, mobileNo: true, country: true, timezone: true, doNotContact: true, smsConsent: true, whatsappConsent: true },
+      })
+    : null;
+  const availability = await getAvailability(meeting.tenantId, meeting.ownerUserId);
+  const tenant = await prisma.tenant.findUnique({ where: { id: meeting.tenantId }, select: { name: true } });
+  const timeZone = validTimeZone(meeting.guestTimezone) ?? validTimeZone(lead?.timezone) ?? availability.timezone;
+  const ctx: TextContext = { guestName: meeting.guestName, host: await ownerName(meeting.tenantId, meeting.ownerUserId), business: tenant?.name || '', title: availability.meetingTitle, timeZone };
+  const manage = manageUrl(meeting.manageToken);
+  const build = (channel: TextChannel): TextOut => {
+    switch (kind) {
+      case 'CONFIRMATION': return confirmationText(ctx, meeting.startsAt, manage, channel);
+      case 'MOVED': return confirmationText(ctx, meeting.startsAt, manage, channel, true);
+      case 'CANCELLED': return cancellationText(ctx, meeting.startsAt, availability.enabled ? bookingUrl(availability.bookingToken) : null, channel);
+      case 'REMINDER_24': return reminderText(ctx, meeting.startsAt, manage, channel, 24);
+      default: return reminderText(ctx, meeting.startsAt, manage, channel, 1);
+    }
+  };
+  const key = `meeting:${meeting.id}:${kind}:${meeting.startsAt.getTime()}`;
+  const base = { tenantId: meeting.tenantId, ownerUserId: meeting.ownerUserId, ownerEmployeeId: meeting.ownerEmployeeId, lead, guestEmail: meeting.guestEmail, guestTimezone: timeZone, guards, now };
+  const channel = channelOf(meeting);
+  let sent = await sendToGuest({ ...base, channel, text: build(channel), idempotencyKey: key });
+  // The lead's phone channel is closed to us (no consent, opted out, limit): the guest's email still gets the notice.
+  if (channel !== 'EMAIL' && (sent.status === 'blocked' || sent.status === 'failed') && (lead?.email || meeting.guestEmail)) {
+    sent = await sendToGuest({ ...base, channel: 'EMAIL', text: build('EMAIL'), idempotencyKey: `${key}:email` });
+  }
+  if (sent.status === 'sent') {
+    if (kind === 'CONFIRMATION' || kind === 'MOVED') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { confirmedAt: now } });
+    if (kind.startsWith('REMINDER') && meeting.enrollmentId) {
+      const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: meeting.enrollmentId, tenantId: meeting.tenantId } });
+      if (enrollment) await logEvent(enrollment, 'MEETING_REMINDER', `Reminder sent to ${meeting.guestName} for the meeting`, { channel, metadata: { meetingId: meeting.id, kind } }).catch(() => undefined);
+    }
+  }
+  return sent;
+}
+
+/** Hooks: fire and forget, never throw. A failure only means the sweep sends the notice a little later. */
+const safe = (kind: NoticeKind) => async (meeting: MeetingRow): Promise<void> => {
+  try {
+    if (kind === 'MOVED') {
+      // A move starts the reminders over for the new time.
+      await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { reminder24SentAt: null, reminder1SentAt: null } });
+    }
+    await sendNotice(meeting, kind);
+  } catch (error) {
+    logger.warn('[AI Rep] meeting notice failed', { meetingId: meeting.id, kind, error: (error as Error).message });
+  }
+};
+setMeetingHooks({ booked: safe('CONFIRMATION'), moved: safe('MOVED'), cancelled: safe('CANCELLED') });
+
+/**
+ * The worker's sweep: confirmations that were not sent, and the reminders that are due. A row is claimed (its stamp
+ * set) before sending, so two workers never send the same one; a send that is only postponed (sending hours, limits)
+ * gives the claim back, and one that cannot ever go out keeps it so it is not retried forever.
+ */
+export async function sweepMeetings(now: Date = new Date(), scope: { tenantId?: string } = {}): Promise<number> {
+  let sent = 0;
+  const horizon = new Date(now.getTime() + 25 * HOUR);
+  const rows = await prisma.aiRepMeeting.findMany({
+    where: { ...(scope.tenantId ? { tenantId: scope.tenantId } : {}), status: 'BOOKED', startsAt: { gt: now, lte: new Date(now.getTime() + 40 * 24 * HOUR) }, OR: [{ confirmedAt: null }, { startsAt: { lte: horizon } }] },
+    orderBy: { startsAt: 'asc' },
+    take: SWEEP_BATCH,
+  });
+  for (const meeting of rows) {
+    try {
+      const untilStart = meeting.startsAt.getTime() - now.getTime();
+      if (!meeting.confirmedAt && now.getTime() - meeting.createdAt.getTime() > MINUTE) {
+        const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: null, status: 'BOOKED', updatedAt: meeting.updatedAt }, data: { confirmedAt: now } });
+        if (claim.count === 1) {
+          const result = await sendNotice(meeting, meeting.rescheduledCount > 0 ? 'MOVED' : 'CONFIRMATION', now);
+          if (result.status === 'sent') sent++;
+          else if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: now }, data: { confirmedAt: null } });
+        }
+      }
+      const due: Array<{ field: 'reminder24SentAt' | 'reminder1SentAt'; kind: NoticeKind }> = [];
+      const settled = now.getTime() - meeting.createdAt.getTime() > 30 * MINUTE; // no reminder for a meeting just made
+      if (!settled) { /* none yet */ } else if (untilStart <= HOUR && untilStart > 0) due.push({ field: 'reminder1SentAt', kind: 'REMINDER_1' });
+      else if (untilStart <= 24 * HOUR && untilStart > REMINDER_24_MIN_LEAD_MS) due.push({ field: 'reminder24SentAt', kind: 'REMINDER_24' });
+      for (const { field, kind } of due) {
+        if (meeting[field]) continue;
+        const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, status: 'BOOKED', [field]: null }, data: { [field]: now } });
+        if (claim.count !== 1) continue;
+        const result = await sendNotice(meeting, kind, now);
+        if (result.status === 'sent') sent++;
+        else if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, [field]: now }, data: { [field]: null } });
+      }
+    } catch (error) {
+      logger.warn('[AI Rep] meeting sweep failed for one meeting', { meetingId: meeting.id, error: (error as Error).message });
+    }
+  }
+  return sent;
+}

@@ -225,7 +225,7 @@ export async function resolveTimeZone(tenantId: string, lead: Pick<GuardLead, 't
 }
 
 /** The owner's mailbox is ready when it belongs to the enrollment's tenant and has full SMTP details. */
-async function ownerMailboxReady(tenantId: string, userId: string): Promise<boolean> {
+export async function ownerMailboxReady(tenantId: string, userId: string): Promise<boolean> {
   try {
     const config = await mailboxRepository.getRuntimeConfig(userId);
     return Boolean(config?.tenantId === tenantId && config.smtp?.host && config.smtp.user && config.smtp.pass);

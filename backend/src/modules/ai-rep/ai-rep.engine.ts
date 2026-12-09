@@ -3,6 +3,8 @@
 // (load, stop checks, replies, status gate, due, finished, guard, product,
 // write, approve or send). Every send goes through the guard first.
 
+import { bookingStep } from './booking/booking.engine';
+import { messageGuardSettings } from './ai-rep.message-engine';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
@@ -181,6 +183,23 @@ async function handleReplies(
 
   const timeZone = await resolveTimeZone(enrollment.tenantId, lead);
   const guardCfg = guardSettings(settings);
+
+  if (result.category === 'interested' || result.category === 'meeting_request' || result.category === 'other') {
+    if (result.category !== 'other') await prisma.lead.updateMany({ where: { id: lead.id, tenantId: enrollment.tenantId }, data: { temperature: 'HOT' } });
+    const step = await bookingStep({
+      enrollment,
+      lead,
+      settings,
+      channel: 'EMAIL',
+      now,
+      replyKey: newest.id,
+      replyText: newest.bodyText,
+      category: result.category,
+      guards: { email: guardCfg, message: messageGuardSettings(settings) },
+      save: (patch) => save(enrollment, { lastInboundAt, ...patch }),
+    });
+    if (step.handled) return { outcome: 'reply', detail: step.detail };
+  }
 
   switch (result.category) {
     case 'interested':

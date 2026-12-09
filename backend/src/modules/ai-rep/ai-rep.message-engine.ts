@@ -6,6 +6,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 
+import { bookingStep } from './booking/booking.engine';
+import { guardSettings } from './ai-rep.engine';
 import { assertLease } from './ai-rep.lease';
 import { Enrollment, handOver, createOwnerTask, leadName, save, stopEnrollment } from './ai-rep.actions';
 import { logEvent } from './ai-rep.events';
@@ -351,6 +353,23 @@ export async function handleInboundMessages(enrollment: Enrollment, lead: Messag
     await clearDue(enrollment);
     await save(enrollment, { lastInboundAt, ...data });
   };
+
+  if (result.category === 'interested' || result.category === 'meeting_request' || result.category === 'other') {
+    if (result.category !== 'other') await prisma.lead.updateMany({ where: { id: lead.id, tenantId: enrollment.tenantId }, data: { temperature: 'HOT' } });
+    const step = await bookingStep({
+      enrollment,
+      lead,
+      settings,
+      channel,
+      now,
+      replyKey: newest.id,
+      replyText: rows.filter((r) => r.channel === channel).map((r) => r.body).join('\n'),
+      category: result.category,
+      guards: { email: guardSettings(settings), message: guardCfg },
+      save: (patch) => finish(patch as Prisma.AiRepEnrollmentUpdateManyMutationInput),
+    });
+    if (step.handled) return { outcome: 'reply', detail: step.detail };
+  }
 
   switch (result.category) {
     case 'unsubscribe': {

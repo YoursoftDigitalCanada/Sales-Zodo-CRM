@@ -129,7 +129,12 @@ describe('routes and mounting', () => {
       'get /messaging/meta', 'put /messaging/meta', 'delete /messaging/meta', 'post /messaging/meta/test', 'post /messaging/meta/verify-token/rotate',
       'post /messaging/meta/templates/sync', 'put /messaging/whatsapp-provider',
     ];
-    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3, ...channels].sort());
+    // Phase 4 (meeting booking) adds these; every one is covered in ai-rep-p4-*.db.test.ts.
+    const phase4 = [
+      'get /booking/availability', 'put /booking/availability', 'post /booking/availability/regenerate-link',
+      'get /booking/meetings', 'post /booking/meetings/:id/cancel', 'get /booking/meetings/:id/slots', 'post /booking/meetings/:id/reschedule',
+    ];
+    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3, ...channels, ...phase4].sort());
   });
 
   it('runs loadEmployee, loadDataAccess and the sales_assistant.view permission before every route', () => {

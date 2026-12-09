@@ -751,6 +751,133 @@ describeDb('AI Sales Rep end to end (Task 13): add lead -> enrol -> AI email -> 
   });
 
   // =========================================================================
+  // Round 2 (T13-1 re-check): a reply arrives while the intro draft waits for
+  // approval. Whatever the reply, approving the stale step draft must never put
+  // the AI back to work on a lead that is with a person or stopped.
+  // =========================================================================
+  describe('round 2: replies while a step draft waits for approval', () => {
+    /** A lead whose intro draft is waiting (APPROVE_FIRST), and then the lead writes in. */
+    async function draftThenReply(category: string, answer: { subject: string; body: string } | null = null, confident = false) {
+      await putSettings({ mode: 'APPROVE_FIRST' });
+      const lead = await makeLead(tenantA);
+      const en = await enrol(lead.id);
+      expect((await processEnrollment(en.id, new Date())).outcome).toBe('draft_ready');
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'PENDING_APPROVAL' });
+      await deliverReply(tenantA, lead.email, 'Re: hello', 'A reply from the lead.');
+      classify(category, `Lead said ${category}.`, answer, confident);
+      const r = await processEnrollment(en.id, new Date());
+      return { lead, en, r };
+    }
+
+    /** Nothing more is sent on later days, and the engine reports it is waiting for a person. */
+    async function expectNoMoreAutoSends(enId: string, email: string, count: number) {
+      await prisma.aiRepEnrollment.update({ where: { id: enId }, data: { nextActionAt: new Date(Date.now() - 60_000) } });
+      for (const days of [3, 10, 30]) {
+        const r = await processEnrollment(enId, new Date(Date.now() + days * DAY));
+        expect(r.outcome).toBe('waiting');
+      }
+      expect(sentTo(email)).toHaveLength(count);
+    }
+
+    it.each(['wrong_person', 'other'])('%s handover: approving the stale intro sends it once and the lead stays WAITING_HUMAN (no follow-ups)', async (category) => {
+      const { lead, en, r } = await draftThenReply(category);
+      expect(r.detail).toBe(category);
+      const before = await enrollmentOf(lead.id);
+      expect(before).toMatchObject({ status: 'WAITING_HUMAN', outcome: null });
+      expect(before.pendingDraft).toMatchObject({ kind: expect.not.stringMatching(/^REPLY$/) });
+      const ok = await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {});
+      expect(ok.status).toBe(200);
+      expect(sentTo(lead.email)).toHaveLength(1);
+      expect(sentTo(lead.email)[0].bodyText).toMatch(/unsubscribe/i);
+      const after = await enrollmentOf(lead.id);
+      expect(after).toMatchObject({ status: 'WAITING_HUMAN', pendingDraft: null, step: 1, leaseUntil: null });
+      await expectNoMoreAutoSends(en.id, lead.email, 1);
+    });
+
+    it('meeting_request handover: stale intro approve keeps WAITING_HUMAN and outcome INTERESTED', async () => {
+      const { lead, en, r } = await draftThenReply('meeting_request');
+      expect(r.detail).toBe('meeting_request');
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(200);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN', outcome: 'INTERESTED', pendingDraft: null });
+      await expectNoMoreAutoSends(en.id, lead.email, 1);
+    });
+
+    it('question with no answer: the step draft is kept, approving it keeps WAITING_HUMAN', async () => {
+      const { lead, en, r } = await draftThenReply('question', null, false);
+      expect(r.detail).toBe('handover');
+      const before = await enrollmentOf(lead.id);
+      expect(before.status).toBe('WAITING_HUMAN');
+      expect((before.pendingDraft as any)?.kind).not.toBe('REPLY');
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(200);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN', pendingDraft: null });
+      await expectNoMoreAutoSends(en.id, lead.email, 1);
+    });
+
+    it('a handed-over lead paused and resumed is still WAITING_HUMAN; approving the stale draft then keeps it with a person', async () => {
+      const { lead, en } = await draftThenReply('wrong_person');
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/pause`, {})).status).toBe(200);
+      // A paused lead's draft cannot be approved.
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(400);
+      expect(sentTo(lead.email)).toHaveLength(0);
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/resume`, {})).status).toBe(200);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN' });
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(200);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN' });
+      await expectNoMoreAutoSends(en.id, lead.email, 1);
+    });
+
+    it('two approve clicks at once on a stale draft after a handover send exactly one email', async () => {
+      const { lead, en } = await draftThenReply('interested');
+      const [a, b] = await Promise.all([
+        http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {}),
+        http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {}),
+      ]);
+      expect([a.status, b.status].filter((s) => s === 200)).toHaveLength(1);
+      expect(sentTo(lead.email)).toHaveLength(1);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN', outcome: 'INTERESTED', step: 1 });
+    });
+
+    it('after the stale approve, a later confident question is not auto-answered (the lead is with a person)', async () => {
+      const { lead, en } = await draftThenReply('interested');
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(200);
+      await deliverReply(tenantA, lead.email, 'Re: q', 'Do you do WordPress?', new Date(Date.now() + DAY));
+      classify('question', 'Asks about WordPress.', { subject: 'Re: WP', body: 'Yes.' }, true);
+      const r = await processEnrollment(en.id, new Date(Date.now() + 2 * DAY));
+      expect(r.detail).toBe('handover');
+      expect(sentTo(lead.email)).toHaveLength(1);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'WAITING_HUMAN', outcome: 'INTERESTED' });
+    });
+
+    it.each([
+      ['not_interested', 'NOT_INTERESTED'],
+      ['unsubscribe', 'OPTED_OUT'],
+    ])('%s while the intro waits: the stale draft can no longer be approved and nothing is sent', async (category, outcome) => {
+      const { lead, en, r } = await draftThenReply(category);
+      expect(r.detail).toBe(category);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'STOPPED', outcome });
+      const res = await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {});
+      expect(res.status).toBe(400);
+      expect(sentTo(lead.email)).toHaveLength(0);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'STOPPED' });
+    });
+
+    it('control: with no reply, approving the intro still sets ACTIVE and the follow-up goes out on a later day', async () => {
+      await putSettings({ mode: 'APPROVE_FIRST' });
+      const lead = await makeLead(tenantA);
+      const en = await enrol(lead.id);
+      expect((await processEnrollment(en.id, new Date())).outcome).toBe('draft_ready');
+      expect((await http('ownerA', 'POST', `/enrollments/${en.id}/approve`, {})).status).toBe(200);
+      expect(await enrollmentOf(lead.id)).toMatchObject({ status: 'ACTIVE', outcome: null, step: 1 });
+      await putSettings({ mode: 'AUTOPILOT' });
+      await prisma.aiRepEnrollment.update({ where: { id: en.id }, data: { nextActionAt: new Date(Date.now() - 60_000) } });
+      await prisma.aiRepEvent.updateMany({ where: { enrollmentId: en.id, type: 'EMAIL_SENT' }, data: { createdAt: new Date(Date.now() - 2 * DAY) } });
+      expect((await processEnrollment(en.id, new Date(Date.now() + 3 * DAY))).outcome).toBe('sent');
+      expect(sentTo(lead.email)).toHaveLength(2);
+      await putSettings({ mode: 'APPROVE_FIRST' });
+    });
+  });
+
+  // =========================================================================
   // Bad AI output from the mock never becomes a wrong email.
   // =========================================================================
   describe('bad AI output', () => {

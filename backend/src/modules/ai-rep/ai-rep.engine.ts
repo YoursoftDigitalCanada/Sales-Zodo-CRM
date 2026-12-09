@@ -11,7 +11,7 @@ import { notificationsService } from '../notifications/notifications.service';
 import { tasksService } from '../tasks/tasks.service';
 import { createTaskSchema } from '../tasks/tasks.validators';
 import { logEvent } from './ai-rep.events';
-import { addWorkingDays, check, GuardSettings, resolveTimeZone } from './ai-rep.guard';
+import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } from './ai-rep.guard';
 import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentContext } from './ai-rep.replies';
 import { getSettings } from './ai-rep.settings';
 import { AiRepEventType, AiRepKnowledge, AiRepOutcome, AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
@@ -188,7 +188,14 @@ async function handOver(
 /** Emails already sent by the AI to this lead, oldest first, for the classifier's context. */
 async function sentContext(enrollment: Enrollment): Promise<SentContext[]> {
   const events = await prisma.aiRepEvent.findMany({
-    where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, type: { in: ['EMAIL_SENT', 'AUTO_REPLIED'] }, emailId: { not: null } },
+    // Only this run: a re-enrolled lead keeps the same row, and its earlier run's emails are not context.
+    where: {
+      tenantId: enrollment.tenantId,
+      enrollmentId: enrollment.id,
+      type: { in: ['EMAIL_SENT', 'AUTO_REPLIED'] },
+      emailId: { not: null },
+      createdAt: { gte: enrollment.startedAt },
+    },
     select: { emailId: true },
     orderBy: { createdAt: 'asc' },
     take: 10,
@@ -258,8 +265,14 @@ async function handleReplies(
       const draft = result.answer
         ? ({ subject: result.answer.subject, bodyText: result.answer.body, kind: 'REPLY' } as Prisma.InputJsonValue)
         : undefined;
+      // Counted for this run only (since startedAt): a re-enrol resets the row but keeps its old events.
       const autoAnswers = await prisma.aiRepEvent.count({
-        where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, type: 'AUTO_REPLIED' },
+        where: {
+          tenantId: enrollment.tenantId,
+          enrollmentId: enrollment.id,
+          type: 'AUTO_REPLIED',
+          createdAt: { gte: enrollment.startedAt },
+        },
       });
       let reason = '';
       if (!result.answer || !result.confident) reason = `asked something the AI could not answer for sure: ${summary}`;
@@ -351,6 +364,29 @@ export function nextStepTime(settings: Settings, sentCount: number, now: Date): 
   return new Date(now.getTime() + Math.max(days, 0) * DAY);
 }
 
+/** A guard "not now" or "blocked" on a scheduled step. A chosen product is kept. */
+async function guardStop(
+  enrollment: Enrollment,
+  lead: EngineLead,
+  guard: Exclude<GuardResult, { ok: true }>,
+  now: Date,
+): Promise<EngineResult> {
+  const keep = { product: enrollment.product, productReason: enrollment.productReason };
+  if ('retryAt' in guard) {
+    await save(enrollment, { ...keep, nextActionAt: guard.retryAt });
+    return { outcome: 'retry_later', detail: guard.retryAt.toISOString() };
+  }
+  await logEvent(enrollment, 'SKIPPED', `AI Sales Rep skipped ${leadName(lead)}: ${guard.reason}`, {
+    metadata: { reason: guard.reason, block: guard.block },
+  });
+  if (guard.block === 'STOP') {
+    await stopEnrollment(enrollment, guard.reason, (guard.outcome as AiRepOutcome) ?? null, now);
+  } else {
+    await save(enrollment, { ...keep, status: 'PAUSED', stopReason: guard.reason });
+  }
+  return { outcome: 'blocked', detail: guard.reason };
+}
+
 async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   // 1. Load.
   const settings = await getSettings(enrollment.tenantId);
@@ -432,23 +468,11 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'completed' };
   }
 
-  // 7. Guard.
-  const guard = await check(guardSettings(settings), enrollment, lead, now);
-  if (!guard.ok) {
-    if ('retryAt' in guard) {
-      await save(enrollment, { nextActionAt: guard.retryAt });
-      return { outcome: 'retry_later', detail: guard.retryAt.toISOString() };
-    }
-    await logEvent(enrollment, 'SKIPPED', `AI Sales Rep skipped ${leadName(lead)}: ${guard.reason}`, {
-      metadata: { reason: guard.reason, block: guard.block },
-    });
-    if (guard.block === 'STOP') {
-      await stopEnrollment(enrollment, guard.reason, (guard.outcome as AiRepOutcome) ?? null, now);
-    } else {
-      await save(enrollment, { status: 'PAUSED', stopReason: guard.reason });
-    }
-    return { outcome: 'blocked', detail: guard.reason };
-  }
+  // 7. Guard. This first check only reads the tenant's daily limit (a used-up
+  // limit means "not now" before any model call) and does not count against it:
+  // the email may end up as a draft waiting for approval, or the write may fail.
+  const guard = await check({ ...guardSettings(settings), consumeTenantLimit: false }, enrollment, lead, now);
+  if (!guard.ok) return guardStop(enrollment, lead, guard, now);
 
   const knowledge = settings.knowledge as AiRepKnowledge;
 
@@ -486,6 +510,10 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'draft_ready' };
   }
 
+  // Right before sending: the guard again, this time counting the send against the tenant's daily limit.
+  const sendGuard = await check(guardSettings(settings), enrollment, lead, now);
+  if (!sendGuard.ok) return guardStop(enrollment, lead, sendGuard, now);
+
   const sent = await sendAsOwner(enrollment, lead, { subject: written.subject, bodyText: written.bodyText });
 
   // 11. After a send: save the new step first so a later failure can never re-send it.
@@ -514,6 +542,9 @@ async function recordFailure(enrollment: Enrollment, error: unknown, now: Date):
   const message = (error instanceof Error ? error.message : 'Unknown error').replace(/\s+/g, ' ').slice(0, MAX_ERROR_CHARS);
   const failures = (enrollment.failureCount ?? 0) + 1;
   const pause = failures >= MAX_FAILURES;
+  // Notify once, when this failure is the one that pauses the lead; a row already
+  // paused by errors (checked again for replies every few minutes) stays quiet.
+  const notify = pause && (failures === MAX_FAILURES || enrollment.status !== 'PAUSED');
   try {
     await save(enrollment, {
       product: enrollment.product,
@@ -530,7 +561,7 @@ async function recordFailure(enrollment: Enrollment, error: unknown, now: Date):
   } catch (logError) {
     logger.error('[AI Rep] could not log error event', { enrollmentId: enrollment.id, error: (logError as Error).message });
   }
-  if (pause) {
+  if (notify) {
     await notifyOwner(
       enrollment,
       'AI Sales Rep paused a lead',

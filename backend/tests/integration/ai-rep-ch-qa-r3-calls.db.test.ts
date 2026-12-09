@@ -229,7 +229,19 @@ d('CH QA round 3: call start answers of the platform', () => {
       const other = await addLead(w.tenantId);
       expect((await step(other, NOW)).outcome).toBe('call_started');
     });
-    it('every re-check is the same: after 40 answers in a row (3+ hours) the lead is still ACTIVE with 0 attempts. It never gives up on its own; only the platform settling it ends it (the platform bounds that to 10 minutes)', async () => {
+    it('round 4: a replayed unconfirmed start that gets 409 keeps its one row (still unconfirmed, same key) and never adds rows, however many re-checks', async () => {
+      const w = await world();
+      const stuck = await prisma.aiRepCall.create({ data: { tenantId: w.tenantId, enrollmentId: w.enrollment.id, leadId: w.lead.id, attempt: 1, idempotencyKey: `${w.enrollment.id}:attempt-1`, platformCallId: null, toNumber: '+14165551001', status: 'DIALING', startedAt: new Date(NOW.getTime() - 6 * MIN) } });
+      startReply = pending;
+      let at = NOW;
+      for (let i = 0; i < 12; i++) { await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(at.getTime() - MIN) } }); await step(w, at); at = new Date(at.getTime() + 31 * MIN); }
+      const all = await rows(w);
+      expect(all).toHaveLength(1);
+      expect(all[0].id).toBe(stuck.id);
+      expect((await enr(w)).callAttempts ?? 0).toBe(0);
+      for (const c of starts()) expect(JSON.parse(c[1].body).idempotencyKey).toBe(stuck.idempotencyKey);
+    });
+    it('every re-check is the same and leaves no CANCELLED row: after 40 answers in a row (3+ hours) the lead is still ACTIVE with 0 attempts. It never gives up on its own; only the platform settling it ends it (the platform bounds that to 10 minutes)', async () => {
       const w = await world();
       startReply = pending;
       let at = NOW;
@@ -240,7 +252,7 @@ d('CH QA round 3: call start answers of the platform', () => {
       }
       const all = await rows(w);
       expect((await enr(w)).callAttempts ?? 0).toBe(0);
-      expect(all.every((c: any) => c.status === 'CANCELLED' && c.resultHandledAt)).toBe(true);
+      expect(all).toHaveLength(0); // round 4: a re-check leaves no row behind
       expect(starts()).toHaveLength(40);
       startReply = () => ({ status: 200, body: { callId: 'plat-late', status: 'DIALING' } });
       expect((await step(w, at)).outcome).toBe('call_started'); // as soon as the platform lets it, it dials
@@ -298,16 +310,53 @@ d('CH QA round 3: call start answers of the platform', () => {
       expect((await conn(b.tenantId)).failureCount).toBe(0);
       expect((await conn(a.tenantId)).failureCount).toBe(connection.VOICE_MAX_FAILURES);
     });
-    it('CH-R3-NOTE-2 (observation): the owner is told at most once every 6 hours, shared with the outage notice: a second account problem within 6 hours of the first notice (even after reconnecting) is not announced again', async () => {
+    it('round 4: the account-problem notice has its own kind: it is not swallowed by an outage notice, and a reconnect resets it so a second problem is announced again', async () => {
       const a = await world();
+      await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: a.tenantId }, data: { pausedNotifiedAt: new Date(NOW.getTime() - MIN) } }); // an outage notice went out a minute ago
       startReply = problem;
       await step(a, NOW);
       expect(notifyMock).toHaveBeenCalledTimes(1);
-      await prov.connectNumber(a.tenantId, { accountSid: `AC${'e'.repeat(32)}`, authToken: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', phoneNumber: '+14165550102' });
-      await prisma.aiRepEnrollment.update({ where: { id: a.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
       await step(a, new Date(NOW.getTime() + 20 * MIN));
-      expect(notifyMock).toHaveBeenCalledTimes(1);
-      expect((await conn(a.tenantId)).lastError).toMatch(/^Twilio account problem/); // paused again, silently
+      expect(notifyMock).toHaveBeenCalledTimes(1); // once, without a reconnect
+      await prov.connectNumber(a.tenantId, { accountSid: `AC${'e'.repeat(32)}`, authToken: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', phoneNumber: '+14165550102' });
+      expect(await conn(a.tenantId)).toMatchObject({ failureCount: 0, lastError: null, pausedAt: null, accountNotifiedAt: null });
+      await prisma.aiRepEnrollment.update({ where: { id: a.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } });
+      await step(a, new Date(NOW.getTime() + 40 * MIN));
+      expect(notifyMock).toHaveBeenCalledTimes(2);
+      expect((await conn(a.tenantId)).lastError).toMatch(/^Twilio account problem/);
+    });
+    it('CH-R4-BUG-2 (low): after the health check resumed calling, the next pause reports the time of the new pause, not of the old one', async () => {
+      const b = await world();
+      startReply = () => plain(503, 'down');
+      for (let i = 0; i < 3; i++) { await prisma.aiRepEnrollment.update({ where: { id: b.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } }); await step(b, new Date(NOW.getTime() + i * 30 * MIN)); }
+      const first = (await prov.getProvisioningStatus(b.tenantId)).pause.since as Date;
+      expect(first).not.toBeNull();
+      await health.recoverVoiceConnections(new Date(NOW.getTime() + 5 * 60 * MIN), 50);
+      expect((await prov.getProvisioningStatus(b.tenantId)).pause.paused).toBe(false);
+      await new Promise((r) => setTimeout(r, 30));
+      for (let i = 0; i < 3; i++) { await prisma.aiRepEnrollment.update({ where: { id: b.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } }); await step(b, new Date(NOW.getTime() + (10 + i) * 60 * MIN)); }
+      const second = (await prov.getProvisioningStatus(b.tenantId)).pause;
+      expect(second.paused).toBe(true);
+      expect((second.since as Date).getTime()).toBeGreaterThan(first.getTime());
+    });
+    it('round 4: getProvisioningStatus tells an account problem from an ordinary outage, with the time it began, and neither once resumed', async () => {
+      const a = await world();
+      const b = await world();
+      startReply = problem;
+      await step(a, NOW);
+      let st = await prov.getProvisioningStatus(a.tenantId);
+      expect(st.pause).toMatchObject({ paused: true, kind: 'TWILIO_ACCOUNT_PROBLEM' });
+      expect(st.pause.since).not.toBeNull();
+      expect(String(st.pause.reason)).toMatch(/not active|suspended|closed/i);
+      expect((await prov.getProvisioningStatus(b.tenantId)).pause.paused).toBe(false);
+      startReply = () => plain(503, 'down');
+      for (let i = 0; i < 3; i++) { await prisma.aiRepEnrollment.update({ where: { id: b.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN) } }); await step(b, new Date(NOW.getTime() + i * 30 * MIN)); }
+      st = await prov.getProvisioningStatus(b.tenantId);
+      expect(st.pause).toMatchObject({ paused: true, kind: 'OUTAGE', reason: null });
+      await health.recoverVoiceConnections(new Date(NOW.getTime() + 5 * 60 * MIN), 50);
+      expect((await prov.getProvisioningStatus(b.tenantId)).pause.paused).toBe(false);
+      await prov.connectNumber(a.tenantId, { accountSid: `AC${'f'.repeat(32)}`, authToken: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', phoneNumber: '+14165550103' });
+      expect((await prov.getProvisioningStatus(a.tenantId)).pause.paused).toBe(false);
     });
   });
 
@@ -341,48 +390,57 @@ d('CH QA round 3: call start answers of the platform', () => {
 
   // ===========================================================================================================
   describe('400 about the destination', () => {
-    it('CH-R3-NOTE-1: the platform has no distinct code for a refused destination: a plain 400 {statusCode, message, error}. Of its three exact sentences (platform twilio-account-errors.ts) the first two are matched by words; the third (unreachable today) is not', async () => {
-      const sentences = [
-        "Twilio does not allow calling this destination from this account (check the account's geographic permissions).",
-        'This Twilio account can only call verified numbers (trial restriction); this number is not verified.',
-        'Twilio refused to call this number.', // the platform's own third sentence: no listed word in it
-      ];
-      const marked: boolean[] = [];
-      for (const s of sentences) {
+    it('round 4: no word matching is left: a 400 without a code is generic whatever it says (an attempt is used, nobody is marked, nothing pauses)', async () => {
+      for (const m of ["Twilio does not allow calling this destination from this account (check the account's geographic permissions).", 'This Twilio account can only call verified numbers (trial restriction); this number is not verified.', 'permission blocked unverified trial destination']) {
         const w = await world();
-        startReply = () => plain(400, s);
-        await step(w, NOW);
-        marked.push(Boolean((await enr(w)).phoneBad));
+        startReply = () => plain(400, m);
+        const r = await step(w, NOW);
+        expect(r.outcome).toBe('error');
+        expect((await enr(w)).phoneBad).toBeFalsy();
+        expect((await enr(w)).callAttempts).toBe(1);
+        expect((await conn(w.tenantId)).failureCount).toBe(0);
       }
-      expect(marked).toEqual([true, true, false]);
     });
-    it('the code DESTINATION_NOT_ALLOWED (to be added on the platform) is a bad number: that lead is skipped, nobody else is affected, the connection is untouched, whatever the message says', async () => {
+    it('INVALID_DESTINATION marks that number wrong; CALL_REJECTED is generic (an attempt, nobody marked)', async () => {
       const w = await world();
-      const w2 = await addLead(w.tenantId);
-      startReply = () => plain(400, 'This number cannot be called.', 'DESTINATION_NOT_ALLOWED');
-      const r = await step(w, NOW);
-      expect(r.detail).toBe('bad_destination');
-      expect((await enr(w)).phoneBad).toBe(true);
-      expect((await rows(w))[0]).toMatchObject({ status: 'CANCELLED', startUnconfirmed: false });
-      expect(await conn(w.tenantId)).toMatchObject({ failureCount: 0, lastError: null });
-      expect(notifyMock).not.toHaveBeenCalled();
-      startReply = () => ({ status: 200, body: { callId: 'plat-n', status: 'DIALING' } });
-      expect((await step(w2, NOW)).outcome).toBe('call_started');
-      expect((await enr(w2)).phoneBad).toBeFalsy();
-      // the next tick skips the step for the bad number (no second request)
-      const before = starts().length;
-      await step(w, new Date(NOW.getTime() + MIN));
-      expect(starts()).toHaveLength(before);
-    });
-    it('the coded answer does not depend on the words: a message with none of the listed words still counts, and the same words under another code do not', async () => {
-      const w = await world();
-      startReply = () => plain(400, 'Nope.', 'DESTINATION_NOT_ALLOWED');
-      await step(w, NOW);
+      startReply = () => plain(400, 'x', 'INVALID_DESTINATION');
+      expect((await step(w, NOW)).detail).toBe('bad_destination');
       expect((await enr(w)).phoneBad).toBe(true);
       const w2 = await world();
-      startReply = () => plain(400, 'destination permission blocked unverified trial', 'SOMETHING_ELSE');
-      await step(w2, NOW);
+      startReply = () => plain(400, 'x', 'CALL_REJECTED');
+      expect((await step(w2, NOW)).outcome).toBe('error');
       expect((await enr(w2)).phoneBad).toBeFalsy();
+      expect((await enr(w2)).callAttempts).toBe(1);
+    });
+    it('DESTINATION_NOT_ALLOWED: the number is blocked for calls only, the lead\'s other number is tried once, no attempt is used, the lead is not suppressed elsewhere', async () => {
+      const w = await world();
+      await prisma.lead.update({ where: { id: w.lead.id }, data: { mobileNo: '4165559876' } });
+      startReply = () => plain(400, 'x', 'DESTINATION_NOT_ALLOWED');
+      const r1 = await step(w, NOW);
+      expect(r1.detail).toBe('bad_destination');
+      expect((await enr(w)).phoneBad).toBeFalsy();
+      const first = JSON.parse(starts()[0][1].body).to;
+      startReply = () => ({ status: 200, body: { callId: 'plat-other-number', status: 'DIALING' } });
+      expect((await step(w, new Date(NOW.getTime() + MIN))).outcome).toBe('call_started');
+      const second = JSON.parse(starts()[1][1].body).to;
+      expect(second).not.toBe(first);
+      expect((await enr(w)).callAttempts ?? 0).toBe(0);
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: w.tenantId, channel: { not: 'PHONE' } } })).toBe(0);
+      // both numbers blocked: the lead's calls end as wrong number
+      const w2 = await world();
+      await prisma.lead.update({ where: { id: w2.lead.id }, data: { mobileNo: '4165559877' } });
+      startReply = () => plain(400, 'x', 'DESTINATION_NOT_ALLOWED');
+      await step(w2, NOW);
+      await step(w2, new Date(NOW.getTime() + MIN));
+      expect((await enr(w2)).phoneBad).toBe(true);
+    });
+    it('CH-R4-BUG-1 (low): after the owner fixes the cause (account upgraded, permission granted) and connects the number again, a number blocked for DESTINATION_NOT_ALLOWED stays blocked for ever', async () => {
+      const w = await world();
+      startReply = () => plain(400, 'x', 'DESTINATION_NOT_ALLOWED');
+      await step(w, NOW);
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: w.tenantId, source: 'destination-not-allowed' } })).toBe(1);
+      await prov.connectNumber(w.tenantId, { accountSid: `AC${'9'.repeat(32)}`, authToken: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', phoneNumber: '+14165550104' });
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: w.tenantId, source: 'destination-not-allowed' } })).toBe(0);
     });
     it('other 400s of the platform are not about the number: no lead is marked and nothing pauses the business (they use up an attempt)', async () => {
       for (const m of ['No active phone number is available for this agent.', 'The caller number does not belong to this organization.', "The 'To' number is not a valid phone number."]) {

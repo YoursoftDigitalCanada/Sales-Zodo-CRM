@@ -164,8 +164,11 @@ export async function writeStepEmail(
   settings: WriterSettings,
 ): Promise<StepEmail> {
   const { knowledge } = settings;
-  let product = enrollment.product || '';
-  let productReason = enrollment.productReason || '';
+  // A stored product counts only while it is still in the knowledge (the admin may
+  // have renamed or removed it since enrolment); otherwise choose again.
+  const known = (knowledge.products || []).some((p) => p.name === enrollment.product);
+  let product = known ? (enrollment.product as string) : '';
+  let productReason = known ? enrollment.productReason || '' : '';
   if (!product) {
     const chosen = await chooseProduct(enrollment.tenantId, knowledge, lead);
     product = chosen.product;

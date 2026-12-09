@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowUpRight,
-  BarChart3,
   Bot,
   CheckCircle2,
   Crown,
@@ -12,7 +11,6 @@ import {
   PlugZap,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -60,17 +58,17 @@ const planCopy = {
   },
   standard: {
     label: "Standard Plan",
-    badge: "Manual messaging",
+    badge: "Available",
     color: "bg-info/10 text-info border-info/10",
     headline: "Connect one WhatsApp number.",
-    description: "Perfect for sales teams that want provider-owned WhatsApp messaging inside CRM without automations.",
+    description: "Connect your own WhatsApp Business number through Twilio. Your team replies from a lead's page, and the AI Sales Rep can use the same number.",
   },
   premium: {
     label: "Premium Plan",
-    badge: "Automation ready",
+    badge: "Available",
     color: "bg-primary/10 text-primary border-primary/10",
-    headline: "Run WhatsApp at full scale.",
-    description: "Premium unlocks multiple numbers, team assignment, analytics, and automation-ready messaging workflows.",
+    headline: "Connect one WhatsApp number.",
+    description: "Each account connects one WhatsApp number. Your team replies from a lead's page, and the AI Sales Rep can use the same number.",
   },
 };
 
@@ -93,22 +91,22 @@ export default function WhatsAppIntegrationPage() {
         icon: PlugZap,
       },
       {
-        label: "Messaging mode",
-        value: access.manualMessagingOnly ? "Manual only" : "Manual + automation",
+        label: "WhatsApp status",
+        value: connections.length === 0 ? "Not connected" : connections[0].status === "paused" ? "Paused" : "Connected",
+        icon: ShieldCheck,
+      },
+      {
+        label: "Who can send",
+        value: "Your team and the AI Sales Rep",
         icon: MessageSquare,
       },
       {
-        label: "Team assignment",
-        value: access.teamAssignment ? "Enabled" : "Premium only",
-        icon: Users,
-      },
-      {
-        label: "Analytics",
-        value: access.analytics ? "Enabled" : "Premium only",
-        icon: BarChart3,
+        label: "Provider",
+        value: "Twilio",
+        icon: Bot,
       },
     ],
-    [access, connections.length],
+    [access, connections],
   );
 
   const handleConnect = () => {
@@ -236,7 +234,7 @@ export default function WhatsAppIntegrationPage() {
                     Choose your WhatsApp provider
                   </h2>
                 </div>
-                <p className="text-sm text-muted-foreground">Upgrade anytime to unlock more numbers and automation.</p>
+                <p className="text-sm text-muted-foreground">One WhatsApp number per account. To use a different number, disconnect the current one first.</p>
               </div>
 
               <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -313,13 +311,13 @@ export default function WhatsAppIntegrationPage() {
                 <div className="rounded-2xl border border-border bg-background p-4">
                   <p className="text-sm font-medium text-foreground">Standard</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    One WhatsApp number and manual messaging from CRM records.
+                    One WhatsApp number. Your team replies from a lead's page, and the AI Sales Rep can use the number.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-border bg-background p-4">
                   <p className="text-sm font-medium text-foreground">Premium</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Multiple numbers, automation support, team assignment, and analytics.
+                    The same: one WhatsApp number per account.
                   </p>
                 </div>
               </div>
@@ -333,9 +331,9 @@ export default function WhatsAppIntegrationPage() {
                 </div>
               ) : limitReached ? (
                 <div className="mt-5 rounded-2xl border border-warning/10 bg-warning/10 p-4">
-                  <p className="font-medium text-warning">Connection cap reached</p>
+                  <p className="font-medium text-warning">One number per account</p>
                   <p className="mt-1 text-sm text-warning">
-                    Disconnect an existing number or upgrade your plan for more capacity.
+                    This account already has a WhatsApp number. Connecting another would replace it, so disconnect the current number first (you are asked to confirm).
                   </p>
                 </div>
               ) : (
@@ -361,7 +359,7 @@ export default function WhatsAppIntegrationPage() {
               </div>
               <p className="text-sm text-muted-foreground">
                 {connections.length > 0
-                  ? `${connections.length} connected number${connections.length === 1 ? "" : "s"}`
+                  ? "1 connected number (one per account)"
                   : "No active provider connection yet"}
               </p>
             </div>

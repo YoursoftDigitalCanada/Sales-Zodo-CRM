@@ -3,6 +3,7 @@
 // API address with a whole-response timeout; the token is only ever sent as the basic-auth password and is never
 // logged. The existing sms.service.ts (notifications, proposals) is not touched.
 
+import { cleanProviderText } from '../ai-rep.text';
 import crypto from 'crypto';
 
 export const TWILIO_API_BASE = 'https://api.twilio.com/2010-04-01';
@@ -139,7 +140,7 @@ async function request(creds: TwilioCreds, method: 'GET' | 'POST', path: string,
   if (res.status >= 200 && res.status < 300) return { status: res.status, body };
   const code = typeof body.code === 'number' ? body.code : undefined;
   const { kind, definite } = classifyTwilioError(code, res.status);
-  const message = typeof body.message === 'string' ? body.message.slice(0, 300) : `Twilio answered ${res.status}`;
+  const message = typeof body.message === 'string' && body.message.trim() ? cleanProviderText(body.message, 300, [creds.authToken, creds.accountSid]) : `Twilio answered ${res.status}`;
   throw new TwilioError(message, kind, code, res.status, definite);
 }
 

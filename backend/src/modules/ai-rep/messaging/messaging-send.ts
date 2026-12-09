@@ -13,7 +13,7 @@ import { prisma } from '../../../config/database';
 import { logger } from '../../../common/utils/logger';
 import { recordUsage } from '../../ai-agent/agent-limits';
 import { assertLease } from '../ai-rep.lease';
-import { checkMessage, lastInboundAt, MessageGuardLead, MessageGuardResult, MessageGuardSettings, MessagePurpose, planMessagesToday } from '../ai-rep.message-guard';
+import { checkMessage, lastInboundAt, manualCapPerLead, MAX_TESTS_PER_HOUR, MessageGuardLead, MessageGuardResult, MessageGuardSettings, MessagePurpose, planMessagesToday } from '../ai-rep.message-guard';
 import { nextWindowStart } from '../ai-rep.guard';
 import { getMessagingCreds, messagingWebhookUrls, MessagingChannel, recordMessagingSuccess } from './messaging-connection';
 import { handleAccountError, mapProviderStatus, numberIsBad, suppressNumber } from './messaging-health';
@@ -65,7 +65,7 @@ const toGuardOutcome = (g: Exclude<MessageGuardResult, { ok: true }>): SendResul
   return { status: 'block', reason: g.reason, outcome: g.outcome };
 };
 
-const countsAgainstTenant = (purpose: MessagePurpose) => purpose === 'PLAN' || purpose === 'ANSWER';
+const countsAgainstTenant = (purpose: MessagePurpose) => purpose === 'PLAN' || purpose === 'ANSWER' || purpose === 'MANUAL';
 
 async function releaseSlot(tenantId: string, purpose: MessagePurpose): Promise<void> {
   if (!countsAgainstTenant(purpose)) return;
@@ -161,6 +161,27 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
       await prisma.aiRepMessage.deleteMany({ where: { id: row.id, tenantId, status: 'ATTEMPTING', providerSid: null } });
       await releaseSlot(tenantId, purpose);
       return { status: 'not_now', retryAt: nextWindowStart({ sendDays: p.settings.sendDays, quietStart: p.settings.messageStart }, guard.timeZone, now) };
+    }
+  }
+
+  // A person's own messages: the same rule with their own hard cap (the pre-check in the guard can be passed by two at once).
+  if (purpose === 'MANUAL' && p.lead) {
+    const used = await planMessagesToday(tenantId, p.lead.id, guard.timeZone, now, 'MANUAL');
+    const cap = manualCapPerLead(p.settings);
+    if (used > cap) {
+      await prisma.aiRepMessage.deleteMany({ where: { id: row.id, tenantId, status: 'ATTEMPTING', providerSid: null } });
+      await releaseSlot(tenantId, purpose);
+      return { status: 'skip', reason: `The limit of ${cap} messages a day to one lead has been reached. Try again tomorrow.` };
+    }
+  }
+
+  // Test messages: at most 5 an hour per tenant. The attempt row is already written, so this count includes it and
+  // every attempt made at the same moment: ten at once can all withdraw, but never more than five can send.
+  if (purpose === 'TEST') {
+    const used = await prisma.aiRepMessage.count({ where: { tenantId, kind: 'TEST', createdAt: { gte: new Date(now.getTime() - 60 * MINUTE) } } });
+    if (used > MAX_TESTS_PER_HOUR) {
+      await prisma.aiRepMessage.deleteMany({ where: { id: row.id, tenantId, status: 'ATTEMPTING', providerSid: null } });
+      return { status: 'block', reason: `At most ${MAX_TESTS_PER_HOUR} test messages an hour. Try again later.` };
     }
   }
 

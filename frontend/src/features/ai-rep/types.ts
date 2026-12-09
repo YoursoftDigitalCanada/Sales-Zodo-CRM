@@ -262,6 +262,8 @@ export interface LeadChannelState {
   optedOut: boolean;
   blockedByUser: boolean;
   wrongNumber: boolean;
+  /** The lead has written on this channel at least once (a person may then reply without a recorded consent). */
+  repliedBefore?: boolean;
   windowOpen?: boolean;
   windowOpensUntil?: string | null;
 }
@@ -289,6 +291,8 @@ export interface ConversationItem {
   purpose?: string | null;
   errorCode?: string | null;
   durationSeconds?: number | null;
+  /** An email of another mailbox: shown without subject or body. */
+  restricted?: boolean;
 }
 
 export interface ConversationPage {

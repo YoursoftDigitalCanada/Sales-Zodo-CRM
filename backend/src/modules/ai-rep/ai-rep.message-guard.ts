@@ -17,6 +17,15 @@ const RETRY_DISABLED_MINUTES = 15;
 const RETRY_PAUSED_CHANNEL_MINUTES = 15;
 export const SMS_MAX_CHARS = 300;
 export const WHATSAPP_MAX_CHARS = 600;
+/** Test messages an admin may send an hour (per tenant). */
+export const MAX_TESTS_PER_HOUR = 5;
+/** A person's own messages: a hard cap per lead per day, separate from the AI's per-lead limit. */
+export const MANUAL_PER_LEAD_DAILY_CAP = 30;
+const MANUAL_PER_LEAD_DAILY_FLOOR = 10;
+
+/** The most manual messages one lead may get in a day: 30, or less for a tenant that keeps the AI on a tight limit (never under 10). */
+export const manualCapPerLead = (settings: Pick<MessageGuardSettings, 'maxMessagesPerLeadPerDay'>): number =>
+  Math.min(MANUAL_PER_LEAD_DAILY_CAP, Math.max(MANUAL_PER_LEAD_DAILY_FLOOR, settings.maxMessagesPerLeadPerDay * 5));
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 /** PLAN: a step of the plan. ANSWER: the AI answers a lead's message. MANUAL: a person types a reply. */
@@ -201,8 +210,16 @@ export async function checkMessage(
     }
   }
 
-  // 11. Per-tenant daily maximum for both channels, counted only when a message is about to go.
-  if (purpose === 'PLAN' || purpose === 'ANSWER') {
+  // 10b. A person's own messages do not count against the AI's per-lead limit but have a hard cap of their own.
+  if (purpose === 'MANUAL' && lead) {
+    const cap = manualCapPerLead(settings);
+    if ((await planMessagesToday(tenantId, lead.id, timeZone, now, 'MANUAL')) >= cap) {
+      return { ok: false, skip: true, reason: `The limit of ${cap} messages a day to one lead has been reached. Try again tomorrow.` };
+    }
+  }
+
+  // 11. Per-tenant daily maximum for both channels (AI and manual messages), counted only when a message is about to go.
+  if (purpose === 'PLAN' || purpose === 'ANSWER' || purpose === 'MANUAL') {
     const scope = `ai-rep:${tenantId}`;
     if (settings.consumeTenantLimit === false) {
       if ((await readUsage('messages', scope)) >= settings.maxMessagesPerDay) {
@@ -222,14 +239,14 @@ export async function checkMessage(
   return { ok: true, to, timeZone };
 }
 
-/** Outbound plan messages to this lead since the lead's local midnight (a refused send does not count). */
-export async function planMessagesToday(tenantId: string, leadId: string, timeZone: string, now: Date): Promise<number> {
+/** Outbound messages of one kind (plan messages by default) to this lead since the lead's local midnight (a refused send does not count). */
+export async function planMessagesToday(tenantId: string, leadId: string, timeZone: string, now: Date, kind: 'PLAN' | 'MANUAL' = 'PLAN'): Promise<number> {
   return prisma.aiRepMessage.count({
     where: {
       tenantId,
       leadId,
       direction: 'OUTBOUND',
-      kind: 'PLAN',
+      kind,
       status: { not: 'FAILED' },
       createdAt: { gte: startOfLocalDayIn(now, timeZone) },
     },

@@ -9,6 +9,7 @@ import { decryptSecret, encryptSecret } from '../../../common/utils/secret-crypt
 import { agentConfig } from '../../ai-agent/agent-config';
 import { NOTICE_MIN_GAP_MS } from '../voice/voice-connection';
 import { toE164 } from '../voice/phone';
+import { cleanProviderText } from '../ai-rep.text';
 import { TwilioCreds } from './twilio-messaging';
 
 export type MessagingChannel = 'SMS' | 'WHATSAPP';
@@ -61,7 +62,7 @@ export async function getMessagingStatus(tenantId: string) {
     messagingServiceSid: row.messagingServiceSid,
     sms: { paused: row.smsFailureCount >= MESSAGING_MAX_FAILURES, failureCount: row.smsFailureCount },
     whatsapp: { paused: row.whatsappFailureCount >= MESSAGING_MAX_FAILURES, failureCount: row.whatsappFailureCount },
-    lastError: row.lastError,
+    lastError: row.lastError ? cleanProviderText(row.lastError, 300) : null,
     lastOkAt: row.lastOkAt,
     webhookUrls: urls,
   };
@@ -86,9 +87,12 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
   const smsFrom = cleanNumber(input.smsFrom, 'smsFrom');
   const whatsappFrom = cleanNumber(input.whatsappFrom, 'whatsappFrom');
   const authToken = input.authToken?.trim();
+  // Removing the account id removes the token stored with it (a token is only usable with its id): the connection
+  // then uses the server's own account, and the status says so.
+  const clearToken = input.accountSid !== undefined && !accountSid && !authToken && Boolean(existing?.authTokenEncrypted);
 
   const effectiveSid = accountSid === undefined ? existing?.accountSid ?? null : accountSid;
-  const hasToken = Boolean(authToken) || Boolean(existing?.authTokenEncrypted);
+  const hasToken = Boolean(authToken) || (Boolean(existing?.authTokenEncrypted) && !clearToken);
   if (effectiveSid && !hasToken) throw new BadRequestError('authToken: needed together with the account id');
   if (!effectiveSid && authToken) throw new BadRequestError('accountSid: needed together with the auth token');
   const finalSms = smsFrom === undefined ? existing?.smsFrom ?? null : smsFrom;
@@ -96,10 +100,10 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
   const finalWhatsapp = whatsappFrom === undefined ? existing?.whatsappFrom ?? null : whatsappFrom;
   if (!existing && !finalSms && !finalService && !finalWhatsapp) throw new BadRequestError('Give at least one sender: an SMS number, a messaging service or a WhatsApp number.');
 
-  const credentialsChanged = Boolean(authToken) || (accountSid !== undefined && accountSid !== existing?.accountSid);
+  const credentialsChanged = Boolean(authToken) || clearToken || (accountSid !== undefined && accountSid !== existing?.accountSid);
   const data = {
     ...(accountSid !== undefined ? { accountSid } : {}),
-    ...(authToken ? { authTokenEncrypted: encryptSecret(authToken) } : {}),
+    ...(authToken ? { authTokenEncrypted: encryptSecret(authToken) } : clearToken ? { authTokenEncrypted: null } : {}),
     ...(smsFrom !== undefined ? { smsFrom } : {}),
     ...(whatsappFrom !== undefined ? { whatsappFrom } : {}),
     ...(service !== undefined ? { messagingServiceSid: service } : {}),
@@ -181,7 +185,7 @@ export async function recordMessagingSuccess(tenantId: string, channel: Messagin
 export async function recordMessagingFailure(tenantId: string, channel: MessagingChannel, message: string): Promise<number> {
   const updated = await prisma.aiRepMessagingConnection.updateMany({
     where: { tenantId },
-    data: { [failureField(channel)]: { increment: 1 }, lastError: message.replace(/\s+/g, ' ').slice(0, 300) },
+    data: { [failureField(channel)]: { increment: 1 }, lastError: cleanProviderText(message, 300) },
   });
   if (!updated.count) return 0;
   const row = await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId } });

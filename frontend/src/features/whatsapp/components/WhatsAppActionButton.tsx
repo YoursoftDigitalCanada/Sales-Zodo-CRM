@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentProps } from "react";
+import { useId, useMemo, useState, type ComponentProps, type KeyboardEvent } from "react";
 import { MessageCircle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,8 @@ export function WhatsAppActionButton({
   size = "sm",
 }: WhatsAppActionButtonProps) {
   const [open, setOpen] = useState(false);
+  const [hintOpen, setHintOpen] = useState(false);
+  const hintId = useId();
   const { access, primaryConnection } = useWhatsAppIntegration();
 
   const disabledReason = useMemo(() => {
@@ -59,6 +61,8 @@ export function WhatsAppActionButton({
       onClick={() => setOpen(true)}
       className={cn(
         "gap-1.5 rounded-lg border-border text-xs font-medium text-foreground hover:bg-background",
+        // A disabled button swallows taps and cannot take focus: the wrapper around it carries the explanation.
+        disabledReason && "pointer-events-none",
         !disabledReason && "hover:border-success/40 hover:text-brand-active",
         className,
       )}
@@ -71,14 +75,43 @@ export function WhatsAppActionButton({
   return (
     <>
       {disabledReason ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex">{button}</span>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs text-xs">
+        <span className="relative inline-flex">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span
+                role="group"
+                tabIndex={0}
+                aria-label={`${label}: not available. ${disabledReason}`}
+                aria-describedby={hintId}
+                aria-expanded={hintOpen}
+                className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-active/40"
+                onClick={() => setHintOpen((v) => !v)}
+                onBlur={() => setHintOpen(false)}
+                onKeyDown={(e: KeyboardEvent) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setHintOpen((v) => !v);
+                  } else if (e.key === "Escape") {
+                    setHintOpen(false);
+                  }
+                }}
+              >
+                {button}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs text-xs">
+              {disabledReason}
+            </TooltipContent>
+          </Tooltip>
+          <span
+            id={hintId}
+            role="note"
+            hidden={!hintOpen}
+            className="absolute right-0 top-full z-20 mt-1 w-64 rounded-md border border-border bg-popover p-2 text-xs text-popover-foreground shadow-md"
+          >
             {disabledReason}
-          </TooltipContent>
-        </Tooltip>
+          </span>
+        </span>
       ) : (
         button
       )}

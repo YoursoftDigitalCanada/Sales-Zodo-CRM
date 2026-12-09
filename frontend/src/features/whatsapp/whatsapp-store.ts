@@ -40,13 +40,15 @@ export const WHATSAPP_PLAN_ACCESS: Record<PlanKey, WhatsAppPlanAccess> = {
     teamAssignment: false,
     analytics: false,
   },
+  // The server keeps one messaging account and one WhatsApp number per workspace, on every plan. There is no team
+  // assignment or analytics feature for WhatsApp, so none is claimed.
   premium: {
     enabled: true,
-    maxNumbers: 5,
+    maxNumbers: 1,
     manualMessagingOnly: false,
     automation: true,
-    teamAssignment: true,
-    analytics: true,
+    teamAssignment: false,
+    analytics: false,
   },
 };
 
@@ -116,4 +118,9 @@ export function connectionsFromSummary(summary: {
       descriptor: summary.whatsappPaused ? "Paused after repeated provider errors" : "Twilio WhatsApp sender",
     },
   ];
+}
+
+/** The number a message goes to: the same choice as the server (mobile number first, else the phone number). */
+export function leadMessagingNumber(lead: { mobileNo?: string | null; phone?: string | null }): string | null {
+  return lead.mobileNo?.trim() || lead.phone?.trim() || null;
 }

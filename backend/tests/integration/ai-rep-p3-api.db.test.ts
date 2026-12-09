@@ -240,10 +240,10 @@ d('messaging API (M6)', () => {
       await expect(send(s, { channel: 'WHATSAPP' })).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/24-hour/) });
       expect(posts).toHaveLength(0);
     });
-    it('over-long, empty and markup-only text is refused', async () => {
+    it('over-long and empty text is refused; what a person types is sent as typed, markup characters included (M6-BUG-1)', async () => {
       const s = await seed();
       await expect(send(s, { text: 'x'.repeat(301) })).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/300/) });
-      await expect(send(s, { text: '  **  ' })).rejects.toMatchObject({ statusCode: 400 });
+      await expect(send(s, { text: '  \u0000 \n ' })).rejects.toMatchObject({ statusCode: 400 });
       expect(posts).toHaveLength(0);
     });
     it('a channel that is switched off does not send, even for a person', async () => {

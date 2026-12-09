@@ -14,6 +14,7 @@ import {
   recordMessagingFailure,
 } from './messaging-connection';
 import { notifyTenantAdmins } from './messaging-notify';
+import { cleanProviderText } from '../ai-rep.text';
 
 const MINUTE = 60_000;
 export const HEALTH_CHECK_EVERY_MS = 15 * MINUTE;
@@ -39,7 +40,7 @@ export async function handleAccountError(tenantId: string, channel: MessagingCha
   if (failures === MESSAGING_MAX_FAILURES && (await claimMessagingNotice(tenantId, channel, 'paused', now))) {
     await notifyTenantAdmins(tenantId, {
       title: `${label(channel)} messages paused`,
-      message: `${label(channel)} failed ${failures} times in a row because of a problem with the messaging account or its set-up, so ${label(channel)} messages are paused for now. Other channels continue. The CRM checks the account every 15 minutes and resumes by itself when it answers. Last error: ${message.slice(0, 200)}`,
+      message: `${label(channel)} failed ${failures} times in a row because of a problem with the messaging account or its set-up, so ${label(channel)} messages are paused for now. Other channels continue. The CRM checks the account every 15 minutes and resumes by itself when it answers. Last error: ${cleanProviderText(message, 200)}`,
       type: 'WARNING',
     });
   }

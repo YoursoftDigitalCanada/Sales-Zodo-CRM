@@ -227,9 +227,20 @@ d('messaging guard and channel choice (M4)', () => {
       expect(await guard(s, settings, waTemplate)).toMatchObject({ ok: true }); // 2
       expect(await guard(s, settings, { channel: 'SMS', purpose: 'ANSWER', body: 'a' })).toMatchObject({ ok: false, retryAt: expect.any(Date) }); // full
       expect(await guard(s, { ...settings, consumeTenantLimit: false }, smsPlan)).toMatchObject({ ok: false, retryAt: expect.any(Date) });
-      // a person's reply is not held by it
+      // a person's own message counts toward the tenant maximum too (fix round 1, M6-BUG-4): it is refused once the day is full
       await prisma.aiRepMessage.create({ data: { tenantId: s.tenantId, leadId: s.lead.id, channel: 'SMS', direction: 'INBOUND', sentBy: 'LEAD', body: 'hi', providerSid: `SM${randomUUID().replace(/-/g, '')}`, status: 'RECEIVED', fromNumber: s.leadPhone, toNumber: s.smsFrom } });
-      expect(await guard(s, settings, { channel: 'SMS', purpose: 'MANUAL', body: 'by a person' })).toMatchObject({ ok: true });
+      expect(await guard(s, settings, { channel: 'SMS', purpose: 'MANUAL', body: 'by a person' })).toMatchObject({ ok: false, retryAt: expect.any(Date) });
+    });
+    it('a person\'s manual messages have their own per-lead daily cap and do not use the AI\'s per-lead limit', async () => {
+      const s = await seed();
+      const settings = baseSettings({ maxMessagesPerLeadPerDay: 1, maxMessagesPerDay: 1000 });
+      await prisma.aiRepMessage.create({ data: { tenantId: s.tenantId, leadId: s.lead.id, channel: 'SMS', direction: 'INBOUND', sentBy: 'LEAD', body: 'hi', providerSid: `SM${randomUUID().replace(/-/g, '')}`, status: 'RECEIVED', fromNumber: s.leadPhone, toNumber: s.smsFrom } });
+      // 9 manual messages today do not stop the AI's own plan message (limit 1, none of its own sent yet)
+      for (let i = 0; i < 9; i++) await prisma.aiRepMessage.create({ data: { tenantId: s.tenantId, leadId: s.lead.id, channel: 'SMS', direction: 'OUTBOUND', sentBy: 'USER', kind: 'MANUAL', body: `m${i}`, status: 'SENT', fromNumber: s.smsFrom, toNumber: s.leadPhone } });
+      expect(await guard(s, settings, { channel: 'SMS', purpose: 'MANUAL', body: 'tenth' })).toMatchObject({ ok: true });
+      await prisma.aiRepMessage.create({ data: { tenantId: s.tenantId, leadId: s.lead.id, channel: 'SMS', direction: 'OUTBOUND', sentBy: 'USER', kind: 'MANUAL', body: 'm9', status: 'SENT', fromNumber: s.smsFrom, toNumber: s.leadPhone } });
+      const refused = await guard(s, settings, { channel: 'SMS', purpose: 'MANUAL', body: 'eleventh' });
+      expect(refused).toMatchObject({ ok: false, skip: true, reason: expect.stringMatching(/10 messages a day/) });
     });
   });
 

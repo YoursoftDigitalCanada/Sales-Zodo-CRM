@@ -82,7 +82,8 @@ export function MessagingSettings({ settings, readOnly }: { settings: AiRepSetti
     flip("requireMessagingConsent", on);
   };
 
-  const hoursOk = draft.messageStart < draft.messageEnd;
+  const timesSet = Boolean(draft.messageStart) && Boolean(draft.messageEnd);
+  const hoursOk = timesSet && draft.messageStart < draft.messageEnd;
   const leadCapOk = Number.isInteger(draft.maxMessagesPerLeadPerDay) && draft.maxMessagesPerLeadPerDay >= 1 && draft.maxMessagesPerLeadPerDay <= 10;
   const dayCapOk = Number.isInteger(draft.maxMessagesPerDay) && draft.maxMessagesPerDay >= 1 && draft.maxMessagesPerDay <= 5000;
   const canSave = !readOnly && hoursOk && leadCapOk && dayCapOk && !save.isPending;
@@ -201,11 +202,11 @@ export function MessagingSettings({ settings, readOnly }: { settings: AiRepSetti
 
         <fieldset className="ai-rep-form" disabled={readOnly}>
           <div className="ai-rep-grid">
-            <Field label="Messaging starts" hint="Lead's local time">
-              <input type="time" value={draft.messageStart} onChange={(e) => setDraft({ ...draft, messageStart: e.target.value })} />
+            <Field label="Messaging starts" hint={draft.messageStart ? "Lead's local time" : "Enter a time"}>
+              <input type="time" value={draft.messageStart} onChange={(e) => setDraft({ ...draft, messageStart: e.target.value })} aria-invalid={!draft.messageStart} />
             </Field>
-            <Field label="Messaging ends" hint={hoursOk ? "Replies are sent every day within these hours; planned steps only on the send days" : "Must be later than the start"}>
-              <input type="time" value={draft.messageEnd} onChange={(e) => setDraft({ ...draft, messageEnd: e.target.value })} aria-invalid={!hoursOk} />
+            <Field label="Messaging ends" hint={!draft.messageEnd ? "Enter a time" : hoursOk ? "Replies are sent every day within these hours; planned steps only on the send days" : draft.messageStart ? "Must be later than the start" : "Enter the start time first"}>
+              <input type="time" value={draft.messageEnd} onChange={(e) => setDraft({ ...draft, messageEnd: e.target.value })} aria-invalid={!draft.messageEnd || !hoursOk} />
             </Field>
           </div>
           <div className="ai-rep-grid">
@@ -244,10 +245,12 @@ function TemplatesSection({ query, onChanged }: { query: ReturnType<typeof useQu
   const sidOk = SID.test(contentSid.trim());
   const varsOk = !preview.trim() || used === variables.length;
   const langOk = /^[a-z]{2,3}([_-][A-Za-z]{2})?$/.test(language.trim());
-  const canAdd = sidOk && name.trim().length > 0 && varsOk && langOk;
+  const cleanName = name.replace(/\s+/g, " ").trim();
+  const nameOk = cleanName.length > 0 && cleanName.length <= 80;
+  const canAdd = sidOk && nameOk && varsOk && langOk;
 
   const create = useAiRepAction(
-    () => aiRepApi.createTemplate({ purpose, name: name.trim(), contentSid: contentSid.trim(), language: language.trim(), variables, preview: preview.trim() || null }),
+    () => aiRepApi.createTemplate({ purpose, name: cleanName, contentSid: contentSid.trim(), language: language.trim(), variables, preview: preview.trim() || null }),
     "Template added",
   );
   const toggle = useAiRepAction((t: WhatsAppTemplate) => aiRepApi.updateTemplate(t.id, { active: !t.active }), "Template updated");
@@ -281,7 +284,7 @@ function TemplatesSection({ query, onChanged }: { query: ReturnType<typeof useQu
         <div className="ai-rep-form">
           <div className="ai-rep-grid">
             <Field label="What it is for"><Select value={purpose} options={PURPOSES} label="Template purpose" block onChange={(v: string) => setPurpose(v as AiRepTemplatePurpose)} /></Field>
-            <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} placeholder="intro_v1" autoComplete="off" /></Field>
+            <Field label="Name" hint={cleanName.length > 80 ? `At most 80 characters (this is ${cleanName.length})` : undefined}><input value={name} onChange={(e) => setName(e.target.value)} placeholder="intro_v1" autoComplete="off" aria-invalid={cleanName.length > 80} /></Field>
           </div>
           <div className="ai-rep-grid">
             <Field label="Content SID" hint={contentSid && !sidOk ? "Starts with HX and has 34 characters" : "From your Twilio account"}>

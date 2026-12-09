@@ -25,7 +25,7 @@ const whoText = (item: ConversationItem) => {
 };
 
 /** Why a person cannot write on this channel right now, or null when they can. */
-function cannotWrite(channel: MessagingChannel, state: LeadChannelState, hasNumber: boolean, doNotContact: boolean): string | null {
+function cannotWrite(channel: MessagingChannel, state: LeadChannelState, hasNumber: boolean, doNotContact: boolean, requireConsent = false): string | null {
   const name = channelName(channel);
   if (!hasNumber) return "This lead has no phone number.";
   if (doNotContact) return "This lead is marked do not contact.";
@@ -35,6 +35,8 @@ function cannotWrite(channel: MessagingChannel, state: LeadChannelState, hasNumb
   if (state.optedOut) return `The lead replied STOP on ${name}.`;
   if (state.blockedByUser) return `${name} is blocked for this lead.`;
   if (state.wrongNumber) return `The number was reported as not valid on ${name}.`;
+  // The server's rule for a person's reply: a recorded consent, or the lead has written on this channel first.
+  if (requireConsent && !state.consent.given && !state.repliedBefore) return `No ${name} consent is recorded for this lead. Record it above, or wait until the lead writes to you.`;
   if (channel === "WHATSAPP" && !state.windowOpen) return "WhatsApp only allows free text within 24 hours of the lead's last message. Use an approved template (the plan sends one) or SMS.";
   return null;
 }
@@ -45,7 +47,18 @@ export function LeadMessagesCard({ leadId, canEdit }: { leadId: string; canEdit:
   const summary = useQuery({ queryKey: [...aiRepKeys.all, "messaging-summary"], queryFn: () => aiRepApi.messagingSummary(), enabled: canView, retry: false, staleTime: 60_000 });
   const connected = canView && summary.data?.connected === true;
   if (!canView || summary.isLoading) return null;
-  if (summary.isError) return null; // the lead page works without it; the settings screen shows the real error
+  // The lead page works without it, but a failed check must not look like "not connected": say so, and let the user retry.
+  if (summary.isError) {
+    return (
+      <Card d={280}>
+        <div className="wtp-pad">
+          <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void summary.refetch()}>Try again</button>}>
+            Could not check WhatsApp and SMS. {errorText(summary.error)}
+          </TplAlert>
+        </div>
+      </Card>
+    );
+  }
   if (!connected) return null;
   return <Inner leadId={leadId} canEdit={canEdit} />;
 }
@@ -91,7 +104,7 @@ function Inner({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
   const [sending, setSending] = useState(false);
   const s = state.data;
   const channelState = s ? (channel === "SMS" ? s.sms : s.whatsapp) : null;
-  const blockReason = s && channelState ? cannotWrite(channel, channelState, s.hasNumber, s.doNotContact) : null;
+  const blockReason = s && channelState ? cannotWrite(channel, channelState, s.hasNumber, s.doNotContact, s.requireConsent) : null;
   const tooLong = text.trim().length > LIMIT[channel];
   const canSend = canEdit && Boolean(text.trim()) && !tooLong && !blockReason && !sending;
   const send = async () => {
@@ -153,6 +166,7 @@ function Inner({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
                 <div>
                   <strong>{channelName(item.channel)} · {whoText(item)}{item.title ? `: ${item.title}` : ""}</strong>
                   {item.text ? <p className="ai-rep-convo-text">{item.text}</p> : null}
+                  {item.restricted ? <small>The subject and text are visible only in the owner's mailbox.</small> : null}
                   <small>
                     {ago(new Date(item.at).getTime())}
                     {item.status === "FAILED" ? ` · ${messageErrorText(item.errorCode)}${item.errorCode && item.errorCode !== "UNCONFIRMED" ? ` (code ${item.errorCode})` : ""}` : ""}

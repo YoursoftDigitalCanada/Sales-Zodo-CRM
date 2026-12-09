@@ -9,11 +9,13 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../common/erro
 import { mergeWhereWithAccess } from '../../common/access/data-access';
 import { aiRepService, ServiceActor } from './ai-rep.service';
 import { getSettings } from './ai-rep.settings';
-import { lastInboundAt, MessageGuardLead, WHATSAPP_MAX_CHARS, SMS_MAX_CHARS } from './ai-rep.message-guard';
+import { lastInboundAt, MAX_TESTS_PER_HOUR, MessageGuardLead, WHATSAPP_MAX_CHARS, SMS_MAX_CHARS } from './ai-rep.message-guard';
 import { messageGuardSettings } from './ai-rep.message-engine';
 import { fillVariables, MessageFacts, renderTemplate } from './ai-rep.message-text';
-import { plainText } from './ai-rep.message-replies';
-import { stripControl } from './ai-rep.text';
+import { cleanProviderText, stripControl } from './ai-rep.text';
+import { logger } from '../../common/utils/logger';
+import { auditAgentAction } from '../ai-agent/agent-audit';
+import type { AiRepEventType } from './ai-rep.types';
 import { TEMPLATE_PURPOSES } from './ai-rep.types';
 import { toE164 } from './voice/phone';
 import { leadMessageNumbers } from './messaging/messaging-lead';
@@ -28,7 +30,6 @@ const CHANNELS: MessagingChannel[] = ['SMS', 'WHATSAPP'];
 const label = (c: MessagingChannel) => (c === 'SMS' ? 'SMS' : 'WhatsApp');
 const DAY = 24 * 60 * 60_000;
 const MAX_CONVERSATION_PAGE = 50;
-const MAX_TESTS_PER_HOUR = 5;
 const MAX_BODY_SHOWN = 4000;
 
 const leadAccessWhere = (tenantId: string, id: string, leadWhere?: Prisma.LeadWhereInput) =>
@@ -70,7 +71,7 @@ export async function testMessagingConnection(tenantId: string): Promise<{ ok: b
   } catch (error) {
     if (error instanceof TwilioError) {
       if (error.kind === 'ACCOUNT' && (error.status === 401 || error.status === 403)) return { ok: false, message: 'The messaging account did not accept the account id and token.' };
-      if (error.kind === 'ACCOUNT') return { ok: false, message: 'The messaging account is not usable: ' + error.message.slice(0, 160) };
+      if (error.kind === 'ACCOUNT') return { ok: false, message: 'The messaging account is not usable: ' + cleanProviderText(error.message, 160, [connection.creds.authToken, connection.creds.accountSid]) };
       return { ok: false, message: 'The messaging account could not be reached right now. Try again in a moment.' };
     }
     return { ok: false, message: 'The connection test failed.' };
@@ -123,11 +124,15 @@ export interface TemplateInput {
   active?: boolean;
 }
 
-/** Highest {{n}} written in the template text. */
-const placeholders = (preview: string): number => Math.max(0, ...[...preview.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])));
+/** The distinct {{n}} numbers written in the template text, sorted. */
+const placeholderNumbers = (preview: string): number[] => [...new Set([...preview.matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
 
 function checkTemplate(t: { variables: string[]; preview: string | null | undefined }) {
-  const used = t.preview ? placeholders(t.preview) : null;
+  const numbers = t.preview ? placeholderNumbers(t.preview) : [];
+  if (numbers.some((n, i) => n !== i + 1)) {
+    throw new BadRequestError('preview: placeholders must be numbered {{1}}, {{2}}, {{3}} in order, without gaps or repeats of a missing number');
+  }
+  const used = t.preview ? numbers.length : null;
   if (used !== null && used !== t.variables.length) {
     throw new BadRequestError(`variables: the template text uses ${used} placeholder${used === 1 ? '' : 's'} ({{1}}${used > 1 ? ' ...' : ''}), so it needs ${used} variable${used === 1 ? '' : 's'} in the same order`);
   }
@@ -195,6 +200,7 @@ const SAMPLE_FACTS: MessageFacts = { LEAD_FIRST_NAME: 'Alex', REP_NAME: 'Sam', B
 export async function sendTestMessage(tenantId: string, userId: string, input: TestInput) {
   const to = toE164(input.to);
   if (!to) throw new BadRequestError('to: write the number with its country code, for example +14165550123');
+  // A quick answer before any work; the limit itself is enforced atomically when the attempt is recorded (messaging-send.ts).
   const recent = await prisma.aiRepMessage.count({ where: { tenantId, kind: 'TEST', createdAt: { gte: new Date(Date.now() - 60 * 60_000) } } });
   if (recent >= MAX_TESTS_PER_HOUR) throw new BadRequestError(`At most ${MAX_TESTS_PER_HOUR} test messages an hour. Try again later.`);
   const settings = await getSettings(tenantId);
@@ -231,7 +237,12 @@ export async function sendTestMessage(tenantId: string, userId: string, input: T
 function sendOutcome(result: Awaited<ReturnType<typeof sendGuarded>>, channel: MessagingChannel) {
   switch (result.status) {
     case 'sent':
+      return { sent: true, status: result.status, messageId: result.message.id };
     case 'duplicate':
+      // The stored outcome of the earlier attempt with this key is reported as it is: a failed message is not "sent".
+      if (result.message.status === 'FAILED') {
+        throw new BadRequestError('This message did not send the first time (the provider refused it). Nothing was sent now; write the message again to send it.');
+      }
       return { sent: true, status: result.status, messageId: result.message.id };
     case 'unconfirmed':
       return { sent: true, status: 'unconfirmed', messageId: result.message.id, note: 'The provider did not confirm yet. The status will update when it does; it is not sent twice.' };
@@ -239,12 +250,31 @@ function sendOutcome(result: Awaited<ReturnType<typeof sendGuarded>>, channel: M
       throw new BadRequestError(`${label(channel)} cannot send right now (paused after repeated provider errors, or a daily limit). Try again later.`);
     case 'skip':
     case 'block':
-      throw new BadRequestError(result.reason);
+      throw new BadRequestError(cleanProviderText(result.reason, 200));
     case 'refused':
-      throw new BadRequestError(`The provider refused this message: ${result.reason}`);
+      throw new BadRequestError(`The provider refused this message: ${cleanProviderText(result.reason, 200)}`);
     case 'error':
     default:
-      throw new BadRequestError(`The provider reported an error: ${result.reason}`);
+      throw new BadRequestError(`The provider reported an error: ${cleanProviderText(result.reason, 200)}`);
+  }
+}
+
+/**
+ * A change a person made to a lead's messaging: an AI Sales Rep event when the lead is in the plan (the overview feed
+ * shows it) and an audit entry always. The caller writes the lead's timeline note, so this adds none. Best effort:
+ * the change has already happened.
+ */
+async function recordPersonChange(tenantId: string, leadId: string, actor: ServiceActor, type: AiRepEventType, summary: string, channel: string | null, metadata: Record<string, unknown>): Promise<void> {
+  try {
+    const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, leadId }, orderBy: { updatedAt: 'desc' }, select: { id: true } });
+    if (enrollment) {
+      await prisma.aiRepEvent.create({ data: { enrollmentId: enrollment.id, tenantId, leadId, type, channel, summary, metadata: { ...metadata, byUserId: actor.userId } as Prisma.InputJsonValue } });
+    }
+    if (actor.userId) {
+      await auditAgentAction({ tenantId, userId: actor.userId, employeeId: '' }, { action: 'UPDATE', tool: 'ai-rep', description: summary, entityType: 'Lead', entityId: leadId, details: { eventType: type, channel, ...metadata } });
+    }
+  } catch (error) {
+    logger.warn('[AI Rep] could not log a messaging change', { type, error: (error as Error).message });
   }
 }
 
@@ -275,6 +305,8 @@ export async function setConsent(tenantId: string, leadId: string, actor: Servic
     await prisma.leadActivity.create({
       data: { leadId, type: 'NOTE', title: `${changes.join('; ')} by a user`, description: input.sms || input.whatsapp ? `Source: ${source}` : null, metadata: { source: 'ai-rep', byUserId: actor.userId, eventType: 'CONSENT' } as Prisma.InputJsonValue },
     });
+    const given = (input.sms === true && input.sms !== lead.smsConsent) || (input.whatsapp === true && input.whatsapp !== lead.whatsappConsent);
+    await recordPersonChange(tenantId, leadId, actor, given ? 'OPT_IN' : 'OPT_OUT', `${changes.join('; ')} by a user`, null, { consent: changes });
   }
   return leadMessaging(tenantId, leadId, actor);
 }
@@ -294,6 +326,7 @@ export async function setDoNotMessage(tenantId: string, leadId: string, actor: S
     await prisma.leadActivity.create({
       data: { leadId, type: 'NOTE', title: `${label(channel)} messages ${blocked ? 'blocked' : 'allowed again'} for this lead by a user`, metadata: { source: 'ai-rep', byUserId: actor.userId, eventType: blocked ? 'OPT_OUT' : 'OPT_IN', channel } as Prisma.InputJsonValue },
     });
+    await recordPersonChange(tenantId, leadId, actor, blocked ? 'OPT_OUT' : 'OPT_IN', `${label(channel)} messages ${blocked ? 'blocked' : 'allowed again'} for this lead by a user`, channel, { numbers: numbers.length });
   }
   return leadMessaging(tenantId, leadId, actor);
 }
@@ -313,7 +346,7 @@ export async function leadMessaging(tenantId: string, leadId: string, actor: Ser
     const hasSender = channel === 'SMS' ? Boolean(connection?.smsFrom || connection?.messagingServiceSid) : Boolean(connection?.whatsappFrom);
     const paused = connection ? (channel === 'SMS' ? connection.smsFailureCount : connection.whatsappFailureCount) >= MESSAGING_MAX_FAILURES : false;
     const consent = channel === 'SMS' ? { given: lead.smsConsent, at: lead.smsConsentAt, source: lead.smsConsentSource } : { given: lead.whatsappConsent, at: lead.whatsappConsentAt, source: lead.whatsappConsentSource };
-    const inbound = channel === 'WHATSAPP' ? await lastInboundAt(tenantId, leadId, 'WHATSAPP') : null;
+    const inbound = await lastInboundAt(tenantId, leadId, channel);
     return {
       consent,
       enabled: channel === 'SMS' ? settings.smsEnabled : settings.whatsappEnabled,
@@ -322,6 +355,8 @@ export async function leadMessaging(tenantId: string, leadId: string, actor: Ser
       optedOut: rows.some((r) => r.reason === 'OPT_OUT'),
       blockedByUser: rows.some((r) => r.reason === 'MANUAL'),
       wrongNumber: rows.some((r) => r.reason === 'WRONG_NUMBER'),
+      // The lead has written on this channel: a person may then reply without a recorded consent (the guard's rule).
+      repliedBefore: inbound !== null,
       ...(channel === 'WHATSAPP' ? { windowOpen: whatsappWindowOpen(inbound), windowOpensUntil: inbound ? new Date(inbound.getTime() + DAY) : null } : {}),
     };
   };
@@ -343,14 +378,18 @@ export interface ConversationParams {
   before?: string;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const encodeCursor = (at: Date, id: string) => Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
 function decodeCursor(raw: string): { at: Date; id: string } {
   const [iso, id] = Buffer.from(raw, 'base64url').toString().split('|');
   const at = new Date(iso);
-  if (!id || Number.isNaN(at.getTime())) throw new BadRequestError('before: invalid cursor');
+  const year = at.getTime();
+  // A date the database cannot hold (year 275760 and the like) is a bad cursor, not a server error.
+  if (!id || !UUID.test(id) || Number.isNaN(year) || at.getUTCFullYear() < 1990 || at.getUTCFullYear() > 2200) throw new BadRequestError('before: invalid cursor');
   return { at, id };
 }
 
+const OTHER_MAILBOX = 'Email from another mailbox';
 const clipText = (v: string | null | undefined) => (v ? stripControl(v).slice(0, MAX_BODY_SHOWN) : '');
 
 /** Emails, calls and messages of one lead, newest first, in one paged query (the database merges and sorts). */
@@ -376,7 +415,7 @@ export async function conversation(tenantId: string, leadId: string, actor: Serv
   const idsOf = (kind: string) => page.filter((r) => r.kind === kind).map((r) => r.id);
   const [emails, calls, messages] = await Promise.all([
     idsOf('EMAIL').length
-      ? prisma.email.findMany({ where: { tenantId, leadId, id: { in: idsOf('EMAIL') } }, select: { id: true, subject: true, bodyText: true, fromAddress: true, status: true, folder: true } })
+      ? prisma.email.findMany({ where: { tenantId, leadId, id: { in: idsOf('EMAIL') } }, select: { id: true, subject: true, bodyText: true, status: true, mailboxOwnerUserId: true } })
       : [],
     idsOf('CALL').length
       ? prisma.aiRepCall.findMany({ where: { tenantId, leadId, id: { in: idsOf('CALL') } }, select: { id: true, status: true, summary: true, durationSeconds: true, salesOutcome: true, hasRecording: true } })
@@ -394,7 +433,9 @@ export async function conversation(tenantId: string, leadId: string, actor: Serv
     if (r.kind === 'EMAIL') {
       const x = e.get(r.id);
       if (!x) return [];
-      return [{ kind: 'EMAIL', id: r.id, at, channel: 'EMAIL', direction: x.status === 'SENT' ? 'OUTBOUND' : 'INBOUND', title: x.subject, text: clipText(x.bodyText), status: x.status }];
+      // The Emails module shows an email only to the owner of its mailbox: anyone else sees that it exists, not what it says.
+      const visible = Boolean(actor.userId) && x.mailboxOwnerUserId === actor.userId;
+      return [{ kind: 'EMAIL', id: r.id, at, channel: 'EMAIL', direction: x.status === 'SENT' ? 'OUTBOUND' : 'INBOUND', title: visible ? x.subject : OTHER_MAILBOX, text: visible ? clipText(x.bodyText) : '', status: x.status, restricted: !visible }];
     }
     if (r.kind === 'CALL') {
       const x = c.get(r.id);
@@ -422,8 +463,9 @@ export interface ManualInput {
  */
 export async function sendManualMessage(tenantId: string, leadId: string, actor: ServiceActor, input: ManualInput) {
   const lead = await visibleLead(tenantId, leadId, actor);
-  const text = plainText(input.text);
-  if (!text) throw new BadRequestError('text: write the message');
+  // Sent exactly as typed: only control characters (and blank edges) are removed. plainText() is for the AI's answers.
+  const text = stripControl(input.text).trim();
+  if (!text || !text.replace(/[\s\u200B-\u200D\u2060\uFEFF]/g, '')) throw new BadRequestError('text: write the message');
   const max = input.channel === 'SMS' ? SMS_MAX_CHARS : WHATSAPP_MAX_CHARS;
   if (text.length > max) throw new BadRequestError(`text: at most ${max} characters for ${label(input.channel)}`);
   const settings = await getSettings(tenantId);
@@ -443,7 +485,9 @@ export async function sendManualMessage(tenantId: string, leadId: string, actor:
   const outcome = sendOutcome(result, input.channel);
 
   const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, leadId } });
-  if (enrollment && result.status !== 'duplicate') {
+  // A repeat of the same key (a double click) is the same message: nothing more is logged for it.
+  if (result.status === 'duplicate') return outcome;
+  if (enrollment) {
     try {
       await aiRepService.pause(tenantId, enrollment.id, actor);
     } catch {
@@ -453,6 +497,7 @@ export async function sendManualMessage(tenantId: string, leadId: string, actor:
   await prisma.leadActivity.create({
     data: { leadId, type: 'NOTE', title: `A person sent a ${label(input.channel)} message`, description: text.slice(0, 500), metadata: { source: 'ai-rep', byUserId: actor.userId, eventType: 'MESSAGE_SENT', channel: input.channel } as Prisma.InputJsonValue },
   }).catch(() => undefined);
+  await recordPersonChange(tenantId, leadId, actor, 'MESSAGE_SENT', `A person sent a ${label(input.channel)} message`, input.channel, { messageId: outcome.messageId });
   return outcome;
 }
 
@@ -466,7 +511,8 @@ export async function messagingOverview(tenantId: string, actor: ServiceActor) {
   startOfToday.setHours(0, 0, 0, 0);
   const weekAgo = new Date(Date.now() - 7 * DAY);
   const base = { tenantId, ...lead };
-  const out = { ...base, direction: 'OUTBOUND' };
+  // Test messages go to the owner's own number, not to a lead: they are not part of the lead counts or failures.
+  const out = { ...base, direction: 'OUTBOUND', OR: [{ kind: null }, { kind: { not: 'TEST' } }] };
   const [sentToday, sent7, delivered7, failed7, received7, recentFailures, settings] = await Promise.all([
     prisma.aiRepMessage.count({ where: { ...out, status: { not: 'FAILED' }, createdAt: { gte: startOfToday } } }),
     prisma.aiRepMessage.count({ where: { ...out, status: { not: 'FAILED' }, createdAt: { gte: weekAgo } } }),

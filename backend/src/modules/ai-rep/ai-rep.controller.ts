@@ -50,7 +50,9 @@ const approveSchema = z.object({
     body: z.string().trim().min(1).max(20000).optional(),
 }).strict();
 
-const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+// Every free-text input of the messaging routes loses control characters (a NUL would otherwise reach the database).
+const cleanLine = (value: string) => stripControl(value).replace(/\s+/g, ' ').trim();
+const optionalText = (max: number) => z.string().max(max * 4).transform(cleanLine).pipe(z.string().max(max)).nullable().optional();
 const messagingConnectionSchema = z.object({
     accountSid: optionalText(60),
     authToken: z.string().trim().min(1).max(200).optional(),
@@ -62,11 +64,11 @@ const messagingConnectionSchema = z.object({
 const channelSchema = z.enum(['SMS', 'WHATSAPP']);
 const templateFields = {
     purpose: z.enum(TEMPLATE_PURPOSES),
-    name: z.string().trim().min(1).max(80),
+    name: z.string().max(400).transform(cleanLine).pipe(z.string().min(1).max(80)),
     contentSid: z.string().trim().regex(/^HX[0-9a-fA-F]{32}$/, 'a Content SID starts with HX and has 34 characters'),
     language: z.string().trim().regex(/^[a-z]{2,3}([_-][A-Za-z]{2})?$/, 'a language code such as en or en_US'),
     variables: z.array(z.enum(messages.TEMPLATE_VARIABLES)).max(8),
-    preview: z.string().trim().max(1024).nullable(),
+    preview: z.string().max(4096).transform(stripControl).pipe(z.string().trim().max(1024)).nullable(),
     active: z.boolean(),
 };
 const templateCreateSchema = z.object({
@@ -79,7 +81,7 @@ const templateCreateSchema = z.object({
     active: templateFields.active.optional(),
 }).strict();
 const templateUpdateSchema = z.object(templateFields).partial().strict();
-const testMessageSchema = z.object({ channel: channelSchema, to: z.string().trim().min(5).max(30), templateId: z.string().uuid().optional() }).strict();
+const testMessageSchema = z.object({ channel: channelSchema, to: z.string().max(120).transform(cleanLine).pipe(z.string().min(5).max(30)), templateId: z.string().uuid().optional() }).strict();
 const consentSchema = z.object({
     sms: z.boolean().optional(),
     whatsapp: z.boolean().optional(),
@@ -87,7 +89,7 @@ const consentSchema = z.object({
 }).strict().refine((v) => v.sms !== undefined || v.whatsapp !== undefined, { message: 'give sms or whatsapp' });
 const doNotMessageSchema = z.object({ channel: channelSchema, blocked: z.boolean() }).strict();
 const conversationSchema = z.object({ limit: z.coerce.number().int().min(1).max(50).optional(), before: z.string().max(200).optional() }).strict();
-const manualMessageSchema = z.object({ channel: channelSchema, text: z.string().min(1).max(2000), clientKey: z.string().uuid() }).strict();
+const manualMessageSchema = z.object({ channel: channelSchema, text: z.string().min(1).max(2000).transform(stripControl), clientKey: z.string().uuid() }).strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
     const result = schema.safeParse(input);

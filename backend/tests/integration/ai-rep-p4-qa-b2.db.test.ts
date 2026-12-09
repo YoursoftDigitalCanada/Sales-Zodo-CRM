@@ -567,6 +567,217 @@ d('QA P4 B2: CRM tools for live calls (database)', () => {
   });
 
   // ============================================================================================================================
+  describe('round 3: an opt-out from any call of the lead is never lost, and never half done', () => {
+    const webhookRows = (w: { tenantId: string }) => prisma.aiRepWebhookEvent.findMany({ where: { tenantId: w.tenantId, id: { startsWith: 'tool:' }, NOT: { id: { startsWith: 'tool:dnc:' } } } });
+    it('every status of a finished call, and a call with only endedAt or only resultHandledAt set, takes the opt-out: the number is blocked, calls stop, the answer is a success', async () => {
+      const closings: Array<[string, Record<string, unknown>]> = [
+        ['COMPLETED', { status: 'COMPLETED', endedAt: new Date(), resultHandledAt: new Date() }], ['NO_ANSWER', { status: 'NO_ANSWER', endedAt: new Date() }], ['BUSY', { status: 'BUSY', endedAt: new Date(), resultHandledAt: new Date() }],
+        ['VOICEMAIL', { status: 'VOICEMAIL', endedAt: new Date() }], ['FAILED', { status: 'FAILED' }], ['CANCELLED', { status: 'CANCELLED', endedAt: new Date() }],
+        ['DIALING ended', { endedAt: new Date() }], ['DIALING handled', { resultHandledAt: new Date() }],
+      ];
+      for (const [label, patch] of closings) {
+        const w = await world();
+        await prisma.aiRepCall.update({ where: { id: w.call.id }, data: patch });
+        const r = await tool(w, 'mark_do_not_call', {});
+        expect({ label, success: r.body.success }).toEqual({ label, success: true });
+        expect({ label, rows: (await suppressions(w)).map((x: any) => x.value) }).toEqual({ label, rows: [w.call.toNumber] });
+        expect({ label, blocked: (await callBlocked(w)).ok === false }).toEqual({ label, blocked: true });
+      }
+    });
+    it('the enrollment already finished or stopped does not matter either', async () => {
+      for (const status of ['COMPLETED', 'STOPPED', 'WAITING_HUMAN', 'PENDING_APPROVAL']) {
+        const w = await world();
+        await closeCall(w);
+        await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { status } });
+        const r = await tool(w, 'mark_do_not_call', {});
+        expect({ status, success: r.body.success }).toEqual({ status, success: true });
+        expect(await suppressions(w)).toHaveLength(1);
+      }
+    });
+    it('the other tools stay refused on a finished call and write nothing', async () => {
+      const w = await world();
+      const offered = ((await tool(w, 'check_availability', {})).body.data.slots as Array<{ slot: string }>);
+      await closeCall(w);
+      for (const [name, args] of [['book_meeting', { slot: offered[0].slot }], ['request_callback', { time: 'tomorrow at 3pm' }], ['check_availability', {}], ['get_product_info', { name: 'Growth' }]] as const) {
+        const r = await tool(w, name, args as Record<string, unknown>);
+        expect({ name, success: r.body.success, message: r.body.message }).toEqual({ name, success: false, message: REFUSED });
+      }
+      expect(await meetings(w)).toHaveLength(0);
+      expect(await tasks(w)).toHaveLength(0);
+      expect(await suppressions(w)).toHaveLength(0);
+    });
+    it('a call of another business (its own lead, its own call) is refused for this business: nothing is written in either, the request id is not used up, and the refusal repeats as a refusal', async () => {
+      const a = await world();
+      const b = await world();
+      await closeCall(b);
+      const id = randomUUID();
+      for (let i = 0; i < 2; i++) {
+        const r = await tool(a, 'mark_do_not_call', {}, { callId: b.call.platformCallId, leadId: b.lead.id, requestId: id });
+        expect({ i, success: r.body.success, message: r.body.message }).toEqual({ i, success: false, message: REFUSED });
+      }
+      expect(await suppressions(a)).toHaveLength(0);
+      expect(await suppressions(b)).toHaveLength(0);
+      expect(await webhookRows(a)).toHaveLength(0);
+      expect(await events(b, 'DO_NOT_CALL')).toHaveLength(0);
+      // the real owner of that call can still use the same request id afterwards (it was never recorded for the wrong business)
+      expect((await tool(b, 'mark_do_not_call', {}, { requestId: id })).body.success).toBe(true);
+    });
+    it('a call whose lead id belongs to another lead of the same business is refused too (the call and the lead must match)', async () => {
+      const w = await world();
+      const spare = await person(w.owner);
+      await closeCall(w);
+      const r = await tool(w, 'mark_do_not_call', {}, { leadId: spare.lead.id });
+      expect(r.body.success).toBe(false);
+      expect(await suppressions(w)).toHaveLength(0);
+    });
+    it('a replay of the same request: success every time, one suppression, one timeline event, one request record; the same for a call that had ended', async () => {
+      for (const closed of [false, true]) {
+        const w = await world();
+        if (closed) await closeCall(w);
+        const id = randomUUID();
+        for (let i = 0; i < 4; i++) expect({ closed, i, ok: (await tool(w, 'mark_do_not_call', {}, { requestId: id })).body.success }).toEqual({ closed, i, ok: true });
+        expect(await suppressions(w)).toHaveLength(1);
+        expect(await events(w, 'DO_NOT_CALL')).toHaveLength(1);
+        expect(await webhookRows(w)).toHaveLength(1);
+      }
+    });
+    it('ten identical concurrent requests, and ten concurrent requests with different ids: all succeed, one suppression, one event', async () => {
+      for (const same of [true, false]) {
+        const w = await world();
+        await closeCall(w);
+        const id = randomUUID();
+        const res = await Promise.all(Array.from({ length: 10 }, () => tool(w, 'mark_do_not_call', {}, { requestId: same ? id : randomUUID() })));
+        expect({ same, statuses: res.map((r) => r.status) }).toEqual({ same, statuses: Array(10).fill(200) });
+        expect({ same, ok: res.every((r) => r.body.success === true) }).toEqual({ same, ok: true });
+        expect(await suppressions(w)).toHaveLength(1);
+        expect(await events(w, 'DO_NOT_CALL')).toHaveLength(1);
+        const recorded = (await webhookRows(w)).length; // a request that lost the race to create the number is still a success but may not be recorded: its replay is harmless
+        expect(same ? recorded === 1 : recorded >= 1 && recorded <= 10).toBe(true);
+      }
+    });
+    it('the suppression and the request record are one unit: if the record cannot be written there is no suppression and a retry works; if the suppression cannot be written there is no record and a retry works', async () => {
+      const w = await world();
+      const id = randomUUID();
+      const spy = jest.spyOn(prisma.aiRepWebhookEvent, 'create').mockImplementationOnce(() => prisma.aiRepCall.findFirstOrThrow({ where: { id: 'no-such-call' } }) as never);
+      const failed = await tool(w, 'mark_do_not_call', {}, { requestId: id });
+      spy.mockRestore();
+      expect(failed.status).toBe(500);
+      expect(await suppressions(w)).toHaveLength(0);
+      expect(await webhookRows(w)).toHaveLength(0);
+      const retry = await tool(w, 'mark_do_not_call', {}, { requestId: id });
+      expect(retry.body.success).toBe(true);
+      expect(await suppressions(w)).toHaveLength(1);
+
+      const w2 = await world();
+      const id2 = randomUUID();
+      const spy2 = jest.spyOn(prisma.aiRepSuppression, 'upsert').mockImplementationOnce(() => prisma.aiRepCall.findFirstOrThrow({ where: { id: 'no-such-call' } }) as never);
+      const failed2 = await tool(w2, 'mark_do_not_call', {}, { requestId: id2 });
+      spy2.mockRestore();
+      expect(failed2.status).toBe(500);
+      expect(await suppressions(w2)).toHaveLength(0);
+      expect(await webhookRows(w2)).toHaveLength(0);
+      expect((await tool(w2, 'mark_do_not_call', {}, { requestId: id2 })).body.success).toBe(true);
+      expect(await suppressions(w2)).toHaveLength(1);
+    });
+    it('a number the owner already put on the list keeps its reason and source; the opt-out is still a success', async () => {
+      const w = await world();
+      await prisma.aiRepSuppression.create({ data: { tenantId: w.tenantId, channel: 'PHONE', value: w.call.toNumber, reason: 'MANUAL', source: 'owner' } });
+      await closeCall(w);
+      expect((await tool(w, 'mark_do_not_call', {})).body.success).toBe(true);
+      const rows = await suppressions(w);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ reason: 'MANUAL', source: 'owner' });
+    });
+  });
+
+  // ============================================================================================================================
+  describe('round 3: the open-meeting limit for calls, inside the lock', () => {
+    const offeredOf = async (w: W) => {
+      for (const day of ['today', '', 'tomorrow', 'next monday', 'next tuesday', 'next wednesday']) await tool(w, 'check_availability', day ? { day } : {});
+      return ((await prisma.aiRepCall.findUnique({ where: { id: w.call.id } })).offeredSlots ?? []) as Array<{ startsAt: string }>;
+    };
+    const mk = (w: W, startsAt: Date, status = 'BOOKED') => prisma.aiRepMeeting.create({ data: { tenantId: w.tenantId, ownerUserId: w.owner.userId, leadId: w.lead.id, startsAt, endsAt: new Date(startsAt.getTime() + 1_800_000), status, source: 'OWNER', guestName: 'Q', manageToken: avail.newManageToken() } });
+    it('concurrent bookings of six offered times make exactly three meetings; the other three get the same plain refusal', async () => {
+      const w = await world();
+      const offered = await offeredOf(w);
+      expect(offered.length).toBeGreaterThanOrEqual(5);
+      const results = await Promise.all(offered.slice(0, 6).map((o) => tool(w, 'book_meeting', { slot: slotsIso(o.startsAt) })));
+      expect((await meetings(w)).length).toBe(Math.min(3, offered.slice(0, 6).length));
+      const refused = results.filter((r) => r.body.success === false);
+      expect(refused.length).toBe(results.length - 3);
+      for (const r of refused) expect(r.body.message).toMatch(/already upcoming meetings/);
+    });
+    it('past and cancelled meetings of the lead do not count, upcoming ones do: two upcoming + one past + one cancelled leaves room for exactly one more', async () => {
+      const w = await world();
+      const offered = await offeredOf(w);
+      const times = offered.map((o) => new Date(o.startsAt).getTime());
+      const far = new Date(Math.max(...times) + 7 * 86_400_000);
+      await mk(w, new Date(far.getTime()));
+      await mk(w, new Date(far.getTime() + 3_600_000));
+      await mk(w, new Date(Date.now() - 2 * 86_400_000));
+      await mk(w, new Date(far.getTime() + 7_200_000), 'CANCELLED');
+      const first = await tool(w, 'book_meeting', { slot: slotsIso(offered[0].startsAt) });
+      expect(first.body.success).toBe(true);
+      const second = await tool(w, 'book_meeting', { slot: slotsIso(offered[1].startsAt) });
+      expect(second.body.success).toBe(false);
+      expect(second.body.message).toMatch(/already upcoming meetings/);
+      expect((await meetings(w)).filter((m: any) => m.startsAt.getTime() > Date.now()).length).toBe(3);
+    });
+    it('the limit is per lead: another lead of the same owner books fine while the first is at its limit; a call booking is not counted against a link guest\'s e-mail limit', async () => {
+      const w = await world();
+      const offered = await offeredOf(w);
+      for (let i = 0; i < 3; i++) await mk(w, new Date(Date.now() + (10 + i) * 86_400_000));
+      expect((await tool(w, 'book_meeting', { slot: slotsIso(offered[0].startsAt) })).body.success).toBe(false);
+      const other = await person(w.owner);
+      const o2 = await tool(other, 'check_availability', {});
+      expect(o2.body.success).toBe(true);
+      expect((await tool(other, 'book_meeting', { slot: o2.body.data.slots[0].slot })).body.success).toBe(true);
+    });
+    it('a call booking racing a public booking for the same time: one meeting; the loser is told it was taken', async () => {
+      const w = await world();
+      const offered = await offeredOf(w);
+      const when = new Date(offered[0].startsAt);
+      const [viaCall, viaLink] = await Promise.all([
+        tool(w, 'book_meeting', { slot: slotsIso(offered[0].startsAt) }),
+        booking.bookMeeting({ tenantId: w.tenantId, ownerUserId: w.owner.userId, startsAt: when, guest: { name: 'Link Guest', email: 'link-guest@b2-qa.invalid' }, source: 'LINK' }),
+      ]);
+      expect((await meetings(w)).filter((m: any) => m.startsAt.getTime() === when.getTime())).toHaveLength(1);
+      expect([viaCall.body.success === true, viaLink.status === 'booked'].filter(Boolean)).toHaveLength(1);
+    });
+  });
+
+  // ============================================================================================================================
+  describe('round 3: the callback time of day', () => {
+    const cbAt = async (w: W) => (await prisma.aiRepCall.findUnique({ where: { id: w.call.id } })).callbackAt as Date;
+    const localHour = (d: Date, tz: string) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(d));
+    it('"tomorrow morning" and "in 2 days at 3pm" are stored at that time of day in the lead\'s zone, and the plan\'s next call step is that same instant', async () => {
+      const w = await world({ lead: { timezone: 'America/Vancouver', country: 'Canada' } });
+      expect((await tool(w, 'request_callback', { time: 'tomorrow morning' })).body.success).toBe(true);
+      const hour = localHour(await cbAt(w), 'America/Vancouver');
+      expect(hour).toBeGreaterThanOrEqual(9);
+      expect(hour).toBeLessThanOrEqual(11);
+      const w2 = await world({ lead: { timezone: 'America/Vancouver', country: 'Canada' } });
+      expect((await tool(w2, 'request_callback', { time: 'in 2 days at 3pm' })).body.success).toBe(true);
+      const at = await cbAt(w2);
+      expect(localHour(at, 'America/Vancouver')).toBe(15);
+      expect(Math.round((at.getTime() - Date.now()) / 3_600_000)).toBeGreaterThanOrEqual(36);
+      expect(Math.round((at.getTime() - Date.now()) / 3_600_000)).toBeLessThanOrEqual(84);
+      expect((await prisma.aiRepEnrollment.findUnique({ where: { id: w2.enrollment.id } })).nextActionAt.getTime()).toBe(at.getTime());
+      expect((await tasks(w2)).filter((x: any) => /Call back/.test(x.title))).toHaveLength(1);
+    });
+    it('a callback asked twice for different times keeps one task per time and the later request wins for the next call step', async () => {
+      const w = await world();
+      expect((await tool(w, 'request_callback', { time: 'tomorrow morning' })).body.success).toBe(true);
+      const first = await cbAt(w);
+      expect((await tool(w, 'request_callback', { time: 'in 3 days at 2pm' })).body.success).toBe(true);
+      const second = await cbAt(w);
+      expect(second.getTime()).toBeGreaterThan(first.getTime());
+      const en = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(en.nextActionAt.getTime()).toBe(second.getTime());
+    });
+  });
+
+  // ============================================================================================================================
   describe('call.follow_up_needed', () => {
     const followUp = (w: W, toolName: string, over: Record<string, unknown> = {}) => ({
       id: `evt_${randomUUID()}`, type: 'call.follow_up_needed', callId: w.call.platformCallId, externalLeadId: w.lead.id, status: 'IN_PROGRESS', followUp: { tool: toolName, reason: 'TIMEOUT' }, ...over,

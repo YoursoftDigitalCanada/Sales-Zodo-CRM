@@ -533,7 +533,8 @@ d('QA P4 R2: booking fixes round 1, attacked (database)', () => {
         expect(res2.length).toBe(5);
         // a move racing a booking
         const mine = (await meetingsOf(o, { status: 'BOOKED' }))[0];
-        const target = slots[30];
+        // Free slots again with the 60 minute length: every one of them fits a 60 minute meeting, whatever the time of day.
+        const target = (await slotsOf(o))[20];
         const [mv, bk] = await Promise.all([
           booking.rescheduleMeeting({ tenantId: o.tenantId, meetingId: mine.id, startsAt: target.startsAt, by: 'OWNER' }),
           booking.bookMeeting({ tenantId: o.tenantId, ownerUserId: o.userId, startsAt: target.startsAt, guest: { name: 'R', email: 'r@qa-r2.invalid' }, source: 'LINK' }),

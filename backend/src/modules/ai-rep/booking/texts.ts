@@ -53,6 +53,13 @@ function looksLikeLink(piece: string): boolean {
   return false;
 }
 
+const hostBeforePath = (word: string): boolean => {
+  if (!HOST_SHAPE.test(word)) return false;
+  if (!/^[\d.]+$/.test(word)) return true;
+  const n = word.split('.');
+  return n.length === 4 && n.every((x) => x.length > 0 && x.length <= 3 && Number(x) <= 255);
+};
+
 /**
  * Removes web and mail addresses from text a guest typed, wherever they sit: after any punctuation, behind zero-width
  * characters, with look-alike dots, with a scheme (http:, https:, hxxp:, one slash or two, backslashes) or without.
@@ -63,7 +70,9 @@ export function stripLinks(value: string): string {
     .slice(0, MAX_LINK_INPUT)
     .normalize('NFKC')
     .replace(/[\u3002\uFF61\uFF0E]/g, '.')
-    .replace(/[\p{Cc}\p{Cf}]/gu, ' ');
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
+    // "scheme://" and everything joined to it goes, whatever the host looks like (a name, an IPv4, a bracketed IPv6). Bounded prefix: linear.
+    .replace(/[a-z][a-z0-9+-]{0,9}:[/\\]{2,}\S*/gi, ' ');
   const parts = text.split(WORD_PARTS); // word, separator, word, separator, ...
   const drop = new Array<boolean>(parts.length).fill(false);
   for (let i = 0; i < parts.length; i += 2) if (looksLikeLink(parts[i])) drop[i] = true;
@@ -74,7 +83,8 @@ export function stripLinks(value: string): string {
     // "scheme://anything": removed whatever the host is called (also a host with an unusual ending).
     if (/^:[/\\]{2,}$/.test(sep) && i + 2 < parts.length) { drop[i] = true; drop[i + 2] = true; }
     // A host-shaped word followed by a path ("evil.example/path") is an address whatever its ending.
-    else if (!drop[i] && /^[/\\]+$/.test(sep) && HOST_SHAPE.test(parts[i].toLowerCase().replace(/^[.'\u2019_+%~-]+|[.'\u2019_+%~-]+$/g, ''))) drop[i] = true;
+    // Numbers with a dot are prices, ratings and fractions ("1.50/seat", "4.5/5"), not hosts, unless they are a whole IPv4 address.
+    else if (!drop[i] && /^[/\\]+$/.test(sep) && hostBeforePath(parts[i].toLowerCase().replace(/^[.'\u2019_+%~-]+|[.'\u2019_+%~-]+$/g, ''))) drop[i] = true;
     // The path after a dropped address ("evil.com/win now"): the words joined to it by / ? or #.
     if (drop[i]) {
       let j = i;

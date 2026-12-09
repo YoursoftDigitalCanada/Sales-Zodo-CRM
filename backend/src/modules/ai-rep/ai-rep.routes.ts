@@ -24,6 +24,15 @@ router.post('/enrollments/:id/pause', aiRepController.pause);
 router.post('/enrollments/:id/resume', aiRepController.resume);
 router.post('/enrollments/:id/stop', aiRepController.stop);
 router.post('/enrollments/:id/takeover', aiRepController.takeover);
+// Phone calls (Phase 2). The fixed path /calls/connection comes before /calls/:id.
+router.get('/calls', aiRepController.listCalls);
+router.get('/calls/connection', aiRepController.getConnection);
+router.put('/calls/connection', aiRepController.saveConnection);
+router.delete('/calls/connection', aiRepController.deleteConnection);
+router.post('/calls/connection/test', aiRepController.testConnection);
+router.get('/calls/:id', aiRepController.getCall);
+router.get('/calls/:id/recording', aiRepController.recording);
+router.post('/leads/:leadId/do-not-call', aiRepController.doNotCall);
 router.post('/pause-all', aiRepController.pauseAll);
 router.post('/resume-all', aiRepController.resumeAll);
 

@@ -44,6 +44,9 @@ const EVENT_LABELS: Record<string, string> = {
   COMPLETED: "Finished",
   TAKEN_OVER: "Taken over",
   SKIPPED: "Skipped",
+  CALL_STARTED: "Call started",
+  CALL_FINISHED: "Call finished",
+  DO_NOT_CALL: "Do not call",
   ERROR: "Problem",
 };
 
@@ -184,3 +187,85 @@ export function extendGaps(base: number[], steps: number): number[] {
   for (let i = 0; i < steps; i++) next.push(base[i] ?? (i === 0 ? 0 : Math.min(60, next[i - 1] + 4)));
   return next;
 }
+
+// ── Phone calls ─────────────────────────────────────────────────────────
+
+const CALL_STATUS_LABELS: Record<string, string> = {
+  DIALING: "In progress",
+  COMPLETED: "Answered",
+  NO_ANSWER: "No answer",
+  BUSY: "Busy",
+  VOICEMAIL: "Voicemail",
+  FAILED: "Could not connect",
+  CANCELLED: "Cancelled",
+};
+
+const SALES_OUTCOME_LABELS: Record<string, string> = {
+  INTERESTED: "Interested",
+  MEETING_REQUESTED: "Wants a meeting",
+  CALLBACK_REQUESTED: "Asked for a call back",
+  NOT_INTERESTED: "Not interested",
+  WRONG_NUMBER: "Wrong number",
+  DO_NOT_CALL: "Asked not to be called",
+  UNCLEAR: "Needs a person",
+};
+
+/** What a call came to, in plain words: the conversation's outcome when there was one, else the status. */
+export function callResultLabel(call: { status: string; salesOutcome: string | null }): string {
+  return lookup(SALES_OUTCOME_LABELS, call.salesOutcome) || lookup(CALL_STATUS_LABELS, call.status) || "Unknown";
+}
+
+export function callResultTone(call: { status: string; salesOutcome: string | null }): string {
+  if (call.status === "DIALING") return "accent";
+  switch (call.salesOutcome) {
+    case "INTERESTED":
+    case "MEETING_REQUESTED":
+      return "green";
+    case "CALLBACK_REQUESTED":
+      return "amber";
+    case "NOT_INTERESTED":
+    case "WRONG_NUMBER":
+    case "DO_NOT_CALL":
+      return "red";
+    default:
+  }
+  return call.status === "COMPLETED" ? "accent" : "muted";
+}
+
+/** 143 gives "2:23"; nothing known gives "-". */
+export function durationText(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return "-";
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** 12.4 gives "0:12". */
+export const clockText = (seconds: number | undefined): string => durationText(seconds);
+
+/** A call is still open until the CRM has acted on its result. */
+export const isCallOpen = (call: { resultHandledAt: string | null }): boolean => !call.resultHandledAt;
+
+/** Same rules as the server's plan check: first step day 0, days never go backwards, at least one email, at most 12 steps. */
+export function planProblem(plan: Array<{ channel: string; day: number }>): string | null {
+  if (plan.length < 1) return "Add at least one step.";
+  if (plan.length > 12) return "A plan can have at most 12 steps.";
+  if (plan[0].day !== 0) return "The first step must be on day 0.";
+  for (let i = 0; i < plan.length; i++) {
+    if (!Number.isInteger(plan[i].day) || plan[i].day < 0 || plan[i].day > 90) return "Each day must be a whole number from 0 to 90.";
+    if (i > 0 && plan[i].day < plan[i - 1].day) return "Days must not go backwards.";
+  }
+  if (!plan.some((s) => s.channel === "EMAIL")) return "The plan needs at least one email.";
+  return null;
+}
+
+export const DEFAULT_CALL_PLAN = [
+  { channel: "EMAIL", day: 0 },
+  { channel: "CALL", day: 1 },
+  { channel: "EMAIL", day: 3 },
+  { channel: "CALL", day: 5 },
+  { channel: "EMAIL", day: 7 },
+  { channel: "EMAIL", day: 12 },
+] as const;
+
+/** "Call" or "Email" for the next planned action; anything else (or nothing) reads as an email, as in Phase 1. */
+export const nextActionName = (type: string | null | undefined): string => (type === "CALL" ? "Call" : "Email");

@@ -7,6 +7,7 @@ import { errorText, extendGaps, gapsValid, knowledgeMissing, missingText, parseG
 import type { AiRepMode, AiRepSettings } from "../types";
 import { useAiRepAction, useAiRepSettings } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
+import { CallsSettings } from "./CallsSettings";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -177,6 +178,8 @@ export function SettingsTab() {
           </div>
         ) : null}
       </Card>
+
+      <CallsSettings settings={settings!} readOnly={readOnly} />
     </div>
   );
 }

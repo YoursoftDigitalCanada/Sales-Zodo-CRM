@@ -1,5 +1,9 @@
 import api from "@/lib/axios";
 import type {
+  AiRepCall,
+  AiRepCallList,
+  VoiceConnection,
+  VoiceConnectionInput,
   AiRepOverview,
   AiRepSettings,
   AiRepSettingsPatch,
@@ -53,5 +57,32 @@ export const aiRepApi = {
   },
   async resumeAll(): Promise<AiRepSettings> {
     return unwrap(await api.post("/ai-rep/resume-all"));
+  },
+  // ── Phone calls ──────────────────────────────────────────────────────
+  async calls(params: { leadId?: string; limit?: number; cursor?: string } = {}): Promise<AiRepCallList> {
+    return unwrap(await api.get("/ai-rep/calls", { params }));
+  },
+  async call(id: string): Promise<AiRepCall> {
+    return unwrap(await api.get(`/ai-rep/calls/${encodeURIComponent(id)}`));
+  },
+  /** The recording as a Blob. It is loaded with the user's sign-in, through the CRM; the platform key never reaches the browser. */
+  async recording(id: string): Promise<Blob> {
+    const response = await api.get(`/ai-rep/calls/${encodeURIComponent(id)}/recording`, { responseType: "blob" });
+    return response.data as Blob;
+  },
+  async doNotCall(leadId: string): Promise<{ suppressed: number; platformTold: boolean }> {
+    return unwrap(await api.post(`/ai-rep/leads/${encodeURIComponent(leadId)}/do-not-call`));
+  },
+  async voiceConnection(): Promise<VoiceConnection> {
+    return unwrap(await api.get("/ai-rep/calls/connection"));
+  },
+  async saveVoiceConnection(input: VoiceConnectionInput): Promise<VoiceConnection> {
+    return unwrap(await api.put("/ai-rep/calls/connection", input));
+  },
+  async removeVoiceConnection(): Promise<VoiceConnection> {
+    return unwrap(await api.delete("/ai-rep/calls/connection"));
+  },
+  async testVoiceConnection(): Promise<{ ok: boolean; message: string }> {
+    return unwrap(await api.post("/ai-rep/calls/connection/test"));
   },
 };

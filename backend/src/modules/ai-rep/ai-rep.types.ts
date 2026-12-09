@@ -47,6 +47,7 @@ export const EVENT_TYPES = [
   'SKIPPED',
   'CALL_STARTED',
   'CALL_FINISHED',
+  'DO_NOT_CALL',
   'ERROR',
 ] as const;
 export type AiRepEventType = (typeof EVENT_TYPES)[number];

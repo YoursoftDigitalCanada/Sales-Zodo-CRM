@@ -29,6 +29,7 @@ const AUDITED_TYPES: ReadonlySet<AiRepEventType> = new Set<AiRepEventType>([
   'AUTO_REPLIED',
   'CALL_STARTED',
   'CALL_FINISHED',
+  'DO_NOT_CALL',
   'HANDOVER',
   'PAUSED',
   'RESUMED',

@@ -113,7 +113,9 @@ describe('routes and mounting', () => {
 
   it('has no routes beyond the spec (nothing extra exposed)', () => {
     const routes = router.stack.filter((l: any) => l.route).map((l: any) => `${Object.keys(l.route.methods)[0]} ${l.route.path}`);
-    expect(routes.sort()).toEqual(expected.map(([m, p]) => `${m} ${p}`).sort());
+    // Phase 2 (calls) adds these; every one is covered in ai-rep-calls-api.spec.ts.
+    const phase2 = ['get /calls', 'get /calls/connection', 'put /calls/connection', 'delete /calls/connection', 'post /calls/connection/test', 'get /calls/:id', 'get /calls/:id/recording', 'post /leads/:leadId/do-not-call'];
+    expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2].sort());
   });
 
   it('runs loadEmployee, loadDataAccess and the sales_assistant.view permission before every route', () => {

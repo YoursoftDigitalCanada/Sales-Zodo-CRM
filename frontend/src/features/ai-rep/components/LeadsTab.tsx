@@ -5,7 +5,7 @@ import { Card, Chip, Menu, SearchInput, Select } from "@/components/planora/tpl/
 import { TplAlert, TplEmpty, TplLoading } from "@/pages/workspace-tpl/parts";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { aiRepApi } from "../services/ai-rep-service";
-import { ENROLLMENT_STATUS_LIST, errorText, outcomeLabel, statusLabel, statusTone, stepLabel } from "../ai-rep-format";
+import { ENROLLMENT_STATUS_LIST, errorText, nextActionName, outcomeLabel, statusLabel, statusTone, stepLabel } from "../ai-rep-format";
 import type { AiRepEnrollment, AiRepStatus } from "../types";
 import { useAiRepAction } from "./useAiRep";
 
@@ -25,7 +25,7 @@ function nextActionText(row: AiRepEnrollment): string {
   if (row.status === "PENDING_APPROVAL") return "Waiting for your approval";
   if (row.status === "WAITING_HUMAN") return "Waiting for you";
   if (row.status !== "ACTIVE" || !row.nextActionAt) return "";
-  return `Email · ${whenText(row.nextActionAt)}`;
+  return `${nextActionName(row.nextActionType)} · ${whenText(row.nextActionAt)}`;
 }
 
 export function LeadsTab() {

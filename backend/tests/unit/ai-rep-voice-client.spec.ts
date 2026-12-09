@@ -41,6 +41,17 @@ describe('voice client (C2)', () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [422, 'NO_PHONE_NUMBER', 'NO_PHONE_NUMBER'],
+    [422, 'OUTSIDE_CALLING_HOURS', 'OUTSIDE_CALLING_HOURS'],
+    [404, 'AGENT_NOT_FOUND', 'AGENT_NOT_FOUND'],
+    [409, 'DO_NOT_CALL', 'DO_NOT_CALL'],
+    [404, 'CALL_NOT_FOUND', 'HTTP'],
+  ])('reads the platform error code: %i %s gives %s', async (status, code, kind) => {
+    const f = jest.fn().mockResolvedValue(reply(status, { statusCode: status, code, message: 'm' }));
+    await expect(client(f).startCall(request)).rejects.toMatchObject({ kind, code });
+  });
+
   it('retries once on a network error, then succeeds', async () => {
     const f = jest.fn().mockRejectedValueOnce(new TypeError('fetch failed')).mockResolvedValueOnce(reply(200, { callId: 'c2', status: 'DIALING' }));
     await expect(client(f).startCall(request)).resolves.toMatchObject({ callId: 'c2' });
@@ -82,7 +93,7 @@ describe('voice client (C2)', () => {
       'PUT /do-not-call',
       'GET /health',
     ]);
-    expect(JSON.parse(f.mock.calls[2][1].body).numbers[0]).toMatchObject({ phone: '+14165550123', reason: 'DO_NOT_CALL' });
+    expect(JSON.parse(f.mock.calls[2][1].body)).toEqual({ numbers: ['+14165550123'], reason: 'DO_NOT_CALL' });
   });
 
   it('streamRecording returns a readable stream and passes Range through', async () => {

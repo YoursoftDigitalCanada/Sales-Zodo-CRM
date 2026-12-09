@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { BadRequestError, ConflictError } from '../../common/errors/HttpErrors';
+import { planSchema } from './ai-rep.plan';
 import { AI_REP_MODES, AiRepKnowledge } from './ai-rep.types';
 
 const text = (max: number) => z.string().trim().max(max);
@@ -60,8 +61,25 @@ const settingsFields = {
   allowPersonalEmails: z.boolean(),
 };
 
+/** Calling settings (Phase 2). All optional in the full schema so Phase 1 callers keep working. */
+const callFields = {
+  plan: planSchema.nullable(),
+  callsEnabled: z.boolean(),
+  callStart: hhmm,
+  callEnd: hhmm,
+  callDays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+  maxCallAttempts: z.number().int().min(1).max(10),
+  maxCallsPerDay: z.number().int().min(1).max(1000),
+  voiceAgentId: z
+    .string()
+    .trim()
+    .max(200)
+    .nullable()
+    .transform((v) => (v ? v : null)),
+};
+
 type CrossFields = { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] };
-type CrossIssue = { field: keyof CrossFields; message: string };
+type CrossIssue = { field: string; message: string };
 
 /** Cross-field rules, applied to the complete (merged) settings. */
 function crossIssues(s: CrossFields): CrossIssue[] {
@@ -79,6 +97,14 @@ function crossIssues(s: CrossFields): CrossIssue[] {
   return issues;
 }
 
+/** Cross-field rules for the calling hours. */
+function callIssues(s: { callStart: string; callEnd: string; callDays: number[] }): CrossIssue[] {
+  const issues: CrossIssue[] = [];
+  if (s.callStart >= s.callEnd) issues.push({ field: 'callStart', message: 'must be earlier than callEnd' });
+  if (new Set(s.callDays).size !== s.callDays.length) issues.push({ field: 'callDays', message: 'must not repeat a day' });
+  return issues;
+}
+
 /**
  * Fields that are checked against each other. A save that changes one of them
  * also writes the others in its group, so the stored pair always passed the
@@ -89,15 +115,22 @@ const FIELD_GROUPS: Record<string, readonly string[]> = {
   stepGapDays: ['emailSteps', 'stepGapDays'],
   quietStart: ['quietStart', 'quietEnd'],
   quietEnd: ['quietStart', 'quietEnd'],
+  callStart: ['callStart', 'callEnd'],
+  callEnd: ['callStart', 'callEnd'],
 };
 
 export const settingsSchema = z
-  .object(settingsFields)
+  .object({ ...settingsFields, ...z.object(callFields).partial().shape })
   .strict()
   .superRefine((s, ctx) => {
     for (const issue of crossIssues(s)) ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
+    if (s.callStart !== undefined && s.callEnd !== undefined && s.callDays !== undefined) {
+      for (const issue of callIssues({ callStart: s.callStart, callEnd: s.callEnd, callDays: s.callDays })) {
+        ctx.addIssue({ code: 'custom', path: [issue.field], message: issue.message });
+      }
+    }
   });
-export const settingsUpdateSchema = z.object(settingsFields).partial().strict();
+export const settingsUpdateSchema = z.object({ ...settingsFields, ...callFields }).partial().strict();
 
 export type AiRepSettingsValues = z.infer<typeof settingsSchema>;
 export type AiRepSettingsUpdate = z.infer<typeof settingsUpdateSchema>;
@@ -219,6 +252,14 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     maxPerLeadPerDay: current.maxPerLeadPerDay,
     maxPerTenantPerDay: current.maxPerTenantPerDay,
     allowPersonalEmails: current.allowPersonalEmails,
+    plan: (stored.plan ?? null) as unknown,
+    callsEnabled: current.callsEnabled,
+    callStart: current.callStart,
+    callEnd: current.callEnd,
+    callDays: numberList(current.callDays),
+    maxCallAttempts: current.maxCallAttempts,
+    maxCallsPerDay: current.maxCallsPerDay,
+    voiceAgentId: current.voiceAgentId ?? null,
     ...patch,
   };
 
@@ -231,7 +272,7 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
   // Cross-field rules are checked on the merged result, but only for fields
   // this save writes: a problem in a stored value that is not being changed
   // must never block an unrelated save such as "Pause everything".
-  const issues = crossIssues(merged).filter((i) => written.has(i.field));
+  const issues = [...crossIssues(merged), ...callIssues(merged)].filter((i) => written.has(i.field));
   if (issues.length) throw new BadRequestError(issues.map((i) => `${i.field}: ${i.message}`).join('; '));
 
   // The ready rule applies when this save switches the feature on, or changes
@@ -246,9 +287,18 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     }
   }
 
+  // Calls can only be switched on with a saved platform connection and a voice agent.
+  if (patch.callsEnabled === true) {
+    const connection = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true } });
+    if (!connection?.enabled) throw new BadRequestError('Connect the AI calling service before switching calls on.');
+    if (!merged.voiceAgentId) throw new BadRequestError('Choose the voice agent that makes the calls before switching calls on.');
+  }
+
   const data: Record<string, unknown> = { updatedByUserId: userId };
   for (const field of written) data[field] = merged[field as keyof typeof merged];
   if (written.has('sendDays')) data.sendDays = [...merged.sendDays].sort((a, b) => a - b);
+  if (written.has('callDays')) data.callDays = [...merged.callDays].sort((a, b) => a - b);
+  if (written.has('plan')) data.plan = merged.plan === null ? Prisma.JsonNull : (merged.plan as Prisma.InputJsonValue);
   // Stored knowledge is written only when this save sends new knowledge, so
   // stored knowledge that no longer parses is never silently replaced.
 

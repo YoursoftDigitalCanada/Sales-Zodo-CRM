@@ -123,7 +123,8 @@ async function writeCallRecords(call: Call, enrollment: Enrollment, lead: NamedL
       callerId: enrollment.ownerEmployeeId || null,
       direction: 'Outbound',
       outcome,
-      duration: call.durationSeconds ?? null,
+      // The Calls page shows minutes.
+      duration: call.durationSeconds ? Math.max(1, Math.round(call.durationSeconds / 60)) : null,
       callNotes: `[AI Sales Rep] ${notes}`.slice(0, 5000),
       nextAction: call.nextAction ?? null,
       followUpDate: call.callbackAt ?? null,
@@ -305,8 +306,9 @@ export async function applyCallResult(tenantId: string, callId: string, event: V
       ...(typeof event.summary === 'string' ? { summary: event.summary.slice(0, 8000) } : {}),
       ...(typeof event.nextAction === 'string' ? { nextAction: event.nextAction.slice(0, 1000) } : {}),
       ...(typeof event.sentiment === 'string' ? { sentiment: event.sentiment.slice(0, 100) } : {}),
-      ...(transcript !== undefined ? { transcript } : {}),
-      ...(typeof event.hasRecording === 'boolean' ? { hasRecording: event.hasRecording } : {}),
+      // call.finished carries an empty transcript and hasRecording false: never overwrite a real one with it.
+      ...(Array.isArray(transcript) && transcript.length ? { transcript } : {}),
+      ...(event.hasRecording === true ? { hasRecording: true } : {}),
       ...(outcome ? { salesOutcome: outcome } : {}),
       ...(callback ? { callbackAt: callback } : {}),
     },

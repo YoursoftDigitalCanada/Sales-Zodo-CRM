@@ -260,6 +260,16 @@ async function failedStart(enrollment: Enrollment, lead: CallStepLead, callRowId
     return { outcome: 'retry_later', detail: 'do_not_call' }; // next run: the guard skips the step
   }
 
+  if (kind === 'NO_PHONE_NUMBER') {
+    // The platform cannot dial this number: no more calls to it; the next run skips the step.
+    await close('CANCELLED');
+    await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: { phoneBad: true } });
+    enrollment.phoneBad = true;
+    await save(enrollment, { ...keep, nextActionAt: now });
+    await logEvent(enrollment, 'SKIPPED', `The platform could not dial ${leadName(lead)}'s number: no more calls to it`, { channel: 'CALL' });
+    return { outcome: 'retry_later', detail: 'no_phone_number' };
+  }
+
   await close('FAILED');
   if (kind === 'BUSY' || kind === 'OUTSIDE_CALLING_HOURS') {
     const minutes = kind === 'BUSY' ? BUSY_RETRY_MINUTES : HOURS_RETRY_MINUTES;

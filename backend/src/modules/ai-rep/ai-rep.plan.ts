@@ -12,6 +12,7 @@ export const planSchema = z
   .min(1)
   .max(12)
   .superRefine((steps, ctx) => {
+    if (!steps.length) return; // the min(1) rule reports it
     if (steps[0].day !== 0) ctx.addIssue({ code: 'custom', message: 'the first step must be on day 0' });
     for (let i = 1; i < steps.length; i++) {
       if (steps[i].day < steps[i - 1].day) {

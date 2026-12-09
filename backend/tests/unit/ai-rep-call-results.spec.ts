@@ -246,7 +246,7 @@ describe('recording the call (C5)', () => {
     });
     expect(stored).toMatchObject({ status: 'COMPLETED', durationSeconds: 143, summary: 'Interested', hasRecording: true, salesOutcome: 'INTERESTED', salesCallId: 'sc1' });
     expect(stored.transcript).toEqual([{ speaker: 'agent', text: 'Hi', at: 1.5 }, { speaker: 'lead', text: 'Hello' }]);
-    expect(salesCallCreate.mock.calls[0][0].data).toMatchObject({ tenantId: TENANT, leadId: LEAD_ID, direction: 'Outbound', outcome: 'Interested', duration: 143, nextAction: 'Send a quote', callerId: EMP_ID });
+    expect(salesCallCreate.mock.calls[0][0].data).toMatchObject({ tenantId: TENANT, leadId: LEAD_ID, direction: 'Outbound', outcome: 'Interested', duration: 2, nextAction: 'Send a quote', callerId: EMP_ID });
     expect(salesCallCreate.mock.calls[0][0].data.callNotes).toContain('[AI Sales Rep]');
     expect(commLogCreate.mock.calls[0][0].data).toMatchObject({ tenantId: TENANT, leadId: LEAD_ID, type: 'PHONE_CALL', direction: 'OUTBOUND', to: '+14165550123' });
   });

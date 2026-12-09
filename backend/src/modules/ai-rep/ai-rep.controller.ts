@@ -9,6 +9,7 @@ import { BadRequestError, ForbiddenError } from '../../common/errors/HttpErrors'
 import { CopilotAccess } from '../copilot/copilot-permission.guard';
 import { agentConfig } from '../ai-agent/agent-config';
 import { aiRepService, ServiceActor } from './ai-rep.service';
+import { connectionInfo, disconnect, getCall, listCalls, markDoNotCall, openRecording, saveConnectionSettings, testConnection } from './ai-rep.calls';
 import { getSettings, knowledgeReady, suggestedProducts, updateSettings } from './ai-rep.settings';
 import { ENROLLMENT_STATUSES } from './ai-rep.types';
 
@@ -21,6 +22,19 @@ const listSchema = z.object({
     leadIds: z.string().transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)).pipe(z.array(z.string().uuid()).max(100)).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().uuid().optional(),
+}).strict();
+
+const callListSchema = z.object({
+    leadId: z.string().uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+    cursor: z.string().uuid().optional(),
+}).strict();
+
+const connectionSchema = z.object({
+    baseUrl: z.string().trim().min(1).max(300),
+    apiKey: z.string().trim().min(1).max(500).optional(),
+    webhookSecret: z.string().trim().min(1).max(500).optional(),
+    enabled: z.boolean().optional(),
 }).strict();
 
 const enrollSchema = z.object({
@@ -148,5 +162,61 @@ export const aiRepController = {
         requireAdmin(req);
         const { tenantId, userId } = context(req);
         ok(res, await aiRepService.resumeAll(tenantId, userId));
+    }),
+
+    // ── Phone calls (Phase 2) ─────────────────────────────────────────────
+    listCalls: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await listCalls(tenantId, parse(callListSchema, req.query), actor));
+    }),
+
+    getCall: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await getCall(tenantId, idParam(req, 'id'), actor));
+    }),
+
+    // Streams the audio from the platform; the key never leaves the server.
+    recording: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        const range = typeof req.headers.range === 'string' && /^bytes=\d*-\d*$/.test(req.headers.range) ? req.headers.range : undefined;
+        const audio = await openRecording(tenantId, idParam(req, 'id'), actor, range);
+        res.status(audio.status === 206 ? 206 : 200);
+        res.setHeader('Content-Type', audio.contentType);
+        res.setHeader('Cache-Control', 'private, no-store');
+        res.setHeader('Accept-Ranges', 'bytes');
+        if (audio.contentLength) res.setHeader('Content-Length', audio.contentLength);
+        if (audio.contentRange) res.setHeader('Content-Range', audio.contentRange);
+        res.on('close', () => audio.stream.destroy());
+        audio.stream.on('error', () => res.destroy());
+        audio.stream.pipe(res);
+    }),
+
+    doNotCall: wrap(async (req, res) => {
+        const { tenantId, actor } = context(req);
+        ok(res, await markDoNotCall(tenantId, idParam(req, 'leadId'), actor));
+    }),
+
+    getConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await connectionInfo(tenantId));
+    }),
+
+    saveConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await saveConnectionSettings(tenantId, parse(connectionSchema, req.body)));
+    }),
+
+    deleteConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await disconnect(tenantId));
+    }),
+
+    testConnection: wrap(async (req, res) => {
+        requireAdmin(req);
+        const { tenantId } = context(req);
+        ok(res, await testConnection(tenantId));
     }),
 };

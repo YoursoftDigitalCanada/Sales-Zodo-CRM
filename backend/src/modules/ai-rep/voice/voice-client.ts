@@ -63,13 +63,14 @@ export interface VoiceResultEvent {
   hasRecording?: boolean;
 }
 
-export type VoiceErrorKind = 'DO_NOT_CALL' | 'OUTSIDE_CALLING_HOURS' | 'BUSY' | 'USAGE_LIMIT' | 'HTTP' | 'NETWORK';
+export type VoiceErrorKind = 'DO_NOT_CALL' | 'OUTSIDE_CALLING_HOURS' | 'NO_PHONE_NUMBER' | 'AGENT_NOT_FOUND' | 'BUSY' | 'USAGE_LIMIT' | 'HTTP' | 'NETWORK';
 
 export class VoiceError extends Error {
   constructor(
     readonly kind: VoiceErrorKind,
     message: string,
     readonly status?: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = 'VoiceError';
@@ -100,30 +101,31 @@ export function validVoiceBaseUrl(raw: string): boolean {
   }
 }
 
-async function errorText(res: Response): Promise<string> {
+/** The platform's error body is {statusCode, code, message, ...}: the `code` decides the kind. */
+async function errorBody(res: Response): Promise<{ code: string; message: string }> {
   try {
     const body = (await res.json()) as { message?: unknown; error?: unknown; code?: unknown };
-    const parts = [body.code, body.message ?? body.error].filter((p) => typeof p === 'string') as string[];
-    return parts.join(': ').slice(0, 200);
+    const text = body.message ?? body.error;
+    return {
+      code: typeof body.code === 'string' ? body.code.toUpperCase() : '',
+      message: (Array.isArray(text) ? text.join('; ') : typeof text === 'string' ? text : '').slice(0, 200),
+    };
   } catch {
-    return '';
+    return { code: '', message: '' };
   }
 }
 
-function typedError(res: Response, detail: string): VoiceError {
-  const code = detail.toUpperCase();
-  switch (res.status) {
-    case 409:
-      return new VoiceError('DO_NOT_CALL', detail || 'The number is on the platform do-not-call list', 409);
-    case 422:
-      return new VoiceError('OUTSIDE_CALLING_HOURS', detail || 'Outside the platform calling hours', 422);
-    case 429:
-      return new VoiceError('BUSY', detail || 'The platform is already on a call', 429);
-    case 402:
-      return new VoiceError('USAGE_LIMIT', detail || 'The platform usage limit is reached', 402);
-    default:
-      return new VoiceError('HTTP', `Platform answered ${res.status}${code ? `: ${detail}` : ''}`, res.status);
-  }
+function typedError(res: Response, body: { code: string; message: string }): VoiceError {
+  const { code, message } = body;
+  const st = res.status;
+  if (code === 'DO_NOT_CALL' || (st === 409 && code !== 'CALL_FINISHED'))
+    return new VoiceError('DO_NOT_CALL', message || 'The number is on the platform do-not-call list', st, code);
+  if (code === 'NO_PHONE_NUMBER') return new VoiceError('NO_PHONE_NUMBER', message || 'The platform has no usable phone number', st, code);
+  if (code === 'OUTSIDE_CALLING_HOURS' || st === 422) return new VoiceError('OUTSIDE_CALLING_HOURS', message || 'Outside the platform calling hours', st, code);
+  if (code === 'BUSY' || st === 429) return new VoiceError('BUSY', message || 'The platform is already on a call', st, code);
+  if (code === 'USAGE_LIMIT' || st === 402) return new VoiceError('USAGE_LIMIT', message || 'The platform usage limit is reached', st, code);
+  if (code === 'AGENT_NOT_FOUND') return new VoiceError('AGENT_NOT_FOUND', message || 'The voice agent was not found on the platform', st, code);
+  return new VoiceError('HTTP', `Platform answered ${st}${code ? ` ${code}` : ''}`, st, code);
 }
 
 export function createVoiceClient(options: VoiceClientOptions) {
@@ -161,7 +163,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
   }
 
   async function json<T>(res: Response): Promise<T> {
-    if (!res.ok) throw typedError(res, await errorText(res));
+    if (!res.ok) throw typedError(res, await errorBody(res));
     return (await res.json()) as T;
   }
 
@@ -180,13 +182,13 @@ export function createVoiceClient(options: VoiceClientOptions) {
 
     async cancelCall(callId: string): Promise<void> {
       const res = await send('POST', `/calls/${encodeURIComponent(callId)}/cancel`, {});
-      if (!res.ok) throw typedError(res, await errorText(res));
+      if (!res.ok) throw typedError(res, await errorBody(res));
     },
 
     /** Tells the platform not to dial these numbers (E.164). */
     async addDoNotCall(numbers: string[], reason: string): Promise<void> {
-      const res = await send('PUT', '/do-not-call', { numbers: numbers.map((phone) => ({ phone, reason, source: 'sales-crm' })) });
-      if (!res.ok) throw typedError(res, await errorText(res));
+      const res = await send('PUT', '/do-not-call', { numbers, reason });
+      if (!res.ok) throw typedError(res, await errorBody(res));
     },
 
     /** The recording as a stream, so the browser never sees the platform key. `range` is a pass-through Range header. */
@@ -195,7 +197,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
         Accept: 'audio/*',
         ...(range ? { Range: range } : {}),
       });
-      if (!res.ok && res.status !== 206) throw typedError(res, await errorText(res));
+      if (!res.ok && res.status !== 206) throw typedError(res, await errorBody(res));
       if (!res.body) throw new VoiceError('HTTP', 'Platform sent no audio', res.status);
       return {
         status: res.status,
@@ -209,7 +211,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
     /** Connection test: the platform's health route for integration keys (assumed GET /health). */
     async health(): Promise<{ ok: true }> {
       const res = await send('GET', '/health');
-      if (!res.ok) throw typedError(res, await errorText(res));
+      if (!res.ok) throw typedError(res, await errorBody(res));
       return { ok: true };
     },
   };

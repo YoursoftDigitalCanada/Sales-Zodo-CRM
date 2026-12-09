@@ -7,8 +7,9 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { updateLead } from "@/features/leads";
 import { aiRepApi } from "../services/ai-rep-service";
-import { errorText, eventLabel, isLiveStatus, isValidTimeZone, outcomeLabel, statusLabel, statusTone, stepLabel } from "../ai-rep-format";
-import { useAiRepAction, useAiRepEnabled } from "./useAiRep";
+import { callResultLabel, callResultTone, durationText, errorText, eventLabel, isCallOpen, isLiveStatus, isValidTimeZone, nextActionName, outcomeLabel, statusLabel, statusTone, stepLabel } from "../ai-rep-format";
+import { aiRepKeys, useAiRepAction, useAiRepEnabled } from "./useAiRep";
+import { CallDetailDrawer } from "./CallDetailDrawer";
 import "../ai-rep.css";
 
 type Props = {
@@ -39,6 +40,17 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
     enabled,
     retry: false,
   });
+  const settingsQuery = useQuery({ queryKey: aiRepKeys.settings, queryFn: () => aiRepApi.getSettings(), staleTime: 60_000, enabled, retry: false });
+  const callsOn = settingsQuery.data?.settings.callsEnabled === true;
+  const calls = useQuery({
+    queryKey: ["ai-rep", "calls", "lead", leadId],
+    queryFn: () => aiRepApi.calls({ leadId, limit: 5 }),
+    enabled,
+    retry: false,
+    refetchInterval: (q) => (q.state.data?.items.some(isCallOpen) ? 20_000 : false),
+  });
+  const [openCallId, setOpenCallId] = useState<string | null>(null);
+  const doNotCall = useAiRepAction(() => aiRepApi.doNotCall(leadId), "Marked do not call");
   const enrollment = info.data?.enrollment ?? null;
   const live = isLiveStatus(enrollment?.status);
 
@@ -79,6 +91,12 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
     void info.refetch();
   };
 
+  const markDoNotCall = async () => {
+    if (await confirmDialog(`Never call ${leadName} again? The AI Sales Rep will skip every call to their number. Emails are not affected.`, { title: "Do not call", confirmLabel: "Do not call", destructive: true })) {
+      doNotCall.mutate(undefined);
+    }
+  };
+
   const saveTimezone = () => {
     const value = tz.trim();
     if (value === (timezone ?? "")) return;
@@ -110,7 +128,7 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
               <div><dt>Status</dt><dd><Chip tone={statusTone(enrollment.status)}>{statusLabel(enrollment.status)}</Chip></dd></div>
               <div><dt>Step</dt><dd>{stepLabel(enrollment.step, enrollment.emailSteps)}</dd></div>
               {enrollment.product ? <div><dt>Product</dt><dd>{enrollment.product}</dd></div> : null}
-              {enrollment.status === "ACTIVE" && enrollment.nextActionAt ? <div><dt>Next action</dt><dd>Email · {whenText(enrollment.nextActionAt)}</dd></div> : null}
+              {enrollment.status === "ACTIVE" && enrollment.nextActionAt ? <div><dt>Next action</dt><dd>{nextActionName(enrollment.nextActionType)} · {whenText(enrollment.nextActionAt)}</dd></div> : null}
               {outcomeLabel(enrollment.outcome) ? <div><dt>Outcome</dt><dd>{outcomeLabel(enrollment.outcome)}</dd></div> : null}
             </dl>
           ) : (
@@ -129,7 +147,44 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
               ))}
             </ul>
           ) : null}
+          <div className="ai-rep-lead-calls">
+            <strong>Calls</strong>
+            {calls.isLoading ? (
+              <p className="lp-muted">Loading calls…</p>
+            ) : calls.isError ? (
+              <p className="lp-muted" role="alert">Could not load calls. <button type="button" className="btn ghost sm" onClick={() => void calls.refetch()}>Try again</button></p>
+            ) : calls.data && calls.data.items.length ? (
+              <ul className="ai-rep-calls-list">
+                {calls.data.items.map((call) => (
+                  <li key={call.id}>
+                    <div className="top">
+                      <Chip tone={callResultTone(call)}>{isCallOpen(call) && call.status === "DIALING" ? "Call in progress" : callResultLabel(call)}</Chip>
+                      <small>{durationText(call.durationSeconds)} · {whenText(call.startedAt)}</small>
+                      <button type="button" className="btn ghost sm" onClick={() => setOpenCallId(call.id)}>Details</button>
+                    </div>
+                    {call.summary ? <p>{call.summary}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="lp-muted">
+                {callsOn ? "No calls yet for this lead." : "No calls yet. Phone calls are switched off in the AI Sales Rep settings."}
+              </p>
+            )}
+            {canEdit && calls.data?.phone ? (
+              calls.data.phone.suppressed ? (
+                <Chip tone="red">Do not call is on</Chip>
+              ) : calls.data.phone.hasPhone ? (
+                <button type="button" className="btn outline sm" disabled={doNotCall.isPending} onClick={() => void markDoNotCall()}>
+                  {doNotCall.isPending ? "Saving…" : "Do not call"}
+                </button>
+              ) : (
+                <small className="lp-muted">No phone number on this lead.</small>
+              )
+            ) : null}
+          </div>
           <Link className="btn sm ghost" to="/ai/sales-rep">Open the AI Sales Rep page</Link>
+          <CallDetailDrawer callId={openCallId} onClose={() => setOpenCallId(null)} />
         </>
       ) : null}
 

@@ -7,9 +7,6 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { outreachService } from '../ai-agent/outreach.service';
-import { notificationsService } from '../notifications/notifications.service';
-import { tasksService } from '../tasks/tasks.service';
-import { createTaskSchema } from '../tasks/tasks.validators';
 import { logEvent } from './ai-rep.events';
 import { createOwnerTask, Enrollment, handOver, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
 import { handleOpenCall, runCallStep } from './ai-rep.call-engine';
@@ -17,7 +14,7 @@ import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } fr
 import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentContext } from './ai-rep.replies';
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
-import { AiRepEventType, AiRepKnowledge, AiRepOutcome, AiRepStatus, CLOSED_LEAD_STATUSES } from './ai-rep.types';
+import { AiRepKnowledge, AiRepOutcome, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { chooseProduct, sendAsOwner, writeStepEmail } from './ai-rep.writer';
 
 const MINUTE = 60_000;

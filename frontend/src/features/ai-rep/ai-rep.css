@@ -112,3 +112,144 @@
   width: 100%;
   min-width: 0;
 }
+
+/* Calls: settings section, lead card list, call drawer. */
+.pl-tpl .ai-rep-conn {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--soft);
+}
+.pl-tpl .ai-rep-conn-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pl-tpl .ai-rep-conn-status small,
+.pl-tpl .ai-rep-conn code {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.pl-tpl .ai-rep-plan {
+  display: grid;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-plan-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 110px auto;
+  gap: 8px;
+  align-items: center;
+}
+.pl-tpl .ai-rep-plan-row > span:first-child {
+  color: var(--muted);
+  text-align: center;
+}
+.pl-tpl .ai-rep-plan-row select,
+.pl-tpl .ai-rep-plan-row input {
+  width: 100%;
+  min-width: 0;
+}
+.pl-tpl .ai-rep-plan-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pl-tpl .ai-rep-calls-list {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-calls-list li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+.pl-tpl .ai-rep-calls-list .top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pl-tpl .ai-rep-calls-list p {
+  margin: 0;
+  font-size: 13px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pl-tpl .ai-rep-calls-list small {
+  color: var(--muted);
+}
+.pl-tpl .ai-rep-call-detail {
+  display: grid;
+  gap: 16px;
+}
+.pl-tpl .ai-rep-call-detail h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pl-tpl .ai-rep-call-detail p {
+  margin: 0;
+}
+.pl-tpl .ai-rep-call-chips {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pl-tpl .ai-rep-audio {
+  width: 100%;
+}
+.pl-tpl .ai-rep-audio-load {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.pl-tpl .ai-rep-transcript {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-transcript li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  max-width: 92%;
+}
+.pl-tpl .ai-rep-transcript li.lead {
+  justify-self: end;
+  background: var(--accent-soft, var(--soft-2));
+}
+.pl-tpl .ai-rep-transcript li strong {
+  font-size: 12px;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .pl-tpl .ai-rep-plan-row {
+    grid-template-columns: 24px minmax(0, 1fr) 84px auto;
+  }
+}
+.pl-tpl .ai-rep-lead-calls {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  margin: 10px 0;
+}
+.pl-tpl .ai-rep-lead-calls .ai-rep-calls-list {
+  width: 100%;
+}

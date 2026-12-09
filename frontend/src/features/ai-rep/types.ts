@@ -39,6 +39,21 @@ export interface AiRepSettings {
   maxPerLeadPerDay: number;
   maxPerTenantPerDay: number;
   allowPersonalEmails: boolean;
+  // Phone calls (Phase 2). Calls are off until a connection and a voice agent are set.
+  plan: AiRepPlanStep[] | null;
+  callsEnabled: boolean;
+  callStart: string;
+  callEnd: string;
+  callDays: number[];
+  maxCallAttempts: number;
+  maxCallsPerDay: number;
+  voiceAgentId: string | null;
+}
+
+export type AiRepPlanChannel = "EMAIL" | "CALL";
+export interface AiRepPlanStep {
+  channel: AiRepPlanChannel;
+  day: number;
 }
 
 export type AiRepSettingsPatch = Partial<Omit<AiRepSettings, "id" | "tenantId">>;
@@ -109,4 +124,56 @@ export interface ListParams {
   leadIds?: string[];
   limit?: number;
   cursor?: string;
+}
+
+export type AiRepCallStatus = "DIALING" | "COMPLETED" | "NO_ANSWER" | "BUSY" | "VOICEMAIL" | "FAILED" | "CANCELLED";
+
+export interface AiRepCall {
+  id: string;
+  enrollmentId: string;
+  leadId: string;
+  attempt: number;
+  toNumber: string;
+  status: AiRepCallStatus;
+  salesOutcome: string | null;
+  callbackAt: string | null;
+  durationSeconds: number | null;
+  summary: string | null;
+  nextAction: string | null;
+  sentiment: string | null;
+  hasRecording: boolean;
+  resultHandledAt: string | null;
+  salesCallId: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  /** Only on a single call (the drawer), never in the list. */
+  transcript?: Array<{ speaker: "agent" | "lead"; text: string; at?: number }> | null;
+}
+
+export interface AiRepCallList {
+  items: AiRepCall[];
+  nextCursor: string | null;
+  /** Only when the list is for one lead. */
+  phone?: { hasPhone: boolean; suppressed: boolean };
+}
+
+export type VoiceConnection =
+  | { connected: false; webhookPath: string }
+  | {
+      connected: true;
+      baseUrl: string;
+      enabled: boolean;
+      hasApiKey: boolean;
+      hasWebhookSecret: boolean;
+      failureCount: number;
+      lastError: string | null;
+      lastOkAt: string | null;
+      webhookPath: string;
+    };
+
+export interface VoiceConnectionInput {
+  baseUrl: string;
+  apiKey?: string;
+  webhookSecret?: string;
+  enabled?: boolean;
 }

@@ -1,14 +1,16 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Card, CardHead, Chip, Field, Toggle } from "@/components/planora/tpl/ui";
 import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { aiRepApi } from "../services/ai-rep-service";
-import { errorText, PURPOSE_LABELS } from "../ai-rep-format";
+import { errorText } from "../ai-rep-format";
 import type { AiRepSettings, CallingStatus, MessagingConnection, MetaStatus, WhatsAppTemplate } from "../types";
 import { useAiRepAction } from "../components/useAiRep";
 import { FieldGroup } from "../components/FieldGroup";
+import { TemplateUse } from "../components/TemplateUse";
+import { isUnapprovedMeta, purposeText } from "../components/template-purpose";
 import { TestSend } from "../components/MessagingSettings";
 import { STATE_LABEL, STATE_TONE, type ChannelLine } from "./channels-status";
 
@@ -48,8 +50,16 @@ function Copy({ label, value, hint }: { label: string; value: string | null; hin
   );
 }
 /** A secret box: never shows the value. "Saved" plus Replace when one exists. */
-function SecretField({ label, saved, value, onChange, disabled, hint, placeholder }: { label: string; saved: boolean; value: string; onChange: (v: string) => void; disabled?: boolean; hint?: string; placeholder?: string }) {
+function SecretField({ label, saved, value, onChange, disabled, hint, placeholder, savedCount = 0 }: { label: string; saved: boolean; value: string; onChange: (v: string) => void; disabled?: boolean; hint?: string; placeholder?: string; savedCount?: number }) {
   const [replacing, setReplacing] = useState(false);
+  // After a save the parent clears what was typed: go back to "Saved" with Replace, not an empty box.
+  const typed = useRef(false);
+  useEffect(() => {
+    if (!value && typed.current) setReplacing(false);
+    typed.current = Boolean(value);
+  }, [value]);
+  // A successful save (the parent counts them) always closes the box, typed or not.
+  useEffect(() => { if (savedCount > 0) setReplacing(false); }, [savedCount]);
   if (saved && !replacing && !value) {
     return (
       <Field label={label} hint={hint ?? "Saved. It cannot be shown again."}>
@@ -74,11 +84,16 @@ export function TwilioCard({ admin, query, line }: { admin: boolean; query: { da
   const [token, setToken] = useState("");
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  const [saves, setSaves] = useState(0);
   useEffect(() => { if (saved?.accountSid) setSid(saved.accountSid); }, [saved?.accountSid]);
   const save = useAiRepAction(
     () => aiRepApi.saveMessagingConnection({ accountSid: sid.trim(), ...(token.trim() ? { authToken: token.trim() } : {}), smsFrom: saved?.smsFrom ?? null, whatsappFrom: saved?.whatsappFrom ?? null, messagingServiceSid: saved?.messagingServiceSid ?? null }),
     "Twilio account saved",
   );
+  const remove = useAiRepAction(() => aiRepApi.removeMessagingConnection(), "Twilio account removed");
+  const removeIt = async () => {
+    if (await confirmDialog("Remove your Twilio account from the CRM? SMS and Twilio WhatsApp are switched off. Emails, Meta WhatsApp and AI calling are not affected.", { title: "Remove the Twilio account", confirmLabel: "Remove", destructive: true })) remove.mutate(undefined, { onSuccess: () => { setSid(""); setToken(""); setResult(null); } });
+  };
   const needToken = !saved?.hasAuthToken && !token.trim();
   const canSave = admin && SID_OK(sid) && !needToken && !save.isPending;
   const test = async () => {
@@ -97,11 +112,12 @@ export function TwilioCard({ admin, query, line }: { admin: boolean; query: { da
               <Field label="Account SID" hint={sid && !SID_OK(sid) ? "Starts with AC and has 34 characters" : "Starts with AC"}>
                 <input value={sid} onChange={(e) => setSid(e.target.value)} placeholder="AC…" autoComplete="off" disabled={!admin} aria-invalid={Boolean(sid) && !SID_OK(sid)} />
               </Field>
-              <SecretField label="Auth token" saved={Boolean(saved?.hasAuthToken)} value={token} onChange={setToken} disabled={!admin} hint={needToken ? "Needed with the account SID" : undefined} />
+              <SecretField label="Auth token" saved={Boolean(saved?.hasAuthToken)} savedCount={saves} value={token} onChange={setToken} disabled={!admin} hint={needToken ? "Needed with the account SID" : undefined} />
             </div>
             <div className="ai-rep-plan-actions">
-              <button type="button" className="btn accent sm" disabled={!canSave} title={admin ? undefined : NOT_ADMIN} onClick={() => save.mutate(undefined, { onSuccess: () => { setToken(""); setResult(null); } })}>{save.isPending ? "Saving…" : "Save account"}</button>
+              <button type="button" className="btn accent sm" disabled={!canSave} title={admin ? undefined : NOT_ADMIN} onClick={() => save.mutate(undefined, { onSuccess: () => { setToken(""); setResult(null); setSaves((n) => n + 1); } })}>{save.isPending ? "Saving…" : "Save account"}</button>
               <button type="button" className="btn outline sm" disabled={!admin || !saved || testing} onClick={() => void test()}>{testing ? "Testing…" : "Test account"}</button>
+              {saved ? <button type="button" className="btn ghost sm" disabled={!admin || remove.isPending} onClick={() => void removeIt()}>Remove account</button> : null}
             </div>
             {result ? <TplAlert tone={result.ok ? "green" : "red"}>{result.message}</TplAlert> : null}
           </>
@@ -122,7 +138,11 @@ export function SmsCard({ admin, settings, twilio, line, templates }: { admin: b
   const [perDay, setPerDay] = useState(settings.maxMessagesPerDay);
   const { toast } = useToast();
   useEffect(() => { setFrom(saved?.smsFrom ?? ""); setService(saved?.messagingServiceSid ?? ""); }, [saved?.smsFrom, saved?.messagingServiceSid]);
-  useEffect(() => { setStart(settings.messageStart); setEnd(settings.messageEnd); setPerLead(settings.maxMessagesPerLeadPerDay); setPerDay(settings.maxMessagesPerDay); }, [settings.messageStart, settings.messageEnd, settings.maxMessagesPerLeadPerDay, settings.maxMessagesPerDay]);
+  // Each box follows only its own saved value, so saving one card never wipes what is typed, unsaved, in another.
+  useEffect(() => setStart(settings.messageStart), [settings.messageStart]);
+  useEffect(() => setEnd(settings.messageEnd), [settings.messageEnd]);
+  useEffect(() => setPerLead(settings.maxMessagesPerLeadPerDay), [settings.maxMessagesPerLeadPerDay]);
+  useEffect(() => setPerDay(settings.maxMessagesPerDay), [settings.maxMessagesPerDay]);
   const saveSender = useAiRepAction(
     () => aiRepApi.saveMessagingConnection({ accountSid: saved?.accountSid ?? null, smsFrom: from.trim() || null, whatsappFrom: saved?.whatsappFrom ?? null, messagingServiceSid: service.trim() || null }),
     "SMS sender saved",
@@ -133,6 +153,12 @@ export function SmsCard({ admin, settings, twilio, line, templates }: { admin: b
   const hoursOk = Boolean(start) && Boolean(end) && start < end;
   const capsOk = Number.isInteger(perLead) && perLead >= 1 && perLead <= 10 && Number.isInteger(perDay) && perDay >= 1 && perDay <= 5000;
   const senderSet = Boolean(saved && (saved.smsFrom || saved.messagingServiceSid));
+  const clearing = senderSet && !from.trim() && !service.trim();
+  const senderChanged = (from.trim() || null) !== (saved?.smsFrom ?? null) || (service.trim() || null) !== (saved?.messagingServiceSid ?? null);
+  const saveSenderIt = async () => {
+    if (clearing && !(await confirmDialog("Clear the SMS sender? SMS is switched off until you save a number again.", { title: "Clear the SMS sender", confirmLabel: "Clear it", destructive: true }))) return;
+    saveSender.mutate(undefined);
+  };
   const flip = async (key: "smsEnabled" | "smsIndiaDltConfirmed", on: boolean) => {
     if (key === "smsIndiaDltConfirmed" && on && !(await confirmDialog("Confirm your SMS sender is registered for India (DLT). Without it carriers block the messages.", { title: "India SMS registration", confirmLabel: "Yes, it is registered" }))) return;
     patch.mutate({ [key]: on });
@@ -151,7 +177,7 @@ export function SmsCard({ admin, settings, twilio, line, templates }: { admin: b
           </Field>
         </div>
         <div className="ai-rep-plan-actions">
-          <button type="button" className="btn accent sm" disabled={!admin || !saved || !fromOk || !serviceOk || (!from.trim() && !service.trim()) || saveSender.isPending} onClick={() => saveSender.mutate(undefined)}>{saveSender.isPending ? "Saving…" : "Save SMS sender"}</button>
+          <button type="button" className="btn accent sm" disabled={!admin || !saved || !fromOk || !serviceOk || !senderChanged || saveSender.isPending} onClick={() => void saveSenderIt()}>{saveSender.isPending ? "Saving…" : "Save SMS sender"}</button>
         </div>
         <div className="ai-rep-switch">
           <div><strong>Send SMS</strong><small>{settings.smsEnabled ? "On." : senderSet ? "Off. No SMS is sent." : "Needs a saved SMS number or service first."}</small></div>
@@ -187,6 +213,10 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
 }) {
   const { toast } = useToast();
   const provider = meta.data?.provider ?? "TWILIO";
+  // What the owner has picked on this page. The server only switches to Meta once Meta is saved and verified, so the
+  // Meta form must be reachable before that: it shows for the picked option, and the switch follows a good Save or Test.
+  const [choice, setChoice] = useState<"TWILIO" | "META">(provider);
+  useEffect(() => setChoice(provider), [provider]);
   const m = meta.data && meta.data.configured ? meta.data : null;
   const t = twilio && twilio.connected ? twilio : null;
   const [waba, setWaba] = useState("");
@@ -200,14 +230,27 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
   useEffect(() => { setWaFrom(t?.whatsappFrom ?? ""); }, [t?.whatsappFrom]);
 
   const setProvider = useAiRepAction((p: "TWILIO" | "META") => aiRepApi.setWhatsAppProvider(p), "WhatsApp provider changed");
-  const chooseProvider = async (p: "TWILIO" | "META") => {
-    if (p === provider || !admin) return;
-    if (settings.whatsappEnabled && !(await confirmDialog("Changing the provider switches WhatsApp off until you turn it on again.", { title: "Change WhatsApp provider", confirmLabel: "Change provider" }))) return;
+  const switchTo = async (p: "TWILIO" | "META"): Promise<boolean> => {
+    if (settings.whatsappEnabled && !(await confirmDialog("Changing the provider switches WhatsApp off until you turn it on again.", { title: "Change WhatsApp provider", confirmLabel: "Change provider" }))) return false;
     setProvider.mutate(p);
+    return true;
+  };
+  const chooseProvider = async (p: "TWILIO" | "META") => {
+    if (!admin || p === choice) return;
+    setChoice(p);
+    // Meta can be switched to only when it is saved and verified; until then the form is shown and the switch waits for it.
+    if (p === "META" && m?.status !== "CONNECTED") return;
+    if (p !== provider && !(await switchTo(p))) setChoice(provider);
   };
   const saveMeta = useAiRepAction(() => aiRepApi.saveMeta({ wabaId: waba.trim(), phoneNumberId: phoneId.trim(), ...(token.trim() ? { accessToken: token.trim() } : {}), ...(secret.trim() ? { appSecret: secret.trim() } : {}) }), "Meta details saved");
   const rotate = useAiRepAction(() => aiRepApi.rotateMetaVerifyToken(), "New verify token created");
+  const [metaSaves, setMetaSaves] = useState(0);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
   const sync = useAiRepAction(() => aiRepApi.syncMetaTemplates(), "Templates synced");
+  const runSync = () => sync.mutate(undefined, { onSuccess: (r) => {
+    const x = r as { total: number; approved: number; created: number; removed: number };
+    setSyncNote(`Meta lists ${x.total} template${x.total === 1 ? "" : "s"}, ${x.approved} approved and usable.${x.created ? ` ${x.created} new.` : ""}${x.removed ? ` ${x.removed} no longer listed.` : ""}`);
+  } });
   const saveTwilioWa = useAiRepAction(() => aiRepApi.saveMessagingConnection({ accountSid: t?.accountSid ?? null, smsFrom: t?.smsFrom ?? null, whatsappFrom: waFrom.trim() || null, messagingServiceSid: t?.messagingServiceSid ?? null }), "WhatsApp sender saved");
   const patch = useAiRepAction((p: Partial<AiRepSettings>) => aiRepApi.updateSettings(p), "WhatsApp setting saved");
   const idsOk = /^\d{5,30}$/.test(waba.trim()) && /^\d{5,30}$/.test(phoneId.trim());
@@ -217,7 +260,12 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
   const waFromOk = !waFrom.trim() || E164(waFrom);
   const runTest = async () => {
     setTesting(true);
-    try { setResult(await aiRepApi.testMeta()); void meta.refetch(); } catch (e) { setResult({ ok: false, message: errorText(e) }); } finally { setTesting(false); }
+    try {
+      const out = await aiRepApi.testMeta();
+      setResult(out);
+      void meta.refetch();
+      if (out.ok && choice === "META" && provider !== "META") await switchTo("META");
+    } catch (e) { setResult({ ok: false, message: errorText(e) }); } finally { setTesting(false); }
   };
   const removeMeta = async () => {
     if (await confirmDialog("Remove the Meta connection? WhatsApp through Meta stops until you connect again.", { title: "Remove Meta WhatsApp", confirmLabel: "Remove", destructive: true })) {
@@ -225,7 +273,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
     }
   };
   const ready = provider === "META" ? m?.status === "CONNECTED" : Boolean(t?.whatsappFrom);
-  const items = (templates.data?.items ?? []).filter((x) => (x.provider ?? "TWILIO") === provider);
+  const items = (templates.data?.items ?? []).filter((x) => (x.provider ?? "TWILIO") === (choice === "META" ? "META" : "TWILIO"));
 
   return (
     <Card d={200}>
@@ -234,14 +282,14 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
         <FieldGroup label="WhatsApp provider" hint="Each business uses its own number. You can change this later.">
           <div className="ai-rep-plan-actions" role="radiogroup" aria-label="WhatsApp provider">
             {(["TWILIO", "META"] as const).map((p) => (
-              <button key={p} type="button" role="radio" aria-checked={provider === p} className={`btn ${provider === p ? "accent" : "outline"} sm`} disabled={!admin || setProvider.isPending} onClick={() => void chooseProvider(p)}>
+              <button key={p} type="button" role="radio" aria-checked={choice === p} className={`btn ${choice === p ? "accent" : "outline"} sm`} disabled={!admin || setProvider.isPending} onClick={() => void chooseProvider(p)}>
                 {p === "TWILIO" ? "Twilio" : "Meta (WhatsApp Cloud API)"}
               </button>
             ))}
           </div>
         </FieldGroup>
 
-        {meta.isLoading ? <TplLoading label="Loading WhatsApp…" /> : meta.isError ? <Retry error={meta.error} what="WhatsApp" onRetry={() => void meta.refetch()} /> : provider === "TWILIO" ? (
+        {meta.isLoading ? <TplLoading label="Loading WhatsApp…" /> : meta.isError ? <Retry error={meta.error} what="WhatsApp" onRetry={() => void meta.refetch()} /> : choice === "TWILIO" ? (
           <>
             {!t ? <TplAlert tone="accent">Connect your Twilio account in step 1 first.</TplAlert> : null}
             <Field label="WhatsApp number" hint={waFromOk ? "The WhatsApp sender approved on your Twilio account" : "Write it like +14165550123"}>
@@ -254,6 +302,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
           </>
         ) : (
           <>
+            {provider !== "META" ? <TplAlert tone="accent">WhatsApp keeps using Twilio until Meta is saved and verified here. Then it switches to Meta.</TplAlert> : null}
             <ol className="ai-rep-steps">
               <li>In Meta Business settings, create a System User and generate a permanent access token with the whatsapp_business_management and whatsapp_business_messaging permissions.</li>
               <li>Copy your WhatsApp Business Account ID and the Phone number ID from WhatsApp Manager, and the App Secret from your Meta app (Settings, Basic).</li>
@@ -266,11 +315,11 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
               <Field label="Phone number ID" hint={phoneId && !/^\d{5,30}$/.test(phoneId.trim()) ? "Digits only" : "One number belongs to one business"}><input value={phoneId} onChange={(e) => setPhoneId(e.target.value)} autoComplete="off" disabled={!admin} aria-invalid={Boolean(phoneId) && !/^\d{5,30}$/.test(phoneId.trim())} /></Field>
             </div>
             <div className="ai-rep-grid">
-              <SecretField label="Access token" saved={Boolean(m?.hasAccessToken)} value={token} onChange={setToken} disabled={!admin} hint={tokenNeeded ? "Needed" : undefined} />
-              <SecretField label="App secret" saved={Boolean(m?.hasAppSecret)} value={secret} onChange={setSecret} disabled={!admin} hint={secretNeeded ? "Needed to check that messages really come from Meta" : undefined} />
+              <SecretField label="Access token" saved={Boolean(m?.hasAccessToken)} savedCount={metaSaves} value={token} onChange={setToken} disabled={!admin} hint={tokenNeeded ? "Needed" : undefined} />
+              <SecretField label="App secret" saved={Boolean(m?.hasAppSecret)} savedCount={metaSaves} value={secret} onChange={setSecret} disabled={!admin} hint={secretNeeded ? "Needed to check that messages really come from Meta" : undefined} />
             </div>
             <div className="ai-rep-plan-actions">
-              <button type="button" className="btn accent sm" disabled={!canSaveMeta} title={admin ? undefined : NOT_ADMIN} onClick={() => saveMeta.mutate(undefined, { onSuccess: () => { setToken(""); setSecret(""); setResult(null); } })}>{saveMeta.isPending ? "Checking with Meta…" : "Save"}</button>
+              <button type="button" className="btn accent sm" disabled={!canSaveMeta} title={admin ? undefined : NOT_ADMIN} onClick={() => saveMeta.mutate(undefined, { onSuccess: (saved) => { setToken(""); setSecret(""); setResult(null); setMetaSaves((n) => n + 1); if (choice === "META" && provider !== "META" && (saved as { status?: string } | undefined)?.status === "CONNECTED") void switchTo("META"); } })}>{saveMeta.isPending ? "Checking with Meta…" : "Save"}</button>
               <button type="button" className="btn outline sm" disabled={!admin || !m || testing} onClick={() => void runTest()}>{testing ? "Testing…" : "Test connection"}</button>
               {m ? <button type="button" className="btn ghost sm" disabled={!admin} onClick={() => void removeMeta()}>Remove</button> : null}
             </div>
@@ -290,20 +339,22 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
           </>
         )}
 
-        <FieldGroup label="Message templates" hint={provider === "META" ? "WhatsApp only lets a business start a chat with a template Meta approved." : "Add Twilio templates on the WhatsApp page (Content SID)."}>
-          {provider === "META" ? (
+        <FieldGroup label="Message templates" hint={choice === "META" ? "WhatsApp only lets a business start a chat with a template Meta approved." : "Add Twilio templates on the WhatsApp page (Content SID)."}>
+          {choice === "META" ? (
             <div className="ai-rep-plan-actions">
-              <button type="button" className="btn outline sm" disabled={!admin || !m || m.status !== "CONNECTED" || sync.isPending} onClick={() => sync.mutate(undefined)}>{sync.isPending ? "Syncing…" : "Sync templates"}</button>
+              <button type="button" className="btn outline sm" disabled={!admin || !m || m.status !== "CONNECTED" || sync.isPending} onClick={runSync}>{sync.isPending ? "Syncing…" : "Sync templates"}</button>
             </div>
           ) : null}
+          {syncNote ? <TplAlert tone="green">{syncNote}</TplAlert> : null}
           {templates.isLoading ? <TplLoading label="Loading templates…" /> : templates.isError ? <Retry error={templates.error} what="templates" onRetry={() => void templates.refetch()} /> : items.length === 0 ? (
-            <p className="lp-muted">{provider === "META" ? "No templates yet. Connect, then press Sync templates." : "No templates yet. Without one, the plan sends SMS instead of WhatsApp."}</p>
+            <p className="lp-muted">{choice === "META" ? "No templates yet. Connect, then press Sync templates." : "No templates yet. Without one, the plan sends SMS instead of WhatsApp."}</p>
           ) : (
             <ul className="wtp-list">
               {items.map((x) => (
                 <li key={x.id} className="wtp-item">
-                  <div><strong>{x.name}</strong><small>{(x.purpose as string) === "UNASSIGNED" ? "Choose what it is for on the WhatsApp page" : PURPOSE_LABELS[x.purpose] ?? x.purpose} · {x.language}</small></div>
-                  <Chip tone={x.providerStatus && x.providerStatus !== "APPROVED" ? "amber" : x.active ? "green" : "muted"}>{x.providerStatus && x.providerStatus !== "APPROVED" ? x.providerStatus.toLowerCase() : x.active ? "In use" : "Off"}</Chip>
+                  <div><strong>{x.name}</strong><small>{purposeText(x)} · {x.language}</small></div>
+                  <Chip tone={isUnapprovedMeta(x) ? "amber" : x.active ? "green" : "muted"}>{isUnapprovedMeta(x) ? (x.providerStatus ?? "").toLowerCase() : x.active ? "In use" : "Off"}</Chip>
+                  {x.provider === "META" ? <TemplateUse template={x} disabled={!admin} /> : null}
                 </li>
               ))}
             </ul>
@@ -334,8 +385,21 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
   const reconnect = useAiRepAction(() => aiRepApi.reconnectCalling(), "AI calling reconnected");
   const off = useAiRepAction(() => aiRepApi.turnOffCalling(), "AI calling turned off");
   const connect = useAiRepAction(() => aiRepApi.connectCallNumber(useSms ? { phoneNumber: num.trim(), useSmsAccount: true } : { accountSid: sid.trim(), authToken: token.trim(), phoneNumber: num.trim() }), "Number connected");
+  const [notice, setNotice] = useState<{ tone: "green" | "amber"; text: string } | null>(null);
   const disconnect = useAiRepAction(() => aiRepApi.disconnectCallNumber(), "Number disconnected");
-  const testCall = useAiRepAction(() => aiRepApi.testCall(mine.trim()), "Test call started. Your phone should ring.");
+  const runDisconnect = () => disconnect.mutate(undefined, { onSuccess: (r) => {
+    const out = r as { webhooksRestored?: boolean } | undefined;
+    setNotice(out?.webhooksRestored === false
+      ? { tone: "amber", text: "The number was disconnected, but its webhooks could not be put back on your Twilio number. Open the Twilio console, Phone Numbers, open the number and set its voice and messaging webhooks to what you used before, or the number may keep sending calls to the old address." }
+      : { tone: "green", text: "The number was disconnected and its Twilio settings were put back." });
+  } });
+  const testCall = useAiRepAction(() => aiRepApi.testCall(mine.trim()), "Test call requested");
+  const runTestCall = () => testCall.mutate(undefined, { onSuccess: (r) => {
+    const out = r as { placed?: boolean; message?: string } | undefined;
+    setNotice(out?.placed === false
+      ? { tone: "amber", text: out.message || "The platform did not confirm that a call was started. Check the readiness list and try again." }
+      : { tone: "green", text: "The test call is on its way. Answer your phone." });
+  }, onError: () => toast({ title: "Test call failed", variant: "destructive" }) });
   const hasSms = Boolean(st?.smsTwilioAccount) || Boolean(twilio && twilio.connected && twilio.hasAuthToken);
   const numOk = E164(num);
   const credsOk = useSms ? hasSms : SID_OK(sid) && token.trim().length >= 16;
@@ -347,7 +411,7 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
     if (await confirmDialog("Reconnect creates new keys for the calling service. Do this only if calling stopped working.", { title: "Reconnect AI calling", confirmLabel: "Reconnect" })) reconnect.mutate(undefined);
   };
   const dropNumber = async () => {
-    if (await confirmDialog("Disconnect your number from AI calling? Calls stop until you connect a number again.", { title: "Disconnect number", confirmLabel: "Disconnect", destructive: true })) disconnect.mutate(undefined);
+    if (await confirmDialog("Disconnect your number from AI calling? Calls stop until you connect a number again.", { title: "Disconnect number", confirmLabel: "Disconnect", destructive: true })) runDisconnect();
   };
   return (
     <Card d={240}>
@@ -367,7 +431,9 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
               </>
             ) : (
               <>
-                <div className="ai-rep-conn-status"><strong>Readiness</strong><Chip tone={r?.canPlaceCalls ? "green" : "amber"}>{r ? (r.canPlaceCalls ? "Ready to call" : "Not ready") : "Unknown"}</Chip></div>
+                {notice ? <TplAlert tone={notice.tone}>{notice.text}</TplAlert> : null}
+                {!r && !st.readinessError ? <TplAlert tone="amber" action={<button type="button" className="btn soft sm" disabled={!admin || reconnect.isPending} onClick={() => void reconnectIt()}>Reconnect</button>}>Calling is not set up on the platform. Press Reconnect to set it up again.</TplAlert> : null}
+                <div className="ai-rep-conn-status"><strong>Readiness</strong><Chip tone={r?.canPlaceCalls ? "green" : "amber"}>{r ? (r.canPlaceCalls ? "Ready to call" : "Not ready") : "Needs attention"}</Chip></div>
                 {st.readinessError ? <TplAlert tone="amber" action={<button type="button" className="btn soft sm" onClick={() => void query.refetch()}>Check again</button>}>{st.readinessError}</TplAlert> : null}
                 {r ? (
                   <ul className="wtp-list">
@@ -397,7 +463,7 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
                 <FieldGroup label="Test call to my phone" hint="The AI calls the number you type. At most 5 test calls an hour.">
                   <div className="ai-rep-plan-actions">
                     <input aria-label="Your phone number" value={mine} onChange={(e) => setMine(e.target.value)} placeholder="+1…" autoComplete="off" disabled={!admin} aria-invalid={Boolean(mine) && !E164(mine)} />
-                    <button type="button" className="btn outline sm" disabled={!admin || !E164(mine) || !r?.canPlaceCalls || testCall.isPending} onClick={() => testCall.mutate(undefined, { onError: () => toast({ title: "Test call failed", variant: "destructive" }) })}>{testCall.isPending ? "Calling…" : "Test call to my phone"}</button>
+                    <button type="button" className="btn outline sm" disabled={!admin || !E164(mine) || !r?.canPlaceCalls || testCall.isPending} onClick={runTestCall}>{testCall.isPending ? "Calling…" : "Test call to my phone"}</button>
                   </div>
                 </FieldGroup>
 

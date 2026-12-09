@@ -147,9 +147,28 @@ export async function eventsHandler(req: Request, res: Response): Promise<void> 
     }
   }
   if (authentic.size === 0) {
+    // Nothing in this payload is trusted. The only thing recorded is that a webhook for these numbers did not match their
+    // app secret, so the owner can be told. At most one write per number every 10 minutes.
+    const stale = new Date(Date.now() - 10 * 60_000);
+    const ids = connections.map((c) => c.id);
+    if (ids.length) {
+      await prisma.aiRepMetaConnection
+        .updateMany({ where: { id: { in: ids }, OR: [{ signatureRefusedAt: null }, { signatureRefusedAt: { lt: stale } }] }, data: { signatureRefusedAt: new Date(), signatureRefusedCount: { increment: 1 } } })
+        .catch(() => undefined);
+    }
     forbidden(res);
     return;
   }
+  // Only a business that uses Meta for WhatsApp takes events from Meta. (A connection in PROBLEM still does.)
+  const using = await prisma.aiRepMessagingConnection.findMany({ where: { tenantId: { in: [...authentic.values()].map((t) => t.tenantId) }, whatsappProvider: 'META' }, select: { tenantId: true } });
+  const usingIds = new Set(using.map((u) => u.tenantId));
+  for (const [phoneId, t] of [...authentic]) if (!usingIds.has(t.tenantId)) authentic.delete(phoneId);
+  if (authentic.size === 0) {
+    res.status(200).type('text/plain').send('EVENT_RECEIVED'); // signed by the right secret but not used: ignored, no retry wanted
+    return;
+  }
+  // A good signature clears an old "cannot verify" note.
+  void prisma.aiRepMetaConnection.updateMany({ where: { phoneNumberId: { in: [...authentic.keys()] }, signatureRefusedAt: { not: null } }, data: { signatureRefusedAt: null } }).catch(() => undefined);
 
   const after: Array<() => Promise<void>> = [];
   try {

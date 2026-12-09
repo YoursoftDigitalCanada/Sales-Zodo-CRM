@@ -3,7 +3,7 @@
  * AI_REP_QA_DATABASE_URL equals DATABASE_URL (a THROWAWAY database, all migrations applied). Meta is never contacted:
  * the one outgoing call (the opt-out confirmation) is answered by a mock.
  */
-import crypto, { randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
 const notices: Array<{ tenantId: string; title: string }> = [];
@@ -346,6 +346,66 @@ d('Meta WhatsApp webhook', () => {
       const r = await post(payload(a, { statuses: [{ id: 'short', status: 'delivered' }, { id: m.providerSid, status: 'exploded' }, 'junk', null, { id: wamid(), status: 'read', recipient_id: 'abc' }] }));
       expect(r.status).toBe(200);
       expect((await fresh(m.id)).status).toBe('SENT');
+    });
+  });
+
+  describe('fix round 1: provider, problem status and wrong app secret', () => {
+    it('events for a business that does not use Meta for WhatsApp are ignored (200, nothing stored); a removed connection is refused', async () => {
+      const a = await seed();
+      await prisma.aiRepMessagingConnection.update({ where: { tenantId: a.id }, data: { whatsappProvider: 'TWILIO' } });
+      const r = await post(payload(a, { messages: [textMessage(a, 'hello')] }));
+      expect(r.status).toBe(200);
+      await settle();
+      expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(0);
+      await prisma.aiRepMetaConnection.delete({ where: { tenantId: a.id } });
+      expect((await post(payload(a, { messages: [textMessage(a, 'hello')] }))).status).toBe(403);
+    });
+
+    it('a connection in PROBLEM still takes inbound messages', async () => {
+      const a = await seed();
+      await prisma.aiRepMetaConnection.update({ where: { tenantId: a.id }, data: { status: 'PROBLEM', lastError: 'x' } });
+      expect((await post(payload(a, { messages: [textMessage(a, 'still here')] }))).status).toBe(200);
+      await settle();
+      expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(1);
+    });
+
+    it('a webhook for a number that fails its signature is refused, never acted on, and flags the number (once per 10 minutes) until a good one arrives', async () => {
+      const a = await seed();
+      const wrong = await post(payload(a, { messages: [textMessage(a, 'forged')] }), { secret: 'someOtherSecret0123456789abcdef' });
+      expect(wrong.status).toBe(403);
+      await post(payload(a, { messages: [textMessage(a, 'forged again')] }), { secret: 'someOtherSecret0123456789abcdef' });
+      expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(0);
+      const row = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: a.id } });
+      expect(row.signatureRefusedAt).not.toBeNull();
+      expect(row.signatureRefusedCount).toBe(1); // throttled
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: true });
+      expect((await post(payload(a, { messages: [textMessage(a, 'real')] }))).status).toBe(200);
+      await settle();
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false });
+      // a payload for an unknown number records nothing anywhere
+      expect((await post(payload(a, {}, { phone: '999000111222' }), { secret: 'x'.repeat(20) })).status).toBe(403);
+    });
+
+    it('saving a new app secret clears the flag', async () => {
+      const a = await seed();
+      await post(payload(a, { messages: [textMessage(a, 'forged')] }), { secret: 'someOtherSecret0123456789abcdef' });
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: true });
+      phones = [{ id: a.phone, display_phone_number: a.display }];
+      await meta.saveMetaConnection(a.id, { wabaId: a.waba, phoneNumberId: a.phone, appSecret: 'newSecretCCCC0123456789abcdef' });
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false });
+    });
+
+    it('a message in flight at a provider switch is reconciled against the provider that sent it', async () => {
+      const a = await seed();
+      const row = await prisma.aiRepMessage.create({ data: { tenantId: a.id, leadId: a.lead.id, channel: 'WHATSAPP', direction: 'OUTBOUND', kind: 'PLAN', body: 'x', providerSid: null, idempotencyKey: `k-${randomUUID()}`, status: 'ATTEMPTING', provider: 'META', fromNumber: a.display, toNumber: a.leadPhone, startUnconfirmed: true, createdAt: new Date(Date.now() - 2 * 3600_000) } });
+      await prisma.aiRepMessagingConnection.update({ where: { tenantId: a.id }, data: { whatsappProvider: 'TWILIO' } }); // switched while in flight
+      const { reconcileUnknownMessages } = require('../../src/modules/ai-rep/messaging/messaging-health');
+      const twilioCalls: string[] = [];
+      const spy = jest.spyOn(addr, 'guardedFetch').mockImplementation(async (input: any) => { twilioCalls.push(String(input)); return new Response('{}', { status: 200 }); });
+      await reconcileUnknownMessages(new Date());
+      spy.mockRestore();
+      expect(twilioCalls.filter((u) => /twilio/i.test(u))).toHaveLength(0); // a Meta row is never looked up at Twilio
+      expect((await prisma.aiRepMessage.findUnique({ where: { id: row.id } })).status).toBe('FAILED');
     });
   });
 });

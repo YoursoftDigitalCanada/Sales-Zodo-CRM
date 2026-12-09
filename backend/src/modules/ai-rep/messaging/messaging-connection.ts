@@ -167,6 +167,15 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
     if ((error as { code?: string })?.code === 'P2002') throw new BadRequestError('That sender number is already used by another account.');
     throw error;
   }
+  // A channel whose sender was cleared cannot be on: it is switched off here, not left to the owner to remember.
+  const smsGone = !finalSms && !finalService;
+  const waGone = !finalWhatsapp && (await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { whatsappProvider: true } }))?.whatsappProvider !== 'META';
+  if (smsGone || waGone) {
+    await prisma.aiRepSettings.updateMany({
+      where: { tenantId, OR: [...(smsGone ? [{ smsEnabled: true }] : []), ...(waGone ? [{ whatsappEnabled: true }] : [])] },
+      data: { ...(smsGone ? { smsEnabled: false } : {}), ...(waGone ? { whatsappEnabled: false } : {}) },
+    });
+  }
   return getMessagingStatus(tenantId);
 }
 

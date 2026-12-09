@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -175,6 +176,10 @@ export default function WhatsAppIntegrationPage() {
                 </div>
                 <p className="mt-4 max-w-2xl text-[13px] leading-6 text-muted-foreground">
                   Connect your WhatsApp Business account and chat with leads directly inside CRM.
+                </p>
+                <p className="mt-2 max-w-2xl text-[13px] leading-6 text-muted-foreground">
+                  Using your own Meta (WhatsApp Cloud API) number, SMS or AI calling? Set them up in{" "}
+                  <Link to="/settings/channels" className="font-medium text-brand-active underline">Settings, Channels &amp; AI</Link>.
                 </p>
               </div>
 

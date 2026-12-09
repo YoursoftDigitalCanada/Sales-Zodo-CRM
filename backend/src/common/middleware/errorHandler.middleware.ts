@@ -118,6 +118,12 @@ export function errorHandler(
     return;
   }
 
+  // A database failure of any other kind never shows its text to the caller.
+  if (error instanceof Prisma.PrismaClientUnknownRequestError || error instanceof Prisma.PrismaClientInitializationError || error instanceof Prisma.PrismaClientRustPanicError) {
+    res.status(503).json({ success: false, message: 'The database is not answering right now. Nothing was changed. Try again in a moment.', code: 'DATABASE_UNAVAILABLE' });
+    return;
+  }
+
   // Handle unknown errors
   res.status(500).json({
     success: false,

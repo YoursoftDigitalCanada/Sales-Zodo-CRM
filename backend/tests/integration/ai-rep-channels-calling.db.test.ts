@@ -364,4 +364,86 @@ d('one-click AI calling', () => {
       expect(paths.indexOf('get /calls/provisioning')).toBeLessThan(paths.indexOf('get /calls/:id'));
     });
   });
+
+  describe('fix round 1', () => {
+    it('recoverable: keys lost after a successful platform PUT are re-issued once, under the lock, on the next attempt', async () => {
+      const t = await seed();
+      reply = (c) => (c.method === 'PUT' && c.body?.rotate ? { status: 200, body: { organizationId: 'o', agentId: 'agent-1', apiKey: 'reissued-key-0123456789', webhookSecret: 'reissued-secret-0123456789', readiness: READINESS } } : c.method === 'PUT' ? { status: 200, body: { organizationId: 'o', agentId: 'agent-1', apiKey: null, webhookSecret: null, readiness: READINESS } } : { status: 200, body: READINESS });
+      await prov.turnOnCalling(t);
+      const puts = calls.filter((c) => c.method === 'PUT');
+      expect(puts.map((c) => Boolean(c.body.rotate))).toEqual([false, true]);
+      expect(decryptSecret((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: t } })).apiKeyEncrypted)).toBe('reissued-key-0123456789');
+    });
+
+    it('a stored connection that points at another platform is never kept with its old key: refused with Reconnect, untouched, no platform call', async () => {
+      const t = await seed();
+      await prov.turnOnCalling(t);
+      await prisma.aiRepVoiceConnection.update({ where: { tenantId: t }, data: { baseUrl: 'https://other-platform.example' } });
+      calls.length = 0;
+      await expect(prov.turnOnCalling(t)).rejects.toMatchObject({ code: 'RECONNECT_NEEDED' });
+      expect(calls).toHaveLength(0);
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: t } })).baseUrl).toBe('https://other-platform.example');
+      await prov.turnOnCalling(t, { rotate: true });
+      expect((await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId: t } })).baseUrl).toBe(PLATFORM);
+    });
+
+    it('the greeting chosen at Turn on is stored and Reconnect sends it again', async () => {
+      const t = await seed();
+      await prov.turnOnCalling(t, { greetingName: 'Acme Roofing Team' });
+      calls.length = 0;
+      await prov.turnOnCalling(t, { rotate: true });
+      expect(calls.find((c) => c.method === 'PUT')!.body.agent.greetingBusinessName).toBe('Acme Roofing Team');
+    });
+
+    it('a platform that answers 404 with no code (provisioning switched off there) reads as "not available on this server yet"', async () => {
+      const t = await seed();
+      reply = () => ({ status: 404, raw: '{"statusCode":404,"message":"Cannot GET /api/v1/provisioning/crm/tenants/x"}' });
+      expect(await prov.getProvisioningStatus(t)).toMatchObject({ available: false, notAvailableMessage: expect.stringMatching(/not available on this server yet/) });
+      await expect(prov.turnOnCalling(t)).rejects.toMatchObject({ message: expect.stringMatching(/not available on this server yet/) });
+    });
+
+    it('connected here but unknown to the platform is flagged platformMissing', async () => {
+      const t = await seed();
+      await prov.turnOnCalling(t);
+      prov.clearReadinessCache();
+      reply = () => ({ status: 404, body: { code: 'TENANT_NOT_FOUND' } });
+      expect(await prov.getProvisioningStatus(t)).toMatchObject({ connected: true, readiness: null, platformMissing: true });
+    });
+
+    it('a number with trailing text is refused for test calls and for connecting, never cleaned', async () => {
+      const t = await seed();
+      await prov.turnOnCalling(t);
+      calls.length = 0;
+      for (const bad of ['+14165550177 ext 5', '+14165550177x5', '416-555-0177 #2', '+1 416 555 0177 please']) {
+        await expect(prov.testCall(t, bad)).rejects.toThrow(/country code/);
+        await expect(prov.connectNumber(t, { accountSid: OWN_SID, authToken: OWN_TOKEN, phoneNumber: bad })).rejects.toThrow(/phoneNumber/);
+      }
+      expect(calls).toHaveLength(0);
+    });
+
+    it('a disconnect that fails part-way says which numbers still need the Twilio console, from the top level or from details', async () => {
+      const t = await seed();
+      await prov.turnOnCalling(t);
+      for (const body of [
+        { code: 'TELEPHONY_UNAVAILABLE', message: 'x', restoredNumbers: ['+1******0001'], notRestoredNumbers: ['+1******0123'] },
+        { code: 'TELEPHONY_UNAVAILABLE', message: 'x', details: { restoredNumbers: ['+1******0001'], notRestoredNumbers: ['+1******0123'] } },
+      ]) {
+        reply = () => ({ status: 503, body });
+        const e: any = await prov.disconnectNumber(t).catch((x: any) => x);
+        expect(e.message).toMatch(/partly disconnected/);
+        expect(e.message).toContain('+1******0123');
+        expect(e.message).toContain('+1******0001');
+        expect(e.message).toMatch(/Twilio console/);
+        expect(e.message).not.toMatch(/nothing was changed/i);
+      }
+    });
+
+    it('a test call with no call id is placed:false with a sentence that says so; an accepted-but-unconfirmed call (id, status PENDING) is on its way', async () => {
+      const t = await seed();
+      reply = () => ({ status: 200, body: { status: 'DIALING' } });
+      expect(await prov.testCall(t, '+14165550177')).toMatchObject({ placed: false, message: expect.stringMatching(/did not confirm/) });
+      reply = () => ({ status: 202, body: { callId: 'c9', status: 'PENDING' } });
+      expect(await prov.testCall(t, '+14165550177')).toMatchObject({ placed: true, status: 'PENDING' });
+    });
+  });
 });

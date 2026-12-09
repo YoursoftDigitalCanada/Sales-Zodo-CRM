@@ -6,6 +6,7 @@
 import crypto from 'crypto';
 import { prisma } from '../../../config/database';
 import { config } from '../../../config';
+import { logger } from '../../../common/utils/logger';
 import { BadRequestError, ConflictError, NotFoundError } from '../../../common/errors/HttpErrors';
 import { decryptSecret, encryptSecret } from '../../../common/utils/secret-crypto';
 import { agentConfig } from '../../ai-agent/agent-config';
@@ -57,6 +58,8 @@ export async function getMetaStatus(tenantId: string) {
     status: row.status as 'NOT_VERIFIED' | 'CONNECTED' | 'PROBLEM',
     lastVerifiedAt: row.lastVerifiedAt,
     lastError: row.lastError ? cleanProviderText(row.lastError, 300) : null,
+    // Meta is sending webhooks that do not match the saved app secret (checked by signature, never trusted for anything else).
+    signatureProblem: Boolean(row.signatureRefusedAt && row.signatureRefusedAt.getTime() > Date.now() - 7 * 24 * 60 * 60_000),
   };
 }
 
@@ -149,6 +152,7 @@ export async function saveMetaConnection(tenantId: string, input: MetaConnection
       status: 'CONNECTED',
       lastVerifiedAt: new Date(),
       lastError: null,
+      ...(secretIn ? { signatureRefusedAt: null } : {}),
     };
     try {
       await prisma.aiRepMetaConnection.upsert({ where: { tenantId }, create: { tenantId, verifyToken: newVerifyToken(), ...data }, update: data });
@@ -248,6 +252,8 @@ export async function syncMetaTemplates(tenantId: string): Promise<SyncResult> {
   const now = new Date();
   let created = 0;
   let updated = 0;
+  // One sync at a time per business: two clicks at once queue up and leave one row per template.
+  const removed = await withTenantLock(tenantId, 'meta-sync', async () => {
   await prisma.$transaction(async (tx) => {
     for (const t of remote) {
       const key = `meta:${t.name}:${t.language}`;
@@ -283,5 +289,11 @@ export async function syncMetaTemplates(tenantId: string): Promise<SyncResult> {
   });
   // Templates this tenant had from Meta that Meta no longer lists: kept as a record, switched off.
   const gone = await prisma.aiRepWhatsAppTemplate.updateMany({ where: { tenantId, provider: 'META', syncedAt: { not: null, lt: now }, providerStatus: { not: 'DELETED' } }, data: { providerStatus: 'DELETED', active: false } });
-  return { total: remote.length, approved: remote.filter((t) => !t.unsupported && t.status === 'APPROVED').length, created, updated, removed: gone.count };
+  return gone.count;
+  }).catch((error) => {
+    if (error instanceof BadRequestError) throw error;
+    logger.error('[AI Rep] template sync could not be saved', { tenantId, error: error instanceof Error ? error.name : 'error' });
+    throw new BadRequestError('The templates could not be saved. Nothing was changed. Try again in a moment.');
+  });
+  return { total: remote.length, approved: remote.filter((t) => !t.unsupported && t.status === 'APPROVED').length, created, updated, removed };
 }

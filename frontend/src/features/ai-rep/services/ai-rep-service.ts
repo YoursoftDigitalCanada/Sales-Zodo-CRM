@@ -140,10 +140,10 @@ export const aiRepApi = {
   async connectCallNumber(input: { accountSid?: string; authToken?: string; phoneNumber: string; useSmsAccount?: boolean }): Promise<unknown> {
     return unwrap(await api.put("/ai-rep/calls/provisioning/twilio", input));
   },
-  async disconnectCallNumber(): Promise<unknown> {
+  async disconnectCallNumber(): Promise<{ disconnected: boolean; webhooksRestored: boolean }> {
     return unwrap(await api.delete("/ai-rep/calls/provisioning/twilio"));
   },
-  async testCall(to: string): Promise<{ placed: boolean; message?: string }> {
+  async testCall(to: string): Promise<{ placed: boolean; message?: string; status?: string }> {
     return unwrap(await api.post("/ai-rep/calls/provisioning/test-call", { to }));
   },
   async messagingConnection(): Promise<MessagingConnection> {

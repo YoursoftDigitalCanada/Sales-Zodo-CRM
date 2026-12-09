@@ -166,6 +166,7 @@ export async function sendGuarded(p: SendParams): Promise<SendResult> {
           templateId: p.template?.id ?? null,
           idempotencyKey: p.idempotencyKey,
           status: 'ATTEMPTING',
+          provider: viaMeta ? 'META' : 'TWILIO',
           fromNumber: from ?? connection?.messagingServiceSid ?? '',
           toNumber: guard.to,
           sentByUserId: p.sentByUserId ?? null,

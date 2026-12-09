@@ -67,7 +67,12 @@ const PLATFORM_SENTENCES: Record<string, string> = {
 };
 
 /** The platform could not be reached, or answered something that is not an answer: nothing was changed. */
+/** A number exactly as the owner typed it: digits, spaces, dots, dashes, brackets and a leading plus. Anything else ("ext 5") is refused, never cleaned. */
+const strictPhone = (raw: string): string | null => (typeof raw === 'string' && /^\+?[\d\s().-]{7,25}$/.test(raw.trim()) ? toE164(raw) : null);
+
 export class PlatformDown extends Error {
+  /** Numbers the platform says it did (or did not) put back on Twilio, when a disconnect failed part-way. */
+  numbers?: { restored: string[]; notRestored: string[] };
   constructor(message: string) {
     super(message);
     this.name = 'PlatformDown';
@@ -84,6 +89,7 @@ export class PlatformRefused extends Error {
     super(message);
     this.name = 'PlatformRefused';
   }
+  numbers?: { restored: string[]; notRestored: string[] };
 }
 
 const sentenceFor = (code: string, message: string, secrets: string[]): string =>
@@ -92,6 +98,21 @@ const sentenceFor = (code: string, message: string, secrets: string[]): string =
 interface PlatformAnswer {
   status: number;
   body: Record<string, unknown>;
+}
+
+/** restoredNumbers / notRestoredNumbers (or failedNumbers) from the error body, at the top level or inside `details`. */
+function numberLists(obj: Record<string, unknown>): { restored: string[]; notRestored: string[] } | undefined {
+  const sources = [obj, obj.details && typeof obj.details === 'object' && !Array.isArray(obj.details) ? (obj.details as Record<string, unknown>) : {}];
+  const pick = (...keys: string[]) => {
+    for (const src of sources) for (const k of keys) {
+      const v = src[k];
+      if (Array.isArray(v)) return v.filter((x): x is string => typeof x === 'string').map((x) => x.replace(/[^\d+*().\- ]/g, '').slice(0, 25)).filter(Boolean).slice(0, 10);
+    }
+    return null;
+  };
+  const restored = pick('restoredNumbers');
+  const notRestored = pick('notRestoredNumbers', 'failedNumbers');
+  return restored || notRestored ? { restored: restored ?? [], notRestored: notRestored ?? [] } : undefined;
 }
 
 async function platform(server: ProvisioningServer, method: 'GET' | 'PUT' | 'POST' | 'DELETE', path: string, body?: unknown, secrets: string[] = []): Promise<PlatformAnswer> {
@@ -121,13 +142,22 @@ async function platform(server: ProvisioningServer, method: 'GET' | 'PUT' | 'POS
     if (!obj) throw new PlatformDown('The AI calling platform answered with something that could not be understood.');
     return { status: res.status, body: obj };
   }
+  const numbers = obj ? numberLists(obj) : undefined;
+  // The provisioning routes answer 404 (no code) when the platform has provisioning switched off.
+  if (res.status === 404 && !(obj && typeof obj.code === 'string' && obj.code)) throw new PlatformRefused(NOT_AVAILABLE_MESSAGE, 'PROVISIONING_OFF', 404);
   if (res.status >= 500 && res.status !== 503) throw new PlatformDown(`The AI calling platform had an error (${res.status}).`);
   const code = obj && typeof obj.code === 'string' ? obj.code.toUpperCase() : '';
   if (!obj && res.status !== 401 && res.status !== 429) throw new PlatformDown(`The AI calling platform answered with something that could not be understood (${res.status}).`);
   const rawMessage = obj ? (Array.isArray(obj.message) ? obj.message.join('; ') : typeof obj.message === 'string' ? obj.message : '') : '';
   const effectiveCode = code || (res.status === 401 ? 'UNAUTHORIZED' : res.status === 429 ? 'RATE_LIMITED' : '');
-  if (res.status === 503 && !code) throw new PlatformDown('The AI calling platform is not available right now.');
-  throw new PlatformRefused(sentenceFor(effectiveCode, rawMessage, [server.secret, ...secrets]), effectiveCode, res.status);
+  if (res.status === 503 && !code) {
+    const down = new PlatformDown('The AI calling platform is not available right now.');
+    down.numbers = numbers;
+    throw down;
+  }
+  const refused = new PlatformRefused(sentenceFor(effectiveCode, rawMessage, [server.secret, ...secrets]), effectiveCode, res.status);
+  refused.numbers = numbers;
+  throw refused;
 }
 
 /** Platform errors become plain sentences for the owner; a platform that is down is a 503 and changes nothing. */
@@ -240,8 +270,11 @@ export async function getProvisioningStatus(tenantId: string) {
   };
   if (!server) return { ...base, readiness: null as CallingReadiness | null, readinessError: null as string | null };
   try {
-    return { ...base, readiness: await fetchReadiness(server, tenantId), readinessError: null as string | null };
+    const readiness = await fetchReadiness(server, tenantId);
+    // Connected here but the platform has no record of the business: it must be set up again there.
+    return { ...base, readiness, readinessError: null as string | null, platformMissing: Boolean(connection) && readiness === null };
   } catch (error) {
+    if (error instanceof PlatformRefused && error.code === 'PROVISIONING_OFF') return { ...base, available: false, notAvailableMessage: NOT_AVAILABLE_MESSAGE, readiness: null as CallingReadiness | null, readinessError: null as string | null };
     if (error instanceof PlatformDown) return { ...base, readiness: null as CallingReadiness | null, readinessError: `${error.message} The status could not be checked.` };
     if (error instanceof PlatformRefused) return { ...base, readiness: null as CallingReadiness | null, readinessError: error.message };
     throw error;
@@ -249,6 +282,11 @@ export async function getProvisioningStatus(tenantId: string) {
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────────
+
+async function storedGreeting(tenantId: string): Promise<string> {
+  const row = await prisma.aiRepSettings.findUnique({ where: { tenantId }, select: { callGreeting: true } });
+  return (row?.callGreeting ?? '').slice(0, 120);
+}
 
 async function businessProfile(tenantId: string): Promise<{ name: string; timezone: string }> {
   const [tenant, settings] = await Promise.all([
@@ -286,21 +324,34 @@ export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
   const webhookUrl = voiceWebhookUrl(tenantId);
   if (!webhookUrl) throw new BadRequestError('The public address of this CRM is not configured on the server, so the calling platform cannot report results back.', 'CALLING_NOT_AVAILABLE');
   const profile = await businessProfile(tenantId);
-  const greeting = (input.greetingName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) || profile.name;
+  const chosen = (input.greetingName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  // The greeting chosen at Turn on is kept, so Reconnect (a key change only) does not change what the assistant says.
+  const greeting = chosen || (await storedGreeting(tenantId)) || profile.name;
 
   await withTenantLock(tenantId, 'calling', async () => {
     const existing = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId } });
-    let answer: PlatformAnswer;
-    try {
-      answer = await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}`, {
-        businessName: profile.name,
-        timezone: profile.timezone,
-        webhookUrl,
-        agent: { greetingBusinessName: greeting },
-        ...(input.rotate ? { rotate: true } : {}),
-      });
-    } catch (error) {
-      toHttp(error);
+    // A stored key belongs to the address it was issued by: never keep it while pointing at another platform.
+    if (existing && existing.baseUrl !== server.baseUrl && !input.rotate) {
+      throw new BadRequestError('This workspace is connected to a different AI calling platform. Click "Reconnect" to connect to the one this server uses.', 'RECONNECT_NEEDED');
+    }
+    const put = async (rotate: boolean): Promise<PlatformAnswer> => {
+      try {
+        return await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}`, {
+          businessName: profile.name,
+          timezone: profile.timezone,
+          webhookUrl,
+          agent: { greetingBusinessName: greeting },
+          ...(rotate ? { rotate: true } : {}),
+        });
+      } catch (error) {
+        return toHttp(error);
+      }
+    };
+    let answer = await put(Boolean(input.rotate));
+    // Recoverable: an earlier attempt may have been answered with keys that could not be saved here (the database failed
+    // right after). With nothing stored, ask for new keys once, here, under the lock.
+    if (!existing && !input.rotate && answer.body.apiKey == null && answer.body.webhookSecret == null && typeof answer.body.agentId === 'string') {
+      answer = await put(true);
     }
     const b = answer.body;
     const agentId = typeof b.agentId === 'string' && b.agentId ? b.agentId : null;
@@ -318,7 +369,8 @@ export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
       } else {
         await tx.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { baseUrl: server.baseUrl, enabled: true } });
       }
-      await tx.aiRepSettings.upsert({ where: { tenantId }, create: { tenantId, voiceAgentId: agentId }, update: { voiceAgentId: agentId } });
+      const greetingData = chosen ? { callGreeting: chosen } : {};
+      await tx.aiRepSettings.upsert({ where: { tenantId }, create: { tenantId, voiceAgentId: agentId, ...greetingData }, update: { voiceAgentId: agentId, ...greetingData } });
     });
   });
   clearReadinessCache(tenantId);
@@ -336,7 +388,7 @@ export interface ConnectNumberInput {
 
 export async function connectNumber(tenantId: string, input: ConnectNumberInput) {
   const server = requireServer();
-  const phone = toE164(input.phoneNumber);
+  const phone = strictPhone(input.phoneNumber);
   if (!phone) throw new BadRequestError('phoneNumber: write the number with its country code, for example +14165550123');
   let creds: { accountSid: string; authToken: string } | null;
   if (input.useSmsAccount) {
@@ -376,6 +428,12 @@ export async function disconnectNumber(tenantId: string) {
     try {
       return await platform(server, 'DELETE', `/tenants/${encodeURIComponent(tenantId)}/twilio`);
     } catch (error) {
+      const lists = (error instanceof PlatformDown || error instanceof PlatformRefused) && error.numbers;
+      if (lists && (lists.notRestored.length > 0 || lists.restored.length > 0)) {
+        const done = lists.restored.length ? ` Webhooks were put back on ${lists.restored.join(', ')}.` : '';
+        const left = lists.notRestored.length ? ` Twilio could not be reached to put the webhooks back on ${lists.notRestored.join(', ')}: open the Twilio console, Phone Numbers, open that number and set its voice and messaging webhooks to what you used before.` : '';
+        throw new ServiceUnavailableError(`The number may be only partly disconnected.${done}${left} Press Disconnect number again once Twilio is reachable.`);
+      }
       return toHttp(error);
     }
   });
@@ -385,7 +443,7 @@ export async function disconnectNumber(tenantId: string) {
 
 export async function testCall(tenantId: string, to: string) {
   const server = requireServer();
-  const phone = toE164(to);
+  const phone = strictPhone(to);
   if (!phone) throw new BadRequestError('to: write the number with its country code, for example +14165550123');
   let answer: PlatformAnswer;
   try {
@@ -395,7 +453,12 @@ export async function testCall(tenantId: string, to: string) {
   }
   clearReadinessCache(tenantId);
   const callId = typeof answer.body.callId === 'string' ? answer.body.callId : null;
-  return { placed: Boolean(callId), callId, status: typeof answer.body.status === 'string' ? cleanProviderText(answer.body.status, 30) : 'DIALING', message: 'The test call is on its way. Answer your phone: the assistant will say it is a test call and hang up.' };
+  const status = typeof answer.body.status === 'string' ? cleanProviderText(answer.body.status, 30) : 'DIALING';
+  // A call the platform accepted but has not confirmed yet settles later by itself: it is still a call on its way.
+  const message = callId
+    ? 'The test call is on its way. Answer your phone: the assistant will say it is a test call and hang up.'
+    : 'The platform did not confirm that a call was started. Check the readiness list above, wait a minute and try again.';
+  return { placed: Boolean(callId), callId, status, message };
 }
 
 /** "Turn off AI calling": the platform revokes the key first; only then is the local connection removed and calls switched off. */

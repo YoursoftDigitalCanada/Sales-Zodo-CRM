@@ -64,6 +64,7 @@ Run backend commands in `backend/`, frontend commands in `frontend/`.
 |---|---|
 | Backend type check and build | `npm run build` |
 | Backend tests | `NODE_OPTIONS='--experimental-vm-modules --max-old-space-size=4096' npm test -- --runInBand` |
+| Backend DB tests (throwaway database; always one worker) | `export DATABASE_URL=...zodo_<name> AI_REP_QA_DATABASE_URL=$DATABASE_URL; npm run test:db`. The worker jobs are global, so DB suites must not run in parallel: `jest.config.js` already forces one worker whenever `AI_REP_QA_DATABASE_URL` or `AI_REP_P3_QA_DB` is set. The QA channel suites also need `AI_REP_P3_QA_DB=1` and a database name containing `zodo_p3_qa_backend`. |
 | One backend test file | `npx jest tests/unit/<file>.spec.ts` |
 | Regenerate Prisma client | `npm run prisma:generate` |
 | Check schema matches migrations | `npm run prisma:verify-schema` (needs a database with all migrations applied) |

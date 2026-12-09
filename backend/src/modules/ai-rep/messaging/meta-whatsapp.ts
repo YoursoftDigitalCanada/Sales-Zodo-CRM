@@ -42,16 +42,18 @@ const ACCOUNT_CODES = new Set([
   131031, // account locked
   131042, // business eligibility / payment issue
   131045, // phone number not registered
-  131049, // Meta decided not to deliver to keep the ecosystem healthy (quality)
-  130472, // number part of an experiment
   133010, // phone number not registered
   2388093, // account restricted
 ]);
-const NUMBER_CODES = new Set([131026, 131021, 131009 /* parameter value not valid */, 131051 /* unsupported message type for number */, 1013]);
-const MESSAGE_CODES = new Set([100, 131008, 131052, 131053, 131057]);
+// Recipient-level: only this number is affected.
+const NUMBER_CODES = new Set([131026, 131021, 1013]);
+// Message-level refusals. 131049 (Meta chose not to deliver this message to this person, ecosystem quality) and 130472
+// (this person is in a Meta experiment) are about the recipient, never the account. 131009 is "parameter value is not
+// valid" (a template value), 131051 an unsupported message type.
+const MESSAGE_CODES = new Set([100, 131008, 131009, 131049, 130472, 131051, 131052, 131053]);
 const TEMPLATE_CODES = new Set([132000, 132001, 132005, 132007, 132012, 132015, 132016, 132068, 132069, 131058]);
 const RATE_CODES = new Set([4, 17, 32, 613, 80007, 130429, 131048, 131056, 133016]);
-const TRANSIENT_CODES = new Set([1, 2, 131000, 131016]);
+const TRANSIENT_CODES = new Set([1, 2, 131000, 131016, 131057]);
 
 /** Maps a Graph error code (and HTTP status) to the refusal classes the send seam already knows. */
 export function classifyMetaError(code: number | undefined, status: number | undefined): { kind: TwilioErrorKind; definite: boolean } {
@@ -280,6 +282,7 @@ export function parseMetaTemplate(raw: unknown): MetaTemplate | null {
     language: t.language,
     status: t.status.toUpperCase().slice(0, 20),
     category: typeof t.category === 'string' ? t.category.slice(0, 30) : null,
+    // eslint-disable-next-line no-control-regex
     body: cleanProviderText(body, 1024).length ? body.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '') : '',
     variableCount: numbers.length,
     unsupported,

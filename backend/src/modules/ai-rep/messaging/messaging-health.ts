@@ -195,7 +195,8 @@ export async function reconcileUnknownMessages(now: Date = new Date(), limit = B
       };
       try {
         // Meta has no way to look a sent message up: such a row is settled by its status webhook, or closed after an hour.
-        const metaRow = row.channel === 'WHATSAPP' && (await whatsappProviderOf(row.tenantId)) === 'META';
+        // The provider that carried THIS message, whatever the setting says now (it may have been switched while this was in flight).
+        const metaRow = row.provider === 'META';
         const creds = metaRow ? null : await getMessagingCreds(row.tenantId);
         let found: { sid: string; status: string } | null = null;
         if (creds) {

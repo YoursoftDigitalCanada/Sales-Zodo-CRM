@@ -7419,6 +7419,7 @@ model AiRepSettings {
   maxCallAttempts     Int      @default(3) // per lead
   maxCallsPerDay      Int      @default(50) // per tenant
   voiceAgentId        String? // the agent on the AI agent platform that makes the calls
+  callGreeting     String? // the business name the AI says when it greets, chosen when AI calling was turned on
   smsEnabled              Boolean @default(false) // Phase 3: SMS (off until the owner switches it on)
   whatsappEnabled         Boolean @default(false) // Phase 3: WhatsApp (off until the owner switches it on)
   smsIndiaDltConfirmed    Boolean @default(false) // the owner confirms DLT registration: without it no SMS goes to +91 numbers
@@ -7633,6 +7634,8 @@ model AiRepMetaConnection {
   status               String    @default("NOT_VERIFIED") // NOT_VERIFIED | CONNECTED | PROBLEM
   lastVerifiedAt       DateTime?
   lastError            String?
+  signatureRefusedAt   DateTime? // the last time a webhook for this number was refused because its signature did not match the app secret
+  signatureRefusedCount Int      @default(0)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -7659,6 +7662,7 @@ model AiRepMessage {
   fromNumber       String
   toNumber         String
   startUnconfirmed Boolean   @default(false) // the provider may have taken the request: reconciled by status callback or lookup, never re-sent
+  provider         String    @default("TWILIO") // TWILIO | META: the provider that carried (or may have carried) this message, whatever the setting is now
   answerAfter      DateTime? // inbound: not answered before this time
   handledAt        DateTime? // inbound: the engine has acted on it
   sentByUserId     String?

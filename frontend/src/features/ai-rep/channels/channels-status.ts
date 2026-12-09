@@ -46,6 +46,7 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
   if (provider === "META") {
     if (!meta || !meta.configured) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "off", reason: "Meta details are not saved yet." });
     else if (meta.status === "PROBLEM") lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: meta.lastError || "Meta did not accept the saved details." });
+    else if (meta.signatureProblem) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Meta is sending messages we cannot verify. Check the app secret you saved." });
     else if (meta.status !== "CONNECTED") lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Saved but not verified. Press Test connection." });
     else if (!settings?.whatsappEnabled) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Connected but WhatsApp is switched off." });
     else lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "ready", reason: "WhatsApp is on." });
@@ -60,7 +61,8 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
   if (!calling || !calling.available) lines.push({ id: "calling", label: "AI calling", state: "off", reason: calling?.notAvailableMessage || "AI calling is not available on this server yet." });
   else if (!calling.connected) lines.push({ id: "calling", label: "AI calling", state: "off", reason: "AI calling is not turned on." });
   else if (calling.readinessError) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: calling.readinessError });
-  else if (calling.readiness && !calling.readiness.canPlaceCalls) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: calling.readiness.problems[0] || "Not ready to place calls yet. Connect your Twilio number." });
+  else if (!calling.readiness) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: "Calling is not set up on the platform. Press Reconnect." });
+  else if (!calling.readiness.canPlaceCalls) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: calling.readiness.problems[0] || "Not ready to place calls yet. Connect your Twilio number." });
   else if (!settings?.callsEnabled) lines.push({ id: "calling", label: "AI calling", state: "attention", reason: "Ready, but calls are switched off in the plan." });
   else lines.push({ id: "calling", label: "AI calling", state: "ready", reason: "Calls are on." });
 
@@ -79,5 +81,7 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
 
 export function overallState(lines: ChannelLine[]): ChannelState {
   if (lines.some((l) => l.state === "attention")) return "attention";
-  return lines.some((l) => l.state === "ready") ? "ready" : "off";
+  if (!lines.some((l) => l.state === "ready")) return "off";
+  // Something works, but it is not Ready while the AI Sales Rep itself is off or not set up.
+  return lines.find((l) => l.id === "automation")?.state === "ready" ? "ready" : "attention";
 }

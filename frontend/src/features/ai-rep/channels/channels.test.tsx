@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   getSettings: vi.fn(), updateSettings: vi.fn(),
   messagingConnection: vi.fn(), saveMessagingConnection: vi.fn(), testMessagingConnection: vi.fn(),
   metaStatus: vi.fn(), saveMeta: vi.fn(), removeMeta: vi.fn(), testMeta: vi.fn(), rotateMetaVerifyToken: vi.fn(), syncMetaTemplates: vi.fn(), setWhatsAppProvider: vi.fn(),
-  templates: vi.fn(), sendTestMessage: vi.fn(),
+  templates: vi.fn(), sendTestMessage: vi.fn(), updateTemplate: vi.fn(), removeMessagingConnection: vi.fn(),
   callingStatus: vi.fn(), turnOnCalling: vi.fn(), reconnectCalling: vi.fn(), turnOffCalling: vi.fn(), connectCallNumber: vi.fn(), disconnectCallNumber: vi.fn(), testCall: vi.fn(),
 }));
 const perms = vi.hoisted(() => ({ admin: true }));
@@ -195,10 +195,18 @@ describe("SMS card", () => {
 });
 
 describe("WhatsApp card", () => {
-  it("the provider can be chosen, with a confirmation when WhatsApp is on", async () => {
+  it("choosing Meta before it is saved shows the Meta form and does not call the server; a good Save then switches the provider", async () => {
     api.getSettings.mockResolvedValue({ settings: settings({ whatsappEnabled: true }), knowledgeReady: true, aiConfigured: true, suggestedProducts: [] });
+    api.saveMeta.mockResolvedValue({ ...metaOn(), status: "CONNECTED" });
     await mount();
     await click(button("Meta (WhatsApp Cloud API)"));
+    expect(api.setWhatsAppProvider).not.toHaveBeenCalled();
+    expect(text()).toContain("WhatsApp Business Account ID");
+    await type(field("WhatsApp Business Account ID"), "123456789");
+    await type(field("Phone number ID"), "987654321");
+    await type(field("Access token"), "EAAB" + "x".repeat(40));
+    await type(field("App secret"), "a".repeat(32));
+    await click(button("Save"));
     expect(confirmDialog).toHaveBeenCalled();
     expect(api.setWhatsAppProvider).toHaveBeenCalledWith("META");
   });
@@ -223,7 +231,7 @@ describe("WhatsApp card", () => {
     await mount();
     expect(text()).toContain("verify-token-abc");
     expect(text()).toContain("welcome");
-    expect(text()).toMatch(/Choose what it is for/);
+    expect(host.querySelector('select[aria-label*="is for"]')).toBeTruthy();
     expect(button(/Replace Access token/)).toBeTruthy();
     await click(button("Test connection"));
     expect(text()).toContain("Meta accepted the token");
@@ -231,6 +239,78 @@ describe("WhatsApp card", () => {
     expect(api.syncMetaTemplates).toHaveBeenCalled();
     await click(button("New token"));
     expect(api.rotateMetaVerifyToken).toHaveBeenCalled();
+  });
+  it("fix 1: after Replace, typing and Save, the Meta token box goes back to Saved plus Replace (CH-UI-BUG-10, aimed at the Meta field)", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    await mount();
+    await click(button(/Replace Access token/));
+    await type(field("Access token"), "EAAGnewtoken0123456789012345678");
+    await click(button("Save"));
+    expect(api.saveMeta).toHaveBeenCalledWith(expect.objectContaining({ accessToken: "EAAGnewtoken0123456789012345678" }));
+    expect(button(/Replace Access token/)).toBeTruthy();
+    expect(field("Access token")).toBeNull();
+    expect(host.innerHTML).not.toContain("EAAGnewtoken");
+  });
+  it("fix 1: a synced Meta template gets a purpose and is switched on in one request; an unapproved one cannot be switched on", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    api.templates.mockResolvedValue({ items: [
+      { id: "x1", provider: "META", providerStatus: "APPROVED", purpose: "UNASSIGNED", name: "welcome", contentSid: "meta:welcome:en", language: "en", variables: [], preview: null, active: false },
+      { id: "x2", provider: "META", providerStatus: "PENDING", purpose: "UNASSIGNED", name: "later", contentSid: "meta:later:en", language: "en", variables: [], preview: null, active: false },
+    ] });
+    api.updateTemplate.mockResolvedValue({});
+    await mount();
+    expect(text()).not.toMatch(/undefined/);
+    expect(text()).toContain("Not approved by Meta yet");
+    expect(button("Switch on")!.disabled).toBe(true); // no purpose chosen yet
+    const select = host.querySelector('select[aria-label*="welcome"]') as HTMLSelectElement;
+    await act(async () => { select.value = "INTRO"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await click(button("Switch on"));
+    expect(api.updateTemplate).toHaveBeenCalledWith("x1", { purpose: "INTRO", active: true });
+  });
+  it("fix 1: Sync templates shows how many were found and are usable; a clearing of the SMS number asks first and is saved", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    api.syncMetaTemplates.mockResolvedValue({ total: 7, approved: 5, created: 7, updated: 0, removed: 0 });
+    api.messagingConnection.mockResolvedValue(twilio());
+    await mount();
+    await click(button("Sync templates"));
+    expect(text()).toMatch(/7 templates, 5 approved/);
+    confirmDialog.mockResolvedValueOnce(false);
+    await type(field("SMS number"), "");
+    await click(button("Save SMS sender"));
+    expect(api.saveMessagingConnection).not.toHaveBeenCalled();
+    await click(button("Save SMS sender"));
+    expect(api.saveMessagingConnection).toHaveBeenCalledWith({ accountSid: SID, smsFrom: null, whatsappFrom: null, messagingServiceSid: null });
+  });
+  it("fix 1: Remove account (Twilio) asks first; calling shows the unrestored-webhooks warning and a test call that did not start is not announced", async () => {
+    api.messagingConnection.mockResolvedValue(twilio());
+    api.callingStatus.mockResolvedValue(calling({ readiness: { canPlaceCalls: true, hasOutboundNumber: true, outboundNumber: "+14******0199", plan: null, trialEndsAt: null, problems: [], twilioAccountSid: null } }));
+    api.removeMessagingConnection.mockResolvedValue({});
+    api.disconnectCallNumber.mockResolvedValue({ disconnected: true, webhooksRestored: false });
+    api.testCall.mockResolvedValue({ placed: false, message: "The platform did not confirm that a call was started." });
+    await mount();
+    confirmDialog.mockResolvedValueOnce(false);
+    await click(button("Remove account"));
+    expect(api.removeMessagingConnection).not.toHaveBeenCalled();
+    await click(button("Remove account"));
+    expect(api.removeMessagingConnection).toHaveBeenCalled();
+    await click(button("Disconnect number"));
+    expect(text()).toMatch(/Twilio console/);
+    await type(host.querySelector('input[aria-label="Your phone number"]') as HTMLInputElement, "+14165550177");
+    await click(button("Test call to my phone"));
+    expect(text()).toMatch(/did not confirm/);
+    expect(text()).not.toMatch(/on its way/);
+  });
+  it("fix 1: connected here but unknown to the platform is Needs attention with a Reconnect button", async () => {
+    api.callingStatus.mockResolvedValue(calling({ readiness: null, readinessError: null, platformMissing: true }));
+    await mount();
+    expect(text()).toMatch(/not set up on the platform/);
+    expect(button("Reconnect")).toBeTruthy();
+    expect(host.querySelector('[data-testid="check-calling"]')!.textContent).toMatch(/Needs attention/);
+  });
+  it("fix 1: Meta signature trouble shows in the checklist", async () => {
+    api.metaStatus.mockResolvedValue(metaOn({ signatureProblem: true, provider: "META" }));
+    await mount();
+    expect(host.querySelector('[data-testid="check-whatsapp"]')!.textContent).toMatch(/cannot verify/);
   });
   it("Meta: a failed test shows the sentence", async () => {
     api.metaStatus.mockResolvedValue(metaOn({ status: "PROBLEM", lastError: "Meta did not accept the access token." }));

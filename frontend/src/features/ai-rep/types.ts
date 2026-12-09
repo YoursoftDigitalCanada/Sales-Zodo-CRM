@@ -334,6 +334,7 @@ export type MetaStatus =
       status: "NOT_VERIFIED" | "CONNECTED" | "PROBLEM";
       lastVerifiedAt: string | null;
       lastError: string | null;
+      signatureProblem?: boolean;
     };
 
 export interface MetaConnectionInput {
@@ -371,4 +372,5 @@ export interface CallingStatus {
   smsTwilioAccount: { accountSid: string } | null;
   readiness: CallingReadiness | null;
   readinessError: string | null;
+  platformMissing?: boolean;
 }

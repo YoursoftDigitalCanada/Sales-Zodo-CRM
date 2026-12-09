@@ -9,6 +9,8 @@ import { errorText, PURPOSE_LABELS } from "../ai-rep-format";
 import type { AiRepSettings, AiRepTemplatePurpose, MessagingChannel, WhatsAppTemplate } from "../types";
 import { aiRepKeys, useAiRepAction } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
+import { TemplateUse } from "./TemplateUse";
+import { purposeText } from "./template-purpose";
 
 const VARIABLES = [
   { value: "LEAD_FIRST_NAME", label: "The lead's first name" },
@@ -256,7 +258,7 @@ function TemplatesSection({ query, onChanged }: { query: ReturnType<typeof useQu
   const toggle = useAiRepAction((t: WhatsAppTemplate) => aiRepApi.updateTemplate(t.id, { active: !t.active }), "Template updated");
   const remove = useAiRepAction((t: WhatsAppTemplate) => aiRepApi.deleteTemplate(t.id), "Template removed");
   const removeIt = async (t: WhatsAppTemplate) => {
-    if (await confirmDialog(`Remove the template "${t.name}"? Plan steps for "${PURPOSE_LABELS[t.purpose]}" will use SMS instead unless another template exists.`, { title: "Remove the template", confirmLabel: "Remove", destructive: true })) remove.mutate(t, { onSuccess: onChanged });
+    if (await confirmDialog(`Remove the template "${t.name}"? Plan steps for "${purposeText(t)}" will use SMS instead unless another template exists.`, { title: "Remove the template", confirmLabel: "Remove", destructive: true })) remove.mutate(t, { onSuccess: onChanged });
   };
 
   return (
@@ -270,11 +272,11 @@ function TemplatesSection({ query, onChanged }: { query: ReturnType<typeof useQu
             <li key={t.id} className="wtp-item">
               <div>
                 <strong>{t.name}</strong>
-                <small>{PURPOSE_LABELS[t.purpose]} · {t.language} · {t.contentSid.slice(0, 8)}… · {t.variables.length} variable{t.variables.length === 1 ? "" : "s"}</small>
+                <small>{purposeText(t)} · {t.language} · {t.provider === "META" ? `Meta${t.providerStatus ? ` (${t.providerStatus.toLowerCase()})` : ""}` : `${t.contentSid.slice(0, 8)}…`} · {t.variables.length} variable{t.variables.length === 1 ? "" : "s"}</small>
                 {t.preview ? <small>{t.preview}</small> : null}
               </div>
               <Chip tone={t.active ? "green" : "muted"}>{t.active ? "In use" : "Off"}</Chip>
-              <button type="button" className="btn outline sm" disabled={toggle.isPending} onClick={() => toggle.mutate(t, { onSuccess: onChanged })}>{t.active ? "Turn off" : "Turn on"}</button>
+              {t.provider === "META" ? <TemplateUse template={t} onDone={onChanged} /> : <button type="button" className="btn outline sm" disabled={toggle.isPending} onClick={() => toggle.mutate(t, { onSuccess: onChanged })}>{t.active ? "Turn off" : "Turn on"}</button>}
               <button type="button" className="btn ghost sm" disabled={remove.isPending} onClick={() => void removeIt(t)}>Remove</button>
             </li>
           ))}
@@ -352,7 +354,7 @@ export function TestSend({ templates, toast, only }: { templates: WhatsAppTempla
       </div>
       {channel === "WHATSAPP" ? (
         <Field label="Template" hint={active.length === 0 ? "Add a template first" : undefined}>
-          <Select value={templateId} options={active.map((t) => ({ value: t.id, label: `${t.name} (${PURPOSE_LABELS[t.purpose]})` }))} label="Test template" block onChange={(v: string) => setTemplateId(v)} />
+          <Select value={templateId} options={active.map((t) => ({ value: t.id, label: `${t.name} (${purposeText(t)})` }))} label="Test template" block onChange={(v: string) => setTemplateId(v)} />
         </Field>
       ) : null}
       <div className="ai-rep-plan-actions">

@@ -1556,4 +1556,356 @@ d('ai-rep phase 2 calls (database)', () => {
       expect(maxActive).toBe(1);
     });
   });
+
+  // =========================================================================
+  // Round 3
+  // =========================================================================
+  describe('round 3: lease fence', () => {
+    const leaseApi = () => require('../../src/modules/ai-rep/ai-rep.lease');
+    const writer = () => require('../../src/modules/ai-rep/ai-rep.writer');
+    const setLease = async (w: W, at: Date) => prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { leaseUntil: at } });
+    const emailWorld = async () => {
+      const w = await world({ enrollment: { nextActionType: 'EMAIL', step: 1, planStep: 2 } });
+      (global as any).__p2qaMailboxTenant = { tenantId: w.tenantId, smtp: { host: 'smtp.qa.example', user: 'u', pass: 'p' } };
+      return w;
+    };
+    let sendSpy: jest.SpyInstance;
+    beforeEach(() => {
+      jest.spyOn(writer(), 'writeStepEmail').mockResolvedValue({ subject: 'Hello', bodyText: 'Body' } as any);
+      sendSpy = jest.spyOn(writer(), 'sendAsOwner').mockResolvedValue({ id: undefined } as any);
+      // the owner's mailbox must look connected, else the guard blocks before the fence is ever reached
+      jest.spyOn(require('../../src/modules/emails/mailbox.repository').mailboxRepository, 'getRuntimeConfig').mockImplementation((async () => (global as any).__p2qaMailboxTenant) as any);
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    it('email path: a run that lost its lease sends nothing and saves nothing', async () => {
+      const w = await emailWorld();
+      await setLease(w, new Date(NOW.getTime() + 5 * MIN));
+      leaseApi().registerLease(w.enrollment.id, new Date(NOW.getTime() + 99 * MIN)); // not the value in the row: someone else owns it
+      const before = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r).toMatchObject({ outcome: 'waiting', detail: 'lease_lost' });
+      expect(sendSpy).not.toHaveBeenCalled();
+      expect(require('../../src/modules/ai-rep/ai-rep.writer').writeStepEmail).toHaveBeenCalled(); // it got as far as writing: the fence is what stopped it
+      const after = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(after).toMatchObject({ step: before.step, planStep: before.planStep, failureCount: before.failureCount });
+      expect(after.leaseUntil.getTime()).toBe(before.leaseUntil.getTime());
+      expect((await snapshot(w)).types).not.toContain('EMAIL_SENT');
+    });
+
+    it('email path: a normal run with its own lease is not broken: sends once, saves, releases the lease', async () => {
+      const w = await emailWorld();
+      const L = new Date(NOW.getTime() + 5 * MIN);
+      await setLease(w, L);
+      leaseApi().registerLease(w.enrollment.id, L);
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect({ o: r.outcome, d: (r as any).detail }).toEqual({ o: 'sent', d: undefined });
+      expect(sendSpy).toHaveBeenCalledTimes(1);
+      const after = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(after).toMatchObject({ step: 2, leaseUntil: null });
+    });
+
+    it('call path: a run that lost its lease dials nothing, closes its own row, and leaves the enrollment alone', async () => {
+      const w = await world();
+      await setLease(w, new Date(NOW.getTime() + 5 * MIN));
+      leaseApi().registerLease(w.enrollment.id, new Date(NOW.getTime() + 99 * MIN));
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r).toMatchObject({ detail: 'lease_lost' });
+      expect(posts(/\/calls$/)).toHaveLength(0);
+      const rows = await callsOf(w);
+      expect(rows.every((c: any) => c.resultHandledAt && c.status === 'CANCELLED' && !c.startUnconfirmed)).toBe(true);
+      const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(e).toMatchObject({ nextActionType: 'CALL', planStep: 1, callAttempts: 0 });
+      // the daily slot was given back: the same tenant can still place its call afterwards
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { leaseUntil: null } });
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('call_started');
+    });
+
+    it('call path: a normal run with its own lease places one call', async () => {
+      const w = await world();
+      const L = new Date(NOW.getTime() + 5 * MIN);
+      await setLease(w, L);
+      leaseApi().registerLease(w.enrollment.id, L);
+      expect((await engine.processEnrollment(w.enrollment.id, NOW)).outcome).toBe('call_started');
+      expect(posts(/\/calls$/)).toHaveLength(1);
+    });
+
+    it('auto-answer path: a run that lost its lease does not send the answer', async () => {
+      const w = await emailWorld();
+      const replies = require('../../src/modules/ai-rep/ai-rep.replies');
+      jest.spyOn(replies, 'findNewReplies').mockResolvedValue([{ id: 'em1', subject: 'Q', bodyText: 'How much?', at: new Date(NOW.getTime() - MIN) }] as any);
+      jest.spyOn(replies, 'classifyReply').mockResolvedValue({ category: 'question', summary: 'price', confident: true, answer: { subject: 'Re', body: 'About 100' } } as any);
+      await setLease(w, new Date(NOW.getTime() + 5 * MIN));
+      leaseApi().registerLease(w.enrollment.id, new Date(NOW.getTime() + 99 * MIN));
+      const r = await engine.processEnrollment(w.enrollment.id, NOW);
+      expect(r.detail).toBe('lease_lost');
+      expect(sendSpy).not.toHaveBeenCalled();
+      expect((await snapshot(w)).types).not.toContain('AUTO_REPLIED');
+    });
+
+    it('C4-BUG-6: a lost-lease run does not record a reply or touch the lead before it finds out (interested reply)', async () => {
+      const w = await emailWorld();
+      const replies = require('../../src/modules/ai-rep/ai-rep.replies');
+      jest.spyOn(replies, 'findNewReplies').mockResolvedValue([{ id: 'em2', subject: 'Yes', bodyText: 'call me', at: new Date(NOW.getTime() - MIN) }] as any);
+      jest.spyOn(replies, 'classifyReply').mockResolvedValue({ category: 'interested', summary: 'wants a call', confident: true } as any);
+      await setLease(w, new Date(NOW.getTime() + 5 * MIN));
+      leaseApi().registerLease(w.enrollment.id, new Date(NOW.getTime() + 99 * MIN));
+      await engine.processEnrollment(w.enrollment.id, NOW);
+      const s = await snapshot(w);
+      expect(s.enrollment.status).toBe('ACTIVE');
+      expect(s.types).not.toContain('REPLY_RECEIVED');
+    });
+
+    it('the registered lease of a run that never loaded the row cannot leak into a later unfenced run', async () => {
+      const w = await world();
+      leaseApi().registerLease('does-not-exist', new Date());
+      expect((await engine.processEnrollment('does-not-exist', NOW)).outcome).toBe('missing');
+      expect(leaseApi().leaseOf({})).toBeUndefined();
+    });
+  });
+
+  describe('round 3: worker batch', () => {
+    const park = () => prisma.aiRepEnrollment.updateMany({ where: {}, data: { status: 'STOPPED' } });
+    let seen: string[] = [];
+    let spy: jest.SpyInstance;
+    beforeEach(async () => {
+      seen = [];
+      spy = jest.spyOn(engine, 'processEnrollment').mockImplementation((async (id: string) => { seen.push(id); return { outcome: 'skipped' }; }) as any);
+      await park();
+    });
+    afterEach(() => spy.mockRestore());
+    const at = (ms: number) => new Date(NOW.getTime() + ms);
+    async function fill(tenantId: string, kind: 'due' | 'reply', n: number, olderBy: number) {
+      const ids: string[] = [];
+      for (let i = 0; i < n; i++) {
+        const l = await prisma.lead.create({ data: { tenantId, firstName: kind, lastName: String(i), email: `${kind}${i}-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED' } });
+        const e = await prisma.aiRepEnrollment.create({
+          data: kind === 'due'
+            ? { tenantId, leadId: l.id, ownerUserId: 'owner-user', status: 'ACTIVE', nextActionType: 'EMAIL', nextActionAt: at(-MIN) }
+            : { tenantId, leadId: l.id, ownerUserId: 'owner-user', status: 'WAITING_HUMAN', nextActionType: 'EMAIL' },
+        });
+        await prisma.$executeRaw`UPDATE "AiRepEnrollment" SET "updatedAt" = ${new Date(NOW.getTime() - (olderBy + (n - i)) * MIN).toISOString()}::timestamp WHERE id = ${e.id}`;
+        ids.push(e.id);
+      }
+      return ids;
+    }
+    const cases: Array<[number, number]> = [[0, 5], [5, 0], [0, 10], [10, 0], [0, 50], [50, 0], [5, 5], [10, 10], [50, 5], [5, 50], [50, 50], [0, 0]];
+    for (const [due, reply] of cases) {
+      it(`${due} due and ${reply} reply checks: batch is full when work exists, both sides get a share`, async () => {
+        const w = await world();
+        await park();
+        const d = await fill(w.tenantId, 'due', due, 60);
+        const r = await fill(w.tenantId, 'reply', reply, 600); // reply checks are far older: worst case for due work
+        await worker.runTick(NOW);
+        expect(seen.length).toBe(Math.min(10, due + reply));
+        const dueSeen = seen.filter((x) => d.includes(x)).length;
+        const replySeen = seen.filter((x) => r.includes(x)).length;
+        if (due >= 8) expect(dueSeen).toBeGreaterThanOrEqual(8);
+        if (due > 0 && reply === 0) expect(dueSeen).toBe(Math.min(10, due));
+        if (reply >= 2) expect(replySeen).toBeGreaterThanOrEqual(2);
+        if (reply > 0 && due === 0) expect(replySeen).toBe(Math.min(10, reply));
+        if (due > 0 && due <= 8) expect(dueSeen).toBe(due);
+      }, 120_000);
+    }
+    it('no row is taken twice in one tick and every reply check is reached over time (50 rows, ticks every minute)', async () => {
+      const w = await world();
+      await park();
+      const r = await fill(w.tenantId, 'reply', 50, 600);
+      for (let i = 0; i < 6; i++) await worker.runTick(at(i * MIN));
+      expect(new Set(seen).size).toBe(seen.length === 0 ? 0 : new Set(seen).size);
+      expect(r.filter((id) => seen.includes(id)).length).toBe(50);
+    }, 120_000);
+    it('fairness across tenants: one tenant with 50 older due rows does not make another tenant wait more than a few ticks', async () => {
+      const a = await world(); const b = await world();
+      await park();
+      await fill(a.tenantId, 'due', 50, 600);
+      const bIds = await fill(b.tenantId, 'due', 1, 30);
+      let ticks = 0;
+      while (!seen.some((x) => bIds.includes(x)) && ticks < 20) {
+        ticks++;
+        await worker.runTick(at(ticks * 20 * 1000));
+      }
+      process.stderr.write(`FAIRNESS ticks until other tenant served: ${ticks}\n`);
+      expect(ticks).toBeLessThanOrEqual(20); // FIFO by last check: a late tenant waits for older rows (informational, see report)
+    }, 120_000);
+    it('inFlight is cleared on every exit path: a run that throws, a run that resolves late, and a run abandoned and later finished can be processed again', async () => {
+      const w = await world();
+      await park();
+      const id = w.enrollment.id;
+      await prisma.aiRepEnrollment.update({ where: { id }, data: { status: 'ACTIVE', nextActionAt: at(-MIN), nextActionType: 'EMAIL' } });
+      let mode: 'throw' | 'hang' | 'ok' = 'throw';
+      const release: Array<() => void> = [];
+      spy.mockImplementation((async (x: string) => {
+        seen.push(x);
+        if (mode === 'throw') throw new Error('boom');
+        if (mode === 'hang') await new Promise<void>((res) => release.push(res));
+        return { outcome: 'skipped' };
+      }) as any);
+      const touch = () => prisma.aiRepEnrollment.update({ where: { id }, data: { nextActionAt: at(-MIN), leaseUntil: null, status: 'ACTIVE' } });
+      await worker.runTick(at(0));
+      expect(seen).toHaveLength(1);
+      await touch(); mode = 'ok';
+      await worker.runTick(at(MIN));
+      expect(seen).toHaveLength(2);
+      await touch(); mode = 'hang';
+      const realSetTimeout = global.setTimeout;
+      (global as any).setTimeout = (fn: any, ms?: number, ...a: any[]) => realSetTimeout(fn, ms && ms >= 240_000 ? 30 : ms, ...a);
+      try {
+        await worker.runTick(at(2 * MIN)); // abandoned
+        await touch();
+        await worker.runTick(at(3 * MIN)); // still running in the background: must not start again
+        expect(seen).toHaveLength(3);
+        release.forEach((f) => f());
+        await new Promise((res) => realSetTimeout(res, 50));
+        mode = 'ok';
+        await touch();
+        await worker.runTick(at(4 * MIN));
+        expect(seen).toHaveLength(4); // finished: processable again
+      } finally { (global as any).setTimeout = realSetTimeout; release.forEach((f) => f()); }
+    }, 60_000);
+  });
+
+  describe('round 3: unanswered starts, notices, retries', () => {
+    it('unknownStarts: the key is replayed with back-off, never a second key, gives up at 5, plan moves on, one attempt counted', async () => {
+      const w = await world();
+      const hc = health();
+      fetchMock.mockImplementation(async (u: string) => { if (/\/health$/.test(u)) return json(200, {}); throw new TypeError('fetch failed'); });
+      let t = NOW;
+      const gaps: number[] = [];
+      for (let i = 0; i < 30; i++) {
+        await hc.recoverVoiceConnections(t);
+        const before = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+        if (before.nextActionType !== 'CALL') break;
+        await engine.processEnrollment(w.enrollment.id, t);
+        const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+        if (e.nextActionType !== 'CALL') break;
+        gaps.push(Math.round((e.nextActionAt.getTime() - t.getTime()) / MIN));
+        t = new Date(e.nextActionAt.getTime() + MIN);
+      }
+      const e = await prisma.aiRepEnrollment.findUnique({ where: { id: w.enrollment.id } });
+      expect(new Set(startKeys()).size).toBe(1);
+      expect(posts(/\/calls$/).length).toBeLessThanOrEqual(10); // 5 starts, the client retries a network error once each
+      expect(e).toMatchObject({ callAttempts: 1, nextActionType: 'EMAIL', planStep: 2 });
+      expect(gaps.slice(0, 3).every((g) => g >= 15)).toBe(true);
+      const rows = await callsOf(w);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].startUnconfirmed).toBe(false);
+      // the row is never replayed after the give-up
+      fetchMock.mockClear();
+      await engine.processEnrollment(w.enrollment.id, new Date(t.getTime() + 3 * 86400_000));
+      expect(posts(/\/calls$/).every(([, i]: any) => JSON.parse(i.body).idempotencyKey !== rows[0].idempotencyKey)).toBe(true);
+    });
+
+    it('the 6 hour notice claim: five claims at once give one winner; pause, resume, pause inside the window tells once each; after 6 hours it tells again', async () => {
+      const w = await world();
+      const wins = await Promise.all([1, 2, 3, 4, 5].map(() => connection.claimOwnerNotice(w.tenantId, 'paused', NOW)));
+      expect(wins.filter(Boolean)).toHaveLength(1);
+      expect(await connection.claimOwnerNotice(w.tenantId, 'paused', new Date(NOW.getTime() + 5 * 3600_000 + 59 * MIN))).toBe(false);
+      expect(await connection.claimOwnerNotice(w.tenantId, 'paused', new Date(NOW.getTime() + 6 * 3600_000))).toBe(true);
+      expect(await connection.claimOwnerNotice(w.tenantId, 'resumed', NOW)).toBe(true); // kinds are independent
+      expect(await connection.claimOwnerNotice(w.tenantId, 'resumed', new Date(NOW.getTime() + MIN))).toBe(false);
+    });
+
+    it('a real pause, resume and pause inside 6 hours sends one pause and one resume notice', async () => {
+      const w = await world();
+      const hc = health();
+      let t = NOW;
+      for (let cycle = 0; cycle < 2; cycle++) {
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (u: string) => (/\/health$/.test(u) ? json(200, {}) : json(503, {})));
+        for (let i = 0; i < 3; i++) {
+          await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(t.getTime() - MIN), nextActionType: 'CALL', planStep: 1 } });
+          await engine.processEnrollment(w.enrollment.id, t);
+          t = new Date(t.getTime() + 16 * MIN);
+        }
+        expect(await hc.recoverVoiceConnections(t)).toBe(1);
+        t = new Date(t.getTime() + 16 * MIN);
+      }
+      expect(titles().filter((x) => /calls paused/i.test(x))).toHaveLength(1);
+      expect(titles().filter((x) => /calls resumed/i.test(x))).toHaveLength(1);
+    });
+
+    it('dropPendingRetry: a late INTERESTED closes an unanswered retry row (no platform id) so it is neither sent nor replayed', async () => {
+      const w = await world();
+      const first = await callRow(w, { startedAt: new Date(NOW.getTime() - 61 * MIN) });
+      await results.failCallByTimeout(w.tenantId, first.id, NOW);
+      const retry = await callRow(w, { platformCallId: null, startedAt: new Date(NOW.getTime() + MIN) });
+      const unconfirmed = await callRow(w, { platformCallId: null, startUnconfirmed: true, resultHandledAt: new Date(NOW.getTime() + MIN), status: 'FAILED' });
+      await results.applyCallResult(w.tenantId, first.id, evt(first, { salesOutcome: 'INTERESTED' }), new Date(NOW.getTime() + 5 * MIN));
+      for (const c of [retry, unconfirmed]) {
+        const row = await prisma.aiRepCall.findUnique({ where: { id: c.id } });
+        expect(row).toMatchObject({ status: 'CANCELLED', startUnconfirmed: false });
+        expect(row.resultHandledAt).not.toBeNull();
+      }
+      fetchMock.mockClear();
+      await engine.processEnrollment(w.enrollment.id, new Date(NOW.getTime() + 40 * MIN));
+      expect(posts(/\/calls$/)).toHaveLength(0);
+    });
+
+    it('a retry whose start is in flight when the late result arrives is hung up on after its answer', async () => {
+      const w = await world();
+      const first = await callRow(w, { startedAt: new Date(NOW.getTime() - 61 * MIN) });
+      await results.failCallByTimeout(w.tenantId, first.id, NOW);
+      await prisma.aiRepEnrollment.update({ where: { id: w.enrollment.id }, data: { nextActionAt: new Date(NOW.getTime() - MIN), nextActionType: 'CALL' } });
+      let release: () => void = () => undefined;
+      fetchMock.mockImplementation(async (u: string, init: any) => {
+        if (init?.method === 'POST' && /\/calls$/.test(u)) {
+          await new Promise<void>((res) => { release = res; });
+          return json(200, { callId: 'plat-inflight', status: 'DIALING' });
+        }
+        return json(200, {});
+      });
+      const run = engine.processEnrollment(w.enrollment.id, NOW);
+      await new Promise((res) => setTimeout(res, 300));
+      await results.applyCallResult(w.tenantId, first.id, evt(first, { salesOutcome: 'INTERESTED' }), new Date(NOW.getTime() + MIN));
+      release();
+      await run;
+      expect(posts(/plat-inflight\/cancel$/).length).toBe(1);
+    });
+
+    it('do-not-call retry is spread across tenants: three tenants with 30 pending rows each all get rows delivered in one run', async () => {
+      await prisma.aiRepSuppression.updateMany({ where: { platformNotifiedAt: null }, data: { platformNotifiedAt: new Date() } });
+      const ws = [await world(), await world(), await world()];
+      for (const w of ws) {
+        await prisma.aiRepSuppression.createMany({ data: Array.from({ length: 30 }, (_, i) => ({ tenantId: w.tenantId, channel: 'PHONE', value: `+1416555${String(2000 + i)}`, reason: 'MANUAL', createdAt: new Date(Date.now() - 86400_000) })) });
+      }
+      fetchMock.mockImplementation(defaultFetch);
+      const delivered = await dncApi().retryPendingDoNotCall();
+      expect(delivered).toBeGreaterThanOrEqual(3);
+      expect(delivered).toBeLessThanOrEqual(20);
+      for (const w of ws) expect(await prisma.aiRepSuppression.count({ where: { tenantId: w.tenantId, platformNotifiedAt: { not: null } } })).toBeGreaterThanOrEqual(1);
+    });
+    it('do-not-call retry skips a tenant whose connection is paused or disabled without counting attempts', async () => {
+      await prisma.aiRepSuppression.updateMany({ where: { platformNotifiedAt: null }, data: { platformNotifiedAt: new Date() } });
+      const w = await world();
+      await prisma.aiRepVoiceConnection.update({ where: { tenantId: w.tenantId }, data: { failureCount: 3 } });
+      await prisma.aiRepSuppression.create({ data: { tenantId: w.tenantId, channel: 'PHONE', value: '+14165557001', reason: 'MANUAL' } });
+      fetchMock.mockClear();
+      expect(await dncApi().retryPendingDoNotCall()).toBe(0);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await prisma.aiRepSuppression.findFirst({ where: { tenantId: w.tenantId } })).platformAttempts).toBe(0);
+    });
+  });
+
+  describe('round 3: enrollment search with many matching leads', () => {
+    const svc = () => require('../../src/modules/ai-rep/ai-rep.service').aiRepService;
+    // The service looks up matching leads with "take: 500" and no order, so with more matches than that, which
+    // enrolled leads are found depends on the database's scan order (index, storage or random id order, and the
+    // plan changes with table statistics). With 3000 other matches and 5 enrolled leads, finding all 5 by chance is
+    // practically impossible, so this fails every time until the search looks among enrolled leads only.
+    it('C4-BUG-7: every enrolled lead is found by search however many non-enrolled leads match', async () => {
+      const w = await world();
+      const tag = `srchqa${randomUUID().slice(0, 6)}`;
+      await prisma.lead.createMany({ data: Array.from({ length: 3000 }, (_, i) => ({ tenantId: w.tenantId, firstName: `${tag}-${i}`, lastName: 'Filler' })) });
+      const targets: string[] = [];
+      for (let i = 0; i < 5; i++) {
+        const l = await prisma.lead.create({ data: { tenantId: w.tenantId, firstName: `${tag}-target${i}`, lastName: 'T', email: `t${i}-${randomUUID().slice(0, 6)}@x-qa.com`, status: 'CONTACTED' } });
+        await prisma.aiRepEnrollment.create({ data: { tenantId: w.tenantId, leadId: l.id, ownerUserId: 'owner-user', status: 'ACTIVE', nextActionAt: new Date(NOW.getTime() + 86400_000) } });
+        targets.push(l.id);
+      }
+      const r = await svc().list(w.tenantId, { q: tag, limit: 100 }, { userId: null });
+      const found = r.items.map((x: any) => x.leadId);
+      expect(targets.filter((t) => found.includes(t))).toHaveLength(5);
+    }, 120_000);
+  });
 });

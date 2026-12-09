@@ -15,7 +15,7 @@ const model = (name: string) => {
 describe('AI Sales Rep channels schema', () => {
   it('is a new, last, additive and re-runnable migration', () => {
     const names = fs.readdirSync(path.join(backendRoot, 'prisma/migrations')).filter((n) => /^\d{14}_/.test(n)).sort();
-    expect(names.filter((n) => n > migrationName)).toEqual(['20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2', '20261216000000_add_ai_rep_channels_fix3', '20261217000000_add_ai_rep_booking', '20261218000000_add_ai_rep_call_tools']); // only the round-1 fix migration comes after
+    expect(names.filter((n) => n > migrationName)).toEqual(['20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2', '20261216000000_add_ai_rep_channels_fix3', '20261217000000_add_ai_rep_booking', '20261218000000_add_ai_rep_call_tools', '20261219000000_add_ai_rep_reports']); // only the round-1 fix migration comes after
     expect(sql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|INDEX)\b|DELETE\s+FROM|TRUNCATE|RENAME|ALTER\s+COLUMN/i);
     for (const c of sql.match(/CREATE (UNIQUE )?(TABLE|INDEX)[^(;]*/g) || []) expect(c).toMatch(/IF NOT EXISTS/);
     for (const a of sql.match(/ADD COLUMN[^,;]*/g) || []) expect(a).toMatch(/ADD COLUMN IF NOT EXISTS/);

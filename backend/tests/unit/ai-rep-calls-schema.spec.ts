@@ -22,7 +22,7 @@ describe('AI Sales Rep calls schema (Phase 2 C1)', () => {
   it('the migration sorts last and is additive and re-runnable', () => {
     const names = fs.readdirSync(path.join(backendRoot, 'prisma/migrations')).filter((n) => /^\d{14}_/.test(n)).sort();
     // Phase 3 (messaging) and the channels migration come after this one.
-    expect(names.slice(names.indexOf(migrationName))).toEqual([migrationName, '20261212000000_add_ai_rep_messaging', '20261213000000_add_ai_rep_channels', '20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2', '20261216000000_add_ai_rep_channels_fix3', '20261217000000_add_ai_rep_booking', '20261218000000_add_ai_rep_call_tools']);
+    expect(names.slice(names.indexOf(migrationName))).toEqual([migrationName, '20261212000000_add_ai_rep_messaging', '20261213000000_add_ai_rep_channels', '20261214000000_add_ai_rep_channels_fix1', '20261215000000_add_ai_rep_channels_fix2', '20261216000000_add_ai_rep_channels_fix3', '20261217000000_add_ai_rep_booking', '20261218000000_add_ai_rep_call_tools', '20261219000000_add_ai_rep_reports']);
     expect(sql).not.toMatch(/\bDROP\s+(TABLE|COLUMN|INDEX)\b|DELETE\s+FROM|TRUNCATE|RENAME|ALTER\s+COLUMN/i);
     for (const c of sql.match(/CREATE (UNIQUE )?(TABLE|INDEX)[^(;]*/g) || []) expect(c).toMatch(/IF NOT EXISTS/);
     for (const a of sql.match(/ADD COLUMN[^,;]*/g) || []) expect(a).toMatch(/ADD COLUMN IF NOT EXISTS/);

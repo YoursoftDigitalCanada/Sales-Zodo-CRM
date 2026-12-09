@@ -7403,6 +7403,7 @@ model AiRepSettings {
   mode                String   @default("APPROVE_FIRST") // APPROVE_FIRST | AUTOPILOT
   autoAssignNewLeads  Boolean  @default(false)
   knowledge           Json     @default("{}")
+  reportSettings      Json? // Phase 4 part C: prices and warning levels behind the Results tab
   emailSteps          Int      @default(4)
   stepGapDays         Json     @default("[0,3,7,12]")
   quietStart          String   @default("09:00") // sending window start, lead's local time
@@ -7756,6 +7757,7 @@ model AiRepMeeting {
   @@index([tenantId, ownerUserId, startsAt], map: "ai_rep_meeting_owner_idx")
   @@index([tenantId, leadId, startsAt], map: "ai_rep_meeting_lead_idx")
   @@index([status, startsAt], map: "ai_rep_meeting_due_idx")
+  @@index([tenantId, enrollmentId], map: "ai_rep_meeting_enrollment_idx")
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

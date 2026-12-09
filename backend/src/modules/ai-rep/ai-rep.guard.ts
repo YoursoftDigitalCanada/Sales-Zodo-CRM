@@ -120,7 +120,7 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
 }
 
 /** The instant at which the wall clock in `timeZone` reads y-m-d h:mi. */
-function zonedInstant(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
+export function zonedInstant(year: number, month: number, day: number, hour: number, minute: number, timeZone: string): Date {
   const wall = Date.UTC(year, month - 1, day, hour, minute);
   let instant = wall - zoneOffsetMs(wall, timeZone);
   instant = wall - zoneOffsetMs(instant, timeZone); // settle across a DST change

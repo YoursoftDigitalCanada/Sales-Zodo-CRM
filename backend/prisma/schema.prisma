@@ -7429,6 +7429,7 @@ model AiRepSettings {
   messageEnd              String  @default("19:00")
   maxMessagesPerLeadPerDay Int    @default(2) // outbound plan messages per lead per day (direct answers not counted)
   maxMessagesPerDay       Int     @default(200) // per tenant, both channels
+  bookingEnabled          Boolean @default(false) // Phase 4: an interested lead is offered meeting times instead of an immediate handover
   updatedByUserId     String?
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -7457,6 +7458,9 @@ model AiRepEnrollment {
   callAttempts     Int       @default(0) // calls that reached a final result without a conversation
   phoneBad         Boolean   @default(false) // wrong number: no more calls
   messageDueAt     DateTime? // an inbound WhatsApp/SMS message waits to be answered (not before this time)
+  offeredSlots     Json? // Phase 4: the meeting times offered to the lead and not yet answered [{ startsAt, endsAt }]
+  offerChannel     String? // EMAIL | SMS | WHATSAPP: where the offer went
+  bookingAttempts  Int       @default(0) // offers made in this run that did not end in a booked meeting
   leaseUntil       DateTime?
   startedAt        DateTime  @default(now())
   endedAt          DateTime?
@@ -7690,6 +7694,66 @@ model AiRepWebhookEvent {
   @@id([tenantId, id])
   @@index([tenantId, receivedAt], map: "ai_rep_webhook_event_tenant_idx")
   @@index([receivedAt], map: "ai_rep_webhook_event_received_idx")
+}
+
+/// Phase 4: when a user takes meetings. One row per user, off until the owner switches it on. The booking link token is
+/// unguessable (random, 192 bits) and is the only way the public booking page finds the user.
+model AiRepAvailability {
+  id             String   @id @default(uuid())
+  tenantId       String
+  userId         String
+  enabled        Boolean  @default(false)
+  timezone       String   @default("UTC")
+  workingDays    Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  startTime      String   @default("09:00") // working hours in `timezone`
+  endTime        String   @default("17:00")
+  meetingMinutes Int      @default(30)
+  bufferMinutes  Int      @default(15)
+  minNoticeHours Int      @default(4)
+  maxDaysAhead   Int      @default(14)
+  meetingTitle   String   @default("Intro call")
+  bookingToken   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, userId], map: "ai_rep_availability_tenant_user_key")
+  @@unique([bookingToken], map: "ai_rep_availability_token_key")
+}
+
+/// Phase 4: one meeting booked through the AI Sales Rep (by link, or by the lead's reply). Two BOOKED meetings of the
+/// same owner can never overlap: a database exclusion constraint (ai_rep_meeting_no_overlap, in the migration) refuses it.
+model AiRepMeeting {
+  id               String    @id @default(uuid())
+  tenantId         String
+  ownerUserId      String
+  ownerEmployeeId  String?
+  leadId           String?
+  enrollmentId     String?
+  calendarEventId  String?
+  startsAt         DateTime
+  endsAt           DateTime
+  status           String    @default("BOOKED") // BOOKED | CANCELLED
+  source           String // LINK | EMAIL | SMS | WHATSAPP | OWNER
+  channel          String? // EMAIL | SMS | WHATSAPP: where the confirmation and reminders go first
+  guestName        String
+  guestEmail       String?
+  guestPhone       String?
+  guestTimezone    String?
+  note             String?   @db.Text
+  manageToken      String
+  confirmedAt      DateTime? // the confirmation went out (or was given up)
+  reminder24SentAt DateTime?
+  reminder1SentAt  DateTime?
+  cancelledAt      DateTime?
+  cancelledBy      String? // GUEST | OWNER
+  rescheduledCount Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([manageToken], map: "ai_rep_meeting_manage_token_key")
+  @@index([tenantId, ownerUserId, startsAt], map: "ai_rep_meeting_owner_idx")
+  @@index([tenantId, leadId, startsAt], map: "ai_rep_meeting_lead_idx")
+  @@index([status, startsAt], map: "ai_rep_meeting_due_idx")
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

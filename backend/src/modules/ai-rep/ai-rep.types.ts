@@ -26,7 +26,7 @@ export type AiRepMode = (typeof AI_REP_MODES)[number];
 export const ENROLLMENT_STATUSES = ['PENDING_APPROVAL', 'ACTIVE', 'PAUSED', 'WAITING_HUMAN', 'COMPLETED', 'STOPPED'] as const;
 export type AiRepStatus = (typeof ENROLLMENT_STATUSES)[number];
 
-export const OUTCOMES = ['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'UNREACHABLE', 'TAKEN_OVER'] as const;
+export const OUTCOMES = ['INTERESTED', 'NOT_INTERESTED', 'NO_RESPONSE', 'OPTED_OUT', 'UNREACHABLE', 'TAKEN_OVER', 'MEETING_BOOKED'] as const;
 export type AiRepOutcome = (typeof OUTCOMES)[number];
 
 export const EVENT_TYPES = [
@@ -53,6 +53,11 @@ export const EVENT_TYPES = [
   'MESSAGE_FAILED',
   'OPT_OUT',
   'OPT_IN',
+  'MEETING_OFFERED',
+  'MEETING_BOOKED',
+  'MEETING_CANCELLED',
+  'MEETING_RESCHEDULED',
+  'MEETING_REMINDER',
   'ERROR',
 ] as const;
 export type AiRepEventType = (typeof EVENT_TYPES)[number];

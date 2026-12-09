@@ -197,7 +197,20 @@ export const ImportLeadSchema = CreateLeadSchema.extend({
   }
 });
 
-export const UpdateLeadSchema = CreateLeadSchema.partial();
+const isValidTimeZone = (value: string) => {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: value });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const UpdateLeadSchema = CreateLeadSchema.partial().extend({
+  // AI Sales Rep: IANA time zone for the lead (null clears it) and the do-not-contact flag.
+  timezone: z.string().trim().max(64).refine(isValidTimeZone, "Enter a valid time zone, for example America/Toronto").optional().nullable(),
+  doNotContact: z.boolean().optional(),
+});
 
 export const LeadQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

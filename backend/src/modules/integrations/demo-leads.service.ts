@@ -119,6 +119,21 @@ function leadData(input: DemoLeadSyncInput, assignedToId: string, notes: string)
   };
 }
 
+/**
+ * The form's SMS / WhatsApp boxes are recorded consent on the lead (with the date and the source). It only ever
+ * turns consent ON: a box left empty never revokes consent the lead gave elsewhere, and an existing record keeps its date.
+ */
+async function recordMessagingConsent(tenantId: string, leadId: string, input: DemoLeadSyncInput): Promise<void> {
+  const source = 'web form (demo request)';
+  const now = new Date();
+  if (input.smsConsent) {
+    await prisma.lead.updateMany({ where: { id: leadId, tenantId, smsConsent: false }, data: { smsConsent: true, smsConsentAt: now, smsConsentSource: source } });
+  }
+  if (input.whatsappConsent) {
+    await prisma.lead.updateMany({ where: { id: leadId, tenantId, whatsappConsent: false }, data: { whatsappConsent: true, whatsappConsentAt: now, whatsappConsentSource: source } });
+  }
+}
+
 export class DemoLeadsIntegrationService {
   async sync(input: DemoLeadSyncInput): Promise<{ leadId: string; tenantId: string; created: boolean }> {
     const ownerEmail = config.demoLeadIntegration.ownerEmail.trim().toLowerCase();
@@ -156,6 +171,7 @@ export class DemoLeadsIntegrationService {
         ...updateData
       } = data;
       const lead = await leadsService.update(existing.id, owner.tenantId, updateData as UpdateLeadDto);
+      await recordMessagingConsent(owner.tenantId, lead.id, input);
       logger.info('[DemoLeadIntegration] Updated Sales CRM lead', {
         requestId: input.requestId,
         leadId: lead.id,
@@ -177,6 +193,7 @@ export class DemoLeadsIntegrationService {
       },
       { skipDuplicateCheck: true },
     );
+    await recordMessagingConsent(owner.tenantId, lead.id, input);
     logger.info('[DemoLeadIntegration] Created Sales CRM lead', {
       requestId: input.requestId,
       leadId: lead.id,

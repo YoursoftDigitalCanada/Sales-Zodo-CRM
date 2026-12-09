@@ -4,6 +4,7 @@
 // Groups drive the Planora shell: one rail icon per group, the group's modules
 // as tabs in the top bar.
 import {
+  Bot,
   Award,
   BadgeDollarSign,
   BarChart3,
@@ -210,6 +211,8 @@ export const NAV_GROUPS: NavGroup[] = [
     icon: Sparkles,
     items: [
       { title: "Sales Assistant", icon: Sparkles, path: "/ai/sales-assistant", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+      { title: "AI Sales Rep", icon: Bot, path: "/ai/sales-rep", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+      { title: "Meeting Booking", icon: CalendarCheck, path: "/booking-pages", featureId: "aiAssistant", permissionModule: "sales_assistant" },
       { title: "Email Generator", icon: Zap, path: "/ai/email-generator", featureId: "aiAssistant", permissionModule: "email_generator" },
       { title: "Lead Scoring", icon: Award, path: "/ai/lead-scoring", featureId: "aiAssistant", permissionModule: "lead_scoring" },
       { title: "Deal Insights", icon: PieChart, path: "/ai/deal-insights", featureId: "aiAssistant", permissionModule: "deal_insights" },

@@ -25,8 +25,8 @@ export function WhatsAppConnectionCard({
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border-0 bg-success/10 text-success hover:bg-success/10">
-              Connected
+            <Badge className={connection.status === "paused" ? "border-0 bg-warning/10 text-warning hover:bg-warning/10" : "border-0 bg-success/10 text-success hover:bg-success/10"}>
+              {connection.status === "paused" ? "Paused" : "Connected"}
             </Badge>
             <Badge variant="outline" className="border-info/10 bg-info/10 text-info">
               {connection.providerLabel}
@@ -54,7 +54,7 @@ export function WhatsAppConnectionCard({
             </div>
             <div className="rounded-2xl border border-border bg-background p-4">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                Last Sync Time
+                Account last answered
               </p>
               <p className="mt-2 text-sm font-medium text-foreground">
                 {formatWhatsAppDate(connection.lastSyncTime)}
@@ -79,7 +79,7 @@ export function WhatsAppConnectionCard({
             onClick={() => onRefreshSync(connection)}
           >
             <RefreshCw />
-            Refresh Sync
+            Check Connection
           </Button>
           <Button
             type="button"

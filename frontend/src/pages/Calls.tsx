@@ -17,6 +17,12 @@ import { getDealById, getDeals } from "@/features/projects/services/projects-ser
 import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
+import { CallDetailDrawer } from "@/features/ai-rep/components/CallDetailDrawer";
+import { useAiRepEnabled } from "@/features/ai-rep/components/useAiRep";
+import type { AiRepCall } from "@/features/ai-rep/types";
+
+const MAX_AI_CALL_PAGES = 50;
 
 const outcomeTone = (outcome?: string) =>
   outcome === "Connected" || outcome === "Interested" ? "green"
@@ -73,6 +79,23 @@ export default function CallsPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
+  // Calls placed by the AI Sales Rep: matched to their call-log rows so they get an "AI" chip and a transcript.
+  const aiRepOn = useAiRepEnabled();
+  // Every page of AI calls (newest first), so an older call still gets its chip and transcript button.
+  const allAiCalls = async () => {
+    const items: AiRepCall[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_AI_CALL_PAGES; page++) {
+      const result = await aiRepApi.calls({ limit: 100, ...(cursor ? { cursor } : {}) });
+      items.push(...result.items);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    return { items, nextCursor: null };
+  };
+  const aiCallsQuery = useQuery({ queryKey: ["ai-rep", "calls", "all"], queryFn: allAiCalls, enabled: aiRepOn, retry: false, staleTime: 30_000 });
+  const aiCallBySalesCall = useMemo(() => new Map((aiCallsQuery.data?.items ?? []).filter((c) => c.salesCallId).map((c) => [c.salesCallId as string, c.id])), [aiCallsQuery.data]);
+  const [aiCallId, setAiCallId] = useState<string | null>(null);
   const canCreateCalls = useCanPerformAction("calls", "create");
   const canUpdateCalls = useCanPerformAction("calls", "update");
   const canDeleteCalls = useCanPerformAction("calls", "delete");
@@ -301,11 +324,12 @@ export default function CallsPage() {
                     {visibleCalls.map((call, i) => (
                       <tr key={call.id} style={{ "--i": i } as CSSProperties}>
                         <td><div className="person"><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div><strong>{call.nextAction || "Sales call"}</strong><small>{call.callNotes || "No notes"}</small></div></div></td>
-                        <td><span className={cx("chip sm", call.direction === "Inbound" ? "green" : "accent")}>{call.direction}</span></td>
+                        <td><span className={cx("chip sm", call.direction === "Inbound" ? "green" : "accent")}>{call.direction}</span>{aiCallBySalesCall.has(String(call.id)) ? <span className="chip sm muted" style={{ marginLeft: 6 }} title="Placed by the AI Sales Rep">AI</span> : null}</td>
                         <td><span className={cx("chip sm", outcomeTone(call.outcome))}>{call.outcome}</span></td>
                         <td className="muted">{dateLabel(call.followUpDate)}</td>
                         <td className="muted">{call.duration ? `${call.duration} min` : "-"}</td>
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                          {aiCallBySalesCall.has(String(call.id)) ? <button type="button" className="btn ghost sm" title="Transcript and recording" aria-label="Open the AI call transcript" onClick={() => setAiCallId(aiCallBySalesCall.get(String(call.id)) ?? null)}><Icon name="note" size={15} /></button> : null}
                           {canUpdateCalls ? <button type="button" className="btn ghost sm" title="Edit call" aria-label="Edit call" onClick={() => openEdit(call)}><Icon name="pencil" size={15} /></button> : null}
                           {canDeleteCalls ? <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} title="Delete call" aria-label="Delete call" disabled={deleteMutation.isPending} onClick={() => removeCall(call)}><Icon name="trash" size={15} /></button> : null}
                         </td>
@@ -317,6 +341,7 @@ export default function CallsPage() {
             )}
         </TplCard>
       </TplPage>
+      <CallDetailDrawer callId={aiCallId} onClose={() => setAiCallId(null)} />
       <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) closeCallDialog(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>

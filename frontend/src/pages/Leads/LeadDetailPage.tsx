@@ -35,8 +35,10 @@ import { getProjects } from "@/features/projects/services/projects-service";
 import { getTasks } from "@/features/tasks/services/tasks-service";
 import { getQuotes } from "@/features/quotes/services/quotes-service";
 import { getEmails } from "@/features/emails/services/emails-service";
+import { LeadAiCard, LeadMeetingsCard, LeadMessagesCard } from "@/features/ai-rep/components";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
+import { leadMessagingNumber } from "@/features/whatsapp/whatsapp-store";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { canAccessFeature, canPerformAction } from "@/lib/access-control";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
@@ -63,6 +65,7 @@ interface LeadData {
     lastName: string;
     email: string | null;
     phone: string | null;
+    mobileNo: string | null;
     location: string | null;
     companyName: string | null;
     jobTitle: string | null;
@@ -134,6 +137,8 @@ interface LeadData {
     // Stage 2: Assessment
     leadScore?: number | null;
     leadScoreScale?: number | null;
+    timezone?: string | null;
+    doNotContact?: boolean;
     disqualifiedReason?: string | null;
     nextStep?: string | null;
     followUpDateTime?: string | null;
@@ -190,6 +195,7 @@ function leadResponseToData(entity: LeadEntity): LeadData {
         lastName: lastName?.trim() || "",
         email: stringOrNull(entity.email),
         phone: stringOrNull(entity.phone),
+        mobileNo: stringOrNull(entity.mobileNo),
         location: stringOrNull(entity.location),
         companyName: stringOrNull(entity.companyName),
         jobTitle: stringOrNull(entity.jobTitle),
@@ -277,6 +283,8 @@ function leadResponseToData(entity: LeadEntity): LeadData {
         hoaRestrictions: stringOrNull(entity.hoaRestrictions),
         leadScore: numberOrNull(entity.leadScore),
         leadScoreScale: numberOrNull(entity.leadScoreScale),
+        timezone: stringOrNull(entity.timezone),
+        doNotContact: entity.doNotContact === true,
         disqualifiedReason: stringOrNull(entity.disqualifiedReason),
         nextStep: stringOrNull(entity.nextStep),
         followUpDateTime: stringOrNull(entity.followUpDateTime),
@@ -1020,7 +1028,7 @@ const LeadDetailPage = () => {
                         <TplIcon name="mail" size={17} /> Email
                     </button>
                 ) : null}
-                <WhatsAppActionButton contactName={fullName} phoneNumber={lead.phone} className="h-auto px-3 py-2" />
+                <WhatsAppActionButton contactName={fullName} phoneNumber={leadMessagingNumber(lead)} leadId={lead.id} className="h-auto px-3 py-2" />
                 <Menu
                     label="More lead actions"
                     items={[
@@ -1255,6 +1263,20 @@ const LeadDetailPage = () => {
                         {lead.disqualifiedReason ? <TplNotice tone="red">Disqualified: {lead.disqualifiedReason}</TplNotice> : null}
                         {lead.qualificationCallNotes ? <div className="lp-quote"><small>Qualification notes</small><p>{lead.qualificationCallNotes}</p></div> : null}
                     </Card>
+
+                    <LeadAiCard
+                        leadId={lead.id}
+                        leadName={[lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.email || "this lead"}
+                        hasEmail={Boolean(lead.email)}
+                        timezone={lead.timezone ?? null}
+                        doNotContact={lead.doNotContact === true}
+                        canEdit={canUpdateLeads}
+                        onSaved={(patch) => setLead((current) => (current ? { ...current, ...patch } : current))}
+                    />
+
+                    <LeadMessagesCard leadId={lead.id} canEdit={canUpdateLeads} />
+
+                    <LeadMeetingsCard leadId={lead.id} canEdit={canUpdateLeads} />
 
                     <Card d={420}>
                         <CardHead title="Related deals" sub={`${relatedProjects.length} linked`}>

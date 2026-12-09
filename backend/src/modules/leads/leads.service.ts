@@ -2194,6 +2194,7 @@ export class LeadsService {
       'budgetRange', 'workTimeline',
       'financingNeeded', 'gettingOtherQuotes', 'topPriority',
       'leadScore', 'disqualifiedReason', 'nextStep', 'qualificationCallNotes',
+      'timezone', 'doNotContact',
     ];
     const changed: string[] = [];
 

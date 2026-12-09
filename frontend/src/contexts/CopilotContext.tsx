@@ -115,6 +115,7 @@ const ROUTE_PATTERNS: RoutePattern[] = [
 
     // AI
     { match: /^\/ai\/sales-assistant$/, module: "ai", page: "sales-assistant", label: "AI Sales Assistant" },
+    { match: /^\/ai\/sales-rep$/, module: "ai", page: "sales-rep", label: "AI Sales Rep" },
     { match: /^\/ai\/email-generator$/, module: "ai", page: "email-generator", label: "Email Generator" },
 ];
 

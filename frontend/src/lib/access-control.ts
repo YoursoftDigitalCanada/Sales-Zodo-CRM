@@ -45,6 +45,8 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   { path: "/notifications", permissionModule: "notifications" },
   { path: "/documents", featureId: "files", permissionModule: "files" },
   { path: "/ai/sales-assistant", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+  { path: "/ai/sales-rep", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+  { path: "/booking-pages", featureId: "aiAssistant", permissionModule: "sales_assistant" },
   { path: "/ai/email-generator", featureId: "aiAssistant", permissionModule: "email_generator" },
   { path: "/ai/lead-scoring", featureId: "aiAssistant", permissionModule: "lead_scoring" },
   { path: "/ai/deal-insights", featureId: "aiAssistant", permissionModule: "deal_insights" },
@@ -116,6 +118,7 @@ const ROUTE_PERMISSION_CODES: Record<string, readonly string[]> = {
   "/settings/email": ["settings.view", "settings.manage-integrations", "emails.view", "emails.send"],
   "/settings/notifications": ["notifications.view"],
   "/settings/team": ["users.view"],
+  "/settings/channels": ["settings.view"],
   "/integrations": ["settings.view", "settings.manage-integrations"],
 };
 

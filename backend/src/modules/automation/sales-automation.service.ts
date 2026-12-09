@@ -1,4 +1,5 @@
 import os from 'os';
+import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { eventBus } from '../../common/events/event-bus';
 import { domainEventOutbox } from '../../common/events/domain-event-outbox.service';
@@ -17,6 +18,7 @@ import { tenantMailerService } from '../../common/services/tenant-mailer.service
 import { leadAutomationService } from '../leads/lead-automation.service';
 import { clientLifecycleService } from '../../common/services/client-lifecycle.service';
 import { config } from '../../config';
+import { aiRepService } from '../ai-rep/ai-rep.service';
 
 const db = prisma as any;
 
@@ -1012,6 +1014,10 @@ class SalesAutomationService {
         await this.flagDuplicateLead(input.tenantId, input.leadId || entityId, input);
         output.actions.push('duplicate_checked');
       }
+      if (hasAction('assign_ai_sales_rep')) {
+        await this.assignAiSalesRep(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('ai_sales_rep_assigned');
+      }
     }
     if (triggerType === 'lead.stale') {
       if (hasAction('create_stale_lead_task')) {
@@ -1034,6 +1040,10 @@ class SalesAutomationService {
       if (hasAction('notify_owner')) {
         await this.notifyOwner(input.tenantId, input.ownerUserId, 'Lead needs follow-up', `${input.leadName || 'A lead'} has gone stale.`, `/leads/${input.leadId || entityId}`, this.idempotencyKey(input.tenantId, triggerType, entityType, entityId, 'owner-notification'), triggerType, entityType, entityId);
         output.actions.push('lead_owner_notified');
+      }
+      if (hasAction('assign_ai_sales_rep')) {
+        await this.assignAiSalesRep(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('ai_sales_rep_assigned');
       }
     }
     if (triggerType === 'lead.contacted') {
@@ -1065,6 +1075,10 @@ class SalesAutomationService {
         await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
         output.actions.push('lead_scored');
       }
+      if (hasAction('assign_ai_sales_rep')) {
+        await this.assignAiSalesRep(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('ai_sales_rep_assigned');
+      }
     }
     if (triggerType === 'lead.qualified') {
       if (hasAction('create_default_deal_task')) {
@@ -1078,6 +1092,10 @@ class SalesAutomationService {
       if (hasAction('score_lead')) {
         await this.scoreLead(input.tenantId, input.leadId || entityId, triggerType);
         output.actions.push('lead_scored');
+      }
+      if (hasAction('assign_ai_sales_rep')) {
+        await this.assignAiSalesRep(input.tenantId, input.leadId || entityId, triggerType);
+        output.actions.push('ai_sales_rep_assigned');
       }
     }
     if (triggerType === 'lead.converted') {
@@ -1981,6 +1999,28 @@ class SalesAutomationService {
       referenceDoctype: 'SalesAutomation',
       referenceDocname: `${leadId}:qualified-default-deal-task`,
     });
+  }
+
+  // The key is per attempt, not per lead and trigger: a skipped enrolment (feature
+  // off, knowledge not ready, no owner) or a finished AI sequence must not use up
+  // the trigger for that lead. aiRepService.enroll is idempotent on its own: one
+  // enrollment per lead (unique key), "Already enrolled" for an open one, and a
+  // conditional reset for a finished one, so a repeated event never enrols twice.
+  private async assignAiSalesRep(tenantId: string, leadId: string, eventName: string) {
+    return this.runSideEffect(
+      tenantId,
+      eventName,
+      'Lead',
+      leadId,
+      'assign-ai-sales-rep',
+      'leads',
+      async () => {
+        const [result] = await aiRepService.enroll(tenantId, [leadId], { userId: null, system: true });
+        return { id: leadId, status: result?.enrolled ? 'enrolled' : 'skipped', reason: result?.reason };
+      },
+      { leadId },
+      `${this.idempotencyKey(tenantId, eventName, 'Lead', leadId, 'assign-ai-sales-rep')}:${randomUUID()}`,
+    );
   }
 
   private async scoreLead(tenantId: string, leadId: string, eventName: string) {

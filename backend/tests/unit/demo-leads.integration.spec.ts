@@ -11,7 +11,7 @@ jest.mock('../../src/config/database', () => ({
   prisma: {
     user: { findUnique: jest.fn() },
     employee: { findFirst: jest.fn() },
-    lead: { findFirst: jest.fn() },
+    lead: { findFirst: jest.fn(), updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
   },
 }));
 
@@ -110,6 +110,12 @@ describe('DemoLeadsIntegrationService', () => {
       { skipDuplicateCheck: true },
     );
     expect(result).toEqual({ leadId: 'lead-1', tenantId: 'tenant-sales', created: true });
+    // The form's SMS box (ticked) becomes recorded consent on the lead; the WhatsApp box (empty) records nothing.
+    expect(database.lead.updateMany).toHaveBeenCalledTimes(1);
+    expect(database.lead.updateMany).toHaveBeenCalledWith({
+      where: { id: 'lead-1', tenantId: 'tenant-sales', smsConsent: false },
+      data: expect.objectContaining({ smsConsent: true, smsConsentSource: 'web form (demo request)' }),
+    });
   });
 
   it('updates the same lead after scheduling without changing sales ownership or status', async () => {

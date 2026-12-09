@@ -1300,6 +1300,8 @@ model FormBuilderSubmission {
 model Lead {
   id         String  @id @default(uuid())
   leadNumber String? // Auto-generated: LD-YYYY-0001
+  aiRepCalls AiRepCall[]
+  aiRepMessages AiRepMessage[]
 
   // Basic Info
   salutation String?
@@ -1392,6 +1394,18 @@ model Lead {
   ipAddress       String?
   deviceType      String?
   browserType     String?
+
+  // ── AI Sales Rep ───────────────────────────────────────────────────────
+  timezone     String? // IANA name, e.g. "America/Toronto"; falls back to the tenant's
+  doNotContact Boolean @default(false) // blocks every AI channel
+
+  // ── AI Sales Rep: messaging consent (per channel, with the date and where it came from) ──
+  smsConsent            Boolean   @default(false)
+  smsConsentAt          DateTime?
+  smsConsentSource      String? // web form | said on call | added by owner ...
+  whatsappConsent       Boolean   @default(false)
+  whatsappConsentAt     DateTime?
+  whatsappConsentSource String?
 
   // ── Stage 2: Verification ──────────────────────────────────────────────
   confirmedName     Boolean @default(false)
@@ -7379,6 +7393,386 @@ model AiFollowUpStep {
   createdAt    DateTime @default(now())
 
   @@index([sequenceId], map: "ai_followup_step_sequence_idx")
+}
+
+model AiRepSettings {
+  id                  String   @id @default(uuid())
+  tenantId            String   @unique
+  enabled             Boolean  @default(false)
+  paused              Boolean  @default(false) // global pause switch
+  mode                String   @default("APPROVE_FIRST") // APPROVE_FIRST | AUTOPILOT
+  autoAssignNewLeads  Boolean  @default(false)
+  knowledge           Json     @default("{}")
+  reportSettings      Json? // Phase 4 part C: prices and warning levels behind the Results tab
+  emailSteps          Int      @default(4)
+  stepGapDays         Json     @default("[0,3,7,12]")
+  quietStart          String   @default("09:00") // sending window start, lead's local time
+  quietEnd            String   @default("18:00") // sending window end
+  sendDays            Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  maxPerLeadPerDay    Int      @default(1)
+  maxPerTenantPerDay  Int      @default(100)
+  allowPersonalEmails Boolean  @default(false)
+  plan                Json? // ordered steps [{ channel: EMAIL | CALL, day }]; null = built from emailSteps / stepGapDays
+  callsEnabled        Boolean  @default(false)
+  callStart           String   @default("09:30") // calling window start, lead's local time
+  callEnd             String   @default("17:30") // calling window end
+  callDays            Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  maxCallAttempts     Int      @default(3) // per lead
+  maxCallsPerDay      Int      @default(50) // per tenant
+  voiceAgentId        String? // the agent on the AI agent platform that makes the calls
+  callingProvisionedAt DateTime? // this CRM received keys from the AI calling platform for this business (so lost keys may be re-issued)
+  callGreeting     String? // the business name the AI says when it greets, chosen when AI calling was turned on
+  smsEnabled              Boolean @default(false) // Phase 3: SMS (off until the owner switches it on)
+  whatsappEnabled         Boolean @default(false) // Phase 3: WhatsApp (off until the owner switches it on)
+  smsIndiaDltConfirmed    Boolean @default(false) // the owner confirms DLT registration: without it no SMS goes to +91 numbers
+  requireMessagingConsent Boolean @default(true) // message a lead on a channel only when that consent is recorded
+  messageStart            String  @default("09:00") // messaging window start, lead's local time
+  messageEnd              String  @default("19:00")
+  maxMessagesPerLeadPerDay Int    @default(2) // outbound plan messages per lead per day (direct answers not counted)
+  maxMessagesPerDay       Int     @default(200) // per tenant, both channels
+  bookingEnabled          Boolean @default(false) // Phase 4: an interested lead is offered meeting times instead of an immediate handover
+  updatedByUserId     String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+
+model AiRepEnrollment {
+  id               String    @id @default(uuid())
+  tenantId         String
+  leadId           String
+  status           String    @default("ACTIVE") // PENDING_APPROVAL | ACTIVE | PAUSED | WAITING_HUMAN | COMPLETED | STOPPED
+  ownerUserId      String // whose mailbox sends
+  ownerEmployeeId  String?
+  enrolledByUserId String?
+  product          String? // product chosen to pitch
+  productReason    String?
+  step             Int       @default(0) // emails sent so far
+  nextActionType   String? // EMAIL (CALL, WHATSAPP, SMS come in later phases)
+  nextActionAt     DateTime?
+  lastActionAt     DateTime?
+  lastInboundAt    DateTime? // newest reply already handled
+  pendingDraft     Json? // { subject, bodyText, bodyHtml, kind }
+  outcome          String? // INTERESTED | NOT_INTERESTED | NO_RESPONSE | OPTED_OUT | UNREACHABLE | TAKEN_OVER
+  stopReason       String?
+  failureCount     Int       @default(0)
+  planStep         Int       @default(0) // plan steps finished (sent, skipped or given up); used when a custom plan is set
+  callAttempts     Int       @default(0) // calls that reached a final result without a conversation
+  phoneBad         Boolean   @default(false) // wrong number: no more calls
+  messageDueAt     DateTime? // an inbound WhatsApp/SMS message waits to be answered (not before this time)
+  offeredSlots     Json? // Phase 4: the meeting times offered to the lead and not yet answered [{ startsAt, endsAt }]
+  offerChannel     String? // EMAIL | SMS | WHATSAPP: where the offer went
+  bookingAttempts  Int       @default(0) // offers made in this run that did not end in a booked meeting
+  leaseUntil       DateTime?
+  startedAt        DateTime  @default(now())
+  endedAt          DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  events AiRepEvent[]
+  calls  AiRepCall[]
+
+  @@unique([tenantId, leadId], map: "ai_rep_enrollment_tenant_lead_key")
+  @@index([status, nextActionAt], map: "ai_rep_enrollment_due_idx")
+  @@index([tenantId, status], map: "ai_rep_enrollment_tenant_status_idx")
+  @@index([messageDueAt], map: "ai_rep_enrollment_message_due_idx")
+}
+
+model AiRepEvent {
+  id           String          @id @default(uuid())
+  enrollmentId String
+  enrollment   AiRepEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  tenantId     String
+  leadId       String
+  type         String // ENROLLED | PRODUCT_CHOSEN | DRAFT_READY | EMAIL_SENT | ... (see ai-rep.types.ts)
+  channel      String? // EMAIL
+  summary      String
+  metadata     Json?
+  emailId      String?
+  createdAt    DateTime        @default(now())
+
+  @@index([enrollmentId, createdAt], map: "ai_rep_event_enrollment_idx")
+  @@index([tenantId, createdAt], map: "ai_rep_event_tenant_idx")
+  @@index([tenantId, leadId], map: "ai_rep_event_lead_idx")
+}
+
+/// How a tenant reaches the AI agent platform (phone calls). The key and the
+/// webhook secret are stored encrypted (secret-crypto), never in plain text.
+model AiRepVoiceConnection {
+  id                     String    @id @default(uuid())
+  tenantId               String    @unique
+  baseUrl                String
+  apiKeyEncrypted        String
+  webhookSecretEncrypted String
+  enabled                Boolean   @default(true)
+  failureCount           Int       @default(0) // consecutive failed start attempts
+  lastError              String?
+  lastOkAt               DateTime?
+  lastHealthCheckAt      DateTime? // last automatic health check while calls were paused (at most one per 15 minutes)
+  pausedNotifiedAt       DateTime? // last "calls paused" notice to the owner (not repeated within 6 hours)
+  resumedNotifiedAt      DateTime? // last "calls resumed" notice to the owner (not repeated within 6 hours)
+  accountNotifiedAt      DateTime? // last "Twilio account problem" notice (its own kind; a reconnect resets it)
+  pausedAt               DateTime? // when calls were paused on this side (outage or account problem); null while running
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+}
+
+/// One phone call placed (or being placed) by the AI Sales Rep.
+model AiRepCall {
+  id              String          @id @default(uuid())
+  tenantId        String
+  enrollmentId    String
+  enrollment      AiRepEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  leadId          String
+  lead            Lead            @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  attempt         Int             @default(1)
+  idempotencyKey  String          @unique
+  platformCallId  String?
+  toNumber        String
+  status          String          @default("DIALING") // DIALING | COMPLETED | NO_ANSWER | BUSY | VOICEMAIL | FAILED | CANCELLED
+  salesOutcome    String? // INTERESTED | MEETING_REQUESTED | CALLBACK_REQUESTED | NOT_INTERESTED | WRONG_NUMBER | DO_NOT_CALL | UNCLEAR
+  callbackAt      DateTime?
+  durationSeconds Int?
+  summary         String?         @db.Text
+  nextAction      String?
+  sentiment       String?
+  transcript      Json?
+  hasRecording    Boolean         @default(false)
+  resultHandledAt DateTime? // the CRM has acted on the result
+  startUnconfirmed Boolean        @default(false) // the start request may have reached the platform: the next try replays this key
+  closedByTimeout  Boolean        @default(false) // closed as FAILED because no result came in 60 minutes: a real result that arrives later is still acted on
+  unknownStarts    Int            @default(0) // starts of this key that ended with no answer; the key is given up after 5
+  transcriptShortened Boolean     @default(false) // the stored transcript was cut (more than 3000 lines or a very long line)
+  salesCallId     String? // the SalesCall row written for the Calls page
+  offeredSlots    Json? // Phase 4 part B: meeting times the AI was told about during this call (the only ones it may book)
+  startedAt       DateTime        @default(now())
+  endedAt         DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([tenantId, platformCallId], map: "ai_rep_call_platform_idx")
+  @@index([tenantId, leadId, startedAt], map: "ai_rep_call_lead_idx")
+  @@index([enrollmentId, startedAt], map: "ai_rep_call_enrollment_idx")
+  @@index([tenantId, startedAt], map: "ai_rep_call_tenant_idx")
+  @@index([tenantId, status], map: "ai_rep_call_status_idx")
+}
+
+/// A stored opt-out for a channel other than email (email uses EmailSuppression).
+model AiRepSuppression {
+  id        String   @id @default(uuid())
+  tenantId  String
+  channel   String // PHONE | SMS | WHATSAPP
+  value     String // E.164 number
+  reason    String // DO_NOT_CALL | WRONG_NUMBER | MANUAL
+  source    String?
+  /// When the AI calling service was told about a MANUAL opt-out; null = still to send (the worker retries).
+  platformNotifiedAt DateTime?
+  platformAttempts   Int       @default(0)
+  createdAt DateTime @default(now())
+
+  @@unique([tenantId, channel, value], map: "ai_rep_suppression_tenant_channel_value_key")
+  @@index([reason, platformNotifiedAt], map: "ai_rep_suppression_pending_idx")
+}
+
+/// How a tenant reaches Twilio for SMS and WhatsApp. The auth token is stored encrypted (secret-crypto), never
+/// returned by any API. Without a token of its own the server's Twilio account is used.
+model AiRepMessagingConnection {
+  id                        String    @id @default(uuid())
+  tenantId                  String    @unique
+  accountSid                String?
+  authTokenEncrypted        String?
+  smsFrom                   String? // E.164
+  whatsappFrom              String? // E.164 (without the "whatsapp:" prefix)
+  messagingServiceSid       String?
+  whatsappProvider          String    @default("TWILIO") // TWILIO | META: which provider carries this tenant's WhatsApp
+  smsFailureCount           Int       @default(0) // consecutive account-level errors (3 pause the channel)
+  whatsappFailureCount      Int       @default(0)
+  smsTransientCount         Int       @default(0) // consecutive timeouts / 5xx (the provider unreachable): pause only after a long run
+  smsTransientSince         DateTime? // when the current run of transient errors began
+  whatsappTransientCount    Int       @default(0)
+  whatsappTransientSince    DateTime?
+  lastError                 String?
+  lastOkAt                  DateTime?
+  lastHealthCheckAt         DateTime? // last automatic check while a channel was paused (at most one per 15 minutes)
+  smsPausedNotifiedAt       DateTime?
+  smsResumedNotifiedAt      DateTime?
+  whatsappPausedNotifiedAt  DateTime?
+  whatsappResumedNotifiedAt DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  @@unique([smsFrom], map: "ai_rep_messaging_sms_from_key")
+  @@unique([whatsappFrom], map: "ai_rep_messaging_whatsapp_from_key")
+  @@unique([messagingServiceSid], map: "ai_rep_messaging_service_sid_key")
+}
+
+/// An approved WhatsApp template (Twilio Content SID) for one purpose.
+model AiRepWhatsAppTemplate {
+  id         String   @id @default(uuid())
+  tenantId   String
+  purpose    String // INTRO | MISSED_CALL | FOLLOW_UP
+  name       String
+  contentSid String
+  language   String   @default("en")
+  variables  Json     @default("[]") // which fact fills {{1}}, {{2}} ...: LEAD_FIRST_NAME | REP_NAME | BUSINESS_NAME | PRODUCT
+  preview    String?  @db.Text // the approved text with {{1}} ... as written in the template (shown in the conversation)
+  active     Boolean  @default(true)
+  provider       String    @default("TWILIO") // TWILIO | META (a template belongs to the provider it was made for)
+  providerStatus String? // META: APPROVED | PENDING | REJECTED | PAUSED | DISABLED | DELETED | UNSUPPORTED (as last synced)
+  variableCount  Int? // META: number of {{n}} placeholders in the body
+  syncedAt       DateTime? // META: last sync that saw this template
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([tenantId, contentSid], map: "ai_rep_wa_template_tenant_sid_key")
+  @@index([tenantId, purpose, active], map: "ai_rep_wa_template_purpose_idx")
+}
+
+/// One WhatsApp or SMS message, in or out. An outbound row is written BEFORE the provider is called (the attempt),
+/// so a lost answer can never lead to a second message.
+/// A tenant's own Meta (WhatsApp Cloud API) connection. The access token and the app secret are encrypted with
+/// common/utils/secret-crypto and are never returned by any API. The verify token is shown to the owner (it goes into
+/// their Meta app's webhook set-up) and is the only way a webhook GET finds the tenant.
+model AiRepMetaConnection {
+  id                   String    @id @default(uuid())
+  tenantId             String    @unique
+  wabaId               String
+  phoneNumberId        String
+  displayNumber        String? // E.164, as Meta reports it
+  accessTokenEncrypted String
+  appSecretEncrypted   String
+  verifyToken          String
+  status               String    @default("NOT_VERIFIED") // NOT_VERIFIED | CONNECTED | PROBLEM
+  lastVerifiedAt       DateTime?
+  lastError            String?
+  signatureRefusedAt   DateTime? // the last time a webhook for this number was refused because its signature did not match the app secret
+  signatureRefusedCount Int      @default(0) // unused since fix round 2 (an unsigned request must not change any business's state)
+  phoneNumberIdSavedAt  DateTime? // when the current phone number id was saved (the warning counts only sends since)
+  lastVerifiedWebhookAt DateTime? // the last time a correctly signed webhook arrived for this number (written only after the signature verified)
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@unique([phoneNumberId], map: "ai_rep_meta_phone_number_id_key")
+  @@unique([verifyToken], map: "ai_rep_meta_verify_token_key")
+}
+
+model AiRepMessage {
+  id               String    @id @default(uuid())
+  tenantId         String
+  leadId           String?
+  lead             Lead?     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  enrollmentId     String?
+  channel          String // SMS | WHATSAPP
+  direction        String // OUTBOUND | INBOUND
+  sentBy           String    @default("AI") // AI | USER | LEAD
+  kind             String? // PLAN | ANSWER | MANUAL | OPT_OUT_CONFIRMATION | TEST
+  body             String    @db.Text
+  templateId       String?
+  providerSid      String?
+  idempotencyKey   String?   @unique
+  status           String    @default("QUEUED") // ATTEMPTING | QUEUED | SENT | DELIVERED | READ | FAILED | RECEIVED
+  errorCode        String?
+  fromNumber       String
+  toNumber         String
+  startUnconfirmed Boolean   @default(false) // the provider may have taken the request: reconciled by status callback or lookup, never re-sent
+  provider         String    @default("TWILIO") // TWILIO | META: the provider that carried (or may have carried) this message, whatever the setting is now
+  answerAfter      DateTime? // inbound: not answered before this time
+  handledAt        DateTime? // inbound: the engine has acted on it
+  sentByUserId     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([tenantId, providerSid], map: "ai_rep_message_tenant_sid_key")
+  @@index([tenantId, leadId, createdAt], map: "ai_rep_message_lead_idx")
+  @@index([tenantId, direction, createdAt], map: "ai_rep_message_tenant_dir_idx")
+  @@index([tenantId, status, createdAt], map: "ai_rep_message_status_idx")
+  @@index([tenantId, createdAt], map: "ai_rep_message_tenant_idx")
+}
+
+/// Platform webhook events already handled (de-duplication on the event id).
+model AiRepWebhookEvent {
+  id         String // the platform's event id (unique per tenant, not globally)
+  tenantId   String
+  receivedAt DateTime @default(now())
+
+  @@id([tenantId, id])
+  @@index([tenantId, receivedAt], map: "ai_rep_webhook_event_tenant_idx")
+  @@index([receivedAt], map: "ai_rep_webhook_event_received_idx")
+}
+
+/// Phase 4: when a user takes meetings. One row per user, off until the owner switches it on. The booking link token is
+/// unguessable (random, 192 bits) and is the only way the public booking page finds the user.
+model AiRepAvailability {
+  id             String   @id @default(uuid())
+  tenantId       String
+  userId         String
+  enabled        Boolean  @default(false)
+  timezone       String   @default("UTC")
+  workingDays    Json     @default("[1,2,3,4,5]") // 0 = Sunday
+  startTime      String   @default("09:00") // working hours in `timezone`
+  endTime        String   @default("17:00")
+  meetingMinutes Int      @default(30)
+  bufferMinutes  Int      @default(15)
+  minNoticeHours Int      @default(4)
+  maxDaysAhead   Int      @default(14)
+  meetingTitle   String   @default("Intro call")
+  bookingToken   String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([tenantId, userId], map: "ai_rep_availability_tenant_user_key")
+  @@unique([bookingToken], map: "ai_rep_availability_token_key")
+}
+
+/// Phase 4: one meeting booked through the AI Sales Rep (by link, or by the lead's reply). Two BOOKED meetings of the
+/// same owner can never overlap: a database exclusion constraint (ai_rep_meeting_no_overlap, in the migration) refuses it.
+model AiRepMeeting {
+  id               String    @id @default(uuid())
+  tenantId         String
+  ownerUserId      String
+  ownerEmployeeId  String?
+  leadId           String?
+  enrollmentId     String?
+  calendarEventId  String?
+  startsAt         DateTime
+  endsAt           DateTime
+  status           String    @default("BOOKED") // BOOKED | CANCELLED
+  source           String // LINK | EMAIL | SMS | WHATSAPP | OWNER
+  channel          String? // EMAIL | SMS | WHATSAPP: where the confirmation and reminders go first
+  guestName        String
+  guestEmail       String?
+  guestPhone       String?
+  guestTimezone    String?
+  note             String?   @db.Text
+  manageToken      String
+  confirmedAt      DateTime? // the confirmation was claimed for sending (or went out / was given up)
+  confirmSentAt    DateTime? // the confirmation (or the new-time notice) really went out, or was given up
+  confirmAttempts  Int       @default(0)
+  reminder24SentAt DateTime?
+  reminder1SentAt  DateTime?
+  cancelledAt      DateTime?
+  cancelledBy      String? // GUEST | OWNER
+  rescheduledCount Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([manageToken], map: "ai_rep_meeting_manage_token_key")
+  @@index([tenantId, ownerUserId, startsAt], map: "ai_rep_meeting_owner_idx")
+  @@index([tenantId, leadId, startsAt], map: "ai_rep_meeting_lead_idx")
+  @@index([status, startsAt], map: "ai_rep_meeting_due_idx")
+  @@index([tenantId, enrollmentId], map: "ai_rep_meeting_enrollment_idx")
+}
+
+/// Phase 4: daily counters that keep meeting messages from being used as a relay: one row per recipient address (a hash)
+/// and one per booking link per day. Taken atomically with INSERT ... ON CONFLICT ... WHERE count < cap.
+model AiRepNoticeCap {
+  tenantId  String
+  scope     String // ADDRESS | LINK
+  key       String // a hash of the normalised address, or the availability id
+  day       String // UTC date, YYYY-MM-DD
+  count     Int      @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([tenantId, scope, key, day])
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

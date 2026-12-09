@@ -552,6 +552,8 @@ export interface LeadResponseDto {
   inspectionAppointmentDate?: Date;
   qualificationCallNotes?: string;
   leadScoreScale?: number | null;
+  timezone?: string | null;
+  doNotContact?: boolean;
 
   // Closure / Inactive State Fields
   closureReason?: string;
@@ -799,6 +801,8 @@ export function toLeadResponseDto(lead: any): LeadResponseDto {
     // ── Stage 2: Sales Assessment ──────────────────────────────────────
     leadScore: lead.leadScore ?? undefined,
     leadScoreScale: lead.leadScoreScale ?? null,
+    timezone: lead.timezone ?? null,
+    doNotContact: lead.doNotContact ?? false,
     estimationMethod: lead.estimationMethod || undefined,
     disqualifiedReason: lead.disqualifiedReason || undefined,
     nextStep: lead.nextStep || undefined,

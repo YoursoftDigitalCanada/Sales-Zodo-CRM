@@ -1,36 +1,33 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowUpRight,
-  BarChart3,
   Bot,
   CheckCircle2,
   Crown,
   Lock,
-  Mail,
   MessageSquare,
-  PhoneCall,
   PlugZap,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
-import { WhatsAppChatSheet } from "@/features/whatsapp/components/WhatsAppChatSheet";
 import { WhatsAppConnectionCard } from "@/features/whatsapp/components/WhatsAppConnectionCard";
 import { WhatsAppConnectionModal } from "@/features/whatsapp/components/WhatsAppConnectionModal";
 import { useWhatsAppIntegration } from "@/features/whatsapp/use-whatsapp-integration";
-import {
-  disconnectWhatsAppConnection,
-  refreshWhatsAppSync,
-  saveWhatsAppConnection,
-  type WhatsAppConnection,
-} from "@/features/whatsapp/whatsapp-store";
+import { type WhatsAppConnection } from "@/features/whatsapp/whatsapp-store";
+import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
+import { TestSend } from "@/features/ai-rep/components/MessagingSettings";
+import { errorText } from "@/features/ai-rep/ai-rep-format";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const providerCards = [
@@ -62,27 +59,27 @@ const planCopy = {
   },
   standard: {
     label: "Standard Plan",
-    badge: "Manual messaging",
+    badge: "Available",
     color: "bg-info/10 text-info border-info/10",
     headline: "Connect one WhatsApp number.",
-    description: "Perfect for sales teams that want provider-owned WhatsApp messaging inside CRM without automations.",
+    description: "Connect your own WhatsApp Business number through Twilio. Your team replies from a lead's page, and the AI Sales Rep can use the same number.",
   },
   premium: {
     label: "Premium Plan",
-    badge: "Automation ready",
+    badge: "Available",
     color: "bg-primary/10 text-primary border-primary/10",
-    headline: "Run WhatsApp at full scale.",
-    description: "Premium unlocks multiple numbers, team assignment, analytics, and automation-ready messaging workflows.",
+    headline: "Connect one WhatsApp number.",
+    description: "Each account connects one WhatsApp number. Your team replies from a lead's page, and the AI Sales Rep can use the same number.",
   },
 };
 
 export default function WhatsAppIntegrationPage() {
   const { toast } = useToast();
-  const { access, connections, plan } = useWhatsAppIntegration();
+  const { access, connections, plan, isLoading, isError, error, refetch } = useWhatsAppIntegration();
   const [metaOpen, setMetaOpen] = useState(false);
   const [twilioOpen, setTwilioOpen] = useState(false);
-  const [testChatOpen, setTestChatOpen] = useState(false);
-  const [activeTestConnection, setActiveTestConnection] = useState<WhatsAppConnection | null>(null);
+  const [testOpen, setTestOpen] = useState(false);
+  const templates = useQuery({ queryKey: ["ai-rep", "templates"], queryFn: () => aiRepApi.templates(), enabled: testOpen, retry: false });
 
   const currentPlan = planCopy[plan];
   const limitReached = connections.length >= access.maxNumbers;
@@ -95,92 +92,66 @@ export default function WhatsAppIntegrationPage() {
         icon: PlugZap,
       },
       {
-        label: "Messaging mode",
-        value: access.manualMessagingOnly ? "Manual only" : "Manual + automation",
+        label: "WhatsApp status",
+        value: connections.length === 0 ? "Not connected" : connections[0].status === "paused" ? "Paused" : "Connected",
+        icon: ShieldCheck,
+      },
+      {
+        label: "Who can send",
+        value: "Your team and the AI Sales Rep",
         icon: MessageSquare,
       },
       {
-        label: "Team assignment",
-        value: access.teamAssignment ? "Enabled" : "Premium only",
-        icon: Users,
-      },
-      {
-        label: "Analytics",
-        value: access.analytics ? "Enabled" : "Premium only",
-        icon: BarChart3,
+        label: "Provider",
+        value: "Twilio",
+        icon: Bot,
       },
     ],
-    [access, connections.length],
+    [access, connections],
   );
 
-  const handleConnect = (connection: WhatsAppConnection) => {
-    if (!access.enabled) {
-      toast({
-        title: "Upgrade required",
-        description: "WhatsApp integration is available on Standard and Premium plans.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (limitReached) {
-      toast({
-        title: "Connection limit reached",
-        description:
-          access.maxNumbers === 1
-            ? "Your Standard plan supports one WhatsApp number."
-            : `Your workspace already uses ${access.maxNumbers} WhatsApp numbers.`,
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const alreadyExists = connections.some(
-      (existing) =>
-        existing.provider === connection.provider &&
-        existing.phoneNumber === connection.phoneNumber,
-    );
-
-    if (alreadyExists) {
-      toast({
-        title: "Number already connected",
-        description: `${connection.phoneNumber} is already active in this workspace.`,
-      });
-      return;
-    }
-
-    saveWhatsAppConnection(connection);
+  const handleConnect = () => {
+    void refetch();
     toast({
       title: "WhatsApp connected",
-      description: `${connection.phoneNumber} is now ready inside CRM chat.`,
+      description: "The account was saved. Add your approved templates and turn WhatsApp on in AI Sales Rep settings.",
     });
   };
 
-  const handleDisconnect = (connection: WhatsAppConnection) => {
-    disconnectWhatsAppConnection(connection.id);
-    toast({
-      title: "WhatsApp disconnected",
-      description: `${connection.phoneNumber} has been removed from this workspace.`,
-    });
+  const handleDisconnect = async (connection: WhatsAppConnection) => {
+    if (
+      !(await confirmDialog("Remove the messaging account? WhatsApp and SMS will be switched off. Emails and calls are not affected.", {
+        title: "Disconnect WhatsApp",
+        confirmLabel: "Disconnect",
+        destructive: true,
+      }))
+    ) {
+      return;
+    }
+    try {
+      await aiRepApi.removeMessagingConnection();
+      await refetch();
+      toast({ title: "WhatsApp disconnected", description: `${connection.phoneNumber} has been removed from this workspace.` });
+    } catch (err) {
+      toast({ title: "Could not disconnect", description: errorText(err), variant: "destructive" });
+    }
   };
 
-  const handleRefreshSync = (connection: WhatsAppConnection) => {
-    refreshWhatsAppSync(connection.id);
-    toast({
-      title: "Sync refreshed",
-      description: `${connection.phoneNumber} was refreshed successfully.`,
-    });
+  const handleRefreshSync = async (connection: WhatsAppConnection) => {
+    try {
+      const result = await aiRepApi.testMessagingConnection();
+      await refetch();
+      toast({
+        title: result.ok ? "Connection checked" : "The account did not answer",
+        description: result.ok ? `${connection.phoneNumber}: ${result.message}` : result.message,
+        variant: result.ok ? undefined : "destructive",
+      });
+    } catch (err) {
+      toast({ title: "Could not check the connection", description: errorText(err), variant: "destructive" });
+    }
   };
 
-  const handleSendTestMessage = (connection: WhatsAppConnection) => {
-    refreshWhatsAppSync(connection.id);
-    setActiveTestConnection(connection);
-    setTestChatOpen(true);
-    toast({
-      title: "Test chat opened",
-      description: "You can simulate an outbound WhatsApp message from the CRM panel.",
-    });
-  };
+  const handleSendTestMessage = () => setTestOpen(true);
 
   return (
     <div className="min-h-full">
@@ -205,6 +176,10 @@ export default function WhatsAppIntegrationPage() {
                 </div>
                 <p className="mt-4 max-w-2xl text-[13px] leading-6 text-muted-foreground">
                   Connect your WhatsApp Business account and chat with leads directly inside CRM.
+                </p>
+                <p className="mt-2 max-w-2xl text-[13px] leading-6 text-muted-foreground">
+                  Using your own Meta (WhatsApp Cloud API) number, SMS or AI calling? Set them up in{" "}
+                  <Link to="/settings/channels" className="font-medium text-brand-active underline">Settings, Channels &amp; AI</Link>.
                 </p>
               </div>
 
@@ -264,7 +239,7 @@ export default function WhatsAppIntegrationPage() {
                     Choose your WhatsApp provider
                   </h2>
                 </div>
-                <p className="text-sm text-muted-foreground">Upgrade anytime to unlock more numbers and automation.</p>
+                <p className="text-sm text-muted-foreground">One WhatsApp number per account. To use a different number, disconnect the current one first.</p>
               </div>
 
               <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -306,16 +281,18 @@ export default function WhatsAppIntegrationPage() {
                         ))}
                       </div>
 
-                      <Button
-                        type="button"
-                        className="mt-6 h-11 rounded-xl bg-brand-active px-5 text-primary-foreground hover:bg-success disabled:bg-muted-foreground"
-                        disabled={disabled}
-                        onClick={() =>
-                          card.id === "meta" ? setMetaOpen(true) : setTwilioOpen(true)
-                        }
-                      >
-                        {card.id === "meta" ? "Connect Meta" : "Connect Twilio"}
-                      </Button>
+                      {card.id === "meta" ? (
+                        <p className="mt-6 text-sm text-muted-foreground">Not available yet. Connect through Twilio instead.</p>
+                      ) : (
+                        <Button
+                          type="button"
+                          className="mt-6 h-11 rounded-xl bg-brand-active px-5 text-primary-foreground hover:bg-success disabled:bg-muted-foreground"
+                          disabled={disabled}
+                          onClick={() => setTwilioOpen(true)}
+                        >
+                          Connect Twilio
+                        </Button>
+                      )}
                     </div>
                   );
                 })}
@@ -339,13 +316,13 @@ export default function WhatsAppIntegrationPage() {
                 <div className="rounded-2xl border border-border bg-background p-4">
                   <p className="text-sm font-medium text-foreground">Standard</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    One WhatsApp number and manual messaging from CRM records.
+                    One WhatsApp number. Your team replies from a lead's page, and the AI Sales Rep can use the number.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-border bg-background p-4">
                   <p className="text-sm font-medium text-foreground">Premium</p>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Multiple numbers, automation support, team assignment, and analytics.
+                    The same: one WhatsApp number per account.
                   </p>
                 </div>
               </div>
@@ -359,9 +336,9 @@ export default function WhatsAppIntegrationPage() {
                 </div>
               ) : limitReached ? (
                 <div className="mt-5 rounded-2xl border border-warning/10 bg-warning/10 p-4">
-                  <p className="font-medium text-warning">Connection cap reached</p>
+                  <p className="font-medium text-warning">One number per account</p>
                   <p className="mt-1 text-sm text-warning">
-                    Disconnect an existing number or upgrade your plan for more capacity.
+                    This account already has a WhatsApp number. Connecting another would replace it, so disconnect the current number first (you are asked to confirm).
                   </p>
                 </div>
               ) : (
@@ -387,12 +364,20 @@ export default function WhatsAppIntegrationPage() {
               </div>
               <p className="text-sm text-muted-foreground">
                 {connections.length > 0
-                  ? `${connections.length} connected number${connections.length === 1 ? "" : "s"}`
+                  ? "1 connected number (one per account)"
                   : "No active provider connection yet"}
               </p>
             </div>
 
-            {connections.length > 0 ? (
+            {isLoading ? (
+              <div className="pl-tpl"><TplLoading label="Loading the connection…" /></div>
+            ) : isError ? (
+              <div className="pl-tpl">
+                <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void refetch()}>Try again</button>}>
+                  Could not load the connection. {errorText(error)}
+                </TplAlert>
+              </div>
+            ) : connections.length > 0 ? (
               <div className="grid gap-4">
                 {connections.map((connection) => (
                   <WhatsAppConnectionCard
@@ -430,7 +415,7 @@ export default function WhatsAppIntegrationPage() {
                     Lead and client actions
                   </h2>
                   <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    WhatsApp only becomes clickable when a provider is connected. The same button now lives inside lead and client profile headers.
+                    WhatsApp only becomes clickable when a provider is connected and the lead has a phone number.
                   </p>
                 </div>
                 <Badge variant="outline" className="border-success/10 bg-success/10 text-success">
@@ -439,41 +424,9 @@ export default function WhatsAppIntegrationPage() {
               </div>
 
               <div className="mt-6 rounded-card border border-border bg-subtle p-5">
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-semibold text-foreground">Priya Sharma</p>
-                    <p className="mt-1 text-sm text-muted-foreground">Lead • +91 98765 43210</p>
-                  </div>
-                  <Badge variant="outline" className="border-border bg-card text-muted-foreground">
-                    CRM profile actions
-                  </Badge>
-                </div>
-
-                <div className="mt-5 flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-auto rounded-lg border-border px-3 py-2 text-xs font-medium text-foreground"
-                  >
-                    <PhoneCall className="text-primary" />
-                    Call
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-auto rounded-lg border-border px-3 py-2 text-xs font-medium text-foreground"
-                  >
-                    <Mail className="text-primary" />
-                    Email
-                  </Button>
-                  <WhatsAppActionButton
-                    contactName="Priya Sharma"
-                    phoneNumber="+919876543210"
-                    className="h-auto px-3 py-2"
-                  />
-                </div>
+                <p className="text-sm leading-6 text-muted-foreground">
+                  Open a lead and press WhatsApp in its header: the conversation with that lead opens in a side panel, with emails, calls and messages together, and a box to write your own reply. On a client record the button explains that conversations are kept on the lead.
+                </p>
               </div>
             </div>
 
@@ -490,17 +443,17 @@ export default function WhatsAppIntegrationPage() {
                   {
                     icon: Sparkles,
                     title: "Incoming number matching",
-                    copy: "Known WhatsApp numbers attach to existing leads or clients automatically.",
+                    copy: "A message from a known number is attached to that lead conversation automatically.",
                   },
                   {
                     icon: ArrowUpRight,
                     title: "New lead creation",
-                    copy: "Unknown numbers can create a new lead record so the team never loses context.",
+                    copy: "A message from an unknown number is stored and your admins are told. Nobody answers it, and no lead is guessed.",
                   },
                   {
                     icon: Bot,
                     title: "Timeline sync",
-                    copy: "Every inbound and outbound message is designed to live inside the CRM activity timeline.",
+                    copy: "Every message sent or received is kept on the lead and shows in its conversation.",
                   },
                 ].map((item) => (
                   <div
@@ -546,15 +499,25 @@ export default function WhatsAppIntegrationPage() {
         onOpenChange={setTwilioOpen}
         onConnect={handleConnect}
       />
-      <WhatsAppChatSheet
-        open={testChatOpen}
-        onOpenChange={setTestChatOpen}
-        contactName="Zodo Test Lead"
-        phoneNumber={activeTestConnection?.phoneNumber ?? "+919999999999"}
-        connection={activeTestConnection}
-        allowTeamAssignment={access.teamAssignment}
-        allowAutomation={access.automation}
-      />
+      <Dialog open={testOpen} onOpenChange={setTestOpen}>
+        <DialogContent className="max-w-lg rounded-card">
+          <DialogHeader>
+            <DialogTitle>Send a test message</DialogTitle>
+            <DialogDescription>Sends one real message to the number you type.</DialogDescription>
+          </DialogHeader>
+          <div className="pl-tpl">
+            {templates.isLoading ? (
+              <TplLoading label="Loading templates…" />
+            ) : templates.isError ? (
+              <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void templates.refetch()}>Try again</button>}>
+                Could not load the templates. {errorText(templates.error)}
+              </TplAlert>
+            ) : (
+              <TestSend templates={templates.data?.items ?? []} toast={toast} />
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

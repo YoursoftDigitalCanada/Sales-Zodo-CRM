@@ -589,6 +589,13 @@
 .pl-tpl .toggle.sm.on i {
   transform: translateX(14px);
 }
+.pl-tpl .toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pl-tpl .toggle:disabled i {
+  box-shadow: none;
+}
 
 /* ---------------- segmented ---------------- */
 .pl-tpl .seg {

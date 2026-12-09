@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Card, CardHead, Field, Segmented, Toggle } from "@/components/planora/tpl/ui";
 import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { usePermissionSnapshot } from "@/hooks/usePermissionAccess";
@@ -77,6 +78,7 @@ export function SettingsTab() {
 
   return (
     <div className="wtp-stack ai-rep-settings">
+      <TplAlert tone="accent">Connect your own WhatsApp, SMS and AI calling in <Link to="/settings/channels">Settings, Channels &amp; AI</Link>.</TplAlert>
       {readOnly ? <TplAlert tone="accent">Only an owner or admin can change these settings. You can see them here.</TplAlert> : null}
 
       <Card d={200}>

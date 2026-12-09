@@ -117,6 +117,7 @@ const ROUTE_PERMISSION_CODES: Record<string, readonly string[]> = {
   "/settings/email": ["settings.view", "settings.manage-integrations", "emails.view", "emails.send"],
   "/settings/notifications": ["notifications.view"],
   "/settings/team": ["users.view"],
+  "/settings/channels": ["settings.view"],
   "/integrations": ["settings.view", "settings.manage-integrations"],
 };
 

@@ -323,12 +323,12 @@ function TemplatesSection({ query, onChanged }: { query: ReturnType<typeof useQu
   );
 }
 
-export function TestSend({ templates, toast }: { templates: WhatsAppTemplate[]; toast: ReturnType<typeof useToast>["toast"] }) {
-  const [channel, setChannel] = useState<MessagingChannel>("SMS");
+export function TestSend({ templates, toast, only }: { templates: WhatsAppTemplate[]; toast: ReturnType<typeof useToast>["toast"]; only?: MessagingChannel }) {
+  const [channel, setChannel] = useState<MessagingChannel>(only ?? "SMS");
   const [to, setTo] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [sending, setSending] = useState(false);
-  const active = templates.filter((t) => t.active);
+  const active = templates.filter((t) => t.active && (!t.providerStatus || t.providerStatus === "APPROVED"));
   const numberOk = /^\+\d{7,15}$/.test(to.trim().replace(/[\s()-]/g, ""));
   const templateOk = channel === "SMS" || Boolean(templateId && active.some((t) => t.id === templateId));
   const send = async () => {
@@ -345,7 +345,7 @@ export function TestSend({ templates, toast }: { templates: WhatsAppTemplate[]; 
   return (
     <FieldGroup label="Send a test to my number" hint="Sends one real message to the number you type. Use your own. At most 5 an hour.">
       <div className="ai-rep-grid">
-        <Field label="Channel"><Select value={channel} options={[{ value: "SMS", label: "SMS" }, { value: "WHATSAPP", label: "WhatsApp" }]} label="Test channel" block onChange={(v: string) => setChannel(v as MessagingChannel)} /></Field>
+        {only ? null : <Field label="Channel"><Select value={channel} options={[{ value: "SMS", label: "SMS" }, { value: "WHATSAPP", label: "WhatsApp" }]} label="Test channel" block onChange={(v: string) => setChannel(v as MessagingChannel)} /></Field>}
         <Field label="Your number" hint={to && !numberOk ? "Write it like +14165550123" : undefined}>
           <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="+1…" autoComplete="off" aria-invalid={Boolean(to) && !numberOk} />
         </Field>

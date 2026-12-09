@@ -14,6 +14,11 @@ import type {
   ListParams,
   SettingsResponse,
   MessagingConnection,
+  MetaStatus,
+  MetaConnectionInput,
+  TemplateSyncResult,
+  CallingStatus,
+  WhatsAppProvider,
   MessagingConnectionInput,
   MessagingSummary,
   MessagingChannel,
@@ -97,6 +102,49 @@ export const aiRepApi = {
   // ── WhatsApp and SMS ─────────────────────────────────────────────────
   async messagingSummary(): Promise<MessagingSummary> {
     return unwrap(await api.get("/ai-rep/messaging/summary"));
+  },
+  // ── Channels and AI ──────────────────────────────────────────────────
+  async metaStatus(): Promise<MetaStatus> {
+    return unwrap(await api.get("/ai-rep/messaging/meta"));
+  },
+  async saveMeta(input: MetaConnectionInput): Promise<MetaStatus> {
+    return unwrap(await api.put("/ai-rep/messaging/meta", input));
+  },
+  async removeMeta(): Promise<MetaStatus> {
+    return unwrap(await api.delete("/ai-rep/messaging/meta"));
+  },
+  async testMeta(): Promise<{ ok: boolean; message: string }> {
+    return unwrap(await api.post("/ai-rep/messaging/meta/test"));
+  },
+  async rotateMetaVerifyToken(): Promise<MetaStatus> {
+    return unwrap(await api.post("/ai-rep/messaging/meta/verify-token/rotate"));
+  },
+  async syncMetaTemplates(): Promise<TemplateSyncResult> {
+    return unwrap(await api.post("/ai-rep/messaging/meta/templates/sync"));
+  },
+  async setWhatsAppProvider(provider: WhatsAppProvider): Promise<unknown> {
+    return unwrap(await api.put("/ai-rep/messaging/whatsapp-provider", { provider }));
+  },
+  async callingStatus(): Promise<CallingStatus> {
+    return unwrap(await api.get("/ai-rep/calls/provisioning"));
+  },
+  async turnOnCalling(input: { greetingName?: string } = {}): Promise<CallingStatus> {
+    return unwrap(await api.post("/ai-rep/calls/provisioning/enable", input));
+  },
+  async reconnectCalling(): Promise<CallingStatus> {
+    return unwrap(await api.post("/ai-rep/calls/provisioning/reconnect"));
+  },
+  async turnOffCalling(): Promise<CallingStatus> {
+    return unwrap(await api.delete("/ai-rep/calls/provisioning"));
+  },
+  async connectCallNumber(input: { accountSid?: string; authToken?: string; phoneNumber: string; useSmsAccount?: boolean }): Promise<unknown> {
+    return unwrap(await api.put("/ai-rep/calls/provisioning/twilio", input));
+  },
+  async disconnectCallNumber(): Promise<unknown> {
+    return unwrap(await api.delete("/ai-rep/calls/provisioning/twilio"));
+  },
+  async testCall(to: string): Promise<{ placed: boolean; message?: string }> {
+    return unwrap(await api.post("/ai-rep/calls/provisioning/test-call", { to }));
   },
   async messagingConnection(): Promise<MessagingConnection> {
     return unwrap(await api.get("/ai-rep/messaging/connection"));

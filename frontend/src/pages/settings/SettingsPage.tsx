@@ -4,6 +4,7 @@
 // employee profile and the workspace's real settings. CRM-only sections
 // (Company, Email, Security, General) follow in the same tab style; every
 // field, permission check and save call of the old settings page is kept.
+import { ChannelsAiPage } from "@/features/ai-rep/channels/ChannelsAiPage";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -71,7 +72,7 @@ import { isDeviceFollowingSystemTheme, setDeviceFollowsSystemTheme, syncLegacyTh
 import { ACCENTS, QUIET_HOURS, readAppearancePrefs, updateAppearancePrefs, type AppearancePrefs } from "@/lib/appearance-prefs";
 import "./settings-planora.css";
 
-type SettingsTab = "profile" | "appearance" | "notifications" | "team" | "billing" | "company" | "email" | "security" | "general";
+type SettingsTab = "profile" | "appearance" | "notifications" | "team" | "billing" | "company" | "email" | "security" | "general" | "channels";
 type WorkspaceNotificationSettings = NotificationSettings & { smsNotifications: boolean };
 
 const withSmsNotificationSetting = (
@@ -134,6 +135,7 @@ const settingsTabs: SettingsTabItem[] = [
   { id: "billing", label: "Billing", description: "Plan, usage and invoices", icon: "receipt" },
   { id: "company", label: "Company", description: "Branding and contact info", icon: "building" },
   { id: "email", label: "Email", description: "Personal mailbox, sync, and templates", icon: "mail" },
+  { id: "channels", label: "Channels & AI", description: "WhatsApp, SMS, Twilio and AI calling", icon: "zap" },
   { id: "security", label: "Security", description: "Sessions, policies, and audit", icon: "shield" },
   { id: "general", label: "General", description: "Language, time and currency", icon: "sliders" },
 ];
@@ -154,6 +156,7 @@ const routeMap: Record<string, SettingsTab> = {
   "/settings/security": "security",
   "/settings/notifications": "notifications",
   "/settings/team": "team",
+  "/settings/channels": "channels",
 };
 
 const reverseRouteMap: Record<SettingsTab, string> = {
@@ -166,6 +169,7 @@ const reverseRouteMap: Record<SettingsTab, string> = {
   security: "/settings/security",
   notifications: "/settings/notifications",
   team: "/settings/team",
+  channels: "/settings/channels",
 };
 
 const timezones = [
@@ -605,6 +609,7 @@ export default function SettingsPage() {
     email: canViewEmailSettings,
     security: canViewSettings,
     general: canViewSettings,
+    channels: canViewSettings,
   };
 
   const availableTimezones = useMemo(
@@ -2346,6 +2351,7 @@ export default function SettingsPage() {
     security: renderSecurity,
     notifications: renderNotifications,
     team: renderTeam,
+    channels: () => <ChannelsAiPage />,
   };
 
   const navItems = [

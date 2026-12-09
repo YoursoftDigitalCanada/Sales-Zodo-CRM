@@ -228,6 +228,7 @@ export interface MessagingSummary {
   whatsappFrom?: string | null;
   smsEnabled: boolean;
   whatsappEnabled: boolean;
+  whatsappProvider?: WhatsAppProvider;
   smsPaused?: boolean;
   whatsappPaused?: boolean;
   lastOkAt?: string | null;
@@ -242,6 +243,9 @@ export interface WhatsAppTemplate {
   variables: string[];
   preview: string | null;
   active: boolean;
+  /** Which provider the template belongs to. Meta templates are synced, not typed in. */
+  provider?: "TWILIO" | "META";
+  providerStatus?: string | null;
 }
 
 export interface WhatsAppTemplateInput {
@@ -309,4 +313,62 @@ export interface MessagingOverview {
   received7Days: number;
   paused: { sms: boolean; whatsapp: boolean };
   recentFailures: Array<{ id: string; leadId: string | null; leadName: string; channel: MessagingChannel; errorCode: string | null; createdAt: string }>;
+}
+
+
+// ── Channels and AI (Settings) ────────────────────────────────────────────────
+export type WhatsAppProvider = "TWILIO" | "META";
+
+export type MetaStatus =
+  | { configured: false; provider: WhatsAppProvider; webhookUrl: string | null }
+  | {
+      configured: true;
+      provider: WhatsAppProvider;
+      wabaId: string;
+      phoneNumberId: string;
+      displayNumber: string | null;
+      hasAccessToken: boolean;
+      hasAppSecret: boolean;
+      verifyToken: string;
+      webhookUrl: string | null;
+      status: "NOT_VERIFIED" | "CONNECTED" | "PROBLEM";
+      lastVerifiedAt: string | null;
+      lastError: string | null;
+    };
+
+export interface MetaConnectionInput {
+  wabaId: string;
+  phoneNumberId: string;
+  accessToken?: string;
+  appSecret?: string;
+}
+
+export interface TemplateSyncResult {
+  total: number;
+  approved: number;
+  created: number;
+  updated: number;
+  removed: number;
+}
+
+export interface CallingReadiness {
+  canPlaceCalls: boolean;
+  hasOutboundNumber?: boolean;
+  outboundNumber: string | null;
+  plan: string | null;
+  trialEndsAt: string | null;
+  problems: string[];
+  usesOwnTwilio?: boolean;
+  twilioAccountSid: string | null;
+  twilioStatus?: string | null;
+}
+
+export interface CallingStatus {
+  available: boolean;
+  notAvailableMessage?: string;
+  connected: boolean;
+  agentChosen: boolean;
+  smsTwilioAccount: { accountSid: string } | null;
+  readiness: CallingReadiness | null;
+  readinessError: string | null;
 }

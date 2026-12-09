@@ -8,6 +8,8 @@ import { errorText } from "../ai-rep-format";
 import { useAiRepSettings } from "../components/useAiRep";
 import { channelChecklist, overallState, STATE_LABEL, STATE_TONE } from "./channels-status";
 import { AutomationCard, CallingCard, SmsCard, TwilioCard, WhatsAppCard } from "./ChannelCards";
+// The page is reached from Settings without visiting an AI Sales Rep page first, so it loads the styles itself.
+import "../ai-rep.css";
 
 /** Settings, "Channels & AI": one guided page to connect your own Twilio, WhatsApp and AI calling. */
 export function ChannelsAiPage() {

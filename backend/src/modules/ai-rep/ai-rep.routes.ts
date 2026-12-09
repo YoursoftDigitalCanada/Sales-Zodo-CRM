@@ -8,6 +8,7 @@ import { requirePermission } from '../../common/middleware/permission.middleware
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { aiRepController } from './ai-rep.controller';
 import { bookingController } from './booking/booking.controller';
+import { reportsController } from './reports/reports.controller';
 
 const router = Router();
 router.use(loadEmployee);
@@ -74,6 +75,11 @@ router.get('/booking/meetings', bookingController.listMeetings);
 router.post('/booking/meetings/:id/cancel', bookingController.cancel);
 router.get('/booking/meetings/:id/slots', bookingController.slots);
 router.post('/booking/meetings/:id/reschedule', bookingController.reschedule);
+
+// Results (Phase 4 part C): business-wide numbers for owners and admins; checked in the controller.
+router.get('/reports/results', reportsController.results);
+router.get('/reports/settings', reportsController.getSettings);
+router.put('/reports/settings', reportsController.saveSettings);
 router.post('/pause-all', aiRepController.pauseAll);
 router.post('/resume-all', aiRepController.resumeAll);
 

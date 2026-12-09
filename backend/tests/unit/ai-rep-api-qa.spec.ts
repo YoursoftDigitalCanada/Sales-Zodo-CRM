@@ -133,6 +133,8 @@ describe('routes and mounting', () => {
     const phase4 = [
       'get /booking/availability', 'put /booking/availability', 'post /booking/availability/regenerate-link',
       'get /booking/meetings', 'post /booking/meetings/:id/cancel', 'get /booking/meetings/:id/slots', 'post /booking/meetings/:id/reschedule',
+      // Part C (results): owner or admin only, covered in ai-rep-p4-reports-api.db.test.ts.
+      'get /reports/results', 'get /reports/settings', 'put /reports/settings',
     ];
     expect(routes.sort()).toEqual([...expected.map(([m, p]) => `${m} ${p}`), ...phase2, ...phase3, ...channels, ...phase4].sort());
   });

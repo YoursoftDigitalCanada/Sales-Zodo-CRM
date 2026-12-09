@@ -7,6 +7,7 @@ import { loadDataAccess } from '../../common/middleware/data-access.middleware';
 import { requirePermission } from '../../common/middleware/permission.middleware';
 import { PERMISSIONS } from '../../common/constants/permissions';
 import { aiRepController } from './ai-rep.controller';
+import { bookingController } from './booking/booking.controller';
 
 const router = Router();
 router.use(loadEmployee);
@@ -65,6 +66,14 @@ router.put('/leads/:leadId/messaging-consent', aiRepController.setConsent);
 router.post('/leads/:leadId/do-not-message', aiRepController.doNotMessage);
 router.get('/leads/:leadId/conversation', aiRepController.conversation);
 router.post('/leads/:leadId/messages', aiRepController.sendMessage);
+// Meeting booking (Phase 4): availability and meetings of the signed-in user. The public booking page is under /public/booking.
+router.get('/booking/availability', bookingController.getAvailability);
+router.put('/booking/availability', bookingController.updateAvailability);
+router.post('/booking/availability/regenerate-link', bookingController.regenerateLink);
+router.get('/booking/meetings', bookingController.listMeetings);
+router.post('/booking/meetings/:id/cancel', bookingController.cancel);
+router.get('/booking/meetings/:id/slots', bookingController.slots);
+router.post('/booking/meetings/:id/reschedule', bookingController.reschedule);
 router.post('/pause-all', aiRepController.pauseAll);
 router.post('/resume-all', aiRepController.resumeAll);
 

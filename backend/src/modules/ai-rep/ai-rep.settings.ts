@@ -88,6 +88,8 @@ const messageFields = {
   messageEnd: hhmm,
   maxMessagesPerLeadPerDay: z.number().int().min(1).max(10),
   maxMessagesPerDay: z.number().int().min(1).max(5000),
+  /** Phase 4: offer meeting times to interested leads (needs at least one switched-on availability). */
+  bookingEnabled: z.boolean(),
 };
 
 type CrossFields = { emailSteps: number; stepGapDays: number[]; quietStart: string; quietEnd: string; sendDays: number[] };
@@ -292,6 +294,7 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     messageEnd: current.messageEnd,
     maxMessagesPerLeadPerDay: current.maxMessagesPerLeadPerDay,
     maxMessagesPerDay: current.maxMessagesPerDay,
+    bookingEnabled: current.bookingEnabled,
     ...patch,
   };
 
@@ -324,6 +327,12 @@ async function saveOnce(tenantId: string, userId: string | null, patch: AiRepSet
     const connection = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true } });
     if (!connection?.enabled) throw new BadRequestError('Connect the AI calling service before switching calls on.');
     if (!merged.voiceAgentId) throw new BadRequestError('Choose the voice agent that makes the calls before switching calls on.');
+  }
+
+  // Booking can only be switched on once someone has saved a switched-on availability (otherwise there is nothing to offer).
+  if (patch.bookingEnabled === true) {
+    const open = await prisma.aiRepAvailability.count({ where: { tenantId, enabled: true } });
+    if (open === 0) throw new BadRequestError('Switch on and save your availability (working hours) before switching meeting booking on.');
   }
 
   // WhatsApp and SMS can only be switched on with a saved connection that has a sender for that channel.

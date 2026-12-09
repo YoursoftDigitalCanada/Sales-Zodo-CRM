@@ -93,6 +93,7 @@ import { unsubscribePublicRoutes } from '../modules/ai-agent/unsubscribe.public-
 import { voiceEventsPublicRoutes } from '../modules/ai-rep/voice/voice-events.public-routes';
 import { messagingPublicRoutes } from '../modules/ai-rep/messaging/messaging-events.public-routes';
 import { metaPublicRoutes } from '../modules/ai-rep/messaging/meta-events.public-routes';
+import { bookingPublicRoutes } from '../modules/ai-rep/booking/booking.public';
 import salesAIRoutes from '../modules/sales-ai/sales-ai.routes';
 import eagleViewRoutes from '../modules/eagleview/eagleview.routes';
 import { eagleViewWebhookRouter } from '../modules/eagleview/eagleview.routes';
@@ -145,6 +146,7 @@ export function registerRoutes(app: Application): void {
   apiRouter.use('/public', voiceEventsPublicRoutes);
   apiRouter.use('/public', messagingPublicRoutes);
   apiRouter.use('/public', metaPublicRoutes);
+  apiRouter.use('/public/booking', bookingPublicRoutes);
   apiRouter.use('/public', contractsPublicRoutes);
   apiRouter.use('/public/forms', formsPublicRoutes);
   apiRouter.use('/public/website-analytics', websiteAnalyticsPublicRoutes);

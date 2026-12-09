@@ -53,7 +53,7 @@ export function computeSlots(rules: AvailabilityRules, busy: BusyInterval[], now
   const horizon = new Date(now.getTime() + Math.min(Math.max(rules.maxDaysAhead, 0), HARD_MAX_DAYS) * DAY);
   const lower = new Date(Math.max(earliest.getTime(), window.from?.getTime() ?? -Infinity));
   const upper = new Date(Math.min(horizon.getTime(), window.to?.getTime() ?? Infinity));
-  if (upper.getTime() <= lower.getTime()) return [];
+  if (upper.getTime() < lower.getTime()) return []; // equal is a window of one instant: a slot starting exactly then counts
 
   // Busy intervals widened by the buffer on both sides: a slot may not touch them.
   const blocked = busy

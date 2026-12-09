@@ -275,8 +275,11 @@ async function approve(
       await logEvent(enrollment, 'AUTO_REPLIED', `Reply to ${leadNameOf(lead)} sent: ${subject}`, { channel: 'EMAIL', emailId: sent.id });
     } else {
       const stepNumber = enrollment.step + 1;
+      // A step draft approved after a handover (the lead replied while it waited) sends
+      // that one email only: the lead stays with a person, so no automatic follow-ups.
+      const handedOver = enrollment.status === 'WAITING_HUMAN' || enrollment.outcome === 'INTERESTED';
       await save(enrollment, {
-        status: 'ACTIVE',
+        status: handedOver ? 'WAITING_HUMAN' : 'ACTIVE',
         pendingDraft: Prisma.DbNull,
         step: stepNumber,
         lastActionAt: now,

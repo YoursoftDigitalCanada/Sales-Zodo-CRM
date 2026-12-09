@@ -13,20 +13,28 @@ const REPLY_CHECK_MS = 5 * 60 * 1000;
 const WATCHED_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'WAITING_HUMAN', 'PAUSED'];
 
 let timer: NodeJS.Timeout | null = null;
+let startupTimer: NodeJS.Timeout | null = null;
 let running = false;
 
-/** One pass. Returns how many enrollments were processed. Never overlaps itself. */
-export async function runTick(now: Date = new Date()): Promise<number> {
+const leaseFree = (at: Date) => [{ leaseUntil: null }, { leaseUntil: { lte: at } }];
+
+/**
+ * One pass. Returns how many enrollments were processed. Never overlaps itself.
+ * Pass `fixedNow` only in tests; otherwise the clock is read again for each claim,
+ * so a slow enrollment cannot leave the next lease already expired when written.
+ */
+export async function runTick(fixedNow?: Date): Promise<number> {
     if (running) return 0;
     running = true;
+    const clock = () => fixedNow ?? new Date();
     let processed = 0;
     try {
-        const leaseFree = [{ leaseUntil: null }, { leaseUntil: { lte: now } }];
+        const now = clock();
         const candidates = await prisma.aiRepEnrollment.findMany({
             where: {
                 status: { in: WATCHED_STATUSES },
                 AND: [
-                    { OR: leaseFree },
+                    { OR: leaseFree(now) },
                     {
                         OR: [
                             { status: 'ACTIVE', nextActionAt: { lte: now } },
@@ -37,18 +45,27 @@ export async function runTick(now: Date = new Date()): Promise<number> {
             },
             orderBy: { updatedAt: 'asc' },
             take: BATCH_SIZE,
-            select: { id: true, tenantId: true },
+            select: { id: true, tenantId: true, updatedAt: true },
         });
 
         for (const candidate of candidates) {
             try {
+                const claimedAt = clock();
+                // Also require updatedAt to be what we read: any other claim or engine write
+                // moves it (@updatedAt), so a stale candidate list cannot re-claim a row that
+                // another worker process has just handled and released.
                 const claim = await prisma.aiRepEnrollment.updateMany({
-                    where: { id: candidate.id, tenantId: candidate.tenantId, OR: leaseFree },
-                    data: { leaseUntil: new Date(now.getTime() + LEASE_MS) },
+                    where: {
+                        id: candidate.id,
+                        tenantId: candidate.tenantId,
+                        OR: leaseFree(claimedAt),
+                        ...(candidate.updatedAt ? { updatedAt: candidate.updatedAt } : {}),
+                    },
+                    data: { leaseUntil: new Date(claimedAt.getTime() + LEASE_MS) },
                 });
                 if (claim.count === 0) continue;
                 try {
-                    await processEnrollment(candidate.id, now);
+                    await processEnrollment(candidate.id, claimedAt);
                 } finally {
                     // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.
                     await prisma.aiRepEnrollment.updateMany({
@@ -75,10 +92,16 @@ export const aiRepWorker = {
         };
         timer = setInterval(tick, TICK_MS);
         timer.unref?.();
-        setTimeout(tick, 20_000).unref?.();
+        startupTimer = setTimeout(() => {
+            startupTimer = null;
+            tick();
+        }, 20_000);
+        startupTimer.unref?.();
     },
     stop() {
         if (timer) clearInterval(timer);
+        if (startupTimer) clearTimeout(startupTimer);
         timer = null;
+        startupTimer = null;
     },
 };

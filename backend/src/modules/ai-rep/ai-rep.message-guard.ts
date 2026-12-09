@@ -69,6 +69,9 @@ export type MessageGuardResult =
 
 export const channelLabel = (c: MessagingChannel): string => (c === 'SMS' ? 'SMS' : 'WhatsApp');
 
+/** No lead rules, only the channel and the number. */
+const isDirect = (purpose: MessagePurpose): boolean => purpose === 'OPT_OUT_CONFIRMATION' || purpose === 'TEST';
+
 const windowOf = (s: MessageGuardSettings, purpose: MessagePurpose) => ({
   sendDays: purpose === 'PLAN' ? s.sendDays : ALL_DAYS, // plan steps only on send days; answers every day
   quietStart: s.messageStart,
@@ -91,16 +94,20 @@ export async function suppressedNumbers(tenantId: string, channel: MessagingChan
   return new Set(rows.map((r) => r.value));
 }
 
-export async function checkMessage(
+/**
+ * Steps 1 to 7: can this channel carry a message to this lead at all (switched on, consent, number, opt-out list,
+ * connection)? No text rules, hours or limits: those depend on the moment and on the text.
+ */
+export async function preflight(
   settings: MessageGuardSettings,
   tenantId: string,
   lead: MessageGuardLead | null,
   request: MessageRequest,
   now: Date = new Date(),
-): Promise<MessageGuardResult> {
+): Promise<{ ok: true; to: string } | Exclude<MessageGuardResult, { ok: true }>> {
   const { channel, purpose } = request;
   const label = channelLabel(channel);
-  const direct = purpose === 'OPT_OUT_CONFIRMATION' || purpose === 'TEST'; // no lead rules, only the channel and the number
+  const direct = isDirect(purpose);
 
   // 1. The AI Sales Rep is on and not paused (a person's own messages are not the AI's, so a pause-all does not hold them).
   if (purpose !== 'MANUAL' && purpose !== 'TEST' && purpose !== 'OPT_OUT_CONFIRMATION' && (!settings.enabled || settings.paused)) {
@@ -146,6 +153,21 @@ export async function checkMessage(
     if (ready.paused) return { ok: false, retryAt: new Date(now.getTime() + RETRY_PAUSED_CHANNEL_MINUTES * MINUTE) };
     return { ok: false, skip: true, reason: ready.reason };
   }
+  return { ok: true, to };
+}
+
+export async function checkMessage(
+  settings: MessageGuardSettings,
+  tenantId: string,
+  lead: MessageGuardLead | null,
+  request: MessageRequest,
+  now: Date = new Date(),
+): Promise<MessageGuardResult> {
+  const { channel, purpose } = request;
+  const direct = isDirect(purpose);
+  const pre = await preflight(settings, tenantId, lead, request, now);
+  if (!pre.ok) return pre;
+  const to = pre.to;
 
   // 8. The text: length, the opt-out line on the first SMS, and free-form WhatsApp only inside the 24-hour window.
   const body = request.body ?? '';

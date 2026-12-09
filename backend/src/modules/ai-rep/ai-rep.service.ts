@@ -24,7 +24,6 @@ const LEASE_MS = 5 * 60_000;
 const MAX_ENROLL_BATCH = 200;
 const MAX_LIST_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 25;
-const MAX_SEARCH_LEADS = 500;
 const MAX_EVENTS_FOR_LEAD = 50;
 const LATEST_EVENTS = 20;
 const HUMAN_ANSWER_PAUSE_WORKING_DAYS = 2;
@@ -442,21 +441,21 @@ async function list(tenantId: string, params: ListParams, actor: ServiceActor) {
   let allowed = await visibleLeadIds(tenantId, actor);
   const q = (params.q || '').trim();
   if (q) {
-    const matches = await prisma.lead.findMany({
-      where: {
-        tenantId,
-        ...(allowed ? { id: { in: allowed } } : {}),
-        OR: [
-          { firstName: { contains: q, mode: 'insensitive' } },
-          { lastName: { contains: q, mode: 'insensitive' } },
-          { companyName: { contains: q, mode: 'insensitive' } },
-          { email: { contains: q, mode: 'insensitive' } },
-        ],
-      },
-      select: { id: true },
-      take: MAX_SEARCH_LEADS,
-    });
-    allowed = matches.map((m) => m.id);
+    // The search runs among leads that HAVE an enrollment, inside the query (no cap of leads looked at first, so an
+    // enrolled lead cannot be missed because thousands of other leads match too). The page itself is ordered and
+    // paged below; only the matching lead ids are needed here, and at most one per enrollment exists.
+    const pattern = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const matches = await prisma.$queryRaw<Array<{ leadId: string }>>(Prisma.sql`
+      SELECT e."leadId" AS "leadId"
+      FROM "AiRepEnrollment" e
+      JOIN "Lead" l ON l."id" = e."leadId" AND l."tenantId" = e."tenantId"
+      WHERE e."tenantId" = ${tenantId}
+        ${params.status ? Prisma.sql`AND e."status" = ${params.status}` : Prisma.empty}
+        ${allowed ? Prisma.sql`AND e."leadId" IN (${Prisma.join(allowed.length ? allowed : [''])})` : Prisma.empty}
+        AND (l."firstName" ILIKE ${pattern} OR l."lastName" ILIKE ${pattern} OR l."companyName" ILIKE ${pattern} OR l."email" ILIKE ${pattern})
+      ORDER BY e."updatedAt" DESC, e."id" DESC
+    `);
+    allowed = matches.map((m) => m.leadId);
   }
   // A leadIds filter that was given but is empty (for example "leadIds=,") matches no leads.
   if (params.leadIds) {

@@ -122,6 +122,7 @@ export async function handleOpenCall(enrollment: Enrollment, now: Date): Promise
     orderBy: { startedAt: 'asc' },
   });
   if (!open) return null;
+  await assertLease(enrollment); // before the first write for an open call (settling it, cancelling it, closing it)
   const ageMinutes = (now.getTime() - open.startedAt.getTime()) / MINUTE;
   const settled = await settleOpenCall(open, now);
 
@@ -244,6 +245,7 @@ export async function runCallStep(
   if (stopped) return stopped;
 
   const knowledge = settings.knowledge as AiRepKnowledge;
+  await assertLease(enrollment); // before the first write of the step (the product event, the daily-limit count, the call row)
   if (!enrollment.product) {
     const chosen = await chooseProduct(enrollment.tenantId, knowledge, lead);
     enrollment.product = chosen.product;
@@ -253,6 +255,7 @@ export async function runCallStep(
     });
   }
 
+  await assertLease(enrollment); // the model call above can be slow
   const go = await checkCall(guardCfg, enrollment, lead, now);
   const refused = await applyGuard(go, enrollment, lead, steps, position, now);
   if (refused) return refused;
@@ -367,6 +370,14 @@ function definiteAnswer(error: unknown): boolean {
 }
 
 /** The platform refused or could not be reached: close the row and decide when to try again. */
+/** A clear reason for the answers that mean the connection or its set-up is wrong (never the lead's number). */
+function setupReason(kind: string, status: number | undefined): string | null {
+  if (kind === 'NO_PHONE_NUMBER') return 'the calling platform has no outbound phone number (add or activate one there)';
+  if (kind === 'AGENT_NOT_FOUND') return 'the voice agent id in the AI Sales Rep settings is not found on the calling platform';
+  if (status === 401) return 'the calling platform did not accept the key (check the key in the calls settings)';
+  return null;
+}
+
 async function failedStart(
   enrollment: Enrollment,
   lead: CallStepLead,
@@ -386,7 +397,9 @@ async function failedStart(
   await releaseCallSlot(enrollment.tenantId);
   const kind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
   const status = error instanceof VoiceError ? error.status : undefined;
-  const message = error instanceof Error ? error.message : 'Unknown error';
+  const rawMessage = error instanceof Error ? error.message : 'Unknown error';
+  // Set-up problems on the platform side say what to fix; none of them is about this lead's number.
+  const message = setupReason(kind, status) ?? rawMessage;
 
   if (kind === 'DO_NOT_CALL') {
     // The platform has this number on its own list: remember it here too and stop calling it.
@@ -402,16 +415,6 @@ async function failedStart(
     await save(enrollment, { ...keep, nextActionAt: now });
     await logEvent(enrollment, 'SKIPPED', `The platform refused to call ${leadName(lead)}: the number is on its do-not-call list`, { channel: 'CALL' });
     return { outcome: 'retry_later', detail: 'do_not_call' }; // next run: the guard skips the step
-  }
-
-  if (kind === 'NO_PHONE_NUMBER') {
-    // The platform cannot dial this number: no more calls to it; the next run skips the step.
-    await close('CANCELLED');
-    await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: { phoneBad: true } });
-    enrollment.phoneBad = true;
-    await save(enrollment, { ...keep, nextActionAt: now });
-    await logEvent(enrollment, 'SKIPPED', `The platform could not dial ${leadName(lead)}'s number: no more calls to it`, { channel: 'CALL' });
-    return { outcome: 'retry_later', detail: 'no_phone_number' };
   }
 
   await close('FAILED');

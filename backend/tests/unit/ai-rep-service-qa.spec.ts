@@ -16,10 +16,12 @@ const getSettings = jest.fn();
 const guardCheck = jest.fn();
 const sendAsOwner = jest.fn();
 const logEvent = jest.fn();
+const queryRaw = jest.fn();
 const busHandlers: Record<string, (e: any) => Promise<void>> = {};
 
 jest.mock('../../src/config/database', () => ({
   prisma: {
+    $queryRaw: (...a: unknown[]) => queryRaw(...a), // the enrollment search runs among enrolled leads in one query
     lead: {
       findMany: (...a: unknown[]) => leadFindMany(...a),
       findFirst: (...a: unknown[]) => leadFindFirst(...a),
@@ -284,7 +286,7 @@ describe('QA: list limits', () => {
   });
 
   it('a search with no matching lead returns nothing (not everything)', async () => {
-    leadFindMany.mockResolvedValueOnce([]);
+    queryRaw.mockResolvedValueOnce([]);
     await aiRepService.list('t1', { q: 'nobody' }, actor);
     expect(enrFindMany.mock.calls.at(-1)![0].where).toEqual({ tenantId: 't1', leadId: { in: [] } });
   });

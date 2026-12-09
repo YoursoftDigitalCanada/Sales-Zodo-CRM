@@ -19,6 +19,8 @@ const REPLY_CHECK_MS = 5 * 60 * 1000;
 const ENROLLMENT_TIMEOUT_MS = 4 * 60 * 1000;
 /** A tick still "running" after this long is hung (a database or network call that never returned): a new one may start. */
 const STALE_TICK_MS = 15 * 60 * 1000;
+/** A run still going after this long is forgotten by the worker (its lease expired long ago). */
+const IN_FLIGHT_MAX_MS = 30 * 60 * 1000;
 const REPLY_RESERVE = 2;
 const WATCHED_STATUSES = ['ACTIVE', 'PENDING_APPROVAL', 'WAITING_HUMAN', 'PAUSED'];
 
@@ -26,7 +28,7 @@ let timer: NodeJS.Timeout | null = null;
 let startupTimer: NodeJS.Timeout | null = null;
 let running = false;
 let runningSince = 0;
-const inFlight = new Set<string>(); // rows whose run has not finished in this process, even if the tick stopped waiting for it
+const inFlight = new Map<string, { at: number }>(); // rows whose run has not finished in this process, even if the tick stopped waiting for it
 let maintaining = false;
 let maintainingSince = 0;
 
@@ -86,7 +88,11 @@ export async function runTick(fixedNow?: Date): Promise<number> {
 
         for (const candidate of candidates) {
             try {
-                if (inFlight.has(candidate.id)) continue; // an earlier run of this row is still going (abandoned as too slow)
+                // An earlier run of this row that is still going (abandoned as too slow) keeps it out of the batch, but only
+                // up to a hard limit: a run that never settles must not hold the row until a restart (the lease fence stops
+                // such a run from sending or saving if it ever wakes up). Compared by clock, not by timer.
+                const earlier = inFlight.get(candidate.id);
+                if (earlier && Date.now() - earlier.at < IN_FLIGHT_MAX_MS) continue;
                 const claimedAt = clock();
                 const leaseUntil = new Date(claimedAt.getTime() + LEASE_MS);
                 // Also require updatedAt to be what we read: any other claim or engine write
@@ -105,8 +111,14 @@ export async function runTick(fixedNow?: Date): Promise<number> {
                 try {
                     registerLease(candidate.id, leaseUntil);
                     const work = Promise.resolve(processEnrollment(candidate.id, claimedAt));
-                    inFlight.add(candidate.id);
-                    void work.then(() => inFlight.delete(candidate.id), () => inFlight.delete(candidate.id));
+                    // Held until the run ends, or released after a hard limit: a run that never settles must not keep its
+                    // enrollment out of the worker until a restart (the lease fence stops a late run from sending).
+                    const token = { at: Date.now() };
+                    inFlight.set(candidate.id, token);
+                    const done = () => {
+                        if (inFlight.get(candidate.id) === token) inFlight.delete(candidate.id); // never a newer run's entry
+                    };
+                    void work.then(done, done);
                     await withTimeout(work, ENROLLMENT_TIMEOUT_MS, `enrollment ${candidate.id}`);
                 } finally {
                     // "Last checked" is updatedAt; make sure it moves even if the engine wrote nothing.

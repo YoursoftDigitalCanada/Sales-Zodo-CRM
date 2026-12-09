@@ -167,6 +167,7 @@ async function handleReplies(
     knowledge,
   });
   const summary = result.summary || 'The lead replied';
+  await assertLease(enrollment); // before the first write of the reply path (the event, the lead's temperature)
   await logEvent(enrollment, 'REPLY_RECEIVED', `${leadName(lead)} replied: ${summary}`, {
     channel: 'EMAIL',
     emailId: newest.id,
@@ -322,6 +323,8 @@ function callsCanReach(settings: Settings, lead: EngineLead): boolean {
 
 async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   // 1. Load.
+  // A run that lost its lease checks before the first write of each path (call results, replies, the product event,
+  // the call step); every save and every send checks again at the moment it happens.
   const settings = await getSettings(enrollment.tenantId);
   if (!settings.enabled || settings.paused) {
     await save(enrollment, {});
@@ -446,18 +449,33 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   const knowledge = settings.knowledge as AiRepKnowledge;
 
   // 8. Product.
+  let chosenProduct: { product: string; reason: string } | null = null;
   if (!enrollment.product) {
     // Kept on the object and stored with the next save (or the failure record), so the lease is held until the run ends.
+    // The timeline event is written after the email is written, once the lease has been checked.
     const chosen = await chooseProduct(enrollment.tenantId, knowledge, lead);
     enrollment.product = chosen.product;
     enrollment.productReason = chosen.reason || null;
-    await logEvent(enrollment, 'PRODUCT_CHOSEN', `AI Sales Rep chose to pitch ${chosen.product}`, {
-      metadata: { product: chosen.product, reason: chosen.reason },
-    });
+    chosenProduct = chosen;
   }
 
   // 9. Write.
-  const written = await writeStepEmail(enrollment, lead, { knowledge, emailSteps: totalEmails });
+  // The calls of this run, so an email after a call can mention it (facts only, from the stored result).
+  const calls = settings.callsEnabled
+    ? await prisma.aiRepCall.findMany({
+        where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, resultHandledAt: { not: null }, startedAt: { gte: enrollment.startedAt } },
+        orderBy: { startedAt: 'asc' },
+        take: 5,
+        select: { status: true, startedAt: true, durationSeconds: true, summary: true, nextAction: true, salesOutcome: true },
+      })
+    : [];
+  const written = await writeStepEmail(enrollment, lead, { knowledge, emailSteps: totalEmails, calls });
+  if (chosenProduct) {
+    await assertLease(enrollment);
+    await logEvent(enrollment, 'PRODUCT_CHOSEN', `AI Sales Rep chose to pitch ${chosenProduct.product}`, {
+      metadata: { product: chosenProduct.product, reason: chosenProduct.reason },
+    });
+  }
 
   // 10. Approve or send.
   if (settings.mode === 'APPROVE_FIRST' && enrollment.step === 0) {

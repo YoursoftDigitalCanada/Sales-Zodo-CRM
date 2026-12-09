@@ -12,6 +12,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../common/erro
 import { mergeWhereWithAccess } from '../../common/access/data-access';
 import { logEvent } from './ai-rep.events';
 import { guardSettings, nextStepTime } from './ai-rep.engine';
+import { leadCallNumber } from './voice/phone';
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { addWorkingDays, check, resolveTimeZone } from './ai-rep.guard';
 import { getSettings, knowledgeMissing } from './ai-rep.settings';
@@ -124,6 +125,8 @@ async function enroll(tenantId: string, leadIds: string[], options: EnrollOption
   const missing = knowledgeMissing(settings.knowledge);
   if (missing.length) return skipAll(`Business knowledge is not ready (missing: ${missing.join(', ')})`);
 
+  const callPlan = resolvePlan(settings);
+  const callsPlanned = Boolean(settings.callsEnabled) && callPlan.custom && callPlan.steps.some((step) => step.channel === 'CALL');
   const leads = await prisma.lead.findMany({
     where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId, id: { in: ids } }, options.leadWhere as Record<string, unknown> | undefined),
     select: {
@@ -132,6 +135,9 @@ async function enroll(tenantId: string, leadIds: string[], options: EnrollOption
       lastName: true,
       companyName: true,
       email: true,
+      phone: true,
+      mobileNo: true,
+      country: true,
       status: true,
       doNotContact: true,
       assignedTo: { select: { id: true, userId: true } },
@@ -147,7 +153,9 @@ async function enroll(tenantId: string, leadIds: string[], options: EnrollOption
     const skip = (reason: string) => results.push({ leadId, enrolled: false, reason });
     const lead = byId.get(leadId);
     if (!lead) { skip('Lead not found'); continue; }
-    if (!lead.email || !lead.email.trim()) { skip('Lead has no email address'); continue; }
+    const phoneWorkable = callsPlanned && Boolean(leadCallNumber(lead));
+    // With calls on and a CALL step in the plan, a lead with a dialable phone and no email is worked by phone.
+    if ((!lead.email || !lead.email.trim()) && !phoneWorkable) { skip('Lead has no email address'); continue; }
     if (lead.doNotContact) { skip('Lead is marked do not contact'); continue; }
     if ((CLOSED_LEAD_STATUSES as readonly string[]).includes(String(lead.status))) {
       skip(`Lead status is ${String(lead.status)}`);

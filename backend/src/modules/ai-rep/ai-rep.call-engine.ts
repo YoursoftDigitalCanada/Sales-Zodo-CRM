@@ -5,16 +5,16 @@
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
-import { applyCallResult, failCallByTimeout } from './ai-rep.call-results';
+import { applyCallResult, countAttempt, failCallByTimeout } from './ai-rep.call-results';
 import { logEvent } from './ai-rep.events';
-import { checkCall, CallGuardSettings, releaseCallSlot } from './ai-rep.guard';
+import { checkCall, CallGuardSettings, CONNECTION_NOT_READY, releaseCallSlot } from './ai-rep.guard';
 import { nextPlanAction } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { AiRepKnowledge, AiRepOutcome, AiRepPlanStep } from './ai-rep.types';
 import { chooseProduct } from './ai-rep.writer';
 import { buildStartCallRequest } from './voice/call-context';
 import { VoiceError } from './voice/voice-client';
-import { getVoiceClient, recordVoiceFailure, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice/voice-connection';
+import { connectionPaused, getVoiceClient, recordVoiceFailure, recordVoiceSuccess, VOICE_MAX_FAILURES } from './voice/voice-connection';
 
 const MINUTE = 60_000;
 const POLL_AFTER_MINUTES = 30;
@@ -24,6 +24,7 @@ const POLL_EVERY_MINUTES = 5;
 const BUSY_RETRY_MINUTES = 5;
 const HOURS_RETRY_MINUTES = 60;
 const ERROR_RETRY_MINUTES = 15;
+const CONNECTION_RETRY_MINUTES = 15;
 
 type Settings = Awaited<ReturnType<typeof getSettings>>;
 
@@ -66,6 +67,45 @@ export function callGuardSettings(settings: Settings): CallGuardSettings {
   };
 }
 
+type OpenCall = NonNullable<Awaited<ReturnType<typeof prisma.aiRepCall.findFirst>>>;
+
+/**
+ * Collects the result of one open call: closes a start that never got an answer (after 5 minutes),
+ * polls the platform after 30 minutes and gives up after 60. Returns true when the call is closed.
+ * `eager` (a call whose lead was stopped) polls at once instead of waiting 30 minutes.
+ */
+async function settleOpenCall(open: OpenCall, now: Date, eager = false): Promise<boolean> {
+  const ageMinutes = (now.getTime() - open.startedAt.getTime()) / MINUTE;
+  let settled = false;
+
+  if (!open.platformCallId) {
+    // The request may or may not have reached the platform (a crash between the two writes, or an answer lost
+    // on the way back). The row is closed so nothing waits for it, but marked "unconfirmed": the next try
+    // replays this same idempotency key, so the platform returns the call it may already have placed.
+    if (ageMinutes >= UNCONFIRMED_AFTER_MINUTES) {
+      await prisma.aiRepCall.updateMany({ where: { id: open.id, tenantId: open.tenantId }, data: { startUnconfirmed: true } });
+      await failCallByTimeout(open.tenantId, open.id, now);
+      settled = true;
+    }
+  } else if (ageMinutes >= POLL_AFTER_MINUTES || eager) {
+    try {
+      const client = await getVoiceClient(open.tenantId);
+      if (client) {
+        const state = await client.getCall(open.platformCallId);
+        const result = await applyCallResult(open.tenantId, open.id, state, now);
+        settled = result.acted;
+      }
+    } catch (error) {
+      logger.warn('[AI Rep] polling a call failed', { callId: open.id, error: (error as Error).message });
+    }
+    if (!settled && ageMinutes >= FAIL_AFTER_MINUTES) {
+      await failCallByTimeout(open.tenantId, open.id, now);
+      settled = true;
+    }
+  }
+  return settled;
+}
+
 /**
  * While a call has no result yet, nothing else happens for the enrollment.
  * Returns null when no call is open.
@@ -77,32 +117,7 @@ export async function handleOpenCall(enrollment: Enrollment, now: Date): Promise
   });
   if (!open) return null;
   const ageMinutes = (now.getTime() - open.startedAt.getTime()) / MINUTE;
-  let settled = false;
-
-  if (!open.platformCallId) {
-    // The request may or may not have reached the platform (a crash between the two writes).
-    // The platform answers a repeated idempotency key with the same call, but the request body
-    // is not kept, so the call is closed as failed; a late result for it is still recorded.
-    if (ageMinutes >= UNCONFIRMED_AFTER_MINUTES) {
-      await failCallByTimeout(enrollment.tenantId, open.id, now);
-      settled = true;
-    }
-  } else if (ageMinutes >= POLL_AFTER_MINUTES) {
-    try {
-      const client = await getVoiceClient(enrollment.tenantId);
-      if (client) {
-        const state = await client.getCall(open.platformCallId);
-        const result = await applyCallResult(enrollment.tenantId, open.id, state, now);
-        settled = result.acted;
-      }
-    } catch (error) {
-      logger.warn('[AI Rep] polling a call failed', { callId: open.id, error: (error as Error).message });
-    }
-    if (!settled && ageMinutes >= FAIL_AFTER_MINUTES) {
-      await failCallByTimeout(enrollment.tenantId, open.id, now);
-      settled = true;
-    }
-  }
+  const settled = await settleOpenCall(open, now);
 
   if (settled) {
     // The result handler saved the enrollment; only make sure the lease is released.
@@ -111,6 +126,47 @@ export async function handleOpenCall(enrollment: Enrollment, now: Date): Promise
   }
   await save(enrollment, ageMinutes >= POLL_AFTER_MINUTES ? { nextActionAt: new Date(now.getTime() + POLL_EVERY_MINUTES * MINUTE) } : {});
   return { outcome: 'waiting', detail: 'call_open' };
+}
+
+/**
+ * Open calls of enrollments the engine no longer reaches (stopped or completed: a lead that opted out,
+ * a person who took over and stopped it, a closed lead, a lead whose email went away) or that are not
+ * waiting on a call any more. They are still polled and closed, and a call of a stopped lead is cancelled
+ * on the platform first. A few per tick. Returns how many calls were closed.
+ */
+export async function settleOrphanCalls(now: Date = new Date(), limit = 5): Promise<number> {
+  const open = await prisma.aiRepCall.findMany({
+    where: {
+      resultHandledAt: null,
+      startedAt: { lte: new Date(now.getTime() - UNCONFIRMED_AFTER_MINUTES * MINUTE) },
+      enrollment: { OR: [{ status: { in: ['STOPPED', 'COMPLETED'] } }, { nextActionType: null }, { nextActionType: { not: 'CALL' } }] },
+    },
+    orderBy: { startedAt: 'asc' },
+    take: limit,
+  });
+  let closed = 0;
+  for (const call of open) {
+    try {
+      const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: call.enrollmentId, tenantId: call.tenantId }, select: { status: true } });
+      const stopped = enrollment?.status === 'STOPPED';
+      const settings = await getSettings(call.tenantId);
+      if (!settings.enabled || settings.paused) continue; // pause-all means nothing is polled or dialled
+      if (stopped && call.platformCallId) {
+        // The lead was stopped: hang up on the platform if the call is still going; its result is collected next.
+        try {
+          await (await getVoiceClient(call.tenantId))?.cancelCall(call.platformCallId);
+        } catch (error) {
+          if (!(error instanceof VoiceError && (error.kind === 'CALL_FINISHED' || error.kind === 'CALL_NOT_FOUND'))) {
+            logger.warn('[AI Rep] could not cancel the call of a stopped lead', { callId: call.id, error: (error as Error).message });
+          }
+        }
+      }
+      if (await settleOpenCall(call, now, stopped)) closed++;
+    } catch (error) {
+      logger.warn('[AI Rep] settling an open call failed', { callId: call.id, error: (error as Error).message });
+    }
+  }
+  return closed;
 }
 
 /** The plan step cannot happen for this lead: record why and move to the next step. */
@@ -144,11 +200,19 @@ async function applyGuard(
 ): Promise<CallStepResult | null> {
   if (guard.ok) return null;
   const keep = { product: enrollment.product, productReason: enrollment.productReason };
-  if ('retryAt' in guard) {
-    await save(enrollment, { ...keep, nextActionType: 'CALL', nextActionAt: guard.retryAt });
-    return { outcome: 'retry_later', detail: guard.retryAt.toISOString() };
+  let retryAt = 'retryAt' in guard ? guard.retryAt : undefined;
+  // A paused connection (3 failed starts) may come back by itself: the step is postponed, not skipped for good.
+  // No connection at all, or a disabled one, is a setup problem and still skips the step.
+  if (!retryAt && 'skip' in guard && guard.reason === CONNECTION_NOT_READY && (await connectionPaused(enrollment.tenantId))) {
+    retryAt = new Date(now.getTime() + CONNECTION_RETRY_MINUTES * MINUTE);
   }
-  if ('skip' in guard) return skipStep(enrollment, lead, steps, position, guard.reason, now);
+  if (retryAt) {
+    // Not now (hours, daily maximum, minimum gap, or a paused connection): the step stays.
+    await save(enrollment, { ...keep, nextActionType: 'CALL', nextActionAt: retryAt });
+    return { outcome: 'retry_later', detail: retryAt.toISOString() };
+  }
+  if (!('block' in guard) && 'skip' in guard) return skipStep(enrollment, lead, steps, position, guard.reason, now);
+  if (!('block' in guard)) return { outcome: 'error', detail: 'guard' }; // unreachable
   await logEvent(enrollment, 'SKIPPED', `AI Sales Rep skipped ${leadName(lead)}: ${guard.reason}`, {
     channel: 'CALL',
     metadata: { reason: guard.reason, block: guard.block },
@@ -195,9 +259,33 @@ export async function runCallStep(
     return { outcome: 'retry_later', detail: 'no_connection' };
   }
 
-  // The attempt number counts every call row of this enrollment, so the key is never reused.
-  const attempt = (await prisma.aiRepCall.count({ where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id } })) + 1;
-  const idempotencyKey = `${enrollment.id}:attempt-${attempt}`;
+  // A start whose outcome was unknown (answer lost, crash, no platform call id) is retried with the SAME
+  // idempotency key: the platform returns the call it may already have placed instead of dialling again.
+  const unconfirmed = await prisma.aiRepCall.findFirst({
+    where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, startUnconfirmed: true, platformCallId: null, resultHandledAt: { not: null } },
+    orderBy: { startedAt: 'desc' },
+  });
+  let attempt: number;
+  let idempotencyKey: string;
+  let callRowId: string;
+  if (unconfirmed) {
+    const reopened = await prisma.aiRepCall.updateMany({
+      where: { id: unconfirmed.id, tenantId: enrollment.tenantId, startUnconfirmed: true, resultHandledAt: { not: null } },
+      data: { status: 'DIALING', startedAt: now, endedAt: null, resultHandledAt: null, closedByTimeout: false, toNumber: go.to },
+    });
+    if (reopened.count === 0) {
+      await releaseCallSlot(enrollment.tenantId);
+      return { outcome: 'waiting', detail: 'call_open' };
+    }
+    attempt = unconfirmed.attempt;
+    idempotencyKey = unconfirmed.idempotencyKey;
+    callRowId = unconfirmed.id;
+  } else {
+    // The attempt number counts every call row of this enrollment, so a new key is never one already used.
+    attempt = (await prisma.aiRepCall.count({ where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id } })) + 1;
+    idempotencyKey = `${enrollment.id}:attempt-${attempt}`;
+    callRowId = '';
+  }
   const request = await buildStartCallRequest({
     enrollment,
     lead,
@@ -209,16 +297,19 @@ export async function runCallStep(
     idempotencyKey,
   });
 
-  const row = await prisma.aiRepCall.create({
-    data: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, leadId: lead.id, attempt, idempotencyKey, toNumber: go.to, status: 'DIALING', startedAt: now },
-  });
+  if (!callRowId) {
+    const row = await prisma.aiRepCall.create({
+      data: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, leadId: lead.id, attempt, idempotencyKey, toNumber: go.to, status: 'DIALING', startedAt: now },
+    });
+    callRowId = row.id;
+  }
 
   try {
     const started = await client.startCall(request);
-    await prisma.aiRepCall.updateMany({ where: { id: row.id, tenantId: enrollment.tenantId }, data: { platformCallId: started.callId } });
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { platformCallId: started.callId, startUnconfirmed: false } });
     await recordVoiceSuccess(enrollment.tenantId);
   } catch (error) {
-    return failedStart(enrollment, lead, row.id, error, now);
+    return failedStart(enrollment, lead, callRowId, error, now, { settings, timeZone: go.timeZone });
   }
 
   // The plan step stays current until the result arrives; the poll time keeps the worker off it.
@@ -231,18 +322,40 @@ export async function runCallStep(
   });
   await logEvent(enrollment, 'CALL_STARTED', `AI Sales Rep is calling ${leadName(lead)} (attempt ${attempt})`, {
     channel: 'CALL',
-    metadata: { callId: row.id, attempt, product: enrollment.product },
+    metadata: { callId: callRowId, attempt, product: enrollment.product, replayedKey: Boolean(unconfirmed) },
   });
-  return { outcome: 'call_started', detail: row.id };
+  return { outcome: 'call_started', detail: callRowId };
+}
+
+/** Did the platform give a definite answer to the start request? Anything else may have placed the call. */
+function definiteAnswer(error: unknown): boolean {
+  if (!(error instanceof VoiceError)) return false;
+  if (error.kind === 'NETWORK') return false;
+  if (error.kind === 'HTTP') return error.status !== undefined && error.status >= 400 && error.status < 500;
+  return true; // a coded refusal (DO_NOT_CALL, BUSY, USAGE_LIMIT, ...)
 }
 
 /** The platform refused or could not be reached: close the row and decide when to try again. */
-async function failedStart(enrollment: Enrollment, lead: CallStepLead, callRowId: string, error: unknown, now: Date): Promise<CallStepResult> {
+async function failedStart(
+  enrollment: Enrollment,
+  lead: CallStepLead,
+  callRowId: string,
+  error: unknown,
+  now: Date,
+  ctx: { settings: Settings; timeZone: string },
+): Promise<CallStepResult> {
   const keep = { product: enrollment.product, productReason: enrollment.productReason, nextActionType: 'CALL' };
+  const definite = definiteAnswer(error);
+  // An unknown outcome keeps the key: the row is marked so the next try replays it (see runCallStep).
   const close = (status: string) =>
-    prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status, endedAt: now, resultHandledAt: now } });
+    prisma.aiRepCall.updateMany({
+      where: { id: callRowId, tenantId: enrollment.tenantId },
+      data: { status, endedAt: now, resultHandledAt: now, startUnconfirmed: !definite },
+    });
   await releaseCallSlot(enrollment.tenantId);
   const kind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
+  const status = error instanceof VoiceError ? error.status : undefined;
+  const message = error instanceof Error ? error.message : 'Unknown error';
 
   if (kind === 'DO_NOT_CALL') {
     // The platform has this number on its own list: remember it here too and stop calling it.
@@ -277,16 +390,30 @@ async function failedStart(enrollment: Enrollment, lead: CallStepLead, callRowId
     return { outcome: 'retry_later', detail: kind.toLowerCase() };
   }
 
-  // Usage limit, network, or an unexpected answer: counts against the connection's health.
-  const message = error instanceof Error ? error.message : 'Unknown error';
+  // The platform answered, but not with a refusal about the number or the hours: a request it rejected
+  // (a 400, an unknown error code, an idempotency key used for another number). This attempt is over, and it
+  // counts as a call attempt, so a request that can never work stops at the maximum instead of repeating forever.
+  // It says nothing about the connection (that is for network errors, 5xx, bad keys and usage limits).
+  const rejected = definite && (kind === 'IDEMPOTENCY_MISMATCH' || (kind === 'HTTP' && status !== 401 && status !== 403));
+  if (rejected) {
+    const row = await prisma.aiRepCall.findFirst({ where: { id: callRowId, tenantId: enrollment.tenantId } });
+    await logEvent(enrollment, 'ERROR', `The AI calling platform rejected the call to ${leadName(lead)}: ${message.slice(0, 250)}`, {
+      channel: 'CALL',
+      metadata: { kind, status: status ?? null, attempt: row?.attempt },
+    });
+    if (row) await countAttempt(enrollment, row, ctx.settings, ctx.timeZone, now, `The platform rejected the call to ${leadName(lead)}`);
+    return { outcome: 'error', detail: message };
+  }
+
+  // Usage limit, bad key, network error or a platform error (5xx): counts against the connection's health.
   const failures = await recordVoiceFailure(enrollment.tenantId, message);
   await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + ERROR_RETRY_MINUTES * MINUTE) });
-  await logEvent(enrollment, 'ERROR', `AI Sales Rep could not place the call: ${message.slice(0, 200)}`, { channel: 'CALL', metadata: { kind, failures } });
+  await logEvent(enrollment, 'ERROR', `AI Sales Rep could not place the call: ${message.slice(0, 200)}`, { channel: 'CALL', metadata: { kind, failures, outcomeKnown: definite } });
   if (failures === VOICE_MAX_FAILURES) {
     await notifyOwner(
       enrollment,
       'AI calls paused',
-      `The AI calling service failed ${failures} times in a row, so calls are paused for now. Emails continue. Check the connection in the AI Sales Rep settings. Last error: ${message.slice(0, 200)}`,
+      `The AI calling service failed ${failures} times in a row, so calls are paused for now. Emails continue. The CRM checks the connection every 15 minutes and resumes calls by itself when it answers. Last error: ${message.slice(0, 200)}`,
       'WARNING',
     );
   }

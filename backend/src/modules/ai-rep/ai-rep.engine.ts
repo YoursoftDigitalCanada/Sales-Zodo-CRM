@@ -14,6 +14,7 @@ import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } fr
 import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentContext } from './ai-rep.replies';
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
+import { leadCallNumber } from './voice/phone';
 import { AiRepKnowledge, AiRepOutcome, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { chooseProduct, sendAsOwner, writeStepEmail } from './ai-rep.writer';
 
@@ -310,6 +311,13 @@ async function guardStop(
   return { outcome: 'blocked', detail: guard.reason };
 }
 
+/** Calls are on, the plan has a call step and the lead has a number that can be dialled. */
+function callsCanReach(settings: Settings, lead: EngineLead): boolean {
+  if (!settings.callsEnabled) return false;
+  const plan = resolvePlan(settings);
+  return plan.custom && plan.steps.some((step) => step.channel === 'CALL') && Boolean(leadCallNumber(lead));
+}
+
 async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   // 1. Load.
   const settings = await getSettings(enrollment.tenantId);
@@ -347,11 +355,14 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     return { outcome: 'stopped', detail: 'closed_status' };
   }
   const email = (lead.email || '').trim();
-  if (!email) {
+  // A lead with a dialable phone and no email is worked by phone when calls are on and the plan has a CALL step:
+  // its email steps are skipped, its call steps run. Without calls, a lead with no email is unreachable as before.
+  const phoneOnly = !email && callsCanReach(settings, lead);
+  if (!email && !phoneOnly) {
     await stopEnrollment(enrollment, 'Lead has no email address', 'UNREACHABLE', now);
     return { outcome: 'stopped', detail: 'no_email' };
   }
-  if (await outreachService.isSuppressed(enrollment.tenantId, email)) {
+  if (email && (await outreachService.isSuppressed(enrollment.tenantId, email))) {
     await stopEnrollment(enrollment, 'Email address is on the do-not-email list', 'OPTED_OUT', now);
     return { outcome: 'stopped', detail: 'suppressed' };
   }
@@ -405,6 +416,23 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   if (plan.custom && plan.steps[position]?.channel === 'CALL') {
     const result = await runCallStep(enrollment, lead, settings, plan.steps, position, now);
     return { outcome: result.outcome as EngineOutcome, detail: result.detail };
+  }
+
+  // 6c. No email address (a lead worked by phone): an email step cannot happen, so it is skipped with a reason.
+  if (phoneOnly) {
+    const next = nextPlanAction(plan.steps, position, now);
+    await save(enrollment, {
+      product: enrollment.product,
+      productReason: enrollment.productReason,
+      planStep: position + 1,
+      nextActionType: next.channel,
+      nextActionAt: next.at,
+    });
+    await logEvent(enrollment, 'SKIPPED', `AI Sales Rep skipped the email to ${leadName(lead)}: the lead has no email address, so the plan continues by phone`, {
+      channel: 'EMAIL',
+      metadata: { reason: 'no_email' },
+    });
+    return { outcome: 'skipped', detail: 'no_email' };
   }
 
   // 7. Guard. This first check only reads the tenant's daily limit (a used-up

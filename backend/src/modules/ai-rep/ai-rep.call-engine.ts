@@ -2,6 +2,7 @@
 // keep the enrollment still while a call is open, and recover a lost result by
 // polling the platform (after 30 minutes) or by marking the call failed (after 60).
 
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
@@ -142,15 +143,23 @@ export async function handleOpenCall(enrollment: Enrollment, now: Date): Promise
  * on the platform first. A few per tick. Returns how many calls were closed.
  */
 export async function settleOrphanCalls(now: Date = new Date(), limit = 5): Promise<number> {
-  const open = await prisma.aiRepCall.findMany({
-    where: {
-      resultHandledAt: null,
-      startedAt: { lte: new Date(now.getTime() - UNCONFIRMED_AFTER_MINUTES * MINUTE) },
-      enrollment: { OR: [{ status: { in: ['STOPPED', 'COMPLETED'] } }, { nextActionType: null }, { nextActionType: { not: 'CALL' } }] },
-    },
-    orderBy: { startedAt: 'asc' },
-    take: limit,
-  });
+  // Only tenants whose AI is on and not paused (their calls are never polled otherwise: those rows would wait at the front
+  // for ever), the tenant that waited longest first, and a few rows each; a row that was looked at but not closed moves to
+  // the back through updatedAt. One tenant's stuck rows can never hold the others back.
+  const active = await prisma.aiRepSettings.findMany({ where: { enabled: true, paused: false }, select: { tenantId: true } });
+  if (!active.length) return 0;
+  const where = {
+    tenantId: { in: active.map((a) => a.tenantId) },
+    resultHandledAt: null,
+    startedAt: { lte: new Date(now.getTime() - UNCONFIRMED_AFTER_MINUTES * MINUTE) },
+    enrollment: { OR: [{ status: { in: ['STOPPED', 'COMPLETED'] } }, { nextActionType: null }, { nextActionType: { not: 'CALL' } }] },
+  } satisfies Prisma.AiRepCallWhereInput;
+  const tenants = await prisma.aiRepCall.groupBy({ by: ['tenantId'], where, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: limit });
+  const perTenant = Math.max(1, Math.floor(limit / Math.max(tenants.length, 1)));
+  const open: Awaited<ReturnType<typeof prisma.aiRepCall.findMany>> = [];
+  for (const { tenantId } of tenants) {
+    open.push(...(await prisma.aiRepCall.findMany({ where: { ...where, tenantId }, orderBy: [{ updatedAt: 'asc' }, { startedAt: 'asc' }], take: perTenant })));
+  }
   let closed = 0;
   for (const call of open) {
     try {
@@ -169,6 +178,7 @@ export async function settleOrphanCalls(now: Date = new Date(), limit = 5): Prom
         }
       }
       if (await settleOpenCall(call, now, stopped)) closed++;
+      else await prisma.aiRepCall.updateMany({ where: { id: call.id, tenantId: call.tenantId, resultHandledAt: null }, data: { updatedAt: new Date() } });
     } catch (error) {
       logger.warn('[AI Rep] settling an open call failed', { callId: call.id, error: (error as Error).message });
     }

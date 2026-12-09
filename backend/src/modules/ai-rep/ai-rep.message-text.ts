@@ -15,7 +15,10 @@ export interface MessageFacts {
   PRODUCT: string;
 }
 
-const clip = (v: string, n: number) => (v.length > n ? v.slice(0, n - 1).trimEnd() + '.' : v);
+const clip = (v: string, n: number) => {
+  const one = variableText(v, Number.MAX_SAFE_INTEGER);
+  return one.length > n ? one.slice(0, n - 1).trimEnd() + '.' : one;
+};
 
 /** The owner's name and the business name, for the sender line of a message. */
 export async function messageFacts(
@@ -35,9 +38,16 @@ export async function messageFacts(
   };
 }
 
+/** A template variable: one line (no line break, no tab), single spaces only, and not longer than the limit. */
+export const VARIABLE_MAX_CHARS = 200;
+export function variableText(value: string, max: number = VARIABLE_MAX_CHARS): string {
+  const one = String(value ?? '').replace(/[\s\u0085\u2028\u2029]+/g, ' ').trim();
+  return one.length > max ? one.slice(0, max - 1).trimEnd() + '.' : one;
+}
+
 /** Template variables in the order the template uses them ({{1}}, {{2}}, ...). Unknown names give an empty value. */
 export function fillVariables(names: string[], facts: MessageFacts): string[] {
-  return names.map((n) => (n in facts ? facts[n as keyof MessageFacts] : ''));
+  return names.map((n) => (n in facts ? variableText(facts[n as keyof MessageFacts]) : ''));
 }
 
 /** The approved text with its {{1}}... filled, for the conversation view and the record. */
@@ -58,7 +68,9 @@ export function renderSms(purpose: AiRepTemplatePurpose, facts: MessageFacts, kn
   const ask = plainText(knowledge.callToAction || '') ? `Would you be open to ${plainText(knowledge.callToAction)}?` : 'Can we find a time to talk?';
   const cta = link ? `You can pick a time here: ${link}` : ask;
   const room = SMS_MAX_CHARS - SMS_OPT_OUT_LINE.length - 1;
-  let body = plainText(LINES[purpose](facts, cta));
-  if (body.length > room) body = plainText(LINES[purpose](facts, link ? '' : 'Can we talk?')).slice(0, room).trimEnd();
+  // The booking link goes out exactly as the owner wrote it.
+  const keep = link ? [link] : [];
+  let body = plainText(LINES[purpose](facts, cta), keep);
+  if (body.length > room) body = plainText(LINES[purpose](facts, link ? '' : 'Can we talk?'), keep).slice(0, room).trimEnd();
   return `${body} ${SMS_OPT_OUT_LINE}`;
 }

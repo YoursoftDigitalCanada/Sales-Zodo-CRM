@@ -13,6 +13,9 @@ const RETRY_MAX_ATTEMPTS = 20;
 const RETRY_BATCH = 20;
 export const CALL_OUTCOME_SOURCE = 'ai-rep-call';
 
+/** Where the order of tenants starts at this tick (moves on at every tick). */
+let rotation = 0;
+
 type VoiceClientT = NonNullable<Awaited<ReturnType<typeof getVoiceClient>>>;
 
 /** Rows the platform still has to be told about. */
@@ -56,14 +59,18 @@ export async function retryPendingDoNotCall(): Promise<number> {
     select: { tenantId: true },
   });
   if (!connected.length) return 0;
-  const tenants = await prisma.aiRepSuppression.groupBy({
+  // Every tenant with something pending (not only the oldest few): a tenant whose rows cannot be delivered right now
+  // (no usable client) is passed over, and the order of the others rotates from tick to tick, so no tenant's rows can
+  // keep the rest out of the batch.
+  const all = await prisma.aiRepSuppression.groupBy({
     by: ['tenantId'],
     where: { ...PENDING_DNC_WHERE, platformAttempts: { lt: RETRY_MAX_ATTEMPTS }, tenantId: { in: connected.map((c) => c.tenantId) } },
     _min: { createdAt: true },
     orderBy: { _min: { createdAt: 'asc' } },
-    take: RETRY_BATCH,
   });
-  if (!tenants.length) return 0;
+  if (!all.length) return 0;
+  const start = rotation++ % all.length;
+  const tenants = [...all.slice(start), ...all.slice(0, start)].slice(0, RETRY_BATCH);
   // The batch is shared out between the tenants (oldest first), at least one row each.
   const perTenant = Math.max(1, Math.floor(RETRY_BATCH / tenants.length));
   let delivered = 0;

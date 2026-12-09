@@ -301,17 +301,24 @@ describe('aiRepService actions', () => {
 });
 
 describe('aiRepService reads', () => {
-  it('overview restricts to accessible leads for non-admin users', async () => {
+  it('overview restricts to accessible leads for non-admin users (the lead ids travel as one array value, never an IN list)', async () => {
     enrFindMany.mockResolvedValue([{ leadId: 'l1' }, { leadId: 'l2' }]);
     leadFindMany.mockResolvedValue([{ id: 'l1' }]);
-    enrGroupBy.mockResolvedValue([{ status: 'ACTIVE', _count: { _all: 3 } }]);
-    enrCount.mockResolvedValue(1);
-    eventCount.mockResolvedValue(2);
-    eventFindMany.mockResolvedValue([]);
+    queryRaw.mockImplementation(async (query: { sql?: string; strings?: string[]; values?: unknown[] }) => {
+      const text = (query.strings ?? [query.sql ?? '']).join('?');
+      if (/GROUP BY "status"/.test(text)) return [{ status: 'ACTIVE', n: BigInt(3) }];
+      if (/COUNT\(\*\)/.test(text)) return [{ n: BigInt(2) }];
+      return [];
+    });
     const o = await aiRepService.overview('t1', { userId: 'u9', leadWhere: { assignedToId: 'emp9' } });
     expect(o.counts).toEqual({ ACTIVE: 3 });
-    expect(enrGroupBy.mock.calls[0][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1'] } });
-    expect(eventFindMany.mock.calls[0][0].where).toEqual({ tenantId: 't1', leadId: { in: ['l1'] } });
+    expect(o.emailsSentToday).toBe(2);
+    expect(o.latestEvents).toEqual([]);
+    // every scoped query carries the visible lead ids as a single array value
+    const arrays = queryRaw.mock.calls.map((c) => (c[0].values as unknown[]).find((v) => Array.isArray(v) && v[0] === 'l1'));
+    expect(arrays.length).toBeGreaterThanOrEqual(7);
+    expect(arrays.every((v) => Array.isArray(v) && v.length === 1)).toBe(true);
+    expect(enrGroupBy).not.toHaveBeenCalled();
   });
 
   it('list pages with a cursor and attaches lead names', async () => {

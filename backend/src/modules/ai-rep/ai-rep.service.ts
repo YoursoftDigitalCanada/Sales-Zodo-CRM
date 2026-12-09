@@ -83,19 +83,28 @@ async function loadEnrollment(tenantId: string, id: string, actor: ServiceActor)
   return enrollment;
 }
 
-/** Lead ids the actor may see, among leads that have an enrollment. null = no restriction. */
+const LEAD_ID_CHUNK = 5000;
+
+/**
+ * Lead ids the actor may see, among leads that have an enrollment. null = no restriction. The enrolled ids are checked
+ * against the rep's access in chunks, so no query ever carries more bind values than the database allows (a rep
+ * who sees 40,000 enrolled leads is fine); the result travels onward as ONE array value (see overview).
+ */
 async function visibleLeadIds(tenantId: string, actor: ServiceActor): Promise<string[] | null> {
   if (!actor.leadWhere || Object.keys(actor.leadWhere).length === 0) return null;
   const enrolled = await prisma.aiRepEnrollment.findMany({ where: { tenantId }, select: { leadId: true } });
-  if (!enrolled.length) return [];
-  const leads = await prisma.lead.findMany({
-    where: mergeWhereWithAccess<Prisma.LeadWhereInput>(
-      { tenantId, id: { in: enrolled.map((e) => e.leadId) } },
-      actor.leadWhere as Record<string, unknown>,
-    ),
-    select: { id: true },
-  });
-  return leads.map((l) => l.id);
+  const visible: string[] = [];
+  for (let i = 0; i < enrolled.length; i += LEAD_ID_CHUNK) {
+    const leads = await prisma.lead.findMany({
+      where: mergeWhereWithAccess<Prisma.LeadWhereInput>(
+        { tenantId, id: { in: enrolled.slice(i, i + LEAD_ID_CHUNK).map((e) => e.leadId) } },
+        actor.leadWhere as Record<string, unknown>,
+      ),
+      select: { id: true },
+    });
+    for (const l of leads) visible.push(l.id);
+  }
+  return visible;
 }
 
 async function resolveOwner(
@@ -391,27 +400,55 @@ const resumeAll = (tenantId: string, userId: string | null) => setPausedAll(tena
 
 async function overview(tenantId: string, actor: ServiceActor) {
   const ids = await visibleLeadIds(tenantId, actor);
-  const leadFilter = ids ? { leadId: { in: ids } } : {};
   const now = Date.now();
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const weekAgo = new Date(now - 7 * DAY);
   const sentTypes = ['EMAIL_SENT', 'AUTO_REPLIED'];
 
-  const [grouped, sentToday, sentWeek, repliesWeek, interested, pendingApprovals, latest] = await Promise.all([
-    prisma.aiRepEnrollment.groupBy({ by: ['status'], where: { tenantId, ...leadFilter }, _count: { _all: true } }),
-    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: { in: sentTypes }, createdAt: { gte: startOfToday } } }),
-    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: { in: sentTypes }, createdAt: { gte: weekAgo } } }),
-    prisma.aiRepEvent.count({ where: { tenantId, ...leadFilter, type: 'REPLY_RECEIVED', createdAt: { gte: weekAgo } } }),
-    prisma.aiRepEnrollment.count({ where: { tenantId, ...leadFilter, outcome: 'INTERESTED' } }),
-    prisma.aiRepEnrollment.count({ where: { tenantId, ...leadFilter, status: 'PENDING_APPROVAL' } }),
-    prisma.aiRepEvent.findMany({
-      where: { tenantId, ...leadFilter },
-      orderBy: { createdAt: 'desc' },
-      take: LATEST_EVENTS,
-      select: { id: true, enrollmentId: true, leadId: true, type: true, summary: true, createdAt: true },
-    }),
-  ]);
+  let grouped: Array<{ status: string; _count: { _all: number } }>;
+  let sentToday: number;
+  let sentWeek: number;
+  let repliesWeek: number;
+  let interested: number;
+  let pendingApprovals: number;
+  let latest: Array<{ id: string; enrollmentId: string; leadId: string; type: string; summary: string; createdAt: Date }>;
+
+  if (!ids) {
+    [grouped, sentToday, sentWeek, repliesWeek, interested, pendingApprovals, latest] = await Promise.all([
+      prisma.aiRepEnrollment.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
+      prisma.aiRepEvent.count({ where: { tenantId, type: { in: sentTypes }, createdAt: { gte: startOfToday } } }),
+      prisma.aiRepEvent.count({ where: { tenantId, type: { in: sentTypes }, createdAt: { gte: weekAgo } } }),
+      prisma.aiRepEvent.count({ where: { tenantId, type: 'REPLY_RECEIVED', createdAt: { gte: weekAgo } } }),
+      prisma.aiRepEnrollment.count({ where: { tenantId, outcome: 'INTERESTED' } }),
+      prisma.aiRepEnrollment.count({ where: { tenantId, status: 'PENDING_APPROVAL' } }),
+      prisma.aiRepEvent.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        take: LATEST_EVENTS,
+        select: { id: true, enrollmentId: true, leadId: true, type: true, summary: true, createdAt: true },
+      }),
+    ]);
+  } else {
+    // A rep who sees only some leads: the lead ids are ONE array value in each query (never an IN (...) list that can
+    // pass the database's limit of bind values).
+    const arr = Prisma.sql`ANY(${ids}::text[])`;
+    const countEvents = async (types: string[], since: Date) =>
+      Number((await prisma.$queryRaw<Array<{ n: bigint }>>(Prisma.sql`SELECT COUNT(*) AS n FROM "AiRepEvent" WHERE "tenantId" = ${tenantId} AND "leadId" = ${arr} AND "type" = ANY(${types}::text[]) AND "createdAt" >= ${since}`))[0]?.n ?? 0);
+    const countEnrollments = async (extra: Prisma.Sql) =>
+      Number((await prisma.$queryRaw<Array<{ n: bigint }>>(Prisma.sql`SELECT COUNT(*) AS n FROM "AiRepEnrollment" WHERE "tenantId" = ${tenantId} AND "leadId" = ${arr} ${extra}`))[0]?.n ?? 0);
+    const [groupedRows, a, b, c, d, e, latestRows] = await Promise.all([
+      prisma.$queryRaw<Array<{ status: string; n: bigint }>>(Prisma.sql`SELECT "status", COUNT(*) AS n FROM "AiRepEnrollment" WHERE "tenantId" = ${tenantId} AND "leadId" = ${arr} GROUP BY "status"`),
+      countEvents(sentTypes, startOfToday),
+      countEvents(sentTypes, weekAgo),
+      countEvents(['REPLY_RECEIVED'], weekAgo),
+      countEnrollments(Prisma.sql`AND "outcome" = 'INTERESTED'`),
+      countEnrollments(Prisma.sql`AND "status" = 'PENDING_APPROVAL'`),
+      prisma.$queryRaw<typeof latest>(Prisma.sql`SELECT "id", "enrollmentId", "leadId", "type", "summary", "createdAt" FROM "AiRepEvent" WHERE "tenantId" = ${tenantId} AND "leadId" = ${arr} ORDER BY "createdAt" DESC LIMIT ${LATEST_EVENTS}`),
+    ]);
+    grouped = groupedRows.map((r) => ({ status: r.status, _count: { _all: Number(r.n) } }));
+    [sentToday, sentWeek, repliesWeek, interested, pendingApprovals, latest] = [a, b, c, d, e, latestRows];
+  }
 
   const counts: Record<string, number> = {};
   for (const row of grouped) counts[row.status] = row._count._all;

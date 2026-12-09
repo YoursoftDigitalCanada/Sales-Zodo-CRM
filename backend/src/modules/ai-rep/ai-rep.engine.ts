@@ -332,7 +332,9 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
   // the call step); every save and every send checks again at the moment it happens.
   const settings = await getSettings(enrollment.tenantId);
   if (!settings.enabled || settings.paused) {
-    await save(enrollment, {});
+    // The AI cannot act, so a wake-up for an answer must not stay due (it would be picked again at every tick): it is
+    // cleared, and the reply check finds the unanswered message when the AI is back (handleInboundMessages reads rows, not the wake-up).
+    await save(enrollment, enrollment.messageDueAt ? { messageDueAt: null } : {});
     return { outcome: 'disabled' };
   }
 

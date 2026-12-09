@@ -156,12 +156,20 @@ export async function runMessageWakeups(fixedNow?: Date): Promise<number> {
     // No tenant has WhatsApp or SMS on: nothing to look at, and the enrollment table is not read at all.
     const anyOn = await prisma.aiRepSettings.findFirst({ where: { OR: [{ smsEnabled: true }, { whatsappEnabled: true }] }, select: { tenantId: true } });
     if (!anyOn) return 0;
-    const rows = await prisma.aiRepEnrollment.findMany({
-        where: { status: { in: WATCHED_STATUSES }, messageDueAt: { lte: now }, OR: leaseFree(now) },
-        orderBy: { messageDueAt: 'asc' },
-        take: BATCH_SIZE,
-        select: { id: true, tenantId: true, updatedAt: true },
-    });
+    // Shared out between tenants: the tenants that waited longest come first (a row that was looked at moves to the back
+    // through updatedAt), a few rows each, so rows the engine cannot act on (a paused AI) never hold the others back.
+    const where = { status: { in: WATCHED_STATUSES }, messageDueAt: { lte: now }, OR: leaseFree(now) };
+    const tenants = await prisma.aiRepEnrollment.groupBy({ by: ['tenantId'], where, _min: { updatedAt: true }, orderBy: { _min: { updatedAt: 'asc' } }, take: BATCH_SIZE });
+    const perTenant = Math.max(1, Math.floor(BATCH_SIZE / Math.max(tenants.length, 1)));
+    const rows: Array<{ id: string; tenantId: string; updatedAt: Date | null }> = [];
+    for (const { tenantId } of tenants) {
+        rows.push(...(await prisma.aiRepEnrollment.findMany({
+            where: { ...where, tenantId },
+            orderBy: [{ messageDueAt: 'asc' }, { updatedAt: 'asc' }],
+            take: perTenant,
+            select: { id: true, tenantId: true, updatedAt: true },
+        })));
+    }
     let processed = 0;
     for (const row of rows) if (await claimAndRun(row, clock)) processed++;
     return processed;

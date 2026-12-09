@@ -7,7 +7,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
-import { getVoiceClient } from './voice/voice-connection';
+import { getVoiceClient, VOICE_MAX_FAILURES } from './voice/voice-connection';
 
 const RETRY_MAX_ATTEMPTS = 20;
 const RETRY_BATCH = 20;
@@ -49,17 +49,32 @@ export async function notifyPlatform(client: VoiceClientT, rows: Array<{ id: str
  * a row is given up after RETRY_MAX_ATTEMPTS failures. Returns how many numbers were delivered.
  */
 export async function retryPendingDoNotCall(): Promise<number> {
-  const pending = await prisma.aiRepSuppression.findMany({
-    where: { ...PENDING_DNC_WHERE, platformAttempts: { lt: RETRY_MAX_ATTEMPTS } },
-    orderBy: { createdAt: 'asc' },
-    take: RETRY_BATCH,
-    select: { id: true, tenantId: true, value: true, reason: true },
+  // Only tenants whose connection can take the request are looked at, so a tenant with a missing, disabled or
+  // paused connection (its rows wait, uncounted) never takes batch places from the others.
+  const connected = await prisma.aiRepVoiceConnection.findMany({
+    where: { enabled: true, failureCount: { lt: VOICE_MAX_FAILURES } },
+    select: { tenantId: true },
   });
-  const byTenant = new Map<string, typeof pending>();
-  for (const row of pending) byTenant.set(row.tenantId, [...(byTenant.get(row.tenantId) ?? []), row]);
+  if (!connected.length) return 0;
+  const tenants = await prisma.aiRepSuppression.groupBy({
+    by: ['tenantId'],
+    where: { ...PENDING_DNC_WHERE, platformAttempts: { lt: RETRY_MAX_ATTEMPTS }, tenantId: { in: connected.map((c) => c.tenantId) } },
+    _min: { createdAt: true },
+    orderBy: { _min: { createdAt: 'asc' } },
+    take: RETRY_BATCH,
+  });
+  if (!tenants.length) return 0;
+  // The batch is shared out between the tenants (oldest first), at least one row each.
+  const perTenant = Math.max(1, Math.floor(RETRY_BATCH / tenants.length));
   let delivered = 0;
-  for (const [tenantId, rows] of byTenant) {
-    const client = await getVoiceClient(tenantId);
+  for (const { tenantId } of tenants) {
+    const rows = await prisma.aiRepSuppression.findMany({
+      where: { ...PENDING_DNC_WHERE, platformAttempts: { lt: RETRY_MAX_ATTEMPTS }, tenantId },
+      orderBy: { createdAt: 'asc' },
+      take: perTenant,
+      select: { id: true, tenantId: true, value: true, reason: true },
+    });
+    const client = rows.length ? await getVoiceClient(tenantId) : null;
     if (!client) continue;
     if (await notifyPlatform(client, rows)) delivered += rows.length;
   }

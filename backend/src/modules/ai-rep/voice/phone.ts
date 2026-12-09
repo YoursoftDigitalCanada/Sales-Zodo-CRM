@@ -50,15 +50,14 @@ function countryByDialPrefix(digits: string): CountryInfo | null {
 
 /**
  * Is a number written with its country code long enough to be real? North America is exactly 10
- * digits after the 1; a country in the table allows one digit less or more than the lengths it lists
- * (real numbers vary a little); any other country needs 6 digits after the code and 8 to 15 in all.
+ * digits after the 1; a country in the table needs one of the lengths it lists; any other country needs 6 digits after the code and 8 to 15 in all.
  */
 function plausibleInternational(digits: string, country: CountryInfo | null): boolean {
   if (!/^[1-9]\d{7,14}$/.test(digits)) return false;
   if (!country) return digits.length >= 8; // the code of an unknown country is 1 to 3 digits: 6+ left
   const national = digits.length - country.dial.length;
   if (country.dial === '1') return national === 10 && !/^[01]/.test(digits.slice(1));
-  return national >= Math.min(...country.lengths) - 1 && national <= Math.max(...country.lengths) + 1;
+  return country.lengths.includes(national);
 }
 
 /**

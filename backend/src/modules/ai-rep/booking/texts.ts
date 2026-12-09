@@ -35,30 +35,62 @@ const hello = (c: TextContext): string => (first(c.guestName) ? `Hi ${first(c.gu
  * Removes anything link-like from text a guest typed (web addresses, "www.", bare domains, email addresses, paths), so a
  * form cannot be used to put a link in a message sent from the owner's mailbox.
  */
-const LINK_TLDS = new Set(['com', 'net', 'org', 'io', 'co', 'info', 'biz', 'xyz', 'top', 'ru', 'cn', 'tk', 'ml', 'ga', 'cf', 'gq', 'app', 'dev', 'me', 'ly', 'link', 'click', 'site', 'online', 'shop', 'store', 'live', 'icu', 'vip', 'cc', 'tv', 'us', 'uk', 'ca', 'in', 'de', 'fr']);
+const LINK_TLDS = new Set(['com', 'net', 'org', 'io', 'co', 'info', 'biz', 'xyz', 'top', 'ru', 'cn', 'tk', 'ml', 'ga', 'cf', 'gq', 'app', 'dev', 'me', 'ly', 'link', 'click', 'site', 'online', 'shop', 'store', 'live', 'icu', 'vip', 'cc', 'tv', 'us', 'uk', 'ca', 'in', 'de', 'fr', 'au', 'nz', 'za', 'br', 'jp', 'kr', 'es', 'it', 'nl', 'se', 'no', 'pl', 'ch', 'at', 'be', 'ie', 'ar', 'mx', 'sg', 'hk', 'tw', 'id', 'ph', 'vn', 'th', 'my', 'pk', 'bd', 'ng', 'ke', 'eg', 'tr', 'ua', 'il', 'ae', 'sa', 'eu', 'ws', 'to', 'gl', 'ee', 'by', 'ly', 'sh', 'ai', 'gg', 'so', 'pw', 'su', 'mobi', 'name', 'pro', 'work', 'win', 'bid', 'loan', 'party', 'review', 'date', 'stream', 'download', 'cloud', 'tech', 'space', 'fun', 'life', 'world', 'today', 'news', 'email', 'page', 'website', 'ru']);
 const HOST_SHAPE = /^[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+$/u; // anchored, one way to match: linear
 const MAX_LINK_INPUT = 4000;
+const WORD_PARTS = /([^\p{L}\p{N}.@_+%~'\u2019-]+)/u; // what is NOT part of a word (spaces, and also : ; , | = / \\ brackets quotes ...)
 
-/** One word (no spaces) that is, or carries, a link or an address. Plain string checks and one anchored pattern: time grows with the length, never with its square. */
-function looksLikeLink(word: string): boolean {
-  const lower = word.toLowerCase();
-  if (lower.includes('://')) return true;
+/** One piece of text (no spaces or separators) that is a host name, a web or mail address. Plain checks and anchored patterns: linear. */
+function looksLikeLink(piece: string): boolean {
+  const lower = piece.toLowerCase().replace(/^[.'\u2019_+%~-]+/, '').replace(/[.'\u2019_+%~-]+$/, '');
+  if (!lower) return false;
   const at = lower.indexOf('@');
   if (at >= 0 && lower.indexOf('.', at + 1) > at + 1) return true;
-  const trimmed = lower.replace(/^[^\p{L}\p{N}]+/u, '');
-  if (trimmed.startsWith('www.') || trimmed.startsWith('ftp.')) return true;
-  const end = trimmed.search(/[/?#:]/);
-  const host = (end < 0 ? trimmed : trimmed.slice(0, end)).replace(/[^\p{L}\p{N}]+$/u, '');
-  if (!HOST_SHAPE.test(host)) return false;
-  if (end >= 0 && trimmed[end] === '/') return true; // evil.example/path
-  return LINK_TLDS.has(host.slice(host.lastIndexOf('.') + 1));
+  if (lower.startsWith('www.') || lower.startsWith('ftp.')) return true;
+  if (!HOST_SHAPE.test(lower)) return false;
+  const labels = lower.split('.');
+  for (let i = 1; i < labels.length; i++) if (LINK_TLDS.has(labels[i])) return true; // evil.com, evil.co.uk, evil.com.au
+  return false;
 }
 
+/**
+ * Removes web and mail addresses from text a guest typed, wherever they sit: after any punctuation, behind zero-width
+ * characters, with look-alike dots, with a scheme (http:, https:, hxxp:, one slash or two, backslashes) or without.
+ * A scheme word and the path after an address go with it. Linear in the length of the text.
+ */
 export function stripLinks(value: string): string {
-  const text = String(value ?? '').slice(0, MAX_LINK_INPUT);
-  const kept: string[] = [];
-  for (const word of text.split(/\s+/)) if (word && !looksLikeLink(word)) kept.push(word);
-  return kept.join(' ');
+  const text = String(value ?? '')
+    .slice(0, MAX_LINK_INPUT)
+    .normalize('NFKC')
+    .replace(/[\u3002\uFF61\uFF0E]/g, '.')
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ');
+  const parts = text.split(WORD_PARTS); // word, separator, word, separator, ...
+  const drop = new Array<boolean>(parts.length).fill(false);
+  for (let i = 0; i < parts.length; i += 2) if (looksLikeLink(parts[i])) drop[i] = true;
+  for (let i = 0; i < parts.length; i += 2) {
+    const sep = parts[i + 1] ?? '';
+    // "http" in "http://", "https:" or "hxxp:/": the scheme word of a dropped address goes too.
+    if (!drop[i] && /^[a-z][a-z0-9+-]{1,9}$/i.test(parts[i]) && /^:[/\\]*$/.test(sep) && i + 2 < parts.length && drop[i + 2]) drop[i] = true;
+    // "scheme://anything": removed whatever the host is called (also a host with an unusual ending).
+    if (/^:[/\\]{2,}$/.test(sep) && i + 2 < parts.length) { drop[i] = true; drop[i + 2] = true; }
+    // A host-shaped word followed by a path ("evil.example/path") is an address whatever its ending.
+    else if (!drop[i] && /^[/\\]+$/.test(sep) && HOST_SHAPE.test(parts[i].toLowerCase().replace(/^[.'\u2019_+%~-]+|[.'\u2019_+%~-]+$/g, ''))) drop[i] = true;
+    // The path after a dropped address ("evil.com/win now"): the words joined to it by / ? or #.
+    if (drop[i]) {
+      let j = i;
+      while (j + 2 < parts.length && /^[/\\?#]+$/.test(parts[j + 1]) && !drop[j + 2]) { drop[j + 2] = true; j += 2; }
+    }
+  }
+  // Punctuation that only joined a removed address to its neighbours ("see:", "://", "/") goes with it.
+  const glue = (i: number) => i >= 0 && i < parts.length && !/\s/.test(parts[i]);
+  const out = parts.slice();
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!drop[i]) continue;
+    out[i] = '';
+    if (glue(i + 1) && i + 1 < parts.length) out[i + 1] = '';
+    if (glue(i - 1)) out[i - 1] = '';
+  }
+  return out.join('').replace(/\s+/g, ' ').trim();
 }
 const when = (d: Date, tz: string): string => `${formatSlot(d, tz)} ${zoneLabel(d, tz)}`;
 

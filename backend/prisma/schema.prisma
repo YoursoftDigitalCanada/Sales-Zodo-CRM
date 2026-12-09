@@ -7744,7 +7744,9 @@ model AiRepMeeting {
   guestTimezone    String?
   note             String?   @db.Text
   manageToken      String
-  confirmedAt      DateTime? // the confirmation went out (or was given up)
+  confirmedAt      DateTime? // the confirmation was claimed for sending (or went out / was given up)
+  confirmSentAt    DateTime? // the confirmation (or the new-time notice) really went out, or was given up
+  confirmAttempts  Int       @default(0)
   reminder24SentAt DateTime?
   reminder1SentAt  DateTime?
   cancelledAt      DateTime?

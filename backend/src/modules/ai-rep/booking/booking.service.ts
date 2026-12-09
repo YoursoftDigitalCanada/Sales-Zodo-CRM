@@ -305,7 +305,7 @@ export async function rescheduleMeeting(p: MoveParams): Promise<MoveResult> {
         }
         return tx.aiRepMeeting.update({
           where: { id: existing.id },
-          data: { startsAt, endsAt, rescheduledCount: { increment: 1 }, confirmedAt: null, reminder24SentAt: null, reminder1SentAt: null },
+          data: { startsAt, endsAt, rescheduledCount: { increment: 1 }, confirmedAt: null, confirmSentAt: null, confirmAttempts: 0, reminder24SentAt: null, reminder1SentAt: null },
         });
       },
       { timeout: LOCK_TIMEOUT_MS, maxWait: LOCK_TIMEOUT_MS },

@@ -86,13 +86,67 @@ export async function sendNotice(meeting: MeetingRow, kind: NoticeKind, now: Dat
     sent = await deliver('EMAIL', `${key}:email`);
   }
   if (sent.status === 'sent') {
-    if (kind === 'CONFIRMATION' || kind === 'MOVED') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { confirmedAt: now } });
+    if (kind === 'CONFIRMATION' || kind === 'MOVED') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { confirmedAt: now, confirmSentAt: now } });
     if (kind.startsWith('REMINDER') && meeting.enrollmentId) {
       const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { id: meeting.enrollmentId, tenantId: meeting.tenantId } });
       if (enrollment) await logEvent(enrollment, 'MEETING_REMINDER', `Reminder sent to ${meeting.guestName} for the meeting`, { channel, metadata: { meetingId: meeting.id, kind } }).catch(() => undefined);
     }
   }
   return sent;
+}
+
+/** A claim that was made but never completed is picked up again after this long, and given up after the longer one. */
+const CLAIM_STALE_MS = 15 * MINUTE;
+const CLAIM_GIVE_UP_MS = 2 * HOUR;
+const MAX_CONFIRM_ATTEMPTS = 5;
+
+/** Can this meeting's confirmation (or new-time notice) be claimed now? Not sent yet, not held by someone sending it, and not given up. */
+function confirmOpen(m: { confirmSentAt: Date | null; confirmedAt: Date | null; confirmAttempts: number }, now: Date): boolean {
+  if (m.confirmSentAt || m.confirmAttempts >= MAX_CONFIRM_ATTEMPTS) return false;
+  if (!m.confirmedAt) return true;
+  const age = now.getTime() - m.confirmedAt.getTime();
+  return age >= CLAIM_STALE_MS && age <= CLAIM_GIVE_UP_MS; // an unfinished claim: retried, then given up
+}
+
+/**
+ * Sends a confirmation or new-time notice exactly once between the request's hook and the worker sweep. The claim is
+ * `confirmedAt` (atomic); "really sent" is `confirmSentAt`. A send that did not go out gives the claim back (so the next
+ * sweep retries, up to a few times); one that cannot ever go out (no mailbox, blocked address) is given up; a claim whose
+ * owner stopped is taken over after a while.
+ */
+async function confirmOnce(meeting: MeetingRow, kind: 'CONFIRMATION' | 'MOVED', now: Date): Promise<Sent | null> {
+  const claim = await prisma.aiRepMeeting.updateMany({
+    where: {
+      id: meeting.id,
+      tenantId: meeting.tenantId,
+      status: 'BOOKED',
+      confirmSentAt: null,
+      confirmAttempts: { lt: MAX_CONFIRM_ATTEMPTS },
+      OR: [{ confirmedAt: null }, { confirmedAt: { lt: new Date(now.getTime() - CLAIM_STALE_MS), gt: new Date(now.getTime() - CLAIM_GIVE_UP_MS) } }],
+    },
+    data: { confirmedAt: now, confirmAttempts: { increment: 1 } },
+  });
+  if (claim.count !== 1) return null;
+  const release = () => prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmedAt: now, confirmSentAt: null }, data: { confirmedAt: null } });
+  let result: Sent;
+  try {
+    result = await sendNotice(meeting, kind, now);
+  } catch (error) {
+    await release().catch(() => undefined);
+    throw error;
+  }
+  if (result.status === 'sent') return result;
+  if (result.status === 'not_now') {
+    // Postponed (sending hours, limits): not an attempt that counts.
+    await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmedAt: now, confirmSentAt: null }, data: { confirmedAt: null, confirmAttempts: { decrement: 1 } } });
+  } else if (result.status === 'failed') {
+    const row = await prisma.aiRepMeeting.findFirst({ where: { id: meeting.id, tenantId: meeting.tenantId }, select: { confirmAttempts: true } });
+    if ((row?.confirmAttempts ?? 0) >= MAX_CONFIRM_ATTEMPTS) await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmSentAt: null }, data: { confirmSentAt: now } }); // given up
+    else await release();
+  } else {
+    await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmSentAt: null }, data: { confirmSentAt: now } }); // blocked: it cannot go out, do not retry
+  }
+  return result;
 }
 
 /** Hooks: fire and forget, never throw. A failure only means the sweep sends the notice a little later. */
@@ -103,12 +157,7 @@ const safe = (kind: NoticeKind) => async (meeting: MeetingRow): Promise<void> =>
       await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { reminder24SentAt: null, reminder1SentAt: null } });
     }
     if (kind === 'CONFIRMATION' || kind === 'MOVED') {
-      // The same claim the worker sweep makes: whichever gets there first sends, the other finds it taken (no double send when this one is slow).
-      const now = new Date();
-      const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId, confirmedAt: null, status: 'BOOKED' }, data: { confirmedAt: now } });
-      if (claim.count !== 1) return;
-      const result = await sendNotice(meeting, kind, now);
-      if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: now }, data: { confirmedAt: null } });
+      await confirmOnce(meeting, kind, new Date());
       return;
     }
     await sendNotice(meeting, kind);
@@ -127,7 +176,7 @@ export async function sweepMeetings(now: Date = new Date(), scope: { tenantId?: 
   let sent = 0;
   const horizon = new Date(now.getTime() + 25 * HOUR);
   const rows = await prisma.aiRepMeeting.findMany({
-    where: { ...(scope.tenantId ? { tenantId: scope.tenantId } : {}), status: 'BOOKED', startsAt: { gt: now, lte: new Date(now.getTime() + 40 * 24 * HOUR) }, OR: [{ confirmedAt: null }, { startsAt: { lte: horizon } }] },
+    where: { ...(scope.tenantId ? { tenantId: scope.tenantId } : {}), status: 'BOOKED', startsAt: { gt: now, lte: new Date(now.getTime() + 40 * 24 * HOUR) }, OR: [{ confirmSentAt: null, confirmedAt: null }, { confirmSentAt: null, confirmedAt: { gt: new Date(now.getTime() - CLAIM_GIVE_UP_MS) } }, { startsAt: { lte: horizon } }] },
     orderBy: { startsAt: 'asc' },
     take: SWEEP_BATCH,
   });
@@ -135,13 +184,9 @@ export async function sweepMeetings(now: Date = new Date(), scope: { tenantId?: 
     try {
       const untilStart = meeting.startsAt.getTime() - now.getTime();
       let confirmedNow = false;
-      if (!meeting.confirmedAt && now.getTime() - meeting.createdAt.getTime() > MINUTE) {
-        const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: null, status: 'BOOKED', updatedAt: meeting.updatedAt }, data: { confirmedAt: now } });
-        if (claim.count === 1) {
-          const result = await sendNotice(meeting, meeting.rescheduledCount > 0 ? 'MOVED' : 'CONFIRMATION', now);
-          if (result.status === 'sent') { sent++; confirmedNow = true; }
-          else if (result.status === 'not_now') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, confirmedAt: now }, data: { confirmedAt: null } });
-        }
+      if (confirmOpen(meeting, now) && now.getTime() - meeting.createdAt.getTime() > MINUTE) {
+        const result = await confirmOnce(meeting, meeting.rescheduledCount > 0 ? 'MOVED' : 'CONFIRMATION', now);
+        if (result?.status === 'sent') { sent++; confirmedNow = true; }
       }
       const due: Array<{ field: 'reminder24SentAt' | 'reminder1SentAt'; kind: NoticeKind }> = [];
       // The guest was told about the booking (or the move) at `told`: no reminder within 30 minutes of that, and none of the 24 hour kind

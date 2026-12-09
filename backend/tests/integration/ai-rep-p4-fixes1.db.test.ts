@@ -155,7 +155,7 @@ d('booking fixes round 1 (database)', () => {
     async function meetingAt(o: SeededOwner, startsAt: Date, createdAt: Date, leadEmail: string) {
       const r = await book(o, startsAt, leadEmail, { now: new Date(startsAt.getTime() - 30 * HOUR) });
       expect(r.status).toBe('booked');
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt, confirmedAt: createdAt } });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt, confirmedAt: createdAt, confirmSentAt: createdAt } });
       return prisma.aiRepMeeting.findUnique({ where: { id: r.meeting.id } });
     }
     it('a meeting booked less than about 20 hours ahead gets no "24 hour" reminder, but still the 1 hour one', async () => {
@@ -226,16 +226,39 @@ d('booking fixes round 1 (database)', () => {
       const o = await make();
       const start = T('19:00'); // Thursday 14:00 Toronto
       const r = await book(o, start, 'mv@x-qa.invalid', { now: new Date(start.getTime() - 3 * 24 * HOUR) });
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: new Date(start.getTime() - 3 * 24 * HOUR), confirmedAt: new Date(start.getTime() - 3 * 24 * HOUR) } });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { createdAt: new Date(start.getTime() - 3 * 24 * HOUR), confirmedAt: new Date(start.getTime() - 3 * 24 * HOUR), confirmSentAt: new Date(start.getTime() - 3 * 24 * HOUR) } });
       // moved 10 hours before the start
       const moveAt = new Date(start.getTime() - 10 * HOUR);
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { rescheduledCount: 1, confirmedAt: moveAt, reminder24SentAt: null, reminder1SentAt: null } });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { rescheduledCount: 1, confirmedAt: moveAt, confirmSentAt: moveAt, reminder24SentAt: null, reminder1SentAt: null } });
       await sweepMeetings(new Date(start.getTime() - 9 * HOUR), { tenantId: o.tenantId });
       expect(sent).toHaveLength(0);
       // moved with the confirmation not yet sent, the sweep sends it and no reminder alongside
-      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { confirmedAt: null, reminder24SentAt: null } });
+      await prisma.aiRepMeeting.update({ where: { id: r.meeting.id }, data: { confirmedAt: null, confirmSentAt: null, reminder24SentAt: null } });
       await sweepMeetings(new Date(start.getTime() - 23 * HOUR), { tenantId: o.tenantId });
       expect(sent.map((m: any) => m.subject).join('|')).not.toMatch(/Reminder/);
+    });
+  });
+
+  describe('round 4: confirmations are retried, once, and a bounded number of times', () => {
+    it('a failed send gives the claim back and is retried; a permanently failing address stops after 5 tries; a stale claim is taken over once', async () => {
+      const o = await make();
+      const m = (await book(o, slotN(0), 'flaky@x-qa.invalid')).meeting;
+      await prisma.aiRepMeeting.update({ where: { id: m.id }, data: { createdAt: new Date(NOW.getTime() - 60 * 60_000) } });
+      const mod = require('../../src/modules/emails/emails.service');
+      mod.emailsService.sendEmail.mockImplementation(async () => { throw new Error('smtp down'); });
+      try {
+        for (let i = 0; i < 8; i++) await sweepMeetings(new Date(NOW.getTime() + i * 60_000), { tenantId: o.tenantId });
+        const row = await prisma.aiRepMeeting.findUnique({ where: { id: m.id } });
+        expect(row.confirmAttempts).toBe(5); // bounded
+        expect(row.confirmSentAt).not.toBeNull(); // given up, no more sweeps
+      } finally {
+        mod.emailsService.sendEmail.mockImplementation(async (_t: string, _u: string, data: any) => { sent.push(data); return { id: 'em' }; });
+      }
+      // a claim whose owner stopped: retried after 15 minutes, once
+      const m2 = (await book(o, T('15:00', '2026-12-14'), 'stuck@x-qa.invalid')).meeting;
+      await prisma.aiRepMeeting.update({ where: { id: m2.id }, data: { createdAt: new Date(NOW.getTime() - 60 * 60_000), confirmedAt: new Date(NOW.getTime() - 20 * 60_000) } });
+      await Promise.all([sweepMeetings(NOW, { tenantId: o.tenantId }), sweepMeetings(NOW, { tenantId: o.tenantId })]);
+      expect(to('stuck@x-qa.invalid')).toHaveLength(1);
     });
   });
 

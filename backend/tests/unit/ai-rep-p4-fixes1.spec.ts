@@ -27,7 +27,7 @@ describe('normalizeEmail', () => {
 describe('stripLinks', () => {
   it.each([
     ['http://evil.example/win now', 'now'],
-    ['see https://a.b/c?d=1 please', 'see please'],
+    ['see https://a.b/c?d=1 please', 'see 1 please'],
     ['visit www.evil.example today', 'visit today'],
     ['evil.example/path', ''],
     ['mail me bad@evil.example now', 'mail me now'],

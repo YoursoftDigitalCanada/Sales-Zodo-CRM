@@ -401,10 +401,24 @@ export type CallGuardResult =
   | { ok: false; block: 'STOP'; reason: string; outcome?: string };
 
 const MIN_CALL_GAP_WORKING_DAYS = 1;
+export const CONNECTION_NOT_READY = 'The AI calling connection is not ready';
 
-/** The lead's own timezone, else the one zone of a single-zone country. Never the tenant's. */
+const REGION_ZONE = /^(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)?$/;
+
+/**
+ * A timezone that may decide calling hours: an IANA region name ("America/Toronto") that Intl knows.
+ * Fixed-offset or legacy aliases ("EST", "UTC", "GMT+5", "Etc/GMT+5", "US/Eastern") do not follow daylight
+ * saving or name a place, so they count as "no timezone".
+ */
+export function validRegionZone(timeZone: string | null | undefined): string | null {
+  const name = (timeZone ?? '').trim();
+  if (!REGION_ZONE.test(name)) return null;
+  return validTimeZone(name);
+}
+
+/** The lead's own timezone (a region name), else the one zone of a single-zone country. Never the tenant's. */
 export function callTimeZone(lead: Pick<CallGuardLead, 'timezone' | 'country'>): string | null {
-  return validTimeZone(lead.timezone) ?? singleZoneForCountry(lead.country);
+  return validRegionZone(lead.timezone) ?? singleZoneForCountry(lead.country);
 }
 
 const callWindow = (s: CallGuardSettings) => ({ sendDays: s.callDays, quietStart: s.callStart, quietEnd: s.callEnd });
@@ -424,7 +438,8 @@ export async function checkCall(
   if (!settings.callsEnabled) return { ok: false, skip: true, reason: 'Calls are switched off' };
   if (!settings.voiceAgentId) return { ok: false, skip: true, reason: 'No voice agent is chosen for calls' };
   if (!(await connectionHealthy(enrollment.tenantId))) {
-    return { ok: false, skip: true, reason: 'The AI calling connection is not ready' };
+    // The engine postpones this one instead of skipping when the connection is only paused (see call-engine applyGuard).
+    return { ok: false, skip: true, reason: CONNECTION_NOT_READY };
   }
 
   // 3. Lead asked not to be contacted at all.
@@ -470,7 +485,11 @@ export async function checkCall(
   });
   // A callback the lead asked for is not held back by the gap.
   if (last && last.salesOutcome !== 'CALLBACK_REQUESTED') {
-    const earliest = addWorkingDays(last.startedAt, MIN_CALL_GAP_WORKING_DAYS, { sendDays: settings.callDays }, timeZone);
+    // Calendar based: the gap is one working DAY, so the next call may start when the calling window
+    // opens on the next working day (not at the same clock time as the last call, which would undo the
+    // "other half of the day" retry time chosen after a no-answer).
+    const nextDay = addWorkingDays(last.startedAt, MIN_CALL_GAP_WORKING_DAYS, { sendDays: settings.callDays }, timeZone);
+    const earliest = withLocalTime(nextDay, settings.callStart, timeZone);
     if (now.getTime() < earliest.getTime()) {
       const retryAt = inWindow(callWindow(settings), timeZone, earliest)
         ? earliest

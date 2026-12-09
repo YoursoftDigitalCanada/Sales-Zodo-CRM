@@ -145,14 +145,15 @@ describe('call guard (C3)', () => {
     expect(await checkCall(settings, enrollment, lead, toronto11)).toMatchObject({ ok: true });
   });
 
-  it('a gap that ends outside the hours waits for the next window start', async () => {
-    callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-08T21:00:00Z') }); // 16:00 Toronto yesterday
-    // earliest = today 16:00 Toronto... now is 10:00 Toronto, earliest inside window -> 16:00
-    const r = await checkCall(settings, enrollment, lead, new Date('2026-12-09T15:00:00Z')) as { retryAt: Date };
-    expect(r.retryAt.toISOString()).toBe('2026-12-09T21:00:00.000Z');
-    callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-08T22:45:00Z') }); // 17:45 (outside) yesterday
-    const r2 = await checkCall(settings, enrollment, lead, new Date('2026-12-09T15:00:00Z')) as { retryAt: Date };
-    expect(r2.retryAt.toISOString()).toBe('2026-12-10T14:30:00.000Z');
+  it('the gap is calendar based: it ends when the calling window opens on the next working day', async () => {
+    // Last call Tuesday 16:00 Toronto: the next working day is Wednesday, the gap ends at Wednesday 09:30, whatever the clock time of the call was.
+    callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-08T21:00:00Z') });
+    expect(await checkCall(settings, enrollment, lead, new Date('2026-12-09T15:00:00Z'))).toMatchObject({ ok: true });
+    // Last call Friday 16:00: Saturday and Sunday are not working days, so the gap ends Monday 09:30 (14:30Z).
+    callFindFirst.mockResolvedValue({ startedAt: new Date('2026-12-11T21:00:00Z') });
+    const r = await checkCall(settings, enrollment, lead, new Date('2026-12-14T14:29:00Z')) as { retryAt: Date };
+    expect(r.retryAt.toISOString()).toBe('2026-12-14T14:30:00.000Z');
+    expect(await checkCall(settings, enrollment, lead, new Date('2026-12-14T14:30:00Z'))).toMatchObject({ ok: true });
   });
 
   it('applies the per-tenant daily maximum and pushes to the next window', async () => {

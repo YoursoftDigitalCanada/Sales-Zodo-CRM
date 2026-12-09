@@ -560,4 +560,4 @@ Then run the full suites listed in the guide's "Commits and hand-over".
 - [x] Task 10 — API
 - [x] Task 11 — Frontend service and page
 - [x] Task 12 — Lead page and leads list
-- [ ] Task 13 — End-to-end check
+- [x] Task 13 — End-to-end check

@@ -115,6 +115,8 @@ describeDb('Meeting booking: signed-in routes and public page over HTTP (P4 A5 Q
     if (server) await new Promise((r) => server.close(r));
     if (!prisma) return;
     for (const t of tenants) {
+      await prisma.aiRepEnrollment.deleteMany({ where: { tenantId: t } });
+      await prisma.aiRepMessage.deleteMany({ where: { tenantId: t } }).catch(() => undefined);
       await prisma.aiRepMeeting.deleteMany({ where: { tenantId: t } });
       await prisma.aiRepAvailability.deleteMany({ where: { tenantId: t } });
       await prisma.aiRepEvent.deleteMany({ where: { tenantId: t } }).catch(() => undefined);

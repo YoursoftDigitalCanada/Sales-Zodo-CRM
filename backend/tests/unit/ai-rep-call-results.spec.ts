@@ -7,6 +7,7 @@ const leadUpdate = jest.fn();
 const salesCallCreate = jest.fn();
 const commLogCreate = jest.fn();
 const suppressionUpsert = jest.fn();
+const suppressionUpdateMany = jest.fn();
 const eventFindMany = jest.fn();
 const activityCreate = jest.fn();
 const getSettings = jest.fn();
@@ -23,7 +24,7 @@ jest.mock('../../src/config/database', () => ({
     lead: { findFirst: (...a: unknown[]) => leadFind(...a), updateMany: (...a: unknown[]) => leadUpdate(...a) },
     salesCall: { create: (...a: unknown[]) => salesCallCreate(...a) },
     communicationLog: { create: (...a: unknown[]) => commLogCreate(...a) },
-    aiRepSuppression: { upsert: (...a: unknown[]) => suppressionUpsert(...a) },
+    aiRepSuppression: { upsert: (...a: unknown[]) => suppressionUpsert(...a), updateMany: (...a: unknown[]) => suppressionUpdateMany(...a) },
     aiRepEvent: { findMany: (...a: unknown[]) => eventFindMany(...a) },
     leadActivity: { create: (...a: unknown[]) => activityCreate(...a) },
     tenantSettings: { findUnique: async () => ({ timezone: 'America/Toronto' }) },
@@ -83,7 +84,7 @@ function result(event: Record<string, unknown>) {
 }
 
 beforeEach(() => {
-  for (const fn of [callFindFirst, callUpdate, enrollmentFind, enrollmentUpdate, leadFind, leadUpdate, salesCallCreate, commLogCreate, suppressionUpsert,
+  for (const fn of [callFindFirst, callUpdate, enrollmentFind, enrollmentUpdate, leadFind, leadUpdate, salesCallCreate, commLogCreate, suppressionUpsert, suppressionUpdateMany,
     eventFindMany, activityCreate, getSettings, logEvent, notify, taskCreate, addDoNotCall, getVoiceClient]) fn.mockReset();
   stored = callRow();
   // The call row as the handler sees it: updateMany writes are merged so the second read has the event's fields.
@@ -105,6 +106,9 @@ beforeEach(() => {
   logEvent.mockResolvedValue({});
   notify.mockResolvedValue({});
   taskCreate.mockResolvedValue({ id: 'task1' });
+  // upsert returns the stored row; a row not yet told to the platform is sent right away (and stamped).
+  suppressionUpsert.mockImplementation(async (args: { create: Record<string, unknown> }) => ({ id: 's1', platformNotifiedAt: null, platformAttempts: 0, ...args.create }));
+  suppressionUpdateMany.mockResolvedValue({ count: 1 });
   addDoNotCall.mockResolvedValue(undefined);
   getVoiceClient.mockResolvedValue({ addDoNotCall: (...a: unknown[]) => addDoNotCall(...a) });
 });

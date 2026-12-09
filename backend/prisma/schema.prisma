@@ -7481,6 +7481,7 @@ model AiRepVoiceConnection {
   failureCount           Int       @default(0) // consecutive failed start attempts
   lastError              String?
   lastOkAt               DateTime?
+  lastHealthCheckAt      DateTime? // last automatic health check while calls were paused (at most one per 15 minutes)
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 }
@@ -7507,6 +7508,8 @@ model AiRepCall {
   transcript      Json?
   hasRecording    Boolean         @default(false)
   resultHandledAt DateTime? // the CRM has acted on the result
+  startUnconfirmed Boolean        @default(false) // the start request may have reached the platform: the next try replays this key
+  closedByTimeout  Boolean        @default(false) // closed as FAILED because no result came in 60 minutes: a real result that arrives later is still acted on
   salesCallId     String? // the SalesCall row written for the Calls page
   startedAt       DateTime        @default(now())
   endedAt         DateTime?
@@ -7538,11 +7541,13 @@ model AiRepSuppression {
 
 /// Platform webhook events already handled (de-duplication on the event id).
 model AiRepWebhookEvent {
-  id         String   @id // the platform's event id
+  id         String // the platform's event id (unique per tenant, not globally)
   tenantId   String
   receivedAt DateTime @default(now())
 
+  @@id([tenantId, id])
   @@index([tenantId, receivedAt], map: "ai_rep_webhook_event_tenant_idx")
+  @@index([receivedAt], map: "ai_rep_webhook_event_received_idx")
 }
 
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked

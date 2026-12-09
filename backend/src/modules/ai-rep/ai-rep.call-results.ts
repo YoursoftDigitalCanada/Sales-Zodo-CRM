@@ -7,6 +7,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { createOwnerTask, Enrollment, handOver, leadName, NamedLead, save, stopEnrollment } from './ai-rep.actions';
+import { CALL_OUTCOME_SOURCE, notifyPlatform } from './ai-rep.dnc';
 import { logEvent } from './ai-rep.events';
 import { addWorkingDays, callTimeZone, inWindow, localParts, nextWindowStart, resolveTimeZone, withLocalTime } from './ai-rep.guard';
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
@@ -144,8 +145,8 @@ async function writeCallRecords(call: Call, enrollment: Enrollment, lead: NamedL
   return sales.id;
 }
 
-async function suppressPhone(tenantId: string, number: string, reason: string, source: string): Promise<void> {
-  await prisma.aiRepSuppression.upsert({
+async function suppressPhone(tenantId: string, number: string, reason: string, source: string) {
+  return prisma.aiRepSuppression.upsert({
     where: { tenantId_channel_value: { tenantId, channel: 'PHONE', value: number } },
     create: { tenantId, channel: 'PHONE', value: number, reason, source },
     update: {},
@@ -153,7 +154,7 @@ async function suppressPhone(tenantId: string, number: string, reason: string, s
 }
 
 /** Counts a no-answer style attempt; retries on the next working day, or gives up on calls at the maximum. */
-async function countAttempt(enrollment: Enrollment, call: Call, settings: Settings, timeZone: string, now: Date, label: string) {
+export async function countAttempt(enrollment: Enrollment, call: Call, settings: Settings, timeZone: string, now: Date, label: string) {
   const attempts = enrollment.callAttempts + 1;
   if (attempts < settings.maxCallAttempts) {
     const at = retryAfterNoAnswer(call, settings, timeZone, now);
@@ -180,11 +181,16 @@ async function act(call: Call, enrollment: Enrollment, lead: ResultLead, setting
 
   // Opt-outs and a wrong number are remembered whatever the state of the plan.
   if (call.salesOutcome === 'DO_NOT_CALL') {
-    await suppressPhone(call.tenantId, call.toNumber, 'DO_NOT_CALL', 'ai-rep-call');
-    try {
-      await (await getVoiceClient(call.tenantId))?.addDoNotCall([call.toNumber], 'DO_NOT_CALL');
-    } catch (error) {
-      logger.warn('[AI Rep] could not tell the platform about a do-not-call', { callId: call.id, error: (error as Error).message });
+    const row = await suppressPhone(call.tenantId, call.toNumber, 'DO_NOT_CALL', CALL_OUTCOME_SOURCE);
+    // Told right away; if that fails the row stays pending (platformNotifiedAt null) and the worker retries it,
+    // exactly like the manual "Do not call". The platform adds the number itself on this outcome, so a repeat is harmless.
+    if (row.platformNotifiedAt === null && row.source === CALL_OUTCOME_SOURCE) {
+      try {
+        const client = await getVoiceClient(call.tenantId);
+        if (client) await notifyPlatform(client, [row]);
+      } catch (error) {
+        logger.warn('[AI Rep] could not tell the platform about a do-not-call', { callId: call.id, error: (error as Error).message });
+      }
     }
   }
   if (call.salesOutcome === 'WRONG_NUMBER') {
@@ -289,7 +295,13 @@ export interface ApplyResult {
  * Records a result on the call and, once it is final and complete, acts on it.
  * Safe to call again with the same or a later event: the action happens once.
  */
-export async function applyCallResult(tenantId: string, callId: string, event: VoiceResultEvent, now: Date = new Date()): Promise<ApplyResult> {
+export async function applyCallResult(
+  tenantId: string,
+  callId: string,
+  event: VoiceResultEvent,
+  now: Date = new Date(),
+  options: { timedOut?: boolean } = {},
+): Promise<ApplyResult> {
   const call = await prisma.aiRepCall.findFirst({ where: { id: callId, tenantId } });
   if (!call) return { acted: false, reason: 'unknown call' };
 
@@ -314,14 +326,31 @@ export async function applyCallResult(tenantId: string, callId: string, event: V
     },
   });
   if (!final) return { acted: false, reason: 'not final' };
-  if (call.resultHandledAt) return { acted: false, reason: 'already handled' };
 
   // Outcome only from call.summarized, or from a final status that is not COMPLETED.
   const summarized = event.type === 'call.summarized' || Boolean(outcome && event.summary);
   const waited = now.getTime() - call.startedAt.getTime() >= SUMMARY_WAIT_MINUTES * MINUTE;
-  if (event.status === 'COMPLETED' && !summarized && !waited) return { acted: false, reason: 'waiting for the summary' };
 
-  const claim = await prisma.aiRepCall.updateMany({ where: { id: call.id, tenantId, resultHandledAt: null }, data: { resultHandledAt: now } });
+  let late = false;
+  if (call.resultHandledAt) {
+    // A call the 60-minute timeout closed as FAILED can still get its real result later (the lead was reached after all).
+    // A real result that says something other than "failed" is acted on once; any other repeat changes nothing.
+    const realResult = !options.timedOut && call.closedByTimeout && !['FAILED', 'CANCELLED'].includes(String(event.status)) && (event.status !== 'COMPLETED' || summarized);
+    if (!realResult) return { acted: false, reason: 'already handled' };
+    const reopened = await prisma.aiRepCall.updateMany({
+      where: { id: call.id, tenantId, closedByTimeout: true, resultHandledAt: { not: null } },
+      data: { closedByTimeout: false, resultHandledAt: null },
+    });
+    if (reopened.count === 0) return { acted: false, reason: 'already handled' };
+    late = true;
+  } else if (event.status === 'COMPLETED' && !summarized && !waited) {
+    return { acted: false, reason: 'waiting for the summary' };
+  }
+
+  const claim = await prisma.aiRepCall.updateMany({
+    where: { id: call.id, tenantId, resultHandledAt: null },
+    data: { resultHandledAt: now, ...(options.timedOut ? { closedByTimeout: true } : {}) },
+  });
   if (claim.count === 0) return { acted: false, reason: 'already handled' };
 
   const fresh = (await prisma.aiRepCall.findFirst({ where: { id: call.id, tenantId } })) as Call;
@@ -358,13 +387,36 @@ export async function applyCallResult(tenantId: string, callId: string, event: V
     metadata: { callId: fresh.id, status: fresh.status, salesOutcome: fresh.salesOutcome, durationSeconds: fresh.durationSeconds, failureStreak },
   });
   await act(fresh, enrollment, lead, settings, now, failureStreak);
+  if (late) await dropPendingRetry(fresh, enrollment, now);
   return { acted: true };
+}
+
+/**
+ * After a late real result: the retry the timeout scheduled must not go ahead if the result decided
+ * something final (handover, stop). A call the retry already placed is cancelled on the platform.
+ */
+async function dropPendingRetry(call: Call, enrollment: Enrollment, now: Date): Promise<void> {
+  const current = await prisma.aiRepEnrollment.findFirst({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, select: { status: true } });
+  if (!current || current.status === 'ACTIVE' || current.status === 'PAUSED' || current.status === 'PENDING_APPROVAL') return;
+  await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId, status: current.status }, data: { nextActionAt: null } });
+  const others = await prisma.aiRepCall.findMany({
+    where: { tenantId: call.tenantId, enrollmentId: call.enrollmentId, resultHandledAt: null, id: { not: call.id }, platformCallId: { not: null } },
+    select: { platformCallId: true },
+  });
+  if (!others.length) return;
+  try {
+    const client = await getVoiceClient(call.tenantId);
+    for (const other of others) await client?.cancelCall(other.platformCallId as string).catch(() => undefined);
+  } catch (error) {
+    logger.warn('[AI Rep] could not cancel a retry call after a late result', { callId: call.id, at: now.toISOString(), error: (error as Error).message });
+  }
 }
 
 /** The result of a call that never reported: treated as a failed call (see "FAILED" in the result table). */
 export async function failCallByTimeout(tenantId: string, callId: string, now: Date = new Date()): Promise<ApplyResult> {
   const call = await prisma.aiRepCall.findFirst({ where: { id: callId, tenantId } });
-  return applyCallResult(tenantId, callId, { callId: call?.platformCallId ?? callId, status: 'FAILED' }, now);
+  // No platform call id when the start never got an answer: the id stays empty (never the row id).
+  return applyCallResult(tenantId, callId, { callId: call?.platformCallId ?? '', status: 'FAILED' }, now, { timedOut: true });
 }
 
 export { emailCount };

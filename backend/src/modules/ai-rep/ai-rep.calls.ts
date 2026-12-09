@@ -8,6 +8,7 @@ import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { mergeWhereWithAccess } from '../../common/access/data-access';
+import { notifyPlatform, retryPendingDoNotCall } from './ai-rep.dnc';
 import { logEvent } from './ai-rep.events';
 import { ServiceActor } from './ai-rep.service';
 import { leadCallNumber } from './voice/phone';
@@ -25,48 +26,10 @@ const MAX_LIST_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 25;
 /** How long "Do not call" waits for the platform before answering the user. */
 const PLATFORM_WAIT_MS = 3000;
-const RETRY_MAX_ATTEMPTS = 20;
-const RETRY_BATCH = 20;
 
 type VoiceClientT = NonNullable<Awaited<ReturnType<typeof getVoiceClient>>>;
 
-/** Tells the platform about these suppression rows (one request) and stamps them; counts a failed try. */
-async function notifyPlatform(client: VoiceClientT, rows: Array<{ id: string; value: string }>): Promise<boolean> {
-  const ids = rows.map((r) => r.id);
-  try {
-    await client.addDoNotCall(rows.map((r) => r.value), 'MANUAL');
-  } catch (error) {
-    logger.warn('[AI Rep] could not tell the platform about a do-not-call; the worker will retry', { error: (error as Error).message });
-    await prisma.aiRepSuppression.updateMany({ where: { id: { in: ids }, platformNotifiedAt: null }, data: { platformAttempts: { increment: 1 } } });
-    return false;
-  }
-  await prisma.aiRepSuppression.updateMany({ where: { id: { in: ids }, platformNotifiedAt: null }, data: { platformNotifiedAt: new Date() } });
-  return true;
-}
-
-/**
- * Called by the worker tick: sends MANUAL do-not-call numbers the platform has not been told about yet
- * (stored in the database, so a restart loses nothing). A few per tick; tenants without a working
- * connection are skipped (the rows wait, nothing is counted); a row is given up after RETRY_MAX_ATTEMPTS failures.
- * Returns how many numbers were delivered.
- */
-export async function retryPendingDoNotCall(): Promise<number> {
-  const pending = await prisma.aiRepSuppression.findMany({
-    where: { channel: 'PHONE', reason: 'MANUAL', platformNotifiedAt: null, platformAttempts: { lt: RETRY_MAX_ATTEMPTS } },
-    orderBy: { createdAt: 'asc' },
-    take: RETRY_BATCH,
-    select: { id: true, tenantId: true, value: true },
-  });
-  const byTenant = new Map<string, Array<{ id: string; value: string }>>();
-  for (const row of pending) byTenant.set(row.tenantId, [...(byTenant.get(row.tenantId) ?? []), row]);
-  let delivered = 0;
-  for (const [tenantId, rows] of byTenant) {
-    const client = await getVoiceClient(tenantId);
-    if (!client) continue;
-    if (await notifyPlatform(client, rows)) delivered += rows.length;
-  }
-  return delivered;
-}
+export { retryPendingDoNotCall };
 
 async function cancelOpenCalls(tenantId: string, leadId: string, client: VoiceClientT) {
   try {
@@ -191,7 +154,7 @@ export async function markDoNotCall(tenantId: string, leadId: string, actor: Ser
   // row (platformNotifiedAt still null) is sent by the worker on a later tick.
   const rows = await prisma.aiRepSuppression.findMany({
     where: { tenantId, channel: 'PHONE', value: { in: numbers } },
-    select: { id: true, value: true, platformNotifiedAt: true, reason: true },
+    select: { id: true, tenantId: true, value: true, platformNotifiedAt: true, reason: true },
   });
   let platformTold = rows.length > 0 && rows.every((r) => r.platformNotifiedAt !== null || r.reason !== 'MANUAL');
   const client = await getVoiceClient(tenantId);

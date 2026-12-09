@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS "AiRepVoiceConnection" (
     "failureCount" INTEGER NOT NULL DEFAULT 0,
     "lastError" TEXT,
     "lastOkAt" TIMESTAMP(3),
+    "lastHealthCheckAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -50,6 +51,8 @@ CREATE TABLE IF NOT EXISTS "AiRepCall" (
     "transcript" JSONB,
     "hasRecording" BOOLEAN NOT NULL DEFAULT false,
     "resultHandledAt" TIMESTAMP(3),
+    "startUnconfirmed" BOOLEAN NOT NULL DEFAULT false,
+    "closedByTimeout" BOOLEAN NOT NULL DEFAULT false,
     "salesCallId" TEXT,
     "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "endedAt" TIMESTAMP(3),
@@ -80,7 +83,7 @@ CREATE TABLE IF NOT EXISTS "AiRepWebhookEvent" (
     "tenantId" TEXT NOT NULL,
     "receivedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "AiRepWebhookEvent_pkey" PRIMARY KEY ("id")
+    CONSTRAINT "AiRepWebhookEvent_pkey" PRIMARY KEY ("tenantId","id")
 );
 
 -- CreateIndex
@@ -106,6 +109,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ai_rep_suppression_tenant_channel_value_key" 
 
 -- CreateIndex
 CREATE INDEX IF NOT EXISTS "ai_rep_webhook_event_tenant_idx" ON "AiRepWebhookEvent"("tenantId", "receivedAt");
+
+-- CreateIndex
+CREATE INDEX IF NOT EXISTS "ai_rep_webhook_event_received_idx" ON "AiRepWebhookEvent"("receivedAt");
 
 -- AddForeignKey
 DO $$

@@ -88,6 +88,12 @@ export async function connectionHealthy(tenantId: string): Promise<boolean> {
   return Boolean(row && row.enabled && row.apiKeyEncrypted && row.failureCount < VOICE_MAX_FAILURES);
 }
 
+/** Connected and enabled but paused after repeated failed starts: it may come back by itself (the worker tests it). */
+export async function connectionPaused(tenantId: string): Promise<boolean> {
+  const row = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { enabled: true, apiKeyEncrypted: true, failureCount: true } });
+  return Boolean(row && row.enabled && row.apiKeyEncrypted && row.failureCount >= VOICE_MAX_FAILURES);
+}
+
 export async function recordVoiceSuccess(tenantId: string): Promise<void> {
   await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId }, data: { failureCount: 0, lastError: null, lastOkAt: new Date() } });
 }

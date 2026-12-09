@@ -52,7 +52,8 @@ describe('AI Sales Rep calls schema (Phase 2 C1)', () => {
     expect(field('AiRepVoiceConnection', 'tenantId').isUnique).toBe(true);
     expect(field('AiRepCall', 'idempotencyKey').isUnique).toBe(true);
     expect(model('AiRepSuppression').uniqueIndexes[0].fields).toEqual(['tenantId', 'channel', 'value']);
-    expect(field('AiRepWebhookEvent', 'id').isId).toBe(true);
+    // De-duplicated per tenant: the platform's event id is unique within a tenant, not globally.
+    expect(model('AiRepWebhookEvent').primaryKey?.fields).toEqual(['tenantId', 'id']);
   });
 
   it('keeps secrets only in encrypted-named columns and never in the SQL', () => {

@@ -15,6 +15,27 @@ import { VoiceResultEvent } from './voice-client';
 export const SIGNATURE_HEADER = 'x-agent-signature';
 const MAX_CLOCK_SKEW_SECONDS = 5 * 60;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+export const WEBHOOK_EVENT_KEEP_DAYS = 30;
+const WEBHOOK_PURGE_BATCH = 200;
+
+/**
+ * Housekeeping for the worker: deletes de-duplication rows older than 30 days, one small batch per call.
+ * The platform stops retrying a webhook after 6 hours, so older ids can never come back. Each row is
+ * deleted by (tenantId, id). Returns how many rows were deleted.
+ */
+export async function purgeOldWebhookEvents(now: Date = new Date(), batch: number = WEBHOOK_PURGE_BATCH): Promise<number> {
+  const cutoff = new Date(now.getTime() - WEBHOOK_EVENT_KEEP_DAYS * 24 * 60 * 60_000);
+  const old = await prisma.aiRepWebhookEvent.findMany({ where: { receivedAt: { lt: cutoff } }, orderBy: { receivedAt: 'asc' }, take: batch, select: { tenantId: true, id: true } });
+  if (!old.length) return 0;
+  const byTenant = new Map<string, string[]>();
+  for (const row of old) byTenant.set(row.tenantId, [...(byTenant.get(row.tenantId) ?? []), row.id]);
+  let deleted = 0;
+  for (const [tenantId, ids] of byTenant) {
+    const result = await prisma.aiRepWebhookEvent.deleteMany({ where: { tenantId, id: { in: ids }, receivedAt: { lt: cutoff } } });
+    deleted += result.count;
+  }
+  return deleted;
+}
 
 export function signVoiceEvent(secret: string, timestamp: number, rawBody: string): string {
   return `t=${timestamp},v1=${crypto.createHmac('sha256', secret).update(`${timestamp}.${rawBody}`).digest('hex')}`;

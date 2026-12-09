@@ -46,7 +46,7 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
   if (provider === "META") {
     if (!meta || !meta.configured) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "off", reason: "Meta details are not saved yet." });
     else if (meta.status === "PROBLEM") lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: meta.lastError || "Meta did not accept the saved details." });
-    else if (meta.signatureProblem) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Meta is sending messages we cannot verify. Check the app secret you saved." });
+    else if (meta.signatureProblem) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: `Needs attention: no verified message has arrived from Meta ${meta.lastVerifiedWebhookAt ? `since ${new Date(meta.lastVerifiedWebhookAt).toLocaleDateString()}` : "yet"}. Check the app secret you saved.` });
     else if (meta.status !== "CONNECTED") lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Saved but not verified. Press Test connection." });
     else if (!settings?.whatsappEnabled) lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "attention", reason: "Connected but WhatsApp is switched off." });
     else lines.push({ id: "whatsapp", label: "WhatsApp (Meta)", state: "ready", reason: "WhatsApp is on." });
@@ -81,7 +81,7 @@ export function channelChecklist({ settings, twilio, meta, calling }: Inputs): C
 
 export function overallState(lines: ChannelLine[]): ChannelState {
   if (lines.some((l) => l.state === "attention")) return "attention";
-  if (!lines.some((l) => l.state === "ready")) return "off";
-  // Something works, but it is not Ready while the AI Sales Rep itself is off or not set up.
-  return lines.find((l) => l.id === "automation")?.state === "ready" ? "ready" : "attention";
+  // Nothing is wrong. It is Ready only when something works AND the AI Sales Rep is switched on; otherwise it is simply not set up.
+  const automationReady = lines.find((l) => l.id === "automation")?.state === "ready";
+  return automationReady && lines.some((l) => l.state === "ready") ? "ready" : "off";
 }

@@ -246,6 +246,7 @@ export interface WhatsAppTemplate {
   /** Which provider the template belongs to. Meta templates are synced, not typed in. */
   provider?: "TWILIO" | "META";
   providerStatus?: string | null;
+  createdAt?: string;
 }
 
 export interface WhatsAppTemplateInput {
@@ -335,6 +336,8 @@ export type MetaStatus =
       lastVerifiedAt: string | null;
       lastError: string | null;
       signatureProblem?: boolean;
+      lastVerifiedWebhookAt?: string | null;
+      whatsappSwitchedOff?: boolean;
     };
 
 export interface MetaConnectionInput {

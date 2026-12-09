@@ -77,6 +77,11 @@ export type VoiceErrorKind =
   | 'CALL_FINISHED'
   | 'CALL_NOT_FOUND'
   | 'RECORDING_NOT_AVAILABLE'
+  | 'CALL_UNCONFIRMED'
+  | 'CALL_UNCONFIRMED_PENDING'
+  | 'BAD_DESTINATION'
+  | 'TWILIO_ACCOUNT_PROBLEM'
+  | 'RATE_LIMITED'
   | 'HTTP'
   | 'NETWORK';
 
@@ -86,6 +91,8 @@ export class VoiceError extends Error {
     message: string,
     readonly status?: number,
     readonly code?: string,
+    /** Whitelisted facts of the platform's error body: only the id of the call it names. */
+    readonly details?: { callId?: string },
   ) {
     super(message);
     this.name = 'VoiceError';
@@ -112,13 +119,16 @@ function scrub(text: string, secret: string): string {
 }
 
 /** The platform's error body is {statusCode, code, message, ...}: the `code` decides the kind. */
-async function readErrorBody(res: Response, secret: string): Promise<{ code: string; message: string }> {
+async function readErrorBody(res: Response, secret: string): Promise<{ code: string; message: string; details?: { callId?: string } }> {
   try {
-    const body = (await res.json()) as { message?: unknown; error?: unknown; code?: unknown };
+    const body = (await res.json()) as { message?: unknown; error?: unknown; code?: unknown; details?: { callId?: unknown } };
+    const rawId = body.details && typeof body.details === 'object' ? body.details.callId : undefined;
+    const callId = typeof rawId === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(rawId) ? rawId : undefined;
     const text = body.message ?? body.error;
     return {
       code: typeof body.code === 'string' ? body.code.toUpperCase() : '',
       message: scrub(Array.isArray(text) ? text.join('; ') : typeof text === 'string' ? text : '', secret).slice(0, 200),
+      ...(callId ? { details: { callId } } : {}),
     };
   } catch {
     return { code: '', message: '' };
@@ -130,8 +140,8 @@ async function readErrorBody(res: Response, secret: string): Promise<{ code: str
  * another code (or none) is not a do-not-call or a calling-hours answer. Only 429 and 402, whose
  * meaning is the same whatever the body says, also map from the status. Anything else is `HTTP`.
  */
-function typedError(res: Response, body: { code: string; message: string }): VoiceError {
-  const { code, message } = body;
+function typedError(res: Response, body: { code: string; message: string; details?: { callId?: string } }): VoiceError {
+  const { code, message, details } = body;
   const st = res.status;
   const fixed: Record<string, [VoiceErrorKind, string]> = {
     DO_NOT_CALL: ['DO_NOT_CALL', 'The number is on the platform do-not-call list'],
@@ -144,9 +154,15 @@ function typedError(res: Response, body: { code: string; message: string }): Voi
     CALL_FINISHED: ['CALL_FINISHED', 'The call is already finished'],
     CALL_NOT_FOUND: ['CALL_NOT_FOUND', 'The platform does not know this call'],
     RECORDING_NOT_AVAILABLE: ['RECORDING_NOT_AVAILABLE', 'The recording is not available'],
+    CALL_UNCONFIRMED: ['CALL_UNCONFIRMED', 'The platform could not confirm the call start; the call may still be placed'],
+    CALL_UNCONFIRMED_PENDING: ['CALL_UNCONFIRMED_PENDING', 'An earlier call to this number is still being confirmed'],
+    TWILIO_ACCOUNT_PROBLEM: ['TWILIO_ACCOUNT_PROBLEM', 'The business Twilio account has a problem'],
+    RATE_LIMITED: ['RATE_LIMITED', 'The platform is rate limiting requests'],
   };
   const hit = fixed[code];
-  if (hit) return new VoiceError(hit[0], message || hit[1], st, code);
+  if (hit) return new VoiceError(hit[0], message || hit[1], st, code, details);
+  // The platform fails a call to a destination Twilio refuses (unverified trial number, geographic permission, blocked number) as a plain 400.
+  if (!code && st === 400 && /\b(destination|unverified|verified|trial|geographic|permission|blocked)\b/i.test(message)) return new VoiceError('BAD_DESTINATION', message, st, code);
   if (!code && st === 429) return new VoiceError('BUSY', message || fixed.BUSY[1], st, code);
   if (!code && st === 402) return new VoiceError('USAGE_LIMIT', message || fixed.USAGE_LIMIT[1], st, code);
   // The platform's own message is kept (it is short and never carries our key) so the log says why.

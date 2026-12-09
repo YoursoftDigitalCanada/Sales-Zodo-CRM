@@ -10,7 +10,7 @@ import type { AiRepSettings, CallingStatus, MessagingConnection, MetaStatus, Wha
 import { useAiRepAction } from "../components/useAiRep";
 import { FieldGroup } from "../components/FieldGroup";
 import { TemplateUse } from "../components/TemplateUse";
-import { isUnapprovedMeta, purposeText } from "../components/template-purpose";
+import { isUnapprovedMeta, purposeText, shadowedTemplates } from "../components/template-purpose";
 import { TestSend } from "../components/MessagingSettings";
 import { STATE_LABEL, STATE_TONE, type ChannelLine } from "./channels-status";
 
@@ -274,6 +274,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
   };
   const ready = provider === "META" ? m?.status === "CONNECTED" : Boolean(t?.whatsappFrom);
   const items = (templates.data?.items ?? []).filter((x) => (x.provider ?? "TWILIO") === (choice === "META" ? "META" : "TWILIO"));
+  const shadowed = shadowedTemplates(items);
 
   return (
     <Card d={200}>
@@ -346,6 +347,7 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
             </div>
           ) : null}
           {syncNote ? <TplAlert tone="green">{syncNote}</TplAlert> : null}
+          {shadowed.size > 0 ? <TplAlert tone="amber">Two templates are on for the same purpose and language. The newest is used first; the one marked "Not used" is never picked. Switch it off to tidy up.</TplAlert> : null}
           {templates.isLoading ? <TplLoading label="Loading templates…" /> : templates.isError ? <Retry error={templates.error} what="templates" onRetry={() => void templates.refetch()} /> : items.length === 0 ? (
             <p className="lp-muted">{choice === "META" ? "No templates yet. Connect, then press Sync templates." : "No templates yet. Without one, the plan sends SMS instead of WhatsApp."}</p>
           ) : (
@@ -353,8 +355,8 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
               {items.map((x) => (
                 <li key={x.id} className="wtp-item">
                   <div><strong>{x.name}</strong><small>{purposeText(x)} · {x.language}</small></div>
-                  <Chip tone={isUnapprovedMeta(x) ? "amber" : x.active ? "green" : "muted"}>{isUnapprovedMeta(x) ? (x.providerStatus ?? "").toLowerCase() : x.active ? "In use" : "Off"}</Chip>
-                  {x.provider === "META" ? <TemplateUse template={x} disabled={!admin} /> : null}
+                  <Chip tone={isUnapprovedMeta(x) || shadowed.has(x.id) ? "amber" : x.active ? "green" : "muted"}>{isUnapprovedMeta(x) ? (x.providerStatus ?? "").toLowerCase() : shadowed.has(x.id) ? "Not used" : x.active ? "In use" : "Off"}</Chip>
+                  {x.provider === "META" ? <TemplateUse template={x} all={items} disabled={!admin} /> : null}
                 </li>
               ))}
             </ul>
@@ -455,7 +457,13 @@ export function CallingCard({ admin, query, twilio, line }: { admin: boolean; qu
                   ) : null}
                   <Field label="Twilio phone number" hint={num && !numOk ? "Write it like +14165550123" : "The number the AI calls from"}><input value={num} onChange={(e) => setNum(e.target.value)} placeholder="+1…" autoComplete="off" disabled={!admin} aria-invalid={Boolean(num) && !numOk} /></Field>
                   <div className="ai-rep-plan-actions">
-                    <button type="button" className="btn accent sm" disabled={!admin || !numOk || !credsOk || connect.isPending} onClick={() => connect.mutate(undefined, { onSuccess: () => { setToken(""); setSid(""); } })}>{connect.isPending ? "Connecting…" : "Connect number"}</button>
+                    <button type="button" className="btn accent sm" disabled={!admin || !numOk || !credsOk || connect.isPending} onClick={() => connect.mutate(undefined, { onSuccess: (res) => {
+                      setToken(""); setSid("");
+                      const out = res as { previousCleanup?: string | null; previousNumber?: string | null } | undefined;
+                      setNotice(out?.previousCleanup === "failed"
+                        ? { tone: "amber", text: `The new number is connected, but the previous number${out.previousNumber ? ` ${out.previousNumber}` : ""} could not be put back: its webhooks may still point at the old address. Open the Twilio console, Phone Numbers, open that number and set its voice and messaging webhooks to what you used before.` }
+                        : null);
+                    } })}>{connect.isPending ? "Connecting…" : "Connect number"}</button>
                     {r?.hasOutboundNumber ? <button type="button" className="btn ghost sm" disabled={!admin || disconnect.isPending} onClick={() => void dropNumber()}>Disconnect number</button> : null}
                   </div>
                 </FieldGroup>

@@ -323,7 +323,7 @@ export async function applyCallResult(
   await prisma.aiRepCall.updateMany({
     where: { id: call.id, tenantId },
     data: {
-      ...(final ? { status: event.status, endedAt: call.endedAt ?? now } : {}),
+      ...(final ? { status: event.status, endedAt: call.endedAt ?? now, startUnconfirmed: false } : {}),
       ...(event.callId && !call.platformCallId ? { platformCallId: event.callId } : {}),
       ...(typeof event.durationSeconds === 'number' ? { durationSeconds: Math.max(0, Math.round(event.durationSeconds)) } : {}),
       ...(typeof event.summary === 'string' ? { summary: event.summary.slice(0, 8000) } : {}),

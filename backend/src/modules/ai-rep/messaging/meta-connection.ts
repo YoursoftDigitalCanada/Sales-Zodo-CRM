@@ -36,6 +36,16 @@ export function metaWebhookUrl(): string | null {
 
 const newVerifyToken = () => crypto.randomBytes(24).toString('base64url');
 
+const WEBHOOK_GRACE_MS = 2 * 60 * 60_000;
+async function noVerifiedWebhook(tenantId: string, lastVerified: Date | null): Promise<boolean> {
+  const latest = await prisma.aiRepMessage.findFirst({
+    where: { tenantId, direction: 'OUTBOUND', channel: 'WHATSAPP', provider: 'META', providerSid: { not: null }, createdAt: { lt: new Date(Date.now() - WEBHOOK_GRACE_MS) } },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  });
+  return Boolean(latest && (!lastVerified || lastVerified < latest.createdAt));
+}
+
 /** What the API may show: ids and the number, whether the secrets are set, never the secrets. */
 export async function getMetaStatus(tenantId: string) {
   const [row, messaging] = await Promise.all([
@@ -58,8 +68,10 @@ export async function getMetaStatus(tenantId: string) {
     status: row.status as 'NOT_VERIFIED' | 'CONNECTED' | 'PROBLEM',
     lastVerifiedAt: row.lastVerifiedAt,
     lastError: row.lastError ? cleanProviderText(row.lastError, 300) : null,
-    // Meta is sending webhooks that do not match the saved app secret (checked by signature, never trusted for anything else).
-    signatureProblem: Boolean(row.signatureRefusedAt && row.signatureRefusedAt.getTime() > Date.now() - 7 * 24 * 60 * 60_000),
+    lastVerifiedWebhookAt: row.lastVerifiedWebhookAt,
+    // Derived from facts only: messages were sent through Meta, a sensible time has passed, and no correctly signed webhook
+    // (a delivery status or an inbound message) has arrived since. Nothing an outsider sends can set or clear it.
+    signatureProblem: await noVerifiedWebhook(tenantId, row.lastVerifiedWebhookAt),
   };
 }
 
@@ -127,6 +139,7 @@ export async function saveMetaConnection(tenantId: string, input: MetaConnection
   if (tokenIn && !/^[\x21-\x7e]{20,1000}$/.test(tokenIn)) throw new BadRequestError('accessToken: paste the permanent access token as Meta shows it (no spaces)');
   if (secretIn && !/^[A-Za-z0-9]{16,100}$/.test(secretIn)) throw new BadRequestError('appSecret: the app secret is letters and digits, copied from your Meta app (Settings, Basic)');
 
+  let switchedOff = false;
   await withTenantLock(tenantId, 'meta', async () => {
     const existing = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId } });
     const wabaId = wabaIdIn ?? existing?.wabaId;
@@ -152,10 +165,17 @@ export async function saveMetaConnection(tenantId: string, input: MetaConnection
       status: 'CONNECTED',
       lastVerifiedAt: new Date(),
       lastError: null,
-      ...(secretIn ? { signatureRefusedAt: null } : {}),
     };
+    // A different phone number id is a different number: WhatsApp goes off until the owner has tested it and switched it on.
+    const numberChanged = Boolean(existing && existing.phoneNumberId !== phoneNumberId);
     try {
-      await prisma.aiRepMetaConnection.upsert({ where: { tenantId }, create: { tenantId, verifyToken: newVerifyToken(), ...data }, update: data });
+      await prisma.$transaction(async (tx) => {
+        await tx.aiRepMetaConnection.upsert({ where: { tenantId }, create: { tenantId, verifyToken: newVerifyToken(), ...data }, update: numberChanged ? { ...data, lastVerifiedWebhookAt: null } : data });
+        if (numberChanged) {
+          const off = await tx.aiRepSettings.updateMany({ where: { tenantId, whatsappEnabled: true }, data: { whatsappEnabled: false } });
+          switchedOff = off.count > 0;
+        }
+      });
     } catch (error) {
       if ((error as { code?: string })?.code === 'P2002') throw new ConflictError('This phone number id is already connected to another account.');
       throw error;
@@ -163,7 +183,7 @@ export async function saveMetaConnection(tenantId: string, input: MetaConnection
     // New credentials or a new number start with a clean health record.
     if (tokenIn || phoneIdIn) await prisma.aiRepMessagingConnection.updateMany({ where: { tenantId }, data: { whatsappFailureCount: 0, whatsappTransientCount: 0, whatsappTransientSince: null } });
   });
-  return getMetaStatus(tenantId);
+  return { ...(await getMetaStatus(tenantId)), whatsappSwitchedOff: switchedOff };
 }
 
 /** "Test connection": checks again with the saved values. A definite answer updates the status; an outage changes nothing. */

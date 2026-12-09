@@ -47,7 +47,8 @@ async function notifyResumed(tenantId: string, now: Date): Promise<void> {
 export async function recoverVoiceConnections(now: Date = new Date(), limit = BATCH): Promise<number> {
   const cutoff = new Date(now.getTime() - HEALTH_CHECK_EVERY_MS);
   const due = await prisma.aiRepVoiceConnection.findMany({
-    where: { enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
+    // A Twilio account problem is not an outage: only the owner fixing the account (and connecting the number again) ends it.
+    where: { enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, NOT: { lastError: { startsWith: 'Twilio account problem' } }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
     orderBy: { lastHealthCheckAt: { sort: 'asc', nulls: 'first' } },
     take: limit,
     select: { tenantId: true },
@@ -56,7 +57,7 @@ export async function recoverVoiceConnections(now: Date = new Date(), limit = BA
   for (const { tenantId } of due) {
     try {
       const claim = await prisma.aiRepVoiceConnection.updateMany({
-        where: { tenantId, enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
+        where: { tenantId, enabled: true, failureCount: { gte: VOICE_MAX_FAILURES }, NOT: { lastError: { startsWith: 'Twilio account problem' } }, OR: [{ lastHealthCheckAt: null }, { lastHealthCheckAt: { lte: cutoff } }] },
         data: { lastHealthCheckAt: now },
       });
       if (claim.count === 0) continue;

@@ -184,17 +184,26 @@ export async function updateTemplate(tenantId: string, id: string, input: Templa
     if (variables.length !== (existing.variableCount ?? variables.length)) throw new BadRequestError(`variables: this template has ${existing.variableCount} placeholder${existing.variableCount === 1 ? '' : 's'}, so it needs that many variables`);
   }
   try {
-    await prisma.aiRepWhatsAppTemplate.updateMany({
-      where: { id, tenantId },
-      data: {
-        ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.contentSid !== undefined ? { contentSid: input.contentSid } : {}),
-        ...(input.language !== undefined ? { language: input.language } : {}),
-        ...(input.variables !== undefined ? { variables: input.variables } : {}),
-        ...(input.preview !== undefined ? { preview: input.preview } : {}),
-        ...(input.active !== undefined ? { active: input.active } : {}),
-      },
+    // Only one template is on for a purpose and language: switching one on switches the other off, in the same transaction.
+    await prisma.$transaction(async (tx) => {
+      // Two switches at once for one business are taken one after the other, so exactly one stays on.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`ai-rep:templates:${tenantId}`}))`;
+      await tx.aiRepWhatsAppTemplate.updateMany({
+        where: { id, tenantId },
+        data: {
+          ...(input.purpose !== undefined ? { purpose: input.purpose } : {}),
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.contentSid !== undefined ? { contentSid: input.contentSid } : {}),
+          ...(input.language !== undefined ? { language: input.language } : {}),
+          ...(input.variables !== undefined ? { variables: input.variables } : {}),
+          ...(input.preview !== undefined ? { preview: input.preview } : {}),
+          ...(input.active !== undefined ? { active: input.active } : {}),
+        },
+      });
+      const now = await tx.aiRepWhatsAppTemplate.findFirst({ where: { id, tenantId } });
+      if (now?.active && (TEMPLATE_PURPOSES as readonly string[]).includes(now.purpose)) {
+        await tx.aiRepWhatsAppTemplate.updateMany({ where: { tenantId, provider: now.provider, purpose: now.purpose, language: now.language, active: true, NOT: { id } }, data: { active: false } });
+      }
     });
   } catch (error) {
     if ((error as { code?: string })?.code === 'P2002') throw new ConflictError('A template with this Content SID already exists.');

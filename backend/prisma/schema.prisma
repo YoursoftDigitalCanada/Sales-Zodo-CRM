@@ -7419,6 +7419,7 @@ model AiRepSettings {
   maxCallAttempts     Int      @default(3) // per lead
   maxCallsPerDay      Int      @default(50) // per tenant
   voiceAgentId        String? // the agent on the AI agent platform that makes the calls
+  callingProvisionedAt DateTime? // this CRM received keys from the AI calling platform for this business (so lost keys may be re-issued)
   callGreeting     String? // the business name the AI says when it greets, chosen when AI calling was turned on
   smsEnabled              Boolean @default(false) // Phase 3: SMS (off until the owner switches it on)
   whatsappEnabled         Boolean @default(false) // Phase 3: WhatsApp (off until the owner switches it on)
@@ -7635,7 +7636,8 @@ model AiRepMetaConnection {
   lastVerifiedAt       DateTime?
   lastError            String?
   signatureRefusedAt   DateTime? // the last time a webhook for this number was refused because its signature did not match the app secret
-  signatureRefusedCount Int      @default(0)
+  signatureRefusedCount Int      @default(0) // unused since fix round 2 (an unsigned request must not change any business's state)
+  lastVerifiedWebhookAt DateTime? // the last time a correctly signed webhook arrived for this number (written only after the signature verified)
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 

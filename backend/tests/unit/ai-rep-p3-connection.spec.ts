@@ -5,8 +5,8 @@ const findFirst = jest.fn();
 const updateMany = jest.fn();
 const deleteMany = jest.fn();
 const settingsUpdateMany = jest.fn();
-jest.mock('../../src/config/database', () => ({
-  prisma: {
+jest.mock('../../src/config/database', () => {
+  const models = {
     aiRepMessagingConnection: {
       findUnique: (...a: unknown[]) => findUnique(...a),
       findFirst: (...a: unknown[]) => findFirst(...a),
@@ -15,8 +15,10 @@ jest.mock('../../src/config/database', () => ({
       deleteMany: (...a: unknown[]) => deleteMany(...a),
     },
     aiRepSettings: { updateMany: (...a: unknown[]) => settingsUpdateMany(...a) },
-  },
-}));
+  };
+  // Saving a sender and switching its channel off is one transaction.
+  return { prisma: { ...models, $transaction: async (fn: (tx: unknown) => unknown) => fn(models) } };
+});
 
 import { decryptSecret } from '../../src/common/utils/secret-crypto';
 import {

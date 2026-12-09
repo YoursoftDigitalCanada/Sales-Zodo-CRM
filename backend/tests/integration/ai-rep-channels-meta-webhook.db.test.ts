@@ -369,30 +369,45 @@ d('Meta WhatsApp webhook', () => {
       expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(1);
     });
 
-    it('a webhook for a number that fails its signature is refused, never acted on, and flags the number (once per 10 minutes) until a good one arrives', async () => {
+    it('an unsigned or wrongly signed request changes nothing for any business (no flag, no counter, no timestamp)', async () => {
       const a = await seed();
-      const wrong = await post(payload(a, { messages: [textMessage(a, 'forged')] }), { secret: 'someOtherSecret0123456789abcdef' });
-      expect(wrong.status).toBe(403);
-      await post(payload(a, { messages: [textMessage(a, 'forged again')] }), { secret: 'someOtherSecret0123456789abcdef' });
-      expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(0);
-      const row = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: a.id } });
-      expect(row.signatureRefusedAt).not.toBeNull();
-      expect(row.signatureRefusedCount).toBe(1); // throttled
-      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: true });
-      expect((await post(payload(a, { messages: [textMessage(a, 'real')] }))).status).toBe(200);
-      await settle();
-      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false });
-      // a payload for an unknown number records nothing anywhere
-      expect((await post(payload(a, {}, { phone: '999000111222' }), { secret: 'x'.repeat(20) })).status).toBe(403);
+      const b = await seed();
+      for (const opts of [{ secret: 'someOtherSecret0123456789abcdef' }, { secret: null }]) {
+        const r = await post({ object: 'whatsapp_business_account', entry: [...payload(a, { messages: [textMessage(a, 'x')] }).entry, ...payload(b, { messages: [textMessage(b, 'x')] }).entry] }, opts as never);
+        expect(r.status).toBe(403);
+      }
+      for (const t of [a, b]) {
+        const row = await prisma.aiRepMetaConnection.findUnique({ where: { tenantId: t.id } });
+        expect(row).toMatchObject({ signatureRefusedAt: null, signatureRefusedCount: 0, lastVerifiedWebhookAt: null });
+        expect(await meta.getMetaStatus(t.id)).toMatchObject({ signatureProblem: false });
+        expect(await messagesOf(t, { direction: 'INBOUND' })).toHaveLength(0);
+      }
     });
 
-    it('saving a new app secret clears the flag', async () => {
+    it('the "no verified message has arrived" warning comes from facts only: sent through Meta, a sensible time passed, no correctly signed webhook since', async () => {
       const a = await seed();
-      await post(payload(a, { messages: [textMessage(a, 'forged')] }), { secret: 'someOtherSecret0123456789abcdef' });
-      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: true });
-      phones = [{ id: a.phone, display_phone_number: a.display }];
-      await meta.saveMetaConnection(a.id, { wabaId: a.waba, phoneNumberId: a.phone, appSecret: 'newSecretCCCC0123456789abcdef' });
-      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false });
+      const sent = (ageHours: number) => prisma.aiRepMessage.create({ data: { tenantId: a.id, leadId: a.lead.id, channel: 'WHATSAPP', direction: 'OUTBOUND', kind: 'PLAN', body: 'x', providerSid: wamid(), idempotencyKey: `k-${randomUUID()}`, status: 'SENT', provider: 'META', fromNumber: a.display, toNumber: a.leadPhone, createdAt: new Date(Date.now() - ageHours * 3600_000) } });
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false }); // nothing sent yet
+      await sent(1);
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: false }); // too recent to say
+      await sent(5);
+      expect(await meta.getMetaStatus(a.id)).toMatchObject({ signatureProblem: true, lastVerifiedWebhookAt: null });
+      expect((await post(payload(a, { messages: [textMessage(a, 'real')] }))).status).toBe(200);
+      await settle();
+      const status = await meta.getMetaStatus(a.id);
+      expect(status.signatureProblem).toBe(false);
+      expect(status.lastVerifiedWebhookAt).not.toBeNull();
+    });
+
+    it('a STOP signed correctly and sent to the old Meta number after a switch to Twilio is still honoured; other messages are not processed', async () => {
+      const a = await seed();
+      await prisma.aiRepMessagingConnection.update({ where: { tenantId: a.id }, data: { whatsappProvider: 'TWILIO' } });
+      await post(payload(a, { messages: [textMessage(a, 'tell me more')] }));
+      await post(payload(a, { messages: [textMessage(a, 'STOP')] }));
+      await settle();
+      expect(await prisma.aiRepSuppression.count({ where: { tenantId: a.id, channel: 'WHATSAPP', value: a.leadPhone } })).toBe(1);
+      expect(await messagesOf(a, { direction: 'INBOUND' })).toHaveLength(1);
+      expect(graphPosts).toHaveLength(0); // no confirmation is sent through the new provider's channel
     });
 
     it('a message in flight at a provider switch is reconciled against the provider that sent it', async () => {

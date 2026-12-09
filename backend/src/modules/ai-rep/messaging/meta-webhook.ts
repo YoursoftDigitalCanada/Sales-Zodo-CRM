@@ -13,6 +13,7 @@ import { decryptSecret } from '../../../common/utils/secret-crypto';
 import { stripControl } from '../ai-rep.text';
 import { toE164 } from '../voice/phone';
 import { applyStatusUpdate, InboundMessage, InboundResult, processInboundMessage } from './messaging-inbound';
+import { messageKeyword } from './messaging-keywords';
 import { verifyMetaSignature } from './meta-whatsapp';
 
 export const META_SIGNATURE_HEADER = 'x-hub-signature-256';
@@ -73,6 +74,8 @@ interface Tenant {
   wabaId: string;
   phoneNumberId: string;
   displayNumber: string | null;
+  /** The business uses Meta for WhatsApp right now. When it does not, only opt-outs and statuses of Meta-sent messages are honoured. */
+  active: boolean;
 }
 
 async function handleMessage(tenant: Tenant, metadata: Record<string, unknown>, raw: unknown, after: Array<() => Promise<void>>): Promise<void> {
@@ -83,9 +86,11 @@ async function handleMessage(tenant: Tenant, metadata: Record<string, unknown>, 
   const to = tenant.displayNumber || e164FromWaId(str(metadata.display_phone_number).replace(/\D/g, ''));
   const body = inboundText(m);
   if (!WAMID.test(sid) || !from || !to || body === null) return;
+  // After a switch to Twilio a STOP (or START) sent to the old Meta number is still honoured; nothing else is processed.
+  if (!tenant.active && !messageKeyword(body)) return;
   const msg: InboundMessage = { sid, channel: 'WHATSAPP', from, to, body };
   const result: InboundResult = await processInboundMessage(tenant.tenantId, msg);
-  if (result.after) after.push(result.after);
+  if (result.after && tenant.active) after.push(result.after);
 }
 
 async function handleStatus(tenant: Tenant, raw: unknown): Promise<void> {
@@ -96,8 +101,8 @@ async function handleStatus(tenant: Tenant, raw: unknown): Promise<void> {
   if (!WAMID.test(sid) || !['sent', 'delivered', 'read', 'failed'].includes(status)) return;
   const first = obj(arr(s.errors, 1)[0]);
   const errorCode = typeof first?.code === 'number' && Number.isInteger(first.code) ? first.code : undefined;
-  let message = await prisma.aiRepMessage.findFirst({ where: { tenantId: tenant.tenantId, providerSid: sid, direction: 'OUTBOUND' } });
-  if (!message) {
+  let message = await prisma.aiRepMessage.findFirst({ where: { tenantId: tenant.tenantId, providerSid: sid, direction: 'OUTBOUND', ...(tenant.active ? {} : { provider: 'META' }) } });
+  if (!message && tenant.active) {
     // A send whose answer was lost: the one attempt of this tenant to this recipient that has no id yet takes it (never when unsure).
     const to = e164FromWaId(s.recipient_id);
     if (!to) return;
@@ -108,6 +113,7 @@ async function handleStatus(tenant: Tenant, raw: unknown): Promise<void> {
     if (candidates.length !== 1) return;
     message = candidates[0];
   }
+  if (!message) return;
   await applyStatusUpdate(message, { sid, status, errorCode }, new Date(), 'META');
 }
 
@@ -143,32 +149,22 @@ export async function eventsHandler(req: Request, res: Response): Promise<void> 
   for (const c of connections) {
     const secret = decryptSecret(c.appSecretEncrypted);
     if (secret && verifyMetaSignature(secret, raw, header)) {
-      authentic.set(c.phoneNumberId, { tenantId: c.tenantId, wabaId: c.wabaId, phoneNumberId: c.phoneNumberId, displayNumber: c.displayNumber });
+      authentic.set(c.phoneNumberId, { tenantId: c.tenantId, wabaId: c.wabaId, phoneNumberId: c.phoneNumberId, displayNumber: c.displayNumber, active: false });
     }
   }
   if (authentic.size === 0) {
-    // Nothing in this payload is trusted. The only thing recorded is that a webhook for these numbers did not match their
-    // app secret, so the owner can be told. At most one write per number every 10 minutes.
-    const stale = new Date(Date.now() - 10 * 60_000);
-    const ids = connections.map((c) => c.id);
-    if (ids.length) {
-      await prisma.aiRepMetaConnection
-        .updateMany({ where: { id: { in: ids }, OR: [{ signatureRefusedAt: null }, { signatureRefusedAt: { lt: stale } }] }, data: { signatureRefusedAt: new Date(), signatureRefusedCount: { increment: 1 } } })
-        .catch(() => undefined);
-    }
+    // Nothing from an unverified payload changes any business's state: no note, no counter, one answer for every case.
     forbidden(res);
     return;
   }
-  // Only a business that uses Meta for WhatsApp takes events from Meta. (A connection in PROBLEM still does.)
+  // A verified signature is a fact: record that a correctly signed webhook arrived (at most once every 5 minutes per number).
+  const fresh = new Date(Date.now() - 5 * 60_000);
+  void prisma.aiRepMetaConnection
+    .updateMany({ where: { phoneNumberId: { in: [...authentic.keys()] }, OR: [{ lastVerifiedWebhookAt: null }, { lastVerifiedWebhookAt: { lt: fresh } }] }, data: { lastVerifiedWebhookAt: new Date() } })
+    .catch(() => undefined);
   const using = await prisma.aiRepMessagingConnection.findMany({ where: { tenantId: { in: [...authentic.values()].map((t) => t.tenantId) }, whatsappProvider: 'META' }, select: { tenantId: true } });
   const usingIds = new Set(using.map((u) => u.tenantId));
-  for (const [phoneId, t] of [...authentic]) if (!usingIds.has(t.tenantId)) authentic.delete(phoneId);
-  if (authentic.size === 0) {
-    res.status(200).type('text/plain').send('EVENT_RECEIVED'); // signed by the right secret but not used: ignored, no retry wanted
-    return;
-  }
-  // A good signature clears an old "cannot verify" note.
-  void prisma.aiRepMetaConnection.updateMany({ where: { phoneNumberId: { in: [...authentic.keys()] }, signatureRefusedAt: { not: null } }, data: { signatureRefusedAt: null } }).catch(() => undefined);
+  for (const t of authentic.values()) t.active = usingIds.has(t.tenantId);
 
   const after: Array<() => Promise<void>> = [];
   try {

@@ -68,6 +68,10 @@ const PLATFORM_SENTENCES: Record<string, string> = {
 
 /** The platform could not be reached, or answered something that is not an answer: nothing was changed. */
 /** A number exactly as the owner typed it: digits, spaces, dots, dashes, brackets and a leading plus. Anything else ("ext 5") is refused, never cleaned. */
+/** Free text that reaches the platform (and its prompt): control, bidi and zero-width characters out, spaces collapsed, bounded. */
+// eslint-disable-next-line no-control-regex
+const cleanName = (raw: unknown, max = 120): string => (typeof raw === 'string' ? raw : '').replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).trim();
+
 const strictPhone = (raw: string): string | null => (typeof raw === 'string' && /^\+?[\d\s().-]{7,25}$/.test(raw.trim()) ? toE164(raw) : null);
 
 export class PlatformDown extends Error {
@@ -295,7 +299,7 @@ async function businessProfile(tenantId: string): Promise<{ name: string; timezo
   ]);
   const integrations = (settings?.integrations && typeof settings.integrations === 'object' ? settings.integrations : {}) as Record<string, unknown>;
   const company = typeof integrations.companyName === 'string' ? integrations.companyName : '';
-  const name = (company.trim() || tenant?.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const name = cleanName(company.trim() || tenant?.name || '');
   if (!name) throw new BadRequestError('Set your company name in Settings, Company first.');
   return { name, timezone: settings?.timezone || 'UTC' };
 }
@@ -324,7 +328,7 @@ export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
   const webhookUrl = voiceWebhookUrl(tenantId);
   if (!webhookUrl) throw new BadRequestError('The public address of this CRM is not configured on the server, so the calling platform cannot report results back.', 'CALLING_NOT_AVAILABLE');
   const profile = await businessProfile(tenantId);
-  const chosen = (input.greetingName ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const chosen = cleanName(input.greetingName);
   // The greeting chosen at Turn on is kept, so Reconnect (a key change only) does not change what the assistant says.
   const greeting = chosen || (await storedGreeting(tenantId)) || profile.name;
 
@@ -351,6 +355,12 @@ export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
     // Recoverable: an earlier attempt may have been answered with keys that could not be saved here (the database failed
     // right after). With nothing stored, ask for new keys once, here, under the lock.
     if (!existing && !input.rotate && answer.body.apiKey == null && answer.body.webhookSecret == null && typeof answer.body.agentId === 'string') {
+      // Only when this CRM has a record that it was given keys for this business before (a marker written the moment keys
+      // arrived). Without it the business may belong to another deployment sharing this tenant id: never break it silently.
+      const marker = await prisma.aiRepSettings.findUnique({ where: { tenantId }, select: { callingProvisionedAt: true } });
+      if (!marker?.callingProvisionedAt) {
+        throw new BadRequestError('Your business is already set up on the AI calling platform, but this CRM has no record of setting it up. Press "Reconnect" to get new keys (this stops any other system that uses the old ones).', 'RECONNECT_NEEDED');
+      }
       answer = await put(true);
     }
     const b = answer.body;
@@ -361,6 +371,10 @@ export async function turnOnCalling(tenantId: string, input: TurnOnInput = {}) {
     if (apiKey === null && !existing) {
       // The business exists on the platform but this CRM holds no key (a repeat call returns none). Only Reconnect asks for new ones.
       throw new BadRequestError('Your business is already set up on the AI calling platform, but this CRM has no key for it. Click "Reconnect" to get a new one.', 'RECONNECT_NEEDED');
+    }
+    // The moment keys have arrived, remember it in its own write: if the save below fails, the next attempt may re-issue them.
+    if (apiKey && secret) {
+      await prisma.aiRepSettings.upsert({ where: { tenantId }, create: { tenantId, callingProvisionedAt: new Date() }, update: { callingProvisionedAt: new Date() } }).catch(() => undefined);
     }
     await prisma.$transaction(async (tx) => {
       if (apiKey && secret) {
@@ -404,6 +418,8 @@ export async function connectNumber(tenantId: string, input: ConnectNumberInput)
   const connection = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId }, select: { id: true } });
   if (!connection) throw new BadRequestError('Turn on AI calling first, then connect your number.', 'TENANT_NOT_FOUND');
   const secrets = [creds.authToken, creds.accountSid];
+  // The number being replaced (as last seen in the readiness), so a failed clean-up can name it.
+  const previousNumber = cache.get(tenantId)?.value?.outboundNumber ?? null;
   const answer = await withTenantLock(tenantId, 'calling', async () => {
     try {
       return await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}/twilio`, { accountSid: creds!.accountSid, authToken: creds!.authToken, phoneNumber: phone }, secrets);
@@ -412,12 +428,15 @@ export async function connectNumber(tenantId: string, input: ConnectNumberInput)
     }
   });
   clearReadinessCache(tenantId);
+  // The platform re-verified the account when it saved the number: a pause for an account problem ends here.
+  await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId, lastError: { startsWith: 'Twilio account problem' } }, data: { failureCount: 0, lastError: null } });
   const b = answer.body;
   return {
     connected: b.connected === true,
     outboundNumber: maskNumber(b.outboundNumber),
     twilioAccountSid: typeof b.twilioAccountSid === 'string' && /^AC\.\.\.[0-9A-Za-z]{4}$/.test(b.twilioAccountSid) ? b.twilioAccountSid : maskSid(creds.accountSid),
     previousCleanup: b.previousCleanup === 'restored' || b.previousCleanup === 'failed' ? b.previousCleanup : null,
+    previousNumber,
     readiness: b.readiness ? cleanReadiness(b.readiness) : null,
   };
 }

@@ -150,31 +150,34 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
     // New credentials or numbers start clean.
     ...(credentialsChanged ? { smsFailureCount: 0, whatsappFailureCount: 0, lastError: null } : {}),
   };
+  // Clearing a sender and switching its channel off is ONE change: never a cleared number with its channel still on.
+  const smsGone = !finalSms && !finalService;
+  const existingProvider = existing ? (await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { whatsappProvider: true } }))?.whatsappProvider : undefined;
+  const waGone = !finalWhatsapp && existingProvider !== 'META';
   try {
-    await prisma.aiRepMessagingConnection.upsert({
-      where: { tenantId },
-      create: {
-        tenantId,
-        accountSid: accountSid ?? null,
-        authTokenEncrypted: authToken ? encryptSecret(authToken) : null,
-        smsFrom: smsFrom ?? null,
-        whatsappFrom: whatsappFrom ?? null,
-        messagingServiceSid: service ?? null,
-      },
-      update: data,
+    await prisma.$transaction(async (tx) => {
+      await tx.aiRepMessagingConnection.upsert({
+        where: { tenantId },
+        create: {
+          tenantId,
+          accountSid: accountSid ?? null,
+          authTokenEncrypted: authToken ? encryptSecret(authToken) : null,
+          smsFrom: smsFrom ?? null,
+          whatsappFrom: whatsappFrom ?? null,
+          messagingServiceSid: service ?? null,
+        },
+        update: data,
+      });
+      if (smsGone || waGone) {
+        await tx.aiRepSettings.updateMany({
+          where: { tenantId, OR: [...(smsGone ? [{ smsEnabled: true }] : []), ...(waGone ? [{ whatsappEnabled: true }] : [])] },
+          data: { ...(smsGone ? { smsEnabled: false } : {}), ...(waGone ? { whatsappEnabled: false } : {}) },
+        });
+      }
     });
   } catch (error) {
     if ((error as { code?: string })?.code === 'P2002') throw new BadRequestError('That sender number is already used by another account.');
     throw error;
-  }
-  // A channel whose sender was cleared cannot be on: it is switched off here, not left to the owner to remember.
-  const smsGone = !finalSms && !finalService;
-  const waGone = !finalWhatsapp && (await prisma.aiRepMessagingConnection.findUnique({ where: { tenantId }, select: { whatsappProvider: true } }))?.whatsappProvider !== 'META';
-  if (smsGone || waGone) {
-    await prisma.aiRepSettings.updateMany({
-      where: { tenantId, OR: [...(smsGone ? [{ smsEnabled: true }] : []), ...(waGone ? [{ whatsappEnabled: true }] : [])] },
-      data: { ...(smsGone ? { smsEnabled: false } : {}), ...(waGone ? { whatsappEnabled: false } : {}) },
-    });
   }
   return getMessagingStatus(tenantId);
 }

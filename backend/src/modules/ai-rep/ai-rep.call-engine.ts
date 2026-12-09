@@ -5,6 +5,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
+import { notificationsService } from '../notifications/notifications.service';
 import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
 import { assertLease, LeaseLostError } from './ai-rep.lease';
 import { applyCallResult, countAttempt, failCallByTimeout, giveUpCallStep } from './ai-rep.call-results';
@@ -30,6 +31,9 @@ const ERROR_RETRY_MINUTES = 15;
 const CONNECTION_RETRY_MINUTES = 15;
 /** A start whose answer never came is replayed with the same key at most this many times in all, backing off, then given up. */
 const MAX_UNKNOWN_STARTS = 5;
+const PENDING_RECHECK_MINUTES = 5;
+const RATE_LIMIT_RETRY_MINUTES = 10;
+export const TWILIO_PROBLEM_MARK = 'Twilio account problem';
 const UNKNOWN_START_BACKOFF_MINUTES = [15, 15, 15, 60]; // wait after the 1st, 2nd, ... unanswered start of one key
 const unknownStartBackoff = (tries: number): number =>
   UNKNOWN_START_BACKOFF_MINUTES[Math.min(Math.max(tries, 1), UNKNOWN_START_BACKOFF_MINUTES.length) - 1];
@@ -372,7 +376,7 @@ export async function runCallStep(
 /** Did the platform give a definite answer to the start request? Anything else may have placed the call. */
 function definiteAnswer(error: unknown): boolean {
   if (!(error instanceof VoiceError)) return false;
-  if (error.kind === 'NETWORK') return false;
+  if (error.kind === 'NETWORK' || error.kind === 'CALL_UNCONFIRMED') return false;
   if (error.kind === 'HTTP') return error.status !== undefined && error.status >= 400 && error.status < 500;
   return true; // a coded refusal (DO_NOT_CALL, BUSY, USAGE_LIMIT, ...)
 }
@@ -395,6 +399,75 @@ async function failedStart(
   ctx: { settings: Settings; timeZone: string },
 ): Promise<CallStepResult> {
   const keep = { product: enrollment.product, productReason: enrollment.productReason, nextActionType: 'CALL' };
+  const vkind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
+
+  // 503 CALL_UNCONFIRMED: Twilio gave no readable answer, the call may be placed. It is recorded as started-but-unconfirmed
+  // with the platform's call id and waits for the platform's single final webhook. It is never an outage and never redialled.
+  if (vkind === 'CALL_UNCONFIRMED') {
+    const callId = (error as VoiceError).details?.callId;
+    if (callId) {
+      await prisma.aiRepCall.updateMany({
+        where: { id: callRowId, tenantId: enrollment.tenantId, resultHandledAt: null },
+        data: { platformCallId: callId, startUnconfirmed: true, unknownStarts: { increment: 1 } },
+      });
+      await save(enrollment, { ...keep, lastActionAt: now, nextActionAt: new Date(now.getTime() + POLL_AFTER_MINUTES * MINUTE) });
+      await logEvent(enrollment, 'CALL_STARTED', `AI Sales Rep is calling ${leadName(lead)}; the platform has not confirmed the start yet, the result will follow`, { channel: 'CALL', metadata: { callId: callRowId, unconfirmed: true } });
+      return { outcome: 'call_started', detail: callRowId };
+    }
+  }
+  await releaseCallSlot(enrollment.tenantId);
+
+  // 409 CALL_UNCONFIRMED_PENDING: an earlier start to this number is still settling. Nothing was dialled; look again soon,
+  // and this does not use up one of the lead's attempts or count against the connection.
+  if (vkind === 'CALL_UNCONFIRMED_PENDING') {
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + PENDING_RECHECK_MINUTES * MINUTE) });
+    return { outcome: 'retry_later', detail: 'call_unconfirmed_pending' };
+  }
+
+  // 429 RATE_LIMITED: back off; says nothing about the lead or the connection.
+  if (vkind === 'RATE_LIMITED') {
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'FAILED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + RATE_LIMIT_RETRY_MINUTES * MINUTE) });
+    return { outcome: 'retry_later', detail: 'rate_limited' };
+  }
+
+  // 400 about the destination: this lead's number cannot be called. Never pauses the tenant.
+  if (vkind === 'BAD_DESTINATION') {
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'CANCELLED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    await prisma.aiRepEnrollment.updateMany({ where: { id: enrollment.id, tenantId: enrollment.tenantId }, data: { phoneBad: true } });
+    enrollment.phoneBad = true;
+    await save(enrollment, { ...keep, nextActionAt: now });
+    await logEvent(enrollment, 'SKIPPED', `The calling platform cannot call ${leadName(lead)}'s number: ${(error as Error).message.slice(0, 200)}`, { channel: 'CALL' });
+    return { outcome: 'retry_later', detail: 'bad_destination' }; // next run: the guard skips the step
+  }
+
+  // 422 TWILIO_ACCOUNT_PROBLEM: the business's own Twilio account is the problem. Calling pauses for the tenant until the owner
+  // fixes it (the automatic health check does not undo this); no lead's attempt is used.
+  if (vkind === 'TWILIO_ACCOUNT_PROBLEM') {
+    await prisma.aiRepCall.updateMany({ where: { id: callRowId, tenantId: enrollment.tenantId }, data: { status: 'FAILED', endedAt: now, resultHandledAt: now, startUnconfirmed: false } });
+    const detail = `${TWILIO_PROBLEM_MARK}: ${(error as Error).message}`.replace(/\s+/g, ' ').slice(0, 300);
+    await prisma.aiRepVoiceConnection.updateMany({ where: { tenantId: enrollment.tenantId }, data: { failureCount: VOICE_MAX_FAILURES, lastError: detail } });
+    await save(enrollment, { ...keep, nextActionAt: new Date(now.getTime() + CONNECTION_RETRY_MINUTES * MINUTE) });
+    if (await claimOwnerNotice(enrollment.tenantId, 'paused', now)) {
+      try {
+        await notificationsService.create({
+          userId: enrollment.ownerUserId,
+          tenantId: enrollment.tenantId,
+          title: 'AI calls paused: Twilio account problem',
+          message: 'Your Twilio account has a problem (it may be suspended, closed or out of balance), so AI calling is paused. Fix it in the Twilio console, then open Settings, Channels & AI and connect the number again.',
+          type: 'WARNING',
+          actionUrl: '/settings/channels',
+          actionLabel: 'Open Channels & AI',
+          metadata: { source: 'ai-rep' },
+        });
+      } catch (e) {
+        logger.warn('[AI Rep] could not tell the owner about the Twilio account problem', { error: (e as Error).message });
+      }
+    }
+    return { outcome: 'retry_later', detail: 'twilio_account_problem' };
+  }
+
   const definite = definiteAnswer(error);
   // An unknown outcome keeps the key: the row is marked so the next try replays it (see runCallStep).
   const close = (status: string) =>
@@ -402,7 +475,6 @@ async function failedStart(
       where: { id: callRowId, tenantId: enrollment.tenantId },
       data: { status, endedAt: now, resultHandledAt: now, startUnconfirmed: !definite, ...(definite ? {} : { unknownStarts: { increment: 1 } }) },
     });
-  await releaseCallSlot(enrollment.tenantId);
   const kind = error instanceof VoiceError ? error.kind : 'UNKNOWN';
   const status = error instanceof VoiceError ? error.status : undefined;
   const rawMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -452,7 +524,7 @@ async function failedStart(
   // plain 500) as well as an outage (an outage shows as 502, 503, 504 or no answer at all). The platform's health route tells them apart: while it answers, the failure
   // belongs to this call (it is retried with the same key, then given up and counted as an attempt) and does not
   // count against the connection, so a run of bad lead numbers can never pause calls for the whole tenant.
-  let callOnly = false;
+  let callOnly = kind === 'CALL_UNCONFIRMED'; // the platform answered, and said the call may be placed: not an outage
   if (kind === 'HTTP' && status === 500) {
     try {
       const probe = await getVoiceClient(enrollment.tenantId);

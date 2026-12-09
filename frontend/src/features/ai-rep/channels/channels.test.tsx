@@ -267,6 +267,28 @@ describe("WhatsApp card", () => {
     await click(button("Switch on"));
     expect(api.updateTemplate).toHaveBeenCalledWith("x1", { purpose: "INTRO", active: true });
   });
+  it("round 2: switching a template on names the other one it switches off, and asks first; the list marks the unused one", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    const t = (o: Record<string, unknown>) => ({ provider: "META", providerStatus: "APPROVED", purpose: "FOLLOW_UP", contentSid: `meta:${o.id}:en`, language: "en", variables: [], preview: null, ...o });
+    api.templates.mockResolvedValue({ items: [
+      t({ id: "n", name: "newer", active: true, createdAt: "2026-12-09T00:00:00Z" }),
+      t({ id: "o", name: "older", active: true, createdAt: "2026-12-01T00:00:00Z" }),
+      t({ id: "z", name: "third", active: false, createdAt: "2026-11-01T00:00:00Z" }),
+    ] });
+    api.updateTemplate.mockResolvedValue({});
+    await mount();
+    expect(text()).toContain("Not used");
+    expect(text()).toMatch(/Two templates are on for the same purpose/);
+    const third = [...host.querySelectorAll("button")].filter((b) => b.textContent === "Switch on").pop() as HTMLElement;
+    await click(third);
+    expect(confirmDialog.mock.calls.at(-1)![0]).toMatch(/switches off "newer"/);
+    expect(api.updateTemplate).toHaveBeenCalledWith("z", { active: true });
+  });
+  it("round 2: the headline is Not set up when nothing needs attention and the AI is simply off", () => {
+    const lines = channelChecklist({ settings: settings({ enabled: false }), twilio: twilio({ smsFrom: null }) as never, meta: metaOff as never, calling: undefined });
+    expect(lines.some((l) => l.state === "attention")).toBe(false);
+    expect(overallState(lines)).toBe("off");
+  });
   it("fix 1: Sync templates shows how many were found and are usable; a clearing of the SMS number asks first and is saved", async () => {
     api.metaStatus.mockResolvedValue(metaOn());
     api.syncMetaTemplates.mockResolvedValue({ total: 7, approved: 5, created: 7, updated: 0, removed: 0 });
@@ -310,7 +332,7 @@ describe("WhatsApp card", () => {
   it("fix 1: Meta signature trouble shows in the checklist", async () => {
     api.metaStatus.mockResolvedValue(metaOn({ signatureProblem: true, provider: "META" }));
     await mount();
-    expect(host.querySelector('[data-testid="check-whatsapp"]')!.textContent).toMatch(/cannot verify/);
+    expect(host.querySelector('[data-testid="check-whatsapp"]')!.textContent).toMatch(/no verified message has arrived from Meta/);
   });
   it("Meta: a failed test shows the sentence", async () => {
     api.metaStatus.mockResolvedValue(metaOn({ status: "PROBLEM", lastError: "Meta did not accept the access token." }));

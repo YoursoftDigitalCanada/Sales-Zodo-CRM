@@ -1,5 +1,5 @@
 // The owner's own booking hours and public link.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardHead, Field, Toggle } from "@/components/planora/tpl/ui";
 import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { useToast } from "@/components/ui/use-toast";
@@ -15,8 +15,19 @@ export function AvailabilityForm({ d = 0 }: { d?: number }) {
   const stored = query.data?.availability;
   const [draft, setDraft] = useState<Availability | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
+  // The server's copy replaces the form, except when only the link changed while the person has unsaved edits: then the
+  // edits stay and just the link is updated.
+  const lastStored = useRef<Availability | null>(null);
   useEffect(() => {
-    if (stored) setDraft(stored);
+    if (!stored) return;
+    const previous = lastStored.current;
+    lastStored.current = stored;
+    setDraft((current) => {
+      if (!current || !previous) return stored;
+      const sameHours = JSON.stringify({ ...previous, link: "" }) === JSON.stringify({ ...stored, link: "" });
+      const edited = JSON.stringify({ ...current, link: "" }) !== JSON.stringify({ ...previous, link: "" });
+      return sameHours && edited ? { ...current, link: stored.link } : stored;
+    });
   }, [stored]);
 
   const save = useBookingAction((a: Availability) => {
@@ -76,6 +87,7 @@ export function AvailabilityForm({ d = 0 }: { d?: number }) {
             <a className="btn outline sm" href={draft.link} target="_blank" rel="noreferrer">Open it</a>
             {confirmNew ? (
               <>
+                <span className="ai-rep-note" role="note">The old link stops working straight away. Anyone who has it will see “not available”.</span>
                 <button type="button" className="btn accent sm" disabled={renew.isPending} onClick={() => renew.mutate(undefined, { onSettled: () => setConfirmNew(false) })}>{renew.isPending ? "Making…" : "Yes, make a new link"}</button>
                 <button type="button" className="btn outline sm" onClick={() => setConfirmNew(false)}>Keep this one</button>
               </>

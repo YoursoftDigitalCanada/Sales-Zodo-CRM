@@ -12,6 +12,7 @@ import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { processEnrollment } from './ai-rep.engine';
 import { registerLease } from './ai-rep.lease';
+import { warnIfOverlapRuleMissing } from './booking/overlap-rule';
 import { unansweredInboundCandidates } from './ai-rep.wakeups';
 
 const TICK_MS = 60 * 1000;
@@ -217,6 +218,7 @@ export async function runMaintenance(now: Date = new Date()): Promise<void> {
 export const aiRepWorker = {
     start() {
         if (timer || (process.env.AI_REP_WORKER || '').toLowerCase() === 'off') return;
+        void warnIfOverlapRuleMissing(); // one clear line when the database overlap rule could not be installed
         const tick = () => {
             void runMaintenance().catch((error) => logger.warn('[AI Rep worker] maintenance failed', { error: (error as Error).message }));
             void runMessageWakeups().catch((error) => logger.error('[AI Rep worker] message wake-ups failed', { error: (error as Error).message }));

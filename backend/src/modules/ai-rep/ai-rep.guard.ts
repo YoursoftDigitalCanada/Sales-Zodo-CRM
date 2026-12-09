@@ -30,6 +30,8 @@ export interface GuardSettings {
    * "not now". Default true: call it that way right before sending.
    */
   consumeTenantLimit?: boolean;
+  /** A notice about a meeting the guest asked for (not AI outreach): it neither uses nor waits for the tenant's daily AI allowance. */
+  skipTenantLimit?: boolean;
 }
 
 export interface GuardEnrollment {
@@ -349,6 +351,7 @@ export async function check(
   // the pre-check only reads it, so no model call is paid for an email that
   // could not be sent today.
   const tenantScope = `ai-rep:${enrollment.tenantId}`;
+  if (settings.skipTenantLimit) return { ok: true };
   if (settings.consumeTenantLimit === false) {
     const used = await readUsage('emails', tenantScope);
     if (used >= settings.maxPerTenantPerDay) {

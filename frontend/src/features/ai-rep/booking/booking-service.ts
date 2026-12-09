@@ -18,6 +18,8 @@ export type AvailabilityPatch = Partial<Omit<Availability, "link">>;
 export interface AvailabilityResponse {
   availability: Availability;
   bookingEnabled: boolean;
+  /** Whether anyone in the workspace has switched booking hours on (the AI can only book on hours that are on). */
+  workspaceHoursOn?: boolean;
   own: boolean;
   canManageTeam: boolean;
 }

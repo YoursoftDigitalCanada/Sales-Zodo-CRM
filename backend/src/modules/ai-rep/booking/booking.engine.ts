@@ -128,6 +128,9 @@ export async function bookingStep(ctx: StepContext): Promise<StepResult> {
   try {
     if (!ctx.settings.bookingEnabled) return NO;
     const { enrollment, lead, now } = ctx;
+    // Only an enrollment the AI is actively running offers or books: a person's pause (or a hand-over, a stop, a finished one) is respected,
+    // and the reply follows the existing hand-over.
+    if (enrollment.status !== 'ACTIVE') return NO;
     const availability = await bookingActive(enrollment.tenantId, enrollment.ownerUserId);
     if (!availability) return NO;
     const tz = validTimeZone(lead.timezone) ?? availability.timezone;

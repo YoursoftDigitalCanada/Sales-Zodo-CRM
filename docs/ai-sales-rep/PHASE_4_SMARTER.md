@@ -246,6 +246,14 @@ worth it.
 - **C:** the Results tab matches hand-counted numbers on test data.
 - **D:** each item built has a test and a visible effect in the reports.
 
+## Rollout notes
+
+- **btree_gist (double-booking rule in the database).** The booking migration no longer fails when the database role cannot install the `btree_gist` extension. It then skips the `ai_rep_meeting_no_overlap` constraint, marks the table comment "overlap rule MISSING", and the worker logs one warning at startup. Bookings are still protected by the per-owner lock. To get the database-level rule: install btree_gist as a superuser (`CREATE EXTENSION btree_gist;` in the database), then run `npm run booking:add-overlap-rule` in `backend` (safe to run again; exits with code 2 and the steps if the extension is still missing).
+
+## Booking fixes round 1
+
+Notice caps (per address 4 a day, per link 150 bookings a day, per address 12 bookings a day, in `AiRepNoticeCap`, address stored only as a hash), guest notices do not use the tenant AI allowance, only an ACTIVE enrollment offers or books, e-mail address normalised for the 3-open limit (inside the lock), a deleted lead's `ref` books unlinked, upcoming = booked and future only and past newest first (server side), invalid `startsAt` gives 400, recurring events older than 400 days still block, reminder wording follows the real gap (no 24 hour reminder for a meeting booked under 20 hours ahead), DST-gap working hours never give an early slot. Screens: old-link warning, regenerate keeps edits, Move/Cancel only for future booked meetings, auto-booking toggle disabled until booking hours are on (`workspaceHoursOn` from the availability API), arrow keys on the day picker.
+
 ## Risks
 
 | Risk | Mitigation |

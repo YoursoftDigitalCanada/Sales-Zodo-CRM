@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Card, CardHead } from "@/components/planora/tpl/ui";
 import { Icon } from "@/pages/workspace-tpl/parts";
 import { bookingApi, type Meeting } from "./booking-service";
-import { bookedByAi, browserZone, dateTimeLabel, validZone } from "./booking-format";
+import { bookedByAi, browserZone, dateTimeLabel, isUpcoming, validZone } from "./booking-format";
 
 /**
  * Dashboard card: the next booked meetings. Shows nothing until there is one (no empty card on every dashboard).
@@ -20,7 +20,7 @@ export function UpcomingMeetingsCard({ d = 0, allowed }: { d?: number; allowed: 
     Promise.all([bookingApi.meetings({ scope: "upcoming", limit: 5 }), bookingApi.availability().catch(() => null)])
       .then(([rows, a]) => {
         if (!live) return;
-        setMeetings(rows);
+        setMeetings(rows.filter((m) => isUpcoming(m)));
         const tz = validZone(a?.availability.timezone);
         if (tz) setZone(tz);
       })

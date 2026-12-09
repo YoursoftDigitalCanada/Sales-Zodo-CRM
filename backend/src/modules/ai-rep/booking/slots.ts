@@ -69,7 +69,13 @@ export function computeSlots(rules: AvailabilityRules, busy: BusyInterval[], now
     const month = d.getUTCMonth() + 1;
     const day = d.getUTCDate();
     if (!days.has(d.getUTCDay())) continue;
-    const dayStart = zonedInstant(year, month, day, Math.floor(startMin / 60), startMin % 60, zone).getTime();
+    let dayStart = zonedInstant(year, month, day, Math.floor(startMin / 60), startMin % 60, zone).getTime();
+    // Working hours that start inside the hour the clocks skip (02:30 on the spring change): the first real time after the gap, never before the configured start.
+    for (let i = 0; i < 8; i++) {
+      const w = localParts(new Date(dayStart), zone);
+      if (w.day === day && w.month === month && w.hour * 60 + w.minute >= startMin) break;
+      dayStart += 15 * MINUTE;
+    }
     const dayEnd = zonedInstant(year, month, day, Math.floor(endMin / 60), endMin % 60, zone).getTime();
     if (dayStart > upper.getTime() + DAY) break;
     if (dayEnd <= dayStart) continue;

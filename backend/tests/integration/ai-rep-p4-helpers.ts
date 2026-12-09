@@ -31,6 +31,7 @@ export async function cleanOwners(prisma: any, owners: SeededOwner[]): Promise<v
     const t = o.tenantId;
     await prisma.aiRepMessage.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepMeeting.deleteMany({ where: { tenantId: t } });
+    await prisma.aiRepNoticeCap.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepAvailability.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepEvent.deleteMany({ where: { tenantId: t } });
     await prisma.aiRepCall.deleteMany({ where: { tenantId: t } });

@@ -386,7 +386,7 @@ d('AI Sales Rep results (P4 C1)', () => {
       expect(r.channels.calls.placed).toBe(N / 8);
       expect(sizes.length).toBeLessThanOrEqual(12); // a handful of raw queries
       expect(Math.max(...sizes)).toBeLessThanOrEqual(12); // bind values only for the tenant, the dates and the zone: no ids
-      expect(ms).toBeLessThan(8000);
+      expect(ms).toBeLessThan(15_000); // about 0.6 s on a quiet machine; the query count above is the real guard
     });
   });
 });

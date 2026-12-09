@@ -32,6 +32,18 @@ type EventRow = {
   recurrenceEndDate: Date | null;
 };
 
+/** The number of repeats to skip: the last one that starts at least two days before the window (so one that runs into it is not missed). */
+function firstRepeat(recurrence: string, start: Date, from: Date, base: { year: number; month: number }): number {
+  const gapDays = Math.floor((from.getTime() - start.getTime()) / DAY) - 2;
+  if (gapDays <= 0) return 0;
+  if (recurrence === 'DAILY') return gapDays;
+  if (recurrence === 'WEEKLY') return Math.floor(gapDays / 7);
+  if (recurrence === 'MONTHLY') return Math.max(0, Math.floor(gapDays / 31) - 1);
+  if (recurrence === 'YEARLY') return Math.max(0, Math.floor(gapDays / 366) - 1);
+  void base;
+  return 0;
+}
+
 /** The occurrences of one stored event that touch [from, to]. A repeating event is spread by its simple repeat (daily, weekly, monthly, yearly) at the same wall-clock time. */
 export function occurrences(event: EventRow, from: Date, to: Date): BusyInterval[] {
   if (event.isAllDay && !ALL_DAY_BLOCKING.has(event.eventType)) return [];
@@ -45,7 +57,9 @@ export function occurrences(event: EventRow, from: Date, to: Date): BusyInterval
   const base = localParts(event.startTime, zone);
   const until = event.recurrenceEndDate ? event.recurrenceEndDate.getTime() : Infinity;
   const out: BusyInterval[] = [];
-  for (let k = 0; k < MAX_OCCURRENCES; k++) {
+  // A repeating event may be years old: jump to the first repeat that can reach the window instead of counting from the start.
+  const firstK = firstRepeat(event.recurrence, event.startTime, from, base);
+  for (let k = firstK; k < firstK + MAX_OCCURRENCES; k++) {
     let y = base.year;
     let m = base.month;
     let d = base.day;

@@ -14,6 +14,7 @@ import { bookingUrl, getAvailability, manageUrl } from './availability';
 import { setMeetingHooks } from './booking.hooks';
 import { MeetingRow, ownerName } from './booking.service';
 import { Sent, sendToGuest } from './send';
+import { addressKey, giveBackNotice, MAX_NOTICES_PER_ADDRESS_PER_DAY, takeNotice } from './limits';
 import { cancellationText, confirmationText, reminderText, TextChannel, TextContext, TextOut } from './texts';
 
 const MINUTE = 60_000;
@@ -21,46 +22,68 @@ const HOUR = 60 * MINUTE;
 export type NoticeKind = 'CONFIRMATION' | 'MOVED' | 'CANCELLED' | 'REMINDER_24' | 'REMINDER_1';
 /** A reminder is not worth sending once the meeting is this close (or past), and a 24 h one not once the 1 h one is due. */
 const REMINDER_24_MIN_LEAD_MS = 2 * HOUR;
+/** No 24 hour reminder for a meeting that was booked less than this far ahead. */
+const REMINDER_24_MIN_BOOKED_AHEAD_MS = 20 * HOUR;
 const SWEEP_BATCH = 100;
 
 const channelOf = (m: MeetingRow): TextChannel => (m.channel === 'SMS' || m.channel === 'WHATSAPP' ? m.channel : 'EMAIL');
 
 export async function sendNotice(meeting: MeetingRow, kind: NoticeKind, now: Date = new Date()): Promise<Sent> {
-  const settings = await getSettings(meeting.tenantId);
+  // Everything the message needs is read at once (the confirmation is sent right after the guest's request).
+  const leadSelect = { id: true, firstName: true, lastName: true, email: true, phone: true, mobileNo: true, country: true, timezone: true, doNotContact: true, smsConsent: true, whatsappConsent: true } as const;
+  const [settings, lead, availability, tenant, host] = await Promise.all([
+    getSettings(meeting.tenantId),
+    meeting.leadId ? prisma.lead.findFirst({ where: { id: meeting.leadId, tenantId: meeting.tenantId }, select: leadSelect }) : Promise.resolve(null),
+    getAvailability(meeting.tenantId, meeting.ownerUserId),
+    prisma.tenant.findUnique({ where: { id: meeting.tenantId }, select: { name: true } }),
+    ownerName(meeting.tenantId, meeting.ownerUserId),
+  ]);
   const email = guardSettings(settings);
   const guards = {
     // The guest asked for the meeting, so the notices about it do not need the AI rep switched on; a pause-all still
     // holds the reminders (a confirmation or cancellation answers the guest's own action).
-    email: { ...email, enabled: true, paused: kind.startsWith('REMINDER') ? settings.paused : false },
+    // A notice about a meeting the guest asked for is not AI outreach: it does not use the tenant's daily AI allowance (its own caps are below).
+    email: { ...email, enabled: true, paused: kind.startsWith('REMINDER') ? settings.paused : false, skipTenantLimit: true },
     message: messageGuardSettings(settings),
   };
-  const lead = meeting.leadId
-    ? await prisma.lead.findFirst({
-        where: { id: meeting.leadId, tenantId: meeting.tenantId },
-        select: { id: true, firstName: true, lastName: true, email: true, phone: true, mobileNo: true, country: true, timezone: true, doNotContact: true, smsConsent: true, whatsappConsent: true },
-      })
-    : null;
-  const availability = await getAvailability(meeting.tenantId, meeting.ownerUserId);
-  const tenant = await prisma.tenant.findUnique({ where: { id: meeting.tenantId }, select: { name: true } });
   const timeZone = validTimeZone(meeting.guestTimezone) ?? validTimeZone(lead?.timezone) ?? availability.timezone;
-  const ctx: TextContext = { guestName: meeting.guestName, host: await ownerName(meeting.tenantId, meeting.ownerUserId), business: tenant?.name || '', title: availability.meetingTitle, timeZone };
+  const ctx: TextContext = { guestName: meeting.guestName, host, business: tenant?.name || '', title: availability.meetingTitle, timeZone };
   const manage = manageUrl(meeting.manageToken);
   const build = (channel: TextChannel): TextOut => {
     switch (kind) {
       case 'CONFIRMATION': return confirmationText(ctx, meeting.startsAt, manage, channel);
       case 'MOVED': return confirmationText(ctx, meeting.startsAt, manage, channel, true);
       case 'CANCELLED': return cancellationText(ctx, meeting.startsAt, availability.enabled ? bookingUrl(availability.bookingToken) : null, channel);
-      case 'REMINDER_24': return reminderText(ctx, meeting.startsAt, manage, channel, 24);
-      default: return reminderText(ctx, meeting.startsAt, manage, channel, 1);
+      case 'REMINDER_24': return reminderText(ctx, meeting.startsAt, manage, channel, 24, now);
+      default: return reminderText(ctx, meeting.startsAt, manage, channel, 1, now);
     }
   };
   const key = `meeting:${meeting.id}:${kind}:${meeting.startsAt.getTime()}`;
   const base = { tenantId: meeting.tenantId, ownerUserId: meeting.ownerUserId, ownerEmployeeId: meeting.ownerEmployeeId, lead, guestEmail: meeting.guestEmail, guestTimezone: timeZone, guards, now };
   const channel = channelOf(meeting);
-  let sent = await sendToGuest({ ...base, channel, text: build(channel), idempotencyKey: key });
+  /** Email goes out under a daily cap per recipient address: nobody can be sent a stream of messages about meetings. */
+  const deliver = async (via: TextChannel, idempotencyKey: string): Promise<Sent> => {
+    if (via !== 'EMAIL') return sendToGuest({ ...base, channel: via, text: build(via), idempotencyKey });
+    const to = (lead?.email || meeting.guestEmail || '').trim();
+    // The place is taken first (atomic, so concurrent sends cannot both pass) and given back when nothing went out.
+    const key = to ? addressKey(to) : null;
+    if (key && !(await takeNotice(meeting.tenantId, 'ADDRESS', key, MAX_NOTICES_PER_ADDRESS_PER_DAY, now))) {
+      return { status: 'blocked', reason: 'Too many messages to this address today' };
+    }
+    let result: Sent;
+    try {
+      result = await sendToGuest({ ...base, channel: via, text: build(via), idempotencyKey });
+    } catch (error) {
+      if (key) await giveBackNotice(meeting.tenantId, 'ADDRESS', key, now).catch(() => undefined);
+      throw error;
+    }
+    if (result.status !== 'sent' && key) await giveBackNotice(meeting.tenantId, 'ADDRESS', key, now).catch(() => undefined);
+    return result;
+  };
+  let sent = await deliver(channel, key);
   // The lead's phone channel is closed to us (no consent, opted out, limit): the guest's email still gets the notice.
   if (channel !== 'EMAIL' && (sent.status === 'blocked' || sent.status === 'failed') && (lead?.email || meeting.guestEmail)) {
-    sent = await sendToGuest({ ...base, channel: 'EMAIL', text: build('EMAIL'), idempotencyKey: `${key}:email` });
+    sent = await deliver('EMAIL', `${key}:email`);
   }
   if (sent.status === 'sent') {
     if (kind === 'CONFIRMATION' || kind === 'MOVED') await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, tenantId: meeting.tenantId }, data: { confirmedAt: now } });
@@ -113,7 +136,12 @@ export async function sweepMeetings(now: Date = new Date(), scope: { tenantId?: 
       const due: Array<{ field: 'reminder24SentAt' | 'reminder1SentAt'; kind: NoticeKind }> = [];
       const settled = now.getTime() - meeting.createdAt.getTime() > 30 * MINUTE; // no reminder for a meeting just made
       if (!settled) { /* none yet */ } else if (untilStart <= HOUR && untilStart > 0) due.push({ field: 'reminder1SentAt', kind: 'REMINDER_1' });
-      else if (untilStart <= 24 * HOUR && untilStart > REMINDER_24_MIN_LEAD_MS) due.push({ field: 'reminder24SentAt', kind: 'REMINDER_24' });
+      else if (untilStart <= 24 * HOUR && untilStart > REMINDER_24_MIN_LEAD_MS) {
+        // A meeting made less than about 20 hours ahead gets no "24 hour" reminder (the guest was told moments ago); the 1 hour one still goes.
+        const bookedAhead = meeting.startsAt.getTime() - meeting.createdAt.getTime();
+        if (meeting.rescheduledCount > 0 || bookedAhead >= REMINDER_24_MIN_BOOKED_AHEAD_MS) due.push({ field: 'reminder24SentAt', kind: 'REMINDER_24' });
+        else if (!meeting.reminder24SentAt) await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, status: 'BOOKED', reminder24SentAt: null }, data: { reminder24SentAt: now } });
+      }
       for (const { field, kind } of due) {
         if (meeting[field]) continue;
         const claim = await prisma.aiRepMeeting.updateMany({ where: { id: meeting.id, status: 'BOOKED', [field]: null }, data: { [field]: now } });

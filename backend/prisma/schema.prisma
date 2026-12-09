@@ -7760,6 +7760,19 @@ model AiRepMeeting {
   @@index([tenantId, enrollmentId], map: "ai_rep_meeting_enrollment_idx")
 }
 
+/// Phase 4: daily counters that keep meeting messages from being used as a relay: one row per recipient address (a hash)
+/// and one per booking link per day. Taken atomically with INSERT ... ON CONFLICT ... WHERE count < cap.
+model AiRepNoticeCap {
+  tenantId  String
+  scope     String // ADDRESS | LINK
+  key       String // a hash of the normalised address, or the availability id
+  day       String // UTC date, YYYY-MM-DD
+  count     Int      @default(0)
+  updatedAt DateTime @default(now())
+
+  @@id([tenantId, scope, key, day])
+}
+
 /// Addresses that must not get outreach email (unsubscribed, bounced, asked
 /// to stop, or added by a user). Checked before every AI-sent email (CASL).
 model EmailSuppression {

@@ -69,13 +69,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ai_rep_meeting_manage_token_key" ON "AiRepMee
 -- The double-booking guarantee. Prisma does not model exclusion constraints, so this lives only in the migration (it is
 -- ignored by the schema comparison). Times are stored in UTC, so a plain timestamp range is exact. btree_gist lets a
 -- text column take part in the constraint (a trusted extension on PostgreSQL 13 and later).
-CREATE EXTENSION IF NOT EXISTS btree_gist;
+-- The extension may be missing for a role that cannot install it. Then the migration still succeeds without the rule: the
+-- advisory lock and the re-check inside it still prevent double booking, the state is written on the table as a comment, and
+-- the application logs one warning at startup. Install btree_gist as a superuser, then run `npm run booking:add-overlap-rule`.
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_rep_meeting_no_overlap') THEN
-        ALTER TABLE "AiRepMeeting"
-            ADD CONSTRAINT "ai_rep_meeting_no_overlap"
-            EXCLUDE USING gist ("tenantId" WITH =, "ownerUserId" WITH =, tsrange("startsAt", "endsAt") WITH &&)
-            WHERE ("status" = 'BOOKED');
+    BEGIN
+        CREATE EXTENSION IF NOT EXISTS btree_gist;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE WARNING 'ai-rep booking: btree_gist could not be installed (%). The database overlap rule is NOT installed.', SQLERRM;
+    END;
+    IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_rep_meeting_no_overlap') THEN
+            ALTER TABLE "AiRepMeeting"
+                ADD CONSTRAINT "ai_rep_meeting_no_overlap"
+                EXCLUDE USING gist ("tenantId" WITH =, "ownerUserId" WITH =, tsrange("startsAt", "endsAt") WITH &&)
+                WHERE ("status" = 'BOOKED');
+        END IF;
+        COMMENT ON TABLE "AiRepMeeting" IS 'ai-rep booking: overlap rule installed';
+    ELSE
+        COMMENT ON TABLE "AiRepMeeting" IS 'ai-rep booking: overlap rule MISSING (btree_gist not installed); run npm run booking:add-overlap-rule';
     END IF;
 END $$;
+
+-- Daily counters that cap the messages sent about meetings (per recipient address and per booking link).
+CREATE TABLE IF NOT EXISTS "AiRepNoticeCap" (
+    "tenantId" TEXT NOT NULL,
+    "scope" TEXT NOT NULL,
+    "key" TEXT NOT NULL,
+    "day" TEXT NOT NULL,
+    "count" INTEGER NOT NULL DEFAULT 0,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AiRepNoticeCap_pkey" PRIMARY KEY ("tenantId", "scope", "key", "day")
+);

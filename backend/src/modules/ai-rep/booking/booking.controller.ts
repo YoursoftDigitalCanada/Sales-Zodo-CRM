@@ -14,6 +14,7 @@ import { cancelMeeting, listMeetings, MeetingRow, ownerName, rescheduleMeeting }
 import './notices'; // registers the confirmation hooks
 import { onMeetingCancelled, onMeetingMoved } from './booking.hooks';
 import { getFreeSlots } from './slots.service';
+import { parseStartsAt, START_TIME_MESSAGE } from './start-time';
 
 const idSchema = z.string().uuid();
 const userQuery = z.object({ userId: z.string().uuid().optional() }).strict();
@@ -24,7 +25,7 @@ const listQuery = z
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })
   .strict();
-const moveBody = z.object({ startsAt: z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), { message: 'must be a date and time' }) }).strict();
+const moveBody = z.object({ startsAt: z.string().max(40).refine((v) => parseStartsAt(v) !== null, { message: START_TIME_MESSAGE }) }).strict();
 
 function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.infer<T> {
   const result = schema.safeParse(input ?? {});
@@ -118,8 +119,9 @@ async function accessibleMeeting(req: Request, id: string): Promise<MeetingRow> 
 export const bookingController = {
   getAvailability: wrap(async (req, res) => {
     const t = await targetUser(req);
-    const [row, settings] = await Promise.all([getAvailability(t.tenantId, t.userId), getSettings(t.tenantId)]);
-    ok(res, { availability: availabilityJson(row), bookingEnabled: settings.bookingEnabled, own: t.own, canManageTeam: ctx(req).admin });
+    const [row, settings, hoursOn] = await Promise.all([getAvailability(t.tenantId, t.userId), getSettings(t.tenantId), prisma.aiRepAvailability.count({ where: { tenantId: t.tenantId, enabled: true } })]);
+    // workspaceHoursOn: someone in the workspace has booking hours switched on (the AI rep can only book on hours that are on).
+    ok(res, { availability: availabilityJson(row), bookingEnabled: settings.bookingEnabled, workspaceHoursOn: hoursOn > 0, own: t.own, canManageTeam: ctx(req).admin });
   }),
 
   updateAvailability: wrap(async (req, res) => {
@@ -143,28 +145,35 @@ export const bookingController = {
       const lead = await prisma.lead.findFirst({ where: mergeWhereWithAccess({ id: q.leadId, tenantId: c.tenantId }, c.leadWhere as Record<string, unknown> | undefined), select: { id: true } });
       if (!lead) throw new NotFoundError('Lead not found');
     }
+    // upcoming: booked and still to come, soonest first (a cancelled meeting is never "upcoming"); past: newest first, so the limit never hides the latest.
+    const range = scope === 'upcoming' ? { after: now, status: 'BOOKED' as const } : scope === 'past' ? { to: now, order: 'desc' as const } : {};
+    const desc = scope === 'past';
     let rows: MeetingRow[];
     if (c.admin || q.leadId) {
-      rows = await listMeetings({ tenantId: c.tenantId, leadId: q.leadId, limit: 200, ...(scope === 'upcoming' ? { from: now } : {}), ...(scope === 'past' ? { to: now } : {}) });
+      rows = await listMeetings({ tenantId: c.tenantId, leadId: q.leadId, limit: 200, ...range });
     } else {
       // Own meetings and those of leads the caller can access.
-      const own = await listMeetings({ tenantId: c.tenantId, ownerUserId: c.userId, limit: 200, ...(scope === 'upcoming' ? { from: now } : {}), ...(scope === 'past' ? { to: now } : {}) });
+      const own = await listMeetings({ tenantId: c.tenantId, ownerUserId: c.userId, limit: 200, ...range });
       const hasScope = Boolean(c.leadWhere && Object.keys(c.leadWhere).length > 0);
       let viaLeads: MeetingRow[] = [];
       if (hasScope) {
         const ids = (await prisma.lead.findMany({ where: mergeWhereWithAccess({ tenantId: c.tenantId }, c.leadWhere as Record<string, unknown>), select: { id: true }, take: 2000 })).map((l) => l.id);
         if (ids.length) {
           viaLeads = await prisma.aiRepMeeting.findMany({
-            where: { tenantId: c.tenantId, leadId: { in: ids }, ...(scope === 'upcoming' ? { startsAt: { gte: now } } : {}), ...(scope === 'past' ? { startsAt: { lte: now } } : {}) },
-            orderBy: { startsAt: 'asc' },
+            where: {
+              tenantId: c.tenantId,
+              leadId: { in: ids },
+              ...(scope === 'upcoming' ? { status: 'BOOKED', startsAt: { gt: now } } : {}),
+              ...(scope === 'past' ? { startsAt: { lte: now } } : {}),
+            },
+            orderBy: { startsAt: desc ? 'desc' : 'asc' },
             take: 200,
           });
         }
       }
       const byId = new Map([...own, ...viaLeads].map((m) => [m.id, m]));
-      rows = [...byId.values()].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+      rows = [...byId.values()].sort((a, b) => (desc ? b.startsAt.getTime() - a.startsAt.getTime() : a.startsAt.getTime() - b.startsAt.getTime()));
     }
-    if (scope === 'past') rows = rows.reverse();
     ok(res, { meetings: await present(c.tenantId, rows.slice(0, q.limit ?? 50)) });
   }),
 

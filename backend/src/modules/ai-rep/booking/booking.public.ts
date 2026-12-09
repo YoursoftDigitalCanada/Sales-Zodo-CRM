@@ -16,6 +16,7 @@ import { bookMeeting, cancelMeeting, findByManageToken, MeetingRow, rescheduleMe
 import { buildIcs } from './ics';
 import type { Slot } from './slots';
 import { getFreeSlots } from './slots.service';
+import { parseStartsAt, START_TIME_MESSAGE } from './start-time';
 import './notices'; // registers the confirmation hooks
 import { onMeetingBooked, onMeetingMoved, onMeetingCancelled } from './booking.hooks';
 
@@ -25,7 +26,7 @@ const day = /^\d{4}-\d{2}-\d{2}$/;
 const tzSchema = z.string().trim().max(80).refine((v) => validTimeZone(v) !== null, { message: 'must be a time zone' });
 const bookSchema = z
   .object({
-    startsAt: z.string().max(40).refine((v) => !Number.isNaN(Date.parse(v)), { message: 'must be a date and time' }),
+    startsAt: z.string().max(40).refine((v) => parseStartsAt(v) !== null, { message: START_TIME_MESSAGE }),
     name: z.string().max(400).transform((v) => stripControl(v).replace(/\s+/g, ' ').trim()).pipe(z.string().min(1).max(120)),
     email: z.string().trim().max(254).email(),
     phone: z.string().max(80).transform((v) => stripControl(v).replace(/\s+/g, ' ').trim()).pipe(z.string().max(40)).optional(),
@@ -144,7 +145,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     const result = await rescheduleMeeting({ tenantId: meeting.tenantId, meetingId: meeting.id, startsAt: new Date(body.startsAt), by: 'GUEST' });
     if (result.status === 'taken') return fail(res, 409, 'That time was just taken. Here are other times.', 'SLOT_TAKEN', { alternatives: result.alternatives.map(slotJson) });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    onMeetingMoved(result.meeting);
+    await onMeetingMoved(result.meeting);
     const availability = await getAvailability(result.meeting.tenantId, result.meeting.ownerUserId);
     ok(res, await meetingJson(result.meeting, availability, new Date()));
   }));
@@ -154,7 +155,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     if (!meeting) return gone(res);
     const result = await cancelMeeting({ tenantId: meeting.tenantId, meetingId: meeting.id, by: 'GUEST' });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    if (result.changed) onMeetingCancelled(result.meeting);
+    if (result.changed) await onMeetingCancelled(result.meeting);
     const availability = await getAvailability(result.meeting.tenantId, result.meeting.ownerUserId);
     ok(res, await meetingJson(result.meeting, availability, new Date()));
   }));
@@ -182,7 +183,9 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     if (!row) return gone(res);
     const body = parse(bookSchema, req.body, res);
     if (!body) return;
-    const leadId = body.ref ? readLeadRef(body.ref, row.tenantId, row.id) : null;
+    let leadId = body.ref ? readLeadRef(body.ref, row.tenantId, row.id) : null;
+    // The reference was signed for this link, but the lead may have been deleted since the email went out: the booking still goes ahead, without the link.
+    if (leadId && !(await prisma.lead.findFirst({ where: { id: leadId, tenantId: row.tenantId }, select: { id: true } }))) leadId = null;
     const result = await bookMeeting({
       tenantId: row.tenantId,
       ownerUserId: row.userId,
@@ -193,7 +196,7 @@ export function createBookingPublicRouter(limits: PublicLimits = {}): Router {
     });
     if (result.status === 'taken') return fail(res, 409, 'That time was just taken. Here are other times.', 'SLOT_TAKEN', { alternatives: result.alternatives.map(slotJson) });
     if (result.status === 'refused') return fail(res, 400, result.reason, 'REFUSED');
-    onMeetingBooked(result.meeting);
+    await onMeetingBooked(result.meeting);
     // The booker gets the manage link (to change or cancel) and the times; the same link is in the confirmation email.
     ok(res, { ...(await meetingJson(result.meeting, row, new Date())), manageToken: result.meeting.manageToken }, 201);
   }));

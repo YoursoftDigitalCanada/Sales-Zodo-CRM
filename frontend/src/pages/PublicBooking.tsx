@@ -81,12 +81,28 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
   if (!current) return null;
   return (
     <div>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2" role="tablist" aria-label="Days with free times">
+      <div
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2"
+        role="tablist"
+        aria-label="Days with free times"
+        onKeyDown={(e) => {
+          const keys: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 };
+          const index = days.findIndex((d) => d.key === current.key);
+          let next = index;
+          if (e.key in keys) next = Math.min(days.length - 1, Math.max(0, index + keys[e.key]));
+          else if (e.key === "Home") next = 0;
+          else if (e.key === "End") next = days.length - 1;
+          else return;
+          e.preventDefault();
+          setDayKey(days[next].key);
+          requestAnimationFrame(() => (e.currentTarget.querySelectorAll('[role="tab"]')[next] as HTMLElement | undefined)?.focus());
+        }}
+      >
         {days.map((d) => {
           const s = dayShort(d.iso, zone);
           const active = d.key === current.key;
           return (
-            <button key={d.key} type="button" role="tab" aria-selected={active} onClick={() => setDayKey(d.key)} className={`min-h-14 min-w-16 shrink-0 rounded-xl px-3 py-2 text-center text-sm font-semibold ${active ? "bg-pl-accent text-white" : "bg-muted text-foreground"}`}>
+            <button key={d.key} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => setDayKey(d.key)} className={`min-h-14 min-w-16 shrink-0 rounded-xl px-3 py-2 text-center text-sm font-semibold ${active ? "bg-pl-accent text-white" : "bg-muted text-foreground"}`}>
               <span className="block text-xs font-medium opacity-80">{s.weekday}</span>
               <span className="block text-base">{s.day}</span>
               <span className="block text-xs font-medium opacity-80">{s.month}</span>

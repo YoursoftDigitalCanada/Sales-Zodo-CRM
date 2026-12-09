@@ -5,7 +5,7 @@ import { Card, CardHead, Chip, Modal } from "@/components/planora/tpl/ui";
 import { Icon, TplAlert, TplEmpty, TplLoading } from "@/pages/workspace-tpl/parts";
 import { errorText } from "../ai-rep-format";
 import { bookingApi, type Meeting, type MeetingScope, type TimeSlot } from "./booking-service";
-import { bookedByAi, dateTimeLabel, dayLabel, groupByDay, sourceLabel, timeLabel, zoneName } from "./booking-format";
+import { bookedByAi, dateTimeLabel, dayLabel, groupByDay, isUpcoming, sourceLabel, timeLabel, zoneName } from "./booking-format";
 import { useBookingAction, useDisplayZone, useMeetings } from "./useBooking";
 import { useQuery } from "@tanstack/react-query";
 
@@ -61,7 +61,7 @@ export function MeetingsPanel({ scope, title, sub, leadId, onLead, canEdit = tru
               </div>
               <div className="wtp-row">
                 {m.status === "CANCELLED" ? <Chip tone="muted">Cancelled</Chip> : bookedByAi(m) ? <Chip tone="accent">AI booked</Chip> : <Chip tone="green">Booked</Chip>}
-                {canEdit && m.status === "BOOKED" && scope !== "past" ? (
+                {canEdit && isUpcoming(m) ? (
                   <>
                     <button type="button" className="btn outline sm" onClick={() => setMoving(m)}><Icon name="clock" size={14} /> Move</button>
                     <button type="button" className="btn outline sm" onClick={() => setCancelling(m)}><Icon name="x" size={14} /> Cancel</button>

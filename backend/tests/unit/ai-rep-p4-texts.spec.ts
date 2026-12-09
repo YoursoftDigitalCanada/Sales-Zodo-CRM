@@ -32,7 +32,11 @@ describe('meeting texts', () => {
     expect(confirmationText(ctx, slots[0], 'https://x/m', 'SMS', true).body).toMatch(/has moved to .*https:\/\/x\/m/);
     expect(cancellationText(ctx, slots[0], 'https://x/book/t', 'WHATSAPP').body).toMatch(/cancelled.*https:\/\/x\/book\/t/);
     expect(cancellationText(ctx, slots[0], null, 'SMS').body).not.toMatch(/https/);
-    expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 24).subject).toMatch(/tomorrow/);
+    // The 24 hour reminder's words follow the real gap: tomorrow when it is tomorrow, today when it is today, the date when no clock is given.
+    expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 24, new Date(slots[0].getTime() - 23 * 3_600_000)).subject).toMatch(/tomorrow/);
+    expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 24, new Date(slots[0].getTime() - 3 * 3_600_000)).subject).toMatch(/today at/);
+    expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 24, new Date(slots[0].getTime() - 60 * 3_600_000)).subject).toMatch(/ on /);
+    expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 24).subject).not.toMatch(/tomorrow/);
     expect(reminderText(ctx, slots[0], 'https://x/m', 'EMAIL', 1).subject).toMatch(/in an hour/);
     expect(reminderText(ctx, slots[0], 'https://x/m', 'SMS', 1).body.length).toBeLessThanOrEqual(SMS_LIMIT);
   });

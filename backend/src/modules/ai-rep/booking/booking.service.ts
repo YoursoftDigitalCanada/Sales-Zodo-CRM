@@ -15,6 +15,9 @@ import { stripControl } from '../ai-rep.text';
 import { validTimeZone } from '../ai-rep.guard';
 import { AvailabilityRow, getAvailability, newManageToken, rulesOf } from './availability';
 import { computeSlots, formatSlot, pickOffers, Slot } from './slots';
+import { MAX_BOOKINGS_PER_ADDRESS_PER_DAY, MAX_BOOKINGS_PER_LINK_PER_DAY, normalizeEmail, takeNotice } from './limits';
+import { plausibleStart } from './start-time';
+import { stripLinks } from './texts';
 import { employeeIdOf, loadBusy } from './slots.service';
 
 export const MEETING_SOURCES = ['LINK', 'EMAIL', 'SMS', 'WHATSAPP', 'OWNER', 'CALL'] as const;
@@ -58,6 +61,7 @@ export type BookResult =
   | { status: 'refused'; reason: string };
 
 class SlotTaken extends Error {}
+class TooManyOpen extends Error {}
 
 const isOverlapError = (error: unknown): boolean => {
   const text = `${(error as { message?: string })?.message ?? ''} ${(error as { meta?: { message?: string } })?.meta?.message ?? ''}`;
@@ -65,6 +69,8 @@ const isOverlapError = (error: unknown): boolean => {
 };
 
 const clean = (value: unknown, max: number): string => stripControl(String(value ?? '')).replace(/\s+/g, ' ').trim().slice(0, max);
+/** Text a guest typed: no control characters and nothing link-like, so it cannot carry a link into a message or the owner's calendar. */
+const cleanGuest = (value: unknown, max: number): string => clean(stripLinks(clean(value, max * 2)), max);
 
 /** The advisory lock key of one owner: held until the transaction ends. */
 async function lockOwner(tx: Prisma.TransactionClient, tenantId: string, userId: string): Promise<void> {
@@ -86,30 +92,41 @@ export async function ownerName(tenantId: string, userId: string): Promise<strin
 
 export async function bookMeeting(p: BookParams): Promise<BookResult> {
   const now = p.now ?? new Date();
+  const startsAt = new Date(p.startsAt);
+  // Absurd times are refused before anything is read (a date at the edge of the calendar would break the arithmetic below).
+  if (!plausibleStart(startsAt, now)) return { status: 'refused', reason: 'That time is not valid' };
   const availability = await getAvailability(p.tenantId, p.ownerUserId);
   if (p.source !== 'OWNER' && !availability.enabled) return { status: 'refused', reason: 'Booking is not switched on' };
   const rules = rulesOf(availability);
-  const startsAt = new Date(p.startsAt);
-  if (Number.isNaN(startsAt.getTime())) return { status: 'refused', reason: 'That time is not valid' };
   const endsAt = new Date(startsAt.getTime() + rules.meetingMinutes * 60_000);
 
   const lead = p.leadId
     ? await prisma.lead.findFirst({ where: { id: p.leadId, tenantId: p.tenantId }, select: { id: true, firstName: true, lastName: true, email: true, phone: true, mobileNo: true, timezone: true, companyName: true } })
     : null;
   if (p.leadId && !lead) return { status: 'refused', reason: 'The lead was not found' };
-  const name = clean(p.guest.name, 120) || [lead?.firstName, lead?.lastName].filter(Boolean).join(' ') || 'Guest';
+  const fromGuest = p.source === 'LINK';
+  const name = (fromGuest ? cleanGuest(p.guest.name, 120) : clean(p.guest.name, 120)) || [lead?.firstName, lead?.lastName].filter(Boolean).join(' ') || 'Guest';
   const email = clean(p.guest.email ?? lead?.email, 254).toLowerCase() || null;
-  const phone = clean(p.guest.phone ?? lead?.mobileNo ?? lead?.phone, 40) || null;
+  const phone = (fromGuest ? cleanGuest(p.guest.phone ?? lead?.mobileNo ?? lead?.phone, 40) : clean(p.guest.phone ?? lead?.mobileNo ?? lead?.phone, 40)) || null;
   const guestTimezone = validTimeZone(p.guest.timezone) ?? validTimeZone(lead?.timezone) ?? null;
-  const note = clean(p.guest.note, 1000) || null;
+  const note = (fromGuest ? cleanGuest(p.guest.note, 1000) : clean(p.guest.note, 1000)) || null;
 
   // Abuse limits for the public link (a person's own booking of a lead, or the owner's, is not limited here).
   if (p.source === 'LINK') {
     const lastHour = await prisma.aiRepMeeting.count({ where: { tenantId: p.tenantId, ownerUserId: p.ownerUserId, source: 'LINK', createdAt: { gte: new Date(now.getTime() - 3_600_000) } } });
     if (lastHour >= MAX_LINK_BOOKINGS_PER_HOUR) return { status: 'refused', reason: 'Too many bookings just now. Please try again later.' };
     if (email) {
-      const open = await prisma.aiRepMeeting.count({ where: { tenantId: p.tenantId, ownerUserId: p.ownerUserId, status: 'BOOKED', startsAt: { gt: now }, guestEmail: { equals: email, mode: 'insensitive' } } });
-      if (open >= MAX_OPEN_PER_GUEST) return { status: 'refused', reason: `You already have ${MAX_OPEN_PER_GUEST} upcoming meetings. Change one of them instead.` };
+      // The same person however the address is written; the three-open limit is checked again inside the owner lock.
+      const dayStart = new Date(now.getTime() - 24 * 3_600_000);
+      const sameDay = await prisma.aiRepMeeting.findMany({ where: { tenantId: p.tenantId, source: 'LINK', createdAt: { gte: dayStart }, guestEmail: { not: null } }, select: { guestEmail: true }, take: 2000 });
+      const key = normalizeEmail(email);
+      if (sameDay.filter((m) => normalizeEmail(m.guestEmail) === key).length >= MAX_BOOKINGS_PER_ADDRESS_PER_DAY) {
+        return { status: 'refused', reason: 'There have been a lot of bookings for this email address today. Please try again tomorrow.' };
+      }
+    }
+    // One link only takes so many bookings in a day: each one is followed by messages from the owner's mailbox.
+    if (!(await takeNotice(p.tenantId, 'LINK', availability.id, MAX_BOOKINGS_PER_LINK_PER_DAY, now))) {
+      return { status: 'refused', reason: 'This booking link has reached its limit for today. Please try again tomorrow.' };
     }
   }
 
@@ -119,6 +136,12 @@ export async function bookMeeting(p: BookParams): Promise<BookResult> {
     meeting = await prisma.$transaction(
       async (tx) => {
         await lockOwner(tx, p.tenantId, p.ownerUserId);
+        if (p.source === 'LINK' && email) {
+          // Inside the lock, so ten bookings at the same moment cannot all pass the check. Compared as the same person.
+          const key = normalizeEmail(email);
+          const open = await tx.aiRepMeeting.findMany({ where: { tenantId: p.tenantId, ownerUserId: p.ownerUserId, status: 'BOOKED', startsAt: { gt: now }, guestEmail: { not: null } }, select: { guestEmail: true }, take: 2000 });
+          if (open.filter((m) => normalizeEmail(m.guestEmail) === key).length >= MAX_OPEN_PER_GUEST) throw new TooManyOpen();
+        }
         const busy = await loadBusy(tx, { tenantId: p.tenantId, userId: p.ownerUserId, from: startsAt, to: endsAt });
         const free = computeSlots(rules, busy, now, { from: startsAt, to: startsAt });
         if (!free.some((s) => s.startsAt.getTime() === startsAt.getTime())) throw new SlotTaken();
@@ -161,6 +184,7 @@ export async function bookMeeting(p: BookParams): Promise<BookResult> {
       { timeout: LOCK_TIMEOUT_MS, maxWait: LOCK_TIMEOUT_MS },
     );
   } catch (error) {
+    if (error instanceof TooManyOpen) return { status: 'refused', reason: `You already have ${MAX_OPEN_PER_GUEST} upcoming meetings. Change one of them instead.` };
     if (error instanceof SlotTaken || isOverlapError(error)) {
       return { status: 'taken', alternatives: await alternativesFor(availability, p.tenantId, p.ownerUserId, guestTimezone, now) };
     }
@@ -240,6 +264,7 @@ export const MAX_RESCHEDULES = 5;
 /** Moves a BOOKED meeting to another free time (its own time counts as free). The confirmation and reminders are sent again. */
 export async function rescheduleMeeting(p: MoveParams): Promise<MoveResult> {
   const now = p.now ?? new Date();
+  if (!plausibleStart(new Date(p.startsAt), now)) return { status: 'refused', reason: 'That time is not valid' };
   const existing = await prisma.aiRepMeeting.findFirst({ where: { id: p.meetingId, tenantId: p.tenantId } });
   if (!existing) return { status: 'refused', reason: 'The meeting was not found' };
   if (existing.status !== 'BOOKED') return { status: 'refused', reason: 'This meeting was cancelled' };
@@ -345,7 +370,11 @@ export interface MeetingFilter {
   leadId?: string;
   from?: Date;
   to?: Date;
+  /** Only meetings that start after this instant. */
+  after?: Date;
   status?: 'BOOKED' | 'CANCELLED';
+  /** Default oldest first; the newest first for a "past" list (so the limit never cuts off the most recent). */
+  order?: 'asc' | 'desc';
   limit?: number;
 }
 
@@ -356,9 +385,9 @@ export async function listMeetings(f: MeetingFilter): Promise<MeetingRow[]> {
       ...(f.ownerUserId ? { ownerUserId: f.ownerUserId } : {}),
       ...(f.leadId ? { leadId: f.leadId } : {}),
       ...(f.status ? { status: f.status } : {}),
-      ...(f.from || f.to ? { startsAt: { ...(f.from ? { gte: f.from } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
+      ...(f.from || f.to || f.after ? { startsAt: { ...(f.from ? { gte: f.from } : {}), ...(f.after ? { gt: f.after } : {}), ...(f.to ? { lte: f.to } : {}) } } : {}),
     },
-    orderBy: { startsAt: 'asc' },
+    orderBy: { startsAt: f.order ?? 'asc' },
     take: Math.min(Math.max(f.limit ?? 50, 1), 200),
   });
 }

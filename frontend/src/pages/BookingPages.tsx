@@ -5,7 +5,7 @@ import { TplAlert, TplHead, TplKpis, TplPage } from "@/pages/workspace-tpl/parts
 import { usePermissionSnapshot } from "@/hooks/usePermissionAccess";
 import { AvailabilityForm } from "@/features/ai-rep/booking/AvailabilityForm";
 import { MeetingsPanel } from "@/features/ai-rep/booking/MeetingsPanel";
-import { bookedByAi } from "@/features/ai-rep/booking/booking-format";
+import { bookedByAi, isUpcoming } from "@/features/ai-rep/booking/booking-format";
 import { useAvailability, useMeetings } from "@/features/ai-rep/booking/useBooking";
 import "@/features/ai-rep/ai-rep.css";
 
@@ -21,7 +21,8 @@ export default function BookingPagesPage() {
 
   const availability = useAvailability();
   const upcoming = useMeetings("upcoming");
-  const list = upcoming.data ?? [];
+  // Only meetings that are booked and still to come: the server already filters, and a cancelled one is never counted here either.
+  const list = (upcoming.data ?? []).filter((m) => isUpcoming(m));
   const weekEnd = Date.now() + 7 * 86_400_000;
   const link = availability.data?.availability;
 

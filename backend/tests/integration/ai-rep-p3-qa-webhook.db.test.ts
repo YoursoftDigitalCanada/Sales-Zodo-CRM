@@ -42,6 +42,8 @@ d('P3 QA: messaging webhooks (database, real app)', () => {
   const run6 = randomUUID().slice(0, 6);
   let seq = 0;
   const logged: string[] = [];
+  /** Tenants allowed to use the server's account (AI_REP_SERVER_TWILIO_TENANT_IDS): the owner's rule since round 2. */
+  const listed: string[] = [];
 
   beforeAll(async () => {
     config.twilio.accountSid = SERVER_SID;
@@ -67,6 +69,7 @@ d('P3 QA: messaging webhooks (database, real app)', () => {
     (global as any).fetch = realFetch;
     jest.restoreAllMocks();
     await new Promise((r) => server.close(r));
+    delete process.env.AI_REP_SERVER_TWILIO_TENANT_IDS;
     for (const t of tenants) {
       await prisma.aiRepMessage.deleteMany({ where: { tenantId: t } });
       await prisma.aiRepSuppression.deleteMany({ where: { tenantId: t } });
@@ -92,6 +95,10 @@ d('P3 QA: messaging webhooks (database, real app)', () => {
     const id = randomUUID();
     await prisma.tenant.create({ data: { id, name: `p3w-${run6}-${n}`, slug: `p3w-${run6}-${n}` } });
     tenants.push(id);
+    if (!token) {
+      listed.push(id);
+      process.env.AI_REP_SERVER_TWILIO_TENANT_IDS = listed.join(',');
+    }
     const smsFrom = o.smsFrom ?? `+1416557${String(1000 + n).padStart(4, '0')}`;
     const waFrom = o.waFrom ?? `+1416557${String(2000 + n).padStart(4, '0')}`;
     await prisma.aiRepSettings.create({ data: { tenantId: id, enabled: true, smsEnabled: true, whatsappEnabled: true, requireMessagingConsent: false } });

@@ -94,8 +94,9 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
           else if (e.key === "End") next = days.length - 1;
           else return;
           e.preventDefault();
+          const list = e.currentTarget;
           setDayKey(days[next].key);
-          requestAnimationFrame(() => (e.currentTarget.querySelectorAll('[role="tab"]')[next] as HTMLElement | undefined)?.focus());
+          requestAnimationFrame(() => (list.querySelectorAll('[role="tab"]')[next] as HTMLElement | undefined)?.focus());
         }}
       >
         {days.map((d) => {

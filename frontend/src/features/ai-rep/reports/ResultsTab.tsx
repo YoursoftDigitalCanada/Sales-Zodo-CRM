@@ -18,6 +18,11 @@ const PRESETS = [
   { value: "custom", label: "Custom" },
 ];
 
+function shiftDay(day: string, by: number): string | undefined {
+  if (!DAY_RE.test(day)) return undefined;
+  return new Date(Date.parse(`${day}T00:00:00Z`) + by * 86_400_000).toISOString().slice(0, 10);
+}
+
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function Metric({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -106,13 +111,33 @@ function PricesModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   );
 }
 
+const HIDDEN: React.CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
+
+/** An answer-rate bar chart with its values written out for screen readers (the bars are plain shapes). Days or hours with no calls are left out, never drawn as 0%. */
+function AnswerChart({ title, points }: { title: string; points: Array<{ label: string; rate: number | null; placed: number }> }) {
+  const data = points.map((p) => ({ label: p.label, v: Math.round((p.rate ?? 0) * 100) }));
+  return (
+    <div>
+      <strong>{title}</strong>
+      <Bars data={data} height={150} format={(v: number) => `${v}% answered`} highlight={-1} />
+      <table style={HIDDEN}>
+        <caption>{title}: share of calls answered</caption>
+        <thead><tr><th>Time</th><th>Calls</th><th>Answered</th></tr></thead>
+        <tbody>{points.map((p) => <tr key={p.label}><td>{p.label}</td><td>{p.placed}</td><td>{pctText(p.rate)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 export function ResultsTab() {
   const [preset, setPreset] = useState<Preset>("30");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [pricesOpen, setPricesOpen] = useState(false);
 
-  const customOk = DAY_RE.test(from) && DAY_RE.test(to) && from <= to;
+  const spanDays = DAY_RE.test(from) && DAY_RE.test(to) ? Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1 : 0;
+  const tooLong = spanDays > 366;
+  const customOk = DAY_RE.test(from) && DAY_RE.test(to) && from <= to && !tooLong;
   const params = useMemo(() => (preset === "custom" ? (customOk ? { from, to } : null) : { days: Number(preset) }), [preset, from, to, customOk]);
   const key = params ? JSON.stringify(params) : "none";
   const query = useQuery({
@@ -131,10 +156,10 @@ export function ResultsTab() {
         {preset === "custom" ? (
           <>
             <Field label="From">
-              <input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+              <input type="date" aria-label="From date" value={from} max={to || undefined} min={to ? shiftDay(to, -365) : undefined} onChange={(e) => setFrom(e.target.value)} />
             </Field>
-            <Field label="To" hint={from && to && from > to ? "Must not be before the start" : undefined}>
-              <input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+            <Field label="To" hint={from && to && from > to ? "Must not be before the start" : tooLong ? "The period can be at most 366 days. Choose a shorter one." : undefined}>
+              <input type="date" aria-label="To date" value={to} min={from || undefined} max={from ? shiftDay(from, 365) : undefined} onChange={(e) => setTo(e.target.value)} />
             </Field>
           </>
         ) : null}
@@ -146,7 +171,9 @@ export function ResultsTab() {
   );
 
   let body;
-  if (params === null) {
+  if (tooLong && preset === "custom") {
+    body = <TplAlert tone="amber">That period is {spanDays} days. Results cover at most 366 days at a time, so choose a shorter period.</TplAlert>;
+  } else if (params === null) {
     body = <TplEmpty icon="calendar" title="Choose the dates" body="Pick a start and an end date to see the results." />;
   } else if (query.isLoading) {
     body = <TplLoading label="Counting the results…" />;
@@ -201,14 +228,14 @@ function ResultsBody({ r }: { r: ResultsReport }) {
         <CardHead title="Funnel" sub={r.funnel.note} />
         <div className="wtp-pad">
           <Funnel data={stages.map((s) => ({ label: s.label, v: s.count }))} />
-          <table className="ai-rep-table">
+          <div className="ai-rep-scroll"><table className="ai-rep-table">
             <thead><tr><th>Stage</th><th>Leads</th><th>Of enrolled</th><th>Of previous stage</th></tr></thead>
             <tbody>
               {stages.map((s) => (
                 <tr key={s.key}><td>{s.label}</td><td>{countText(s.count)}</td><td>{pctText(s.pctOfEnrolled)}</td><td>{s.key === "enrolled" ? "—" : pctText(s.pctOfPrevious)}</td></tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </Card>
 
@@ -279,14 +306,14 @@ function ResultsBody({ r }: { r: ResultsReport }) {
           ) : (
             <>
               <Bars data={sentSteps.map((s) => ({ label: `${channelName(s.channel)} ${s.step}`, v: s.replies }))} height={160} format={(v: number) => `${v} replies`} highlight={-1} />
-              <table className="ai-rep-table">
+              <div className="ai-rep-scroll"><table className="ai-rep-table">
                 <thead><tr><th>Step</th><th>Sent</th><th>Replies</th><th>Reply rate</th></tr></thead>
                 <tbody>
                   {sentSteps.map((s) => (
                     <tr key={`${s.channel}-${s.step}`}><td>{channelName(s.channel)} {s.step}</td><td>{s.sent}</td><td>{s.replies}</td><td>{pctText(s.replyRate)}</td></tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </>
           )}
         </div>
@@ -299,14 +326,8 @@ function ResultsBody({ r }: { r: ResultsReport }) {
             <TplEmpty icon="clock" title="No calls yet" body="The best hours show here once the AI has called leads." />
           ) : (
             <div className="ai-rep-cards">
-              <div>
-                <strong>By hour of day</strong>
-                <Bars data={hours.filter((h) => h.placed > 0).map((h) => ({ label: hourText(h.hour), v: Math.round((h.answerRate ?? 0) * 100) }))} height={150} format={(v: number) => `${v}% answered`} highlight={-1} />
-              </div>
-              <div>
-                <strong>By weekday</strong>
-                <Bars data={days.map((d) => ({ label: WEEKDAYS[d.weekday], v: Math.round((d.answerRate ?? 0) * 100) }))} height={150} format={(v: number) => `${v}% answered`} highlight={-1} />
-              </div>
+              <AnswerChart title="By hour of day" points={hours.filter((h) => h.placed > 0).map((h) => ({ label: hourText(h.hour), rate: h.answerRate, placed: h.placed }))} />
+              <AnswerChart title="By weekday" points={days.filter((d) => d.placed > 0 && d.answerRate !== null).map((d) => ({ label: WEEKDAYS[d.weekday], rate: d.answerRate, placed: d.placed }))} />
             </div>
           )}
         </div>
@@ -368,7 +389,7 @@ function ResultsBody({ r }: { r: ResultsReport }) {
                   <td>{l.label}</td>
                   <td>{l.quantity === null ? NOT_MEASURED : `${countText(l.quantity)} ${l.unit}${l.quantity === 1 ? "" : "s"}`}</td>
                   <td>{l.price === null ? (l.key === "tokens" ? NOT_MEASURED : "Not entered") : moneyText(l.price, r.cost.currency)}</td>
-                  <td>{moneyText(l.amount, r.cost.currency)}</td>
+                  <td>{l.amount === null && l.price === null && l.quantity !== null && l.key !== "tokens" ? "Add a price" : moneyText(l.amount, r.cost.currency)}</td>
                 </tr>
               ))}
               <tr><td><strong>Total (estimate)</strong></td><td /><td /><td><strong>{moneyText(r.cost.total, r.cost.currency)}</strong></td></tr>

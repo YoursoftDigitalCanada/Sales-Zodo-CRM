@@ -30,6 +30,7 @@ const { confirmDialog, toast } = vi.hoisted(() => ({ confirmDialog: vi.fn(), toa
 
 vi.mock("../services/ai-rep-service", () => ({ aiRepApi: api }));
 vi.mock("@/features/ai-rep/services/ai-rep-service", () => ({ aiRepApi: api }));
+vi.mock("../booking/booking-service", async (orig) => ({ ...(await orig<object>()), bookingApi: { availability: vi.fn(async () => ({ availability: { enabled: false }, workspaceHoursOn: false })), meetings: vi.fn(async () => ({ items: [] })) } }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/components/ui/confirm-dialog", () => ({ confirmDialog }));
 vi.mock("@/hooks/usePermissionAccess", () => ({

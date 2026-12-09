@@ -24,8 +24,10 @@ jest.mock('../../src/config/database', () => {
   return { prisma: new Client({ datasources: { db: { url: dbUrl } } }) };
 });
 jest.mock('../../src/config/redis', () => ({ getRedisClient: () => null }));
+// The owner's mailbox belongs to tenant A (the guard checks the mailbox tenant).
+let mockMailboxTenant = '';
 jest.mock('../../src/modules/emails/mailbox.repository', () => ({
-  mailboxRepository: { getRuntimeConfig: async () => ({ smtp: { host: 'smtp.local', user: 'qa', pass: 'qa' } }) },
+  mailboxRepository: { getRuntimeConfig: async () => ({ tenantId: mockMailboxTenant, smtp: { host: 'smtp.local', user: 'qa', pass: 'qa' } }) },
 }));
 jest.mock('../../src/modules/ai-rep/ai-rep.writer', () => ({
   chooseProduct: (...a: unknown[]) => chooseProduct(...a),
@@ -53,6 +55,7 @@ const knowledge = {
 describeDb('AI Sales Rep engine against a real database (Task 7)', () => {
   const tenantA = `qa-eng-a-${randomUUID()}`;
   const tenantB = `qa-eng-b-${randomUUID()}`;
+  mockMailboxTenant = tenantA;
   let userId = '';
   let employeeId = '';
 

@@ -231,7 +231,7 @@ worth it.
 
 ## Progress
 
-- Part A: - [x] A1 - [x] A2 - [x] A3 - [x] A4 - [x] A5 - [ ] A6
+- Part A: - [x] A1 - [x] A2 - [x] A3 - [x] A4 - [x] A5 - [x] A6
 - Part B: - [ ] B1 - [ ] B2 - [ ] B3 - [ ] B4
 - Part C: - [ ] C1 - [ ] C2 - [ ] C3
 - Part D: - [ ] D1 - [ ] D2 - [ ] D3 - [ ] D4 - [ ] D5 - [ ] D6

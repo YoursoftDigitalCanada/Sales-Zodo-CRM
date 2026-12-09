@@ -20,6 +20,9 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
 import { CallDetailDrawer } from "@/features/ai-rep/components/CallDetailDrawer";
 import { useAiRepEnabled } from "@/features/ai-rep/components/useAiRep";
+import type { AiRepCall } from "@/features/ai-rep/types";
+
+const MAX_AI_CALL_PAGES = 50;
 
 const outcomeTone = (outcome?: string) =>
   outcome === "Connected" || outcome === "Interested" ? "green"
@@ -78,7 +81,19 @@ export default function CallsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // Calls placed by the AI Sales Rep: matched to their call-log rows so they get an "AI" chip and a transcript.
   const aiRepOn = useAiRepEnabled();
-  const aiCallsQuery = useQuery({ queryKey: ["ai-rep", "calls", "all"], queryFn: () => aiRepApi.calls({ limit: 100 }), enabled: aiRepOn, retry: false, staleTime: 30_000 });
+  // Every page of AI calls (newest first), so an older call still gets its chip and transcript button.
+  const allAiCalls = async () => {
+    const items: AiRepCall[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < MAX_AI_CALL_PAGES; page++) {
+      const result = await aiRepApi.calls({ limit: 100, ...(cursor ? { cursor } : {}) });
+      items.push(...result.items);
+      if (!result.nextCursor) break;
+      cursor = result.nextCursor;
+    }
+    return { items, nextCursor: null };
+  };
+  const aiCallsQuery = useQuery({ queryKey: ["ai-rep", "calls", "all"], queryFn: allAiCalls, enabled: aiRepOn, retry: false, staleTime: 30_000 });
   const aiCallBySalesCall = useMemo(() => new Map((aiCallsQuery.data?.items ?? []).filter((c) => c.salesCallId).map((c) => [c.salesCallId as string, c.id])), [aiCallsQuery.data]);
   const [aiCallId, setAiCallId] = useState<string | null>(null);
   const canCreateCalls = useCanPerformAction("calls", "create");

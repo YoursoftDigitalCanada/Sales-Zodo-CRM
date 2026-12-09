@@ -23,7 +23,7 @@ jest.mock('../../src/config/database', () => ({
   prisma: {
     aiRepCall: { findMany: (...a: unknown[]) => callFindMany(...a), findFirst: (...a: unknown[]) => callFindFirst(...a) },
     lead: { findFirst: (...a: unknown[]) => leadFindFirst(...a), findMany: (...a: unknown[]) => leadFindMany(...a) },
-    aiRepSuppression: { findUnique: (...a: unknown[]) => suppressionFind(...a), upsert: (...a: unknown[]) => suppressionUpsert(...a) },
+    aiRepSuppression: { findUnique: (...a: unknown[]) => suppressionFind(...a), createMany: (...a: unknown[]) => suppressionUpsert(...a) },
     aiRepEnrollment: { findFirst: (...a: unknown[]) => enrollmentFind(...a), findMany: jest.fn().mockResolvedValue([]) },
     leadActivity: { create: (...a: unknown[]) => activityCreate(...a) },
     aiRepSettings: { updateMany: (...a: unknown[]) => settingsUpdateMany(...a), update: jest.fn() },
@@ -80,6 +80,7 @@ beforeEach(() => {
   leadFindFirst.mockResolvedValue({ id: UUID_A, phone: '416-555-0123', mobileNo: null, country: 'Canada' });
   leadFindMany.mockResolvedValue([]);
   suppressionFind.mockResolvedValue(null);
+  suppressionUpsert.mockResolvedValue({ count: 1 });
   enrollmentFind.mockResolvedValue(null);
   getVoiceClient.mockResolvedValue({
     streamRecording: (...a: unknown[]) => streamRecording(...a), addDoNotCall: (...a: unknown[]) => addDoNotCall(...a),
@@ -115,10 +116,9 @@ describe('GET /ai-rep/calls (C6)', () => {
   });
 
   it('a non-admin without a lead filter only gets calls of leads they can access', async () => {
-    callFindMany.mockResolvedValueOnce([{ leadId: UUID_A }, { leadId: UUID_B }]); // distinct lead lookup
-    leadFindMany.mockResolvedValue([{ id: UUID_A }]);
+    leadFindMany.mockResolvedValue([{ id: UUID_A }]); // the caller's own leads, read without a cap
     await call(aiRepController.listCalls, makeReq({}));
-    expect(callFindMany.mock.calls[1][0].where).toMatchObject({ tenantId: 'tenant-a', leadId: { in: [UUID_A] } });
+    expect(callFindMany.mock.calls[0][0].where).toMatchObject({ tenantId: 'tenant-a', leadId: { in: [UUID_A] } });
   });
 });
 
@@ -177,9 +177,10 @@ describe('POST /ai-rep/leads/:leadId/do-not-call (C6)', () => {
     callFindMany.mockResolvedValue([{ platformCallId: 'plat9' }]);
     const r = await call(aiRepController.doNotCall, makeReq({ params: { leadId: UUID_A } }));
     expect(suppressionUpsert.mock.calls[0][0]).toMatchObject({
-      where: { tenantId_channel_value: { tenantId: 'tenant-a', channel: 'PHONE', value: '+14165550123' } },
-      create: { tenantId: 'tenant-a', channel: 'PHONE', value: '+14165550123', reason: 'MANUAL' },
+      data: [{ tenantId: 'tenant-a', channel: 'PHONE', value: '+14165550123', reason: 'MANUAL' }],
+      skipDuplicates: true,
     });
+    await new Promise((resolve) => setImmediate(resolve)); // the open call is cancelled in the background
     expect(addDoNotCall).toHaveBeenCalledWith(['+14165550123'], 'MANUAL');
     expect(cancelCall).toHaveBeenCalledWith('plat9');
     expect(logEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'en1' }), 'DO_NOT_CALL', expect.stringContaining('do not call'), expect.anything());

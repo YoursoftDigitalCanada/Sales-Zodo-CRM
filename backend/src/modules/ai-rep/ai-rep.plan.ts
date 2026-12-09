@@ -20,6 +20,15 @@ export const planSchema = z
         break;
       }
     }
+    const seen = new Set<string>();
+    for (const s of steps) {
+      const key = `${s.channel}:${s.day}`;
+      if (seen.has(key)) {
+        ctx.addIssue({ code: 'custom', message: 'the same channel cannot appear twice on the same day' });
+        break;
+      }
+      seen.add(key);
+    }
     if (!steps.some((s) => s.channel === 'EMAIL')) ctx.addIssue({ code: 'custom', message: 'the plan needs at least one email' });
   });
 

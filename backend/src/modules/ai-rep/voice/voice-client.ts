@@ -5,6 +5,9 @@
 // Authorization header and is never logged or put in an error message.
 
 import { Readable } from 'stream';
+import { guardedFetch, validVoiceBaseUrl } from './voice-address';
+
+export { validVoiceBaseUrl };
 
 export const VOICE_TIMEOUT_MS = 15_000;
 const BASE_PATH = '/api/v1/integrations/crm';
@@ -89,18 +92,6 @@ function cleanBase(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, '');
 }
 
-/** Only https (or http on localhost, for local testing) addresses are accepted. */
-export function validVoiceBaseUrl(raw: string): boolean {
-  try {
-    const url = new URL(raw.trim());
-    if (url.username || url.password || url.search || url.hash) return false;
-    if (url.protocol === 'https:') return true;
-    return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  } catch {
-    return false;
-  }
-}
-
 /** The platform's error body is {statusCode, code, message, ...}: the `code` decides the kind. */
 async function errorBody(res: Response): Promise<{ code: string; message: string }> {
   try {
@@ -131,7 +122,8 @@ function typedError(res: Response, body: { code: string; message: string }): Voi
 export function createVoiceClient(options: VoiceClientOptions) {
   const base = cleanBase(options.baseUrl);
   const timeoutMs = options.timeoutMs ?? VOICE_TIMEOUT_MS;
-  const doFetch = options.fetchImpl ?? fetch;
+  // The default sender checks the resolved address and never follows redirects.
+  const doFetch = options.fetchImpl ?? (guardedFetch as typeof fetch);
 
   /** One request with a timeout; a second try only when the network failed. */
   async function send(method: string, path: string, body?: unknown, extraHeaders: Record<string, string> = {}): Promise<Response> {
@@ -150,6 +142,7 @@ export function createVoiceClient(options: VoiceClientOptions) {
           },
           body: body !== undefined ? JSON.stringify(body) : undefined,
           signal: controller.signal,
+          redirect: 'manual',
         });
       } catch (error) {
         lastError = error;
@@ -199,9 +192,15 @@ export function createVoiceClient(options: VoiceClientOptions) {
       });
       if (!res.ok && res.status !== 206) throw typedError(res, await errorBody(res));
       if (!res.body) throw new VoiceError('HTTP', 'Platform sent no audio', res.status);
+      // Only audio is relayed: anything else (html, scripts) must never be served from the CRM origin.
+      const contentType = (res.headers.get('content-type') || 'audio/mpeg').trim();
+      if (!/^audio\/[a-z0-9.+-]+\s*(;[^\r\n]*)?$/i.test(contentType)) {
+        await res.body.cancel().catch(() => undefined);
+        throw new VoiceError('HTTP', 'Platform sent something that is not audio', res.status);
+      }
       return {
         status: res.status,
-        contentType: res.headers.get('content-type') || 'audio/mpeg',
+        contentType,
         contentLength: res.headers.get('content-length'),
         contentRange: res.headers.get('content-range'),
         stream: Readable.fromWeb(res.body as never),

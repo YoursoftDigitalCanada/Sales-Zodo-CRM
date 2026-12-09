@@ -34,7 +34,7 @@ export async function getConnectionStatus(tenantId: string) {
 
 export async function saveConnection(tenantId: string, input: VoiceConnectionInput) {
   const baseUrl = input.baseUrl.trim().replace(/\/+$/, '');
-  if (!validVoiceBaseUrl(baseUrl)) throw new BadRequestError('baseUrl: must be an https address, for example https://voice.example.com');
+  if (!validVoiceBaseUrl(baseUrl)) throw new BadRequestError('baseUrl: must be a public https address, for example https://voice.example.com (private and internal addresses are not allowed)');
   const existing = await prisma.aiRepVoiceConnection.findUnique({ where: { tenantId } });
   const apiKey = input.apiKey?.trim();
   const webhookSecret = input.webhookSecret?.trim();

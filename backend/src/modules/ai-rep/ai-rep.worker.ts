@@ -2,6 +2,7 @@
 // Every minute: pick a few enrollments that are due or may have a reply, claim
 // each with a short lease, and hand them to the engine one at a time.
 // Turn off with AI_REP_WORKER=off.
+import { retryPendingDoNotCall } from './ai-rep.calls';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { processEnrollment } from './ai-rep.engine';
@@ -88,6 +89,7 @@ export const aiRepWorker = {
     start() {
         if (timer || (process.env.AI_REP_WORKER || '').toLowerCase() === 'off') return;
         const tick = () => {
+            void retryPendingDoNotCall().catch((error) => logger.warn('[AI Rep worker] do-not-call retry failed', { error: (error as Error).message }));
             void runTick().catch((error) => logger.error('[AI Rep worker] tick failed', { error: (error as Error).message }));
         };
         timer = setInterval(tick, TICK_MS);

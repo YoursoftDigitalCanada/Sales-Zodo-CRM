@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Chip, Drawer } from "@/components/planora/tpl/ui";
 import { TplAlert, TplLoading } from "@/pages/workspace-tpl/parts";
 import { aiRepApi } from "../services/ai-rep-service";
-import { callResultLabel, callResultTone, clockText, durationText, errorText, isCallOpen } from "../ai-rep-format";
+import { callResultLabel, callResultTone, clockText, durationText, errorText, errorTextAsync, isCallOpen } from "../ai-rep-format";
 import "../ai-rep.css";
 
 const whenText = (iso: string | null) =>
@@ -25,7 +25,7 @@ function RecordingPlayer({ callId }: { callId: string }) {
       setUrl(URL.createObjectURL(blob));
       setState("idle");
     } catch (error) {
-      setMessage(errorText(error));
+      setMessage(await errorTextAsync(error));
       setState("error");
     }
   };

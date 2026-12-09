@@ -182,6 +182,7 @@ export const aiRepController = {
         const audio = await openRecording(tenantId, idParam(req, 'id'), actor, range);
         res.status(audio.status === 206 ? 206 : 200);
         res.setHeader('Content-Type', audio.contentType);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'private, no-store');
         res.setHeader('Accept-Ranges', 'bytes');
         if (audio.contentLength) res.setHeader('Content-Length', audio.contentLength);

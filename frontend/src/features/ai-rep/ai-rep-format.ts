@@ -254,8 +254,70 @@ export function planProblem(plan: Array<{ channel: string; day: number }>): stri
     if (!Number.isInteger(plan[i].day) || plan[i].day < 0 || plan[i].day > 90) return "Each day must be a whole number from 0 to 90.";
     if (i > 0 && plan[i].day < plan[i - 1].day) return "Days must not go backwards.";
   }
+  const seen = new Set<string>();
+  for (const step of plan) {
+    const key = `${step.channel}:${step.day}`;
+    if (seen.has(key)) return "The same kind of step cannot be on the same day twice. Move one to another day.";
+    seen.add(key);
+  }
   if (!plan.some((s) => s.channel === "EMAIL")) return "The plan needs at least one email.";
   return null;
+}
+
+/**
+ * The same address rules as the server: https only, no sign-in details, no query, and no private or internal
+ * address. (Plain http to this computer is allowed only in development builds.) Returns the problem, or null.
+ */
+export function baseUrlProblem(raw: string): string | null {
+  const text = raw.trim();
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return "Enter a full address that starts with https://";
+  }
+  if (url.username || url.password || url.search || url.hash) return "The address must not contain a sign-in, a question mark or a #.";
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
+  const loopback = host === "localhost" || host === "127.0.0.1" || host === "[::1]";
+  if (url.protocol === "http:" && loopback && import.meta.env.DEV) return null;
+  if (url.protocol !== "https:") return "The address must start with https://";
+  if (host.startsWith("[")) return "Use a host name, not an IPv6 address.";
+  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224) {
+      return "That is a private or internal address. Use the public address of the service.";
+    }
+    return null;
+  }
+  if (!host.includes(".") || /\.(localhost|local|internal|localdomain|lan|home|corp|intranet)$/.test(host)) {
+    return "That is a private or internal address. Use the public address of the service.";
+  }
+  return null;
+}
+
+/** Like errorText, but also reads the message out of an error answer that arrived as a Blob (file downloads). */
+export async function errorTextAsync(error: any): Promise<string> {
+  const data = error?.response?.data;
+  if (typeof Blob !== "undefined" && data instanceof Blob) {
+    try {
+      const raw = typeof data.text === "function"
+        ? await data.text()
+        : await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result ?? ""));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsText(data);
+          });
+      const body = JSON.parse(raw) as { message?: unknown; error?: { message?: unknown } | string };
+      const message = body.message ?? (typeof body.error === "string" ? body.error : body.error?.message);
+      if (typeof message === "string" && message.trim()) return message;
+    } catch {
+      /* not JSON: fall through to the generic text */
+    }
+    return error?.message || "Something went wrong. Try again.";
+  }
+  return errorText(error);
 }
 
 export const DEFAULT_CALL_PLAN = [

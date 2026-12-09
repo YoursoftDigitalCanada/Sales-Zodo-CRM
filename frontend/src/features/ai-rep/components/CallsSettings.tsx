@@ -6,7 +6,7 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/use-toast";
 import { API_BASE_URL } from "@/services/api";
 import { aiRepApi } from "../services/ai-rep-service";
-import { DEFAULT_CALL_PLAN, errorText, planProblem } from "../ai-rep-format";
+import { baseUrlProblem, DEFAULT_CALL_PLAN, errorText, planProblem } from "../ai-rep-format";
 import type { AiRepPlanStep, AiRepSettings } from "../types";
 import { aiRepKeys, useAiRepAction } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
@@ -55,13 +55,21 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
   // Call settings draft.
   const [draft, setDraft] = useState(() => pick(settings));
   const [plan, setPlan] = useState<AiRepPlanStep[] | null>(settings.plan ?? null);
-  useEffect(() => { setDraft(pick(settings)); setPlan(settings.plan ?? null); }, [settings]);
+  // The form is reset only when the saved hours, limits or plan really change, never because the on/off switch moved.
+  const savedKey = JSON.stringify([{ ...pick(settings), callsEnabled: false }, settings.plan ?? null]);
+  useEffect(() => { setDraft((d) => ({ ...pick(settings), callsEnabled: d.callsEnabled })); setPlan(settings.plan ?? null); }, [savedKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The switch has its own state: it changes (or reverts) on its own and never touches the form fields.
+  const [switchOn, setSwitchOn] = useState(settings.callsEnabled);
+  useEffect(() => { setSwitchOn(settings.callsEnabled); }, [settings.callsEnabled]);
   const save = useAiRepAction((patch: Partial<AiRepSettings>) => aiRepApi.updateSettings(patch), "Call settings saved");
 
   const hoursOk = draft.callStart < draft.callEnd;
   const problem = plan ? planProblem(plan) : null;
   const ready = Boolean(saved?.enabled) && Boolean(draft.voiceAgentId?.trim());
-  const canSave = !readOnly && hoursOk && draft.callDays.length > 0 && !problem && !save.isPending;
+  const attemptsOk = Number.isInteger(draft.maxCallAttempts) && draft.maxCallAttempts >= 1 && draft.maxCallAttempts <= 10;
+  const perDayOk = Number.isInteger(draft.maxCallsPerDay) && draft.maxCallsPerDay >= 1 && draft.maxCallsPerDay <= 1000;
+  const canSave = !readOnly && hoursOk && draft.callDays.length > 0 && attemptsOk && perDayOk && !problem && !save.isPending;
+  const addressProblem = baseUrl.trim() ? baseUrlProblem(baseUrl) : null;
   const paused = Boolean(saved && saved.failureCount >= THREE_FAILURES);
 
   const runTest = async () => {
@@ -78,11 +86,12 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
 
   const toggleCalls = (on: boolean) => {
     if (readOnly) return;
-    setDraft({ ...draft, callsEnabled: on });
-    save.mutate({ callsEnabled: on }, { onError: () => setDraft(pick(settings)) });
+    setSwitchOn(on);
+    save.mutate({ callsEnabled: on }, { onError: () => setSwitchOn(settings.callsEnabled) });
   };
 
   const onSave = () => {
+    if (!canSave) return;
     save.mutate({
       voiceAgentId: draft.voiceAgentId?.trim() || null,
       callStart: draft.callStart,
@@ -135,8 +144,8 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
               {saved?.lastOkAt ? <small>Last worked {whenText(saved.lastOkAt)}</small> : null}
             </div>
             {saved?.lastError ? <small role="status">Last problem: {saved.lastError}</small> : null}
-            <Field label="Address of the AI calling service" hint="For example https://voice.example.com">
-              <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://voice.example.com" autoComplete="off" />
+            <Field label="Address of the AI calling service" hint={addressProblem ?? "For example https://voice.example.com"}>
+              <input value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://voice.example.com" autoComplete="off" aria-invalid={Boolean(addressProblem)} />
             </Field>
             <div className="ai-rep-grid">
               <Field label="API key" hint={saved?.hasApiKey ? "A key is saved. Type a new one only to replace it." : "From the AI calling service"}>
@@ -155,7 +164,7 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
               <button
                 type="button"
                 className="btn accent sm"
-                disabled={saveConnection.isPending || !baseUrl.trim() || (!saved && (!apiKey.trim() || !secret.trim()))}
+                disabled={saveConnection.isPending || !baseUrl.trim() || Boolean(addressProblem) || (!saved && (!apiKey.trim() || !secret.trim()))}
                 onClick={() => saveConnection.mutate(undefined, { onSuccess: () => { setApiKey(""); setSecret(""); setTestResult(null); } })}
               >
                 {saveConnection.isPending ? "Saving…" : "Save connection"}
@@ -178,7 +187,7 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
                   : "Off. No lead is called."}
             </small>
           </div>
-          <Toggle on={draft.callsEnabled} onChange={toggleCalls} disabled={readOnly || save.isPending || (!draft.callsEnabled && !ready)} label="Make phone calls" />
+          <Toggle on={switchOn} onChange={toggleCalls} disabled={readOnly || save.isPending || (!switchOn && !ready)} label="Make phone calls" />
         </div>
 
         <fieldset className="ai-rep-form" disabled={readOnly}>
@@ -213,11 +222,11 @@ export function CallsSettings({ settings, readOnly }: { settings: AiRepSettings;
             </div>
           </FieldGroup>
           <div className="ai-rep-grid">
-            <Field label="Most call attempts per lead" hint="1 to 10">
-              <input type="number" min={1} max={10} value={draft.maxCallAttempts} onChange={(e) => setDraft({ ...draft, maxCallAttempts: Number(e.target.value) })} />
+            <Field label="Most call attempts per lead" hint={attemptsOk ? "1 to 10" : "Enter a whole number from 1 to 10"}>
+              <input type="number" min={1} max={10} value={draft.maxCallAttempts} onChange={(e) => setDraft({ ...draft, maxCallAttempts: Number(e.target.value) })} aria-invalid={!attemptsOk} />
             </Field>
-            <Field label="Most calls per day, all leads" hint="1 to 1000">
-              <input type="number" min={1} max={1000} value={draft.maxCallsPerDay} onChange={(e) => setDraft({ ...draft, maxCallsPerDay: Number(e.target.value) })} />
+            <Field label="Most calls per day, all leads" hint={perDayOk ? "1 to 1000" : "Enter a whole number from 1 to 1000"}>
+              <input type="number" min={1} max={1000} value={draft.maxCallsPerDay} onChange={(e) => setDraft({ ...draft, maxCallsPerDay: Number(e.target.value) })} aria-invalid={!perDayOk} />
             </Field>
           </div>
 

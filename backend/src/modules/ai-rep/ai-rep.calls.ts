@@ -23,7 +23,49 @@ import {
 
 const MAX_LIST_LIMIT = 100;
 const DEFAULT_LIST_LIMIT = 25;
-const MAX_VISIBLE_LEAD_LOOKUP = 1000;
+/** How long "Do not call" waits for the platform before answering the user. */
+const PLATFORM_WAIT_MS = 3000;
+const RETRY_MAX_ATTEMPTS = 20;
+
+// Do-not-call notices the platform has not accepted yet; the worker retries them on each tick.
+const pendingDoNotCall = new Map<string, { tenantId: string; numbers: string[]; attempts: number }>();
+
+function queueDoNotCallRetry(tenantId: string, numbers: string[], attempts = 0) {
+  pendingDoNotCall.set(`${tenantId}:${[...numbers].sort().join(',')}`, { tenantId, numbers, attempts });
+}
+
+/** Called by the worker tick: sends the queued notices again. Returns how many were delivered. */
+export async function retryPendingDoNotCall(): Promise<number> {
+  let delivered = 0;
+  for (const [key, item] of [...pendingDoNotCall]) {
+    pendingDoNotCall.delete(key);
+    try {
+      const client = await getVoiceClient(item.tenantId);
+      if (!client) continue; // disconnected: nothing to tell
+      await client.addDoNotCall(item.numbers, 'MANUAL');
+      delivered++;
+    } catch (error) {
+      if (item.attempts + 1 < RETRY_MAX_ATTEMPTS) queueDoNotCallRetry(item.tenantId, item.numbers, item.attempts + 1);
+      else logger.warn('[AI Rep] gave up telling the platform about a do-not-call', { tenantId: item.tenantId, error: (error as Error).message });
+    }
+  }
+  return delivered;
+}
+
+async function cancelOpenCalls(tenantId: string, leadId: string, client: NonNullable<Awaited<ReturnType<typeof getVoiceClient>>>) {
+  try {
+    const open = await prisma.aiRepCall.findMany({ where: { tenantId, leadId, resultHandledAt: null, platformCallId: { not: null } }, select: { platformCallId: true } });
+    for (const call of open) {
+      try {
+        await client.cancelCall(call.platformCallId as string);
+      } catch {
+        /* the call may already be over; its result will still arrive */
+      }
+    }
+  } catch {
+    /* best effort */
+  }
+}
 
 const leadAccessWhere = (tenantId: string, id: string, leadWhere?: Prisma.LeadWhereInput) =>
   mergeWhereWithAccess<Prisma.LeadWhereInput>({ id, tenantId }, leadWhere as Record<string, unknown> | undefined);
@@ -62,12 +104,11 @@ async function assertLeadVisible(tenantId: string, leadId: string, actor: Servic
   return lead;
 }
 
+/** Lead ids the caller may see (no cap): a rep's call list is limited to these in the query itself. */
 async function visibleCallLeadIds(tenantId: string, actor: ServiceActor): Promise<string[] | null> {
   if (!actor.leadWhere || Object.keys(actor.leadWhere).length === 0) return null;
-  const rows = await prisma.aiRepCall.findMany({ where: { tenantId }, distinct: ['leadId'], select: { leadId: true }, take: MAX_VISIBLE_LEAD_LOOKUP });
-  if (!rows.length) return [];
   const leads = await prisma.lead.findMany({
-    where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId, id: { in: rows.map((r) => r.leadId) } }, actor.leadWhere as Record<string, unknown>),
+    where: mergeWhereWithAccess<Prisma.LeadWhereInput>({ tenantId }, actor.leadWhere as Record<string, unknown>),
     select: { id: true },
   });
   return leads.map((l) => l.id);
@@ -132,41 +173,38 @@ export async function markDoNotCall(tenantId: string, leadId: string, actor: Ser
   const numbers = [...new Set([lead.phone, lead.mobileNo].map((n) => leadCallNumber({ phone: n, country: lead.country })?.number).filter((n): n is string => Boolean(n)))];
   if (!numbers.length) throw new BadRequestError('This lead has no phone number that can be dialled.');
 
-  for (const value of numbers) {
-    await prisma.aiRepSuppression.upsert({
-      where: { tenantId_channel_value: { tenantId, channel: 'PHONE', value } },
-      create: { tenantId, channel: 'PHONE', value, reason: 'MANUAL', source: actor.userId ? `user:${actor.userId}` : 'user' },
-      update: {},
-    });
-  }
+  // createMany with skipDuplicates reports how many rows were really new, so a repeated or parallel click logs nothing.
+  const { count: created } = await prisma.aiRepSuppression.createMany({
+    data: numbers.map((value) => ({ tenantId, channel: 'PHONE', value, reason: 'MANUAL', source: actor.userId ? `user:${actor.userId}` : 'user' })),
+    skipDuplicates: true,
+  });
 
+  // The platform is told in the background: a slow platform must not hold the answer.
   let platformTold = false;
   const client = await getVoiceClient(tenantId);
   if (client) {
-    try {
-      await client.addDoNotCall(numbers, 'MANUAL');
-      platformTold = true;
-    } catch (error) {
-      logger.warn('[AI Rep] could not tell the platform about a do-not-call', { leadId, error: (error as Error).message });
-    }
-    const open = await prisma.aiRepCall.findMany({ where: { tenantId, leadId, resultHandledAt: null, platformCallId: { not: null } }, select: { platformCallId: true } });
-    for (const call of open) {
-      try {
-        await client.cancelCall(call.platformCallId as string);
-      } catch {
-        /* the call may already be over; its result will still arrive */
-      }
-    }
+    const told = Promise.resolve().then(() => client.addDoNotCall(numbers, 'MANUAL')).then(
+      () => true,
+      (error) => {
+        logger.warn('[AI Rep] could not tell the platform about a do-not-call; will retry', { leadId, error: (error as Error).message });
+        queueDoNotCallRetry(tenantId, numbers);
+        return false;
+      },
+    );
+    platformTold = await Promise.race([told, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), PLATFORM_WAIT_MS).unref())]);
+    void cancelOpenCalls(tenantId, leadId, client);
   }
 
-  const summary = 'Phone marked do not call by a user: no more AI calls to this lead';
-  const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, leadId } });
-  if (enrollment) {
-    await logEvent(enrollment, 'DO_NOT_CALL', summary, { channel: 'CALL', metadata: { byUserId: actor.userId, numbers: numbers.length, platformTold } });
-  } else {
-    await prisma.leadActivity.create({
-      data: { leadId, type: 'AI_REP', title: summary, metadata: { eventType: 'DO_NOT_CALL', byUserId: actor.userId } as Prisma.InputJsonValue },
-    });
+  if (created > 0) {
+    const summary = 'Phone marked do not call by a user: no more AI calls to this lead';
+    const enrollment = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, leadId } });
+    if (enrollment) {
+      await logEvent(enrollment, 'DO_NOT_CALL', summary, { channel: 'CALL', metadata: { byUserId: actor.userId, numbers: numbers.length, platformTold } });
+    } else {
+      await prisma.leadActivity.create({
+        data: { leadId, type: 'AI_REP', title: summary, metadata: { eventType: 'DO_NOT_CALL', byUserId: actor.userId } as Prisma.InputJsonValue },
+      });
+    }
   }
   return { suppressed: numbers.length, platformTold };
 }

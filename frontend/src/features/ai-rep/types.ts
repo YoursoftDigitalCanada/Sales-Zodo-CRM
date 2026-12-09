@@ -57,6 +57,8 @@ export interface AiRepSettings {
   messageEnd: string;
   maxMessagesPerLeadPerDay: number;
   maxMessagesPerDay: number;
+  // Meeting booking (Phase 4). Off until switched on.
+  bookingEnabled: boolean;
 }
 
 export type AiRepPlanChannel = "EMAIL" | "CALL" | "WHATSAPP" | "SMS";

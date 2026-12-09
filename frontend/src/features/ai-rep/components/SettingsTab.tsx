@@ -10,6 +10,7 @@ import { useAiRepAction, useAiRepSettings } from "./useAiRep";
 import { FieldGroup } from "./FieldGroup";
 import { CallsSettings } from "./CallsSettings";
 import { MessagingSettings } from "./MessagingSettings";
+import { MeetingsSettings } from "./MeetingsSettings";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -184,6 +185,7 @@ export function SettingsTab() {
 
       <CallsSettings settings={settings!} readOnly={readOnly} />
       <MessagingSettings settings={settings!} readOnly={readOnly} />
+      <MeetingsSettings settings={settings!} readOnly={readOnly} />
     </div>
   );
 }

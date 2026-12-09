@@ -35,7 +35,7 @@ import { getProjects } from "@/features/projects/services/projects-service";
 import { getTasks } from "@/features/tasks/services/tasks-service";
 import { getQuotes } from "@/features/quotes/services/quotes-service";
 import { getEmails } from "@/features/emails/services/emails-service";
-import { LeadAiCard, LeadMessagesCard } from "@/features/ai-rep/components";
+import { LeadAiCard, LeadMeetingsCard, LeadMessagesCard } from "@/features/ai-rep/components";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import { WhatsAppActionButton } from "@/features/whatsapp/components/WhatsAppActionButton";
 import { leadMessagingNumber } from "@/features/whatsapp/whatsapp-store";
@@ -1275,6 +1275,8 @@ const LeadDetailPage = () => {
                     />
 
                     <LeadMessagesCard leadId={lead.id} canEdit={canUpdateLeads} />
+
+                    <LeadMeetingsCard leadId={lead.id} canEdit={canUpdateLeads} />
 
                     <Card d={420}>
                         <CardHead title="Related deals" sub={`${relatedProjects.length} linked`}>

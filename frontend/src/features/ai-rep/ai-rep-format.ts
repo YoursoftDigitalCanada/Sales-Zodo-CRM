@@ -26,6 +26,7 @@ const OUTCOME_LABELS: Record<string, string> = {
   OPTED_OUT: "Opted out",
   UNREACHABLE: "Cannot be reached",
   TAKEN_OVER: "Taken over by a person",
+  MEETING_BOOKED: "Meeting booked",
 };
 
 const EVENT_LABELS: Record<string, string> = {
@@ -53,6 +54,11 @@ const EVENT_LABELS: Record<string, string> = {
   OPT_OUT: "Opted out",
   OPT_IN: "Opted in",
   ERROR: "Problem",
+  MEETING_OFFERED: "Meeting times offered",
+  MEETING_BOOKED: "Meeting booked",
+  MEETING_CANCELLED: "Meeting cancelled",
+  MEETING_RESCHEDULED: "Meeting moved",
+  MEETING_REMINDER: "Meeting reminder sent",
 };
 
 /** Own-property lookup, so codes like "toString" or "__proto__" never return Object.prototype members. */

@@ -8,3 +8,4 @@ export { LeadAiCard } from "./LeadAiCard";
 export { AiRepLeadChip } from "./AiRepLeadChip";
 export { useAiRepEnabled, useAiRepStatuses } from "./useAiRep";
 export { LeadMessagesCard } from "./LeadMessagesCard";
+export { LeadMeetingsCard } from "../booking/LeadMeetingsCard";

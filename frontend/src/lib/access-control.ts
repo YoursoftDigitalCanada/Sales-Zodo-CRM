@@ -46,6 +46,7 @@ const DASHBOARD_ROUTE_CANDIDATES: Array<{
   { path: "/documents", featureId: "files", permissionModule: "files" },
   { path: "/ai/sales-assistant", featureId: "aiAssistant", permissionModule: "sales_assistant" },
   { path: "/ai/sales-rep", featureId: "aiAssistant", permissionModule: "sales_assistant" },
+  { path: "/booking-pages", featureId: "aiAssistant", permissionModule: "sales_assistant" },
   { path: "/ai/email-generator", featureId: "aiAssistant", permissionModule: "email_generator" },
   { path: "/ai/lead-scoring", featureId: "aiAssistant", permissionModule: "lead_scoring" },
   { path: "/ai/deal-insights", featureId: "aiAssistant", permissionModule: "deal_insights" },

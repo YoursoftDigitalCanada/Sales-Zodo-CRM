@@ -146,6 +146,8 @@ const RoofEstimatorPolygonEditor = lazy(() => import("./pages/RoofEstimatorPolyg
 const ConstructionEstimator = lazy(() => import("./pages/ConstructionEstimator"));
 const AISalesAssistantPage = lazy(() => import("./pages/ai/AISalesAssistant"));
 const AISalesRepPage = lazy(() => import("./pages/ai/AISalesRep"));
+const BookingPagesPage = lazy(() => import("./pages/BookingPages"));
+const PublicBookingPage = lazy(() => import("./pages/PublicBooking"));
 const AIEmailGeneratorPage = lazy(() => import("./pages/ai/AIEmailGenerator"));
 const AILeadScoringPage = lazy(() => import("./pages/ai/AILeadScoring"));
 const AIDealInsightsPage = lazy(() => import("./pages/ai/AIDealInsights"));
@@ -373,6 +375,9 @@ const isPublicPath = (pathname: string): boolean => {
     return true;
   }
   if (pathname.startsWith("/forms/")) {
+    return true;
+  }
+  if (pathname.startsWith("/book/")) {
     return true;
   }
   if (pathname.startsWith("/shared-recording/")) {
@@ -741,6 +746,8 @@ const AppRoutes = () => {
         <Route path="/proposal-view/:proposalId" element={<LegacyProposalRedirect />} />
         <Route path="/estimate/sign/:token" element={publicRoofingRoute(<PublicQuoteView />)} />
         <Route path="/forms/:publicId" element={<PublicFormPage />} />
+        <Route path="/book/manage/:token" element={<PublicBookingPage mode="manage" />} />
+        <Route path="/book/:token" element={<PublicBookingPage mode="book" />} />
         <Route path="/shared-recording/:token" element={<SharedRecordingPage />} />
 
         {/* ========== DASHBOARD ========== */}
@@ -785,6 +792,7 @@ const AppRoutes = () => {
         <Route path="/letterbox" element={<Navigate to="/mail" replace />} />
         <Route path="/ai/sales-assistant" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><AISalesAssistantPage /></AccessGuard>} />
         <Route path="/ai/sales-rep" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><AISalesRepPage /></AccessGuard>} />
+        <Route path="/booking-pages" element={<AccessGuard featureId="aiAssistant" permissionModule="sales_assistant" action="view"><BookingPagesPage /></AccessGuard>} />
         <Route path="/ai/email-generator" element={<AccessGuard featureId="aiAssistant" permissionModule="email_generator" action="view"><AIEmailGeneratorPage /></AccessGuard>} />
         <Route path="/ai/lead-scoring" element={<AccessGuard featureId="aiAssistant" permissionModule="lead_scoring" action="view"><AILeadScoringPage /></AccessGuard>} />
         <Route path="/ai/deal-insights" element={<AccessGuard featureId="aiAssistant" permissionModule="deal_insights" action="view"><AIDealInsightsPage /></AccessGuard>} />

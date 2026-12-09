@@ -285,3 +285,24 @@
   border-left: 3px solid var(--accent, currentColor);
   padding-left: 8px;
 }
+
+/* Meeting booking */
+.pl-tpl .ai-rep-slots {
+  display: grid;
+  gap: 14px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.pl-tpl .ai-rep-slotday {
+  display: grid;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-slotrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pl-tpl .ai-rep-note {
+  display: block;
+  overflow-wrap: anywhere;
+}

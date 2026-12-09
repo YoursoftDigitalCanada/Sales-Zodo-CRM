@@ -40,6 +40,7 @@ import { Boards, Hero, KpiRow } from "./dashboard/Top";
 import { AssignmentsCard, AssistantCard, CalendarCard, GoalCards, MeetingCard, NotificationsCard, PremiumCard, TodayTasks } from "./dashboard/Widgets";
 import { LeadSourcesCard, RevenueCard, TargetsCard, WinLossCard, WinRateCard } from "./dashboard/Graphs";
 import { CollectionsCard, HighlightsCard, PipelineSection, RecentDealsCard } from "./dashboard/Extras";
+import { UpcomingMeetingsCard } from "@/features/ai-rep/booking/UpcomingMeetingsCard";
 import {
   changePct,
   inMonth,
@@ -1129,6 +1130,7 @@ const Index = () => {
             <div className="side-stack">
               {goals.length ? <GoalCards d={1000} goals={goals} onGo={go} /> : null}
               {dashboardAccess.canViewCalendar ? <MeetingCard d={1120} event={nextMeeting} onGo={go} /> : null}
+              {dashboardAccess.canViewAiAssistant ? <UpcomingMeetingsCard d={1140} allowed /> : null}
             </div>
           ) : null}
         </DashRow>

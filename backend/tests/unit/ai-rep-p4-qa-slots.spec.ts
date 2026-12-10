@@ -109,10 +109,10 @@ describe('QA P4A: owner settings that change while meetings exist', () => {
 
   it('a timezone change moves the free times with the owner, not the booked ones', () => {
     const t = computeSlots(rules({ timezone: 'America/Toronto' }), [], new Date('2026-12-09T05:00:00Z'), { from: new Date('2026-12-10T00:00:00Z'), to: new Date('2026-12-10T23:59:00Z') });
-    const v = computeSlots(rules({ timezone: 'America/Vancouver' }), [], new Date('2026-12-09T05:00:00Z'), { from: new Date('2026-12-10T00:00:00Z'), to: new Date('2026-12-10T23:59:00Z') });
+    const v = computeSlots(rules({ timezone: 'America/Los_Angeles' }), [], new Date('2026-12-09T05:00:00Z'), { from: new Date('2026-12-10T00:00:00Z'), to: new Date('2026-12-10T23:59:00Z') });
     const first = (list: typeof t, zone: string) => list.find((s) => wall(s.startsAt, zone).startsWith('2026-12-10'))!.startsAt.getTime();
     expect(first(t, 'America/Toronto')).toBe(new Date('2026-12-10T14:00:00Z').getTime());
-    expect(first(v, 'America/Vancouver')).toBe(new Date('2026-12-10T17:00:00Z').getTime());
+    expect(first(v, 'America/Los_Angeles')).toBe(new Date('2026-12-10T17:00:00Z').getTime());
   });
 
   it('hours that would cross midnight (22:00 to 02:00) are not a window: nothing is offered (the settings also refuse them)', () => {

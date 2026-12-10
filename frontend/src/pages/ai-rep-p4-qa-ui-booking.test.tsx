@@ -7,7 +7,7 @@ import { act } from "react-dom/test-utils";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 
 const booking = vi.hoisted(() => ({ availability: vi.fn(), saveAvailability: vi.fn(), regenerateLink: vi.fn(), meetings: vi.fn(), cancel: vi.fn(), slotsFor: vi.fn(), reschedule: vi.fn() }));
 const pub = vi.hoisted(() => ({ page: vi.fn(), slots: vi.fn(), book: vi.fn(), meeting: vi.fn(), meetingSlots: vi.fn(), move: vi.fn(), cancel: vi.fn(), icsUrl: vi.fn((t: string) => `/api/v1/public/booking/manage/${t}/ics`) }));
@@ -34,6 +34,10 @@ import { MeetingsSettings } from "@/features/ai-rep/components/MeetingsSettings"
 import { getVisibleNavGroups } from "@/components/shell/navigation";
 import BookingPagesPage from "./BookingPages";
 import PublicBookingPage from "./PublicBooking";
+
+// The fixtures use fixed December 2026 dates: hold the clock (Date only, timers stay real) so "upcoming" does not depend on the day the tests run.
+beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-09T12:00:00.000Z") }); });
+afterAll(() => { vi.useRealTimers(); });
 
 const SRC = path.resolve(__dirname, "..");
 const av = (over: Record<string, unknown> = {}) => ({ enabled: true, timezone: "America/Toronto", workingDays: [1, 2, 3, 4, 5], startTime: "09:00", endTime: "17:00", meetingMinutes: 30, bufferMinutes: 15, minNoticeHours: 4, maxDaysAhead: 14, meetingTitle: "Intro call", link: "https://app.example/book/abcdefghijklmnopqrstuvwxyz012345", ...over });

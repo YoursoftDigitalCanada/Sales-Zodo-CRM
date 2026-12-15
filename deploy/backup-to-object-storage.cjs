@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // Copies the Sales CRM database and uploaded files to the private object-storage bucket.
+// Streams straight to storage, so it needs no free disk space.
 // Runs on the server with the live backend/.env. Prints sizes and names only, never settings or data.
 'use strict';
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const { createRequire } = require('module');
 const { pipeline } = require('stream/promises');
 
 const APP_DIR = process.env.SALES_CRM_APP_DIR || '/var/www/sales-zodo-crm';
 const BACKEND = path.join(APP_DIR, 'backend');
 const KEEP = 30;
-const MIN_FREE_BYTES = 1024 ** 3;
+const PART_BYTES = 16 * 1024 * 1024;
 const NAME = /^\d{8}T\d{6}Z\.(dump|tar\.gz)$/;
 
 function fail(message) { throw new Error(message); }
@@ -32,20 +32,7 @@ async function sha256(stream) {
   return hash.digest('hex');
 }
 
-function requireSpace(dir, needed) {
-  const stats = fs.statfsSync(dir);
-  if (stats.bavail * stats.bsize < needed + MIN_FREE_BYTES) fail('Not enough free disk space to prepare the backup');
-}
-
-function directoryBytes(dir) {
-  let total = 0;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) total += directoryBytes(full);
-    else if (entry.isFile()) total += fs.statSync(full, { throwIfNoEntry: false })?.size || 0;
-  }
-  return total;
-}
+const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 async function main() {
   const load = createRequire(path.join(fs.realpathSync(path.join(BACKEND, 'dist')), 'backup.js'));
@@ -66,25 +53,81 @@ async function main() {
   });
 
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-  const work = fs.mkdtempSync(path.join(os.homedir(), '.sales-crm-backup-')); // mode 0700
 
-  async function store(kind, file, name) {
+  // Uploads a command's output in parts. The object only appears once the command has finished cleanly.
+  async function store(kind, name, command, args, extraEnv, okCodes, check) {
     const key = `backups/${kind}/${name}`;
-    const size = fs.statSync(file).size;
-    const local = await sha256(fs.createReadStream(file));
-    await client.send(new s3.PutObjectCommand({ Bucket: bucket, Key: key, Body: fs.createReadStream(file), ContentLength: size, ContentType: 'application/octet-stream', Metadata: { sha256: local } }));
-    const saved = await client.send(new s3.GetObjectCommand({ Bucket: bucket, Key: key }));
-    if (await sha256(saved.Body) !== local) {
-      await client.send(new s3.DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    const target = { Bucket: bucket, Key: key };
+    const { UploadId } = await client.send(new s3.CreateMultipartUploadCommand({ ...target, ContentType: 'application/octet-stream' }));
+    const hash = crypto.createHash('sha256');
+    const parts = [];
+    let size = 0;
+    const child = spawn(command, args, { env: { ...process.env, ...extraEnv }, stdio: ['ignore', 'pipe', 'ignore'] });
+    const finished = new Promise((resolve) => {
+      child.once('error', (error) => resolve(error.code));
+      child.once('close', resolve);
+    });
+    try {
+      let pending = [];
+      let held = 0;
+      const send = async (body) => {
+        const PartNumber = parts.length + 1;
+        const sent = await client.send(new s3.UploadPartCommand({ ...target, UploadId, PartNumber, Body: body, ContentLength: body.length }));
+        parts.push({ PartNumber, ETag: sent.ETag });
+      };
+      for await (const chunk of child.stdout) {
+        hash.update(chunk);
+        size += chunk.length;
+        pending.push(chunk);
+        held += chunk.length;
+        if (held >= PART_BYTES) {
+          const all = Buffer.concat(pending);
+          await send(all.subarray(0, PART_BYTES));
+          pending = [all.subarray(PART_BYTES)];
+          held -= PART_BYTES;
+        }
+      }
+      const code = await finished;
+      if (!okCodes.includes(code)) fail(`${command} failed with exit code ${code}`);
+      if (held || !parts.length) await send(Buffer.concat(pending));
+      await client.send(new s3.CompleteMultipartUploadCommand({ ...target, UploadId, MultipartUpload: { Parts: parts } }));
+    } catch (error) {
+      child.kill();
+      await client.send(new s3.AbortMultipartUploadCommand({ ...target, UploadId })).catch(() => {});
+      throw error;
+    }
+
+    const remove = () => client.send(new s3.DeleteObjectCommand(target));
+    const saved = await client.send(new s3.GetObjectCommand(target));
+    if (await sha256(saved.Body) !== hash.digest('hex')) {
+      await remove();
       fail(`${key} did not match the original after upload, so it was removed`);
+    }
+    if (!(await check(async () => (await client.send(new s3.GetObjectCommand(target))).Body))) {
+      await remove();
+      fail(`${key} could not be read back as a valid backup, so it was removed`);
     }
     const open = await fetch(`${endpoint.replace(/\/$/, '')}/${bucket}/${key}`, { method: 'HEAD' });
     if (open.ok) {
-      await client.send(new s3.DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      await remove();
       fail('The bucket is readable without a key, so the new copy was removed');
     }
-    console.log(`Stored and checked ${key} (${(size / 1024 / 1024).toFixed(1)} MB)`);
+    console.log(`Stored and checked ${key} (${megabytes(size)})`);
     await prune(kind);
+  }
+
+  // Feeds a stored copy to a reading tool and returns what it printed, or null when it cannot read it.
+  async function readBack(body, command, args) {
+    const child = spawn(command, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    const finished = new Promise((resolve) => {
+      child.once('error', () => resolve(-1));
+      child.once('close', resolve);
+    });
+    let lines = '';
+    child.stdout.setEncoding('utf8').on('data', (text) => { lines += text; });
+    // The reader may stop early once it has the contents list, which closes the pipe.
+    await pipeline(body, child.stdin).catch(() => {});
+    return (await finished) === 0 ? lines : null;
   }
 
   // Only reached after the new copy is verified. Touches only names this script creates.
@@ -109,29 +152,29 @@ async function main() {
       PGUSER: decodeURIComponent(url.username), PGPASSWORD: decodeURIComponent(url.password),
       ...(url.searchParams.get('sslmode') ? { PGSSLMODE: url.searchParams.get('sslmode') } : {}),
     };
-    const dump = path.join(work, 'database.dump');
-    requireSpace(work, Number(run('psql', ['-XAtc', 'select pg_database_size(current_database())'], pg)));
-    run('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', `--file=${dump}`], pg);
-    const tables = run('pg_restore', ['--list', dump], {}).split('\n').filter((line) => / TABLE DATA /.test(line)).length;
-    if (!tables) fail('The database copy contains no tables');
-    console.log(`Database copy holds ${tables} tables`);
-    await store('database', dump, `${stamp}.dump`);
-    fs.rmSync(dump);
+    const disk = fs.statfsSync(BACKEND);
+    const databaseBytes = Number(run('psql', ['-XAtc', 'select pg_database_size(current_database())'], pg));
+    console.log(`Server disk free: ${megabytes(disk.bavail * disk.bsize)} of ${megabytes(disk.blocks * disk.bsize)}; database size: ${megabytes(databaseBytes)}`);
+    await store('database', `${stamp}.dump`, 'pg_dump', ['--format=custom', '--no-owner', '--no-privileges'], pg, [0], async (body) => {
+      const list = await readBack(await body(), 'pg_restore', ['--list']);
+      const tables = (list || '').split('\n').filter((line) => / TABLE DATA /.test(line)).length;
+      console.log(`Database copy holds ${tables} tables`);
+      return tables > 0;
+    });
 
     const uploads = path.resolve(BACKEND, env.UPLOAD_PATH || './uploads');
     if (fs.existsSync(uploads)) {
-      requireSpace(work, directoryBytes(uploads));
-      const archive = path.join(work, 'uploads.tar.gz');
       // Exit code 1 means a file changed while it was being read, which is normal on a live site.
-      run('tar', ['-czf', archive, '-C', path.dirname(uploads), path.basename(uploads)], {}, [0, 1]);
-      run('tar', ['-tzf', archive], {});
-      await store('uploads', archive, `${stamp}.tar.gz`);
+      await store('uploads', `${stamp}.tar.gz`, 'tar', ['-czf', '-', '-C', path.dirname(uploads), path.basename(uploads)], {}, [0, 1], async (body) => {
+        const list = await readBack(await body(), 'tar', ['-tzf', '-']);
+        if (list) console.log(`Uploads copy holds ${list.split('\n').filter((line) => line && !line.endsWith('/')).length} files`);
+        return list !== null;
+      });
     } else {
       console.log('No uploads folder on this server');
     }
     console.log('Backup complete');
   } finally {
-    fs.rmSync(work, { recursive: true, force: true });
     client.destroy();
   }
 }

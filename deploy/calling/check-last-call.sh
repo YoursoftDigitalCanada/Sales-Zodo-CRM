@@ -12,6 +12,8 @@ q "select to_char(\"createdAt\",'HH24:MI:SS')||' | '||status||' | '||coalesce(\"
 echo '== transcripts and summaries'
 q "select to_char(\"createdAt\",'HH24:MI:SS')||' | '||status from call_transcripts where \"createdAt\">now()-interval '1 day' order by \"createdAt\" desc limit 6"
 q "select 'summary made '||to_char(\"createdAt\",'HH24:MI:SS') from call_summaries where \"createdAt\">now()-interval '1 day' order by \"createdAt\" desc limit 6"
+q "select to_char(\"updatedAt\",'HH24:MI:SS')||' | '||status||' | words '||coalesce(\"wordCount\"::text,'-')||' | '||coalesce(left(\"failureReason\",200),'') from call_transcripts where \"createdAt\">now()-interval '1 day' order by \"createdAt\" desc limit 6" | clean
+q "select 'lines said '||count(*)||' | '||m.\"senderType\" from \"Message\" m where m.\"createdAt\">now()-interval '3 hours' group by m.\"senderType\"" | clean
 echo '== messages to the CRM'
 q "select to_char(\"createdAt\",'HH24:MI:SS')||' | '||type||' | '||status||' | attempts '||attempts||' | answer '||coalesce(\"lastStatusCode\"::text,'-') from webhook_deliveries where \"createdAt\">now()-interval '1 day' order by \"createdAt\" desc limit 8"
 echo '== settings present'

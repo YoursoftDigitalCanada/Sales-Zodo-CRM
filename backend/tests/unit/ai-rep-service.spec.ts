@@ -275,6 +275,38 @@ describe('aiRepService actions', () => {
     expect(logEvent.mock.calls.at(-1)![1]).toBe('TAKEN_OVER');
   });
 
+  describe('resume follows the owner the lead has now', () => {
+    const paused = { ...pending, status: 'PAUSED', pendingDraft: null, outcome: null, ownerUserId: 'u-old', ownerEmployeeId: 'emp-old' };
+
+    it('a lead given to somebody else is worked from the new owner', async () => {
+      enrFindFirst.mockResolvedValue({ ...paused });
+      leadFindFirst.mockResolvedValue({ id: 'l1', assignedTo: { id: 'emp-new', userId: 'u-new' } });
+      const r = await aiRepService.resume('t1', 'e1', actor);
+      expect(r).toMatchObject({ status: 'ACTIVE', ownerUserId: 'u-new', ownerEmployeeId: 'emp-new' });
+      expect(enrUpdateMany.mock.calls.at(-1)![0].data).toMatchObject({ ownerUserId: 'u-new', ownerEmployeeId: 'emp-new' });
+      expect(leadFindFirst.mock.calls.at(-1)![0].where).toEqual({ id: paused.leadId, tenantId: 't1' });
+      expect(logEvent.mock.calls.at(-1)![2]).toMatch(/new owner/);
+    });
+
+    it.each([
+      ['the same owner', { assignedTo: { id: 'emp-old', userId: 'u-old' } }],
+      ['no owner', { assignedTo: null }],
+      ['a deleted lead', null],
+    ])('%s: the owner stays as it was', async (_name, lead) => {
+      enrFindFirst.mockResolvedValue({ ...paused });
+      leadFindFirst.mockResolvedValue(lead);
+      const r = await aiRepService.resume('t1', 'e1', actor);
+      expect(r).toMatchObject({ status: 'ACTIVE', ownerUserId: 'u-old', ownerEmployeeId: 'emp-old' });
+      expect(enrUpdateMany.mock.calls.at(-1)![0].data).not.toHaveProperty('ownerUserId');
+    });
+
+    it('a draft written in the first owner\'s name keeps that owner', async () => {
+      enrFindFirst.mockResolvedValue({ ...paused, pendingDraft: { subject: 'Hi', bodyText: 'x', kind: 'STEP' } });
+      leadFindFirst.mockResolvedValue({ id: 'l1', assignedTo: { id: 'emp-new', userId: 'u-new' } });
+      expect(await aiRepService.resume('t1', 'e1', actor)).toMatchObject({ status: 'PENDING_APPROVAL', ownerUserId: 'u-old' });
+    });
+  });
+
   it('refuses invalid transitions', async () => {
     enrFindFirst.mockResolvedValue({ ...pending, status: 'STOPPED' });
     await expect(aiRepService.pause('t1', 'e1', actor)).rejects.toThrow();
@@ -352,6 +384,13 @@ describe('aiRepService reads', () => {
     expect(leadFindMany.mock.calls[0][0].where).toEqual({ AND: [{ tenantId: 't1' }, { assignedToId: 'emp9' }] });
     const sql = queryRaw.mock.calls[0][0];
     expect(sql.values).toEqual(expect.arrayContaining([['l1'], ['l1', 'l2']]));
+  });
+
+  it('forLead says how many emails the plan has (the lead card shows "1 of 4")', async () => {
+    leadFindFirst.mockResolvedValue({ id: 'l1' });
+    enrFindFirst.mockResolvedValue({ id: 'e1', tenantId: 't1', leadId: 'l1', step: 1 });
+    eventFindMany.mockResolvedValue([]);
+    expect((await aiRepService.forLead('t1', 'l1', actor)).enrollment).toMatchObject({ step: 1, emailSteps: 4 });
   });
 
   it('forLead returns null for no enrollment and hides inaccessible leads', async () => {

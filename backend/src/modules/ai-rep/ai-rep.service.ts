@@ -343,6 +343,22 @@ async function pause(tenantId: string, id: string, actor: ServiceActor) {
   return enrollment;
 }
 
+/**
+ * The lead may have been given to somebody else since it was added: emails go out from the owner's own mailbox, so a
+ * resumed lead follows its current owner. A lead with no owner keeps the one it has, and so does a lead with a draft
+ * waiting, because that text was written in the first owner's name.
+ */
+async function reassignedOwner(tenantId: string, enrollment: Enrollment, draft: PendingDraft | null) {
+  if (draft) return null;
+  const lead = await prisma.lead.findFirst({
+    where: { id: enrollment.leadId, tenantId },
+    select: { assignedTo: { select: { id: true, userId: true } } },
+  });
+  const owner = lead?.assignedTo;
+  if (!owner?.userId || owner.userId === enrollment.ownerUserId) return null;
+  return { ownerUserId: owner.userId, ownerEmployeeId: owner.id };
+}
+
 async function resume(tenantId: string, id: string, actor: ServiceActor) {
   const enrollment = await loadEnrollment(tenantId, id, actor);
   if (enrollment.status !== 'PAUSED') throw new BadRequestError('Only a paused lead can be resumed');
@@ -352,10 +368,13 @@ async function resume(tenantId: string, id: string, actor: ServiceActor) {
     status = 'WAITING_HUMAN';
   }
   else if (draft) status = 'PENDING_APPROVAL';
+  const newOwner = await reassignedOwner(tenantId, enrollment, draft);
   const now = new Date();
   const due = !enrollment.nextActionAt || enrollment.nextActionAt.getTime() < now.getTime();
-  await save(enrollment, { status, stopReason: null, failureCount: 0, ...(status === 'ACTIVE' && due ? { nextActionAt: now } : {}) });
-  await logEvent(enrollment, 'RESUMED', 'AI Sales Rep resumed for this lead', { metadata: { byUserId: actor.userId } });
+  await save(enrollment, { status, stopReason: null, failureCount: 0, ...newOwner, ...(status === 'ACTIVE' && due ? { nextActionAt: now } : {}) });
+  await logEvent(enrollment, 'RESUMED', `AI Sales Rep resumed for this lead${newOwner ? ' and now works for its new owner' : ''}`, {
+    metadata: { byUserId: actor.userId, ...(newOwner ? { ownerChanged: true } : {}) },
+  });
   await rearmMessageWakeups(tenantId, enrollment.id); // an unanswered WhatsApp or SMS question is answered now
   return enrollment;
 }
@@ -554,7 +573,8 @@ async function forLead(tenantId: string, leadId: string, actor: ServiceActor) {
     orderBy: { createdAt: 'desc' },
     take: MAX_EVENTS_FOR_LEAD,
   });
-  return { enrollment, events };
+  const { emailSteps } = await getSettings(tenantId);
+  return { enrollment: { ...enrollment, emailSteps }, events };
 }
 
 let initialized = false;

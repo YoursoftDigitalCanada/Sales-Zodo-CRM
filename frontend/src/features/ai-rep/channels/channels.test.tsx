@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({
   messagingConnection: vi.fn(), saveMessagingConnection: vi.fn(), testMessagingConnection: vi.fn(),
   metaStatus: vi.fn(), saveMeta: vi.fn(), removeMeta: vi.fn(), testMeta: vi.fn(), rotateMetaVerifyToken: vi.fn(), syncMetaTemplates: vi.fn(), setWhatsAppProvider: vi.fn(),
   templates: vi.fn(), sendTestMessage: vi.fn(), updateTemplate: vi.fn(), removeMessagingConnection: vi.fn(),
-  callingStatus: vi.fn(), turnOnCalling: vi.fn(), reconnectCalling: vi.fn(), turnOffCalling: vi.fn(), connectCallNumber: vi.fn(), disconnectCallNumber: vi.fn(), testCall: vi.fn(),
+  callingStatus: vi.fn(), turnOnCalling: vi.fn(), reconnectCalling: vi.fn(), turnOffCalling: vi.fn(), connectCallNumber: vi.fn(), disconnectCallNumber: vi.fn(), setCallVoice: vi.fn(), testCall: vi.fn(),
 }));
 const perms = vi.hoisted(() => ({ admin: true }));
 const { confirmDialog, toast } = vi.hoisted(() => ({ confirmDialog: vi.fn(), toast: vi.fn() }));
@@ -390,6 +390,25 @@ describe("AI calling card", () => {
     await type(field("Twilio phone number"), "+14165550199");
     await click(button("Connect number"));
     expect(api.connectCallNumber).toHaveBeenCalledWith({ phoneNumber: "+14165550199", useSmsAccount: true });
+  });
+  it("offers the male or female voice only when the calling service has the choice, and saves it", async () => {
+    const ready = { canPlaceCalls: true, hasOutboundNumber: true, outboundNumber: "+14******0199", plan: "STARTER", trialEndsAt: null, problems: [], twilioAccountSid: null };
+    api.callingStatus.mockResolvedValue(calling({ readiness: { ...ready, callVoice: "cedar" } }));
+    api.setCallVoice.mockResolvedValue({});
+    await mount();
+    const group = host.querySelector('[aria-label="AI voice"]') as HTMLElement;
+    const [male, female] = [...group.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect([male.textContent, male.getAttribute("aria-checked")]).toEqual(["Male", "true"]);
+    expect([female.textContent, female.getAttribute("aria-checked")]).toEqual(["Female", "false"]);
+    await click(male);
+    expect(api.setCallVoice).not.toHaveBeenCalled();
+    await click(female);
+    expect(api.setCallVoice).toHaveBeenCalledWith("marin");
+  });
+  it("shows no voice choice with an older calling service", async () => {
+    api.callingStatus.mockResolvedValue(calling());
+    await mount();
+    expect(host.querySelector('[aria-label="AI voice"]')).toBeNull();
   });
   it("test call needs a ready line; Turn off and Disconnect ask first", async () => {
     api.callingStatus.mockResolvedValue(calling({ readiness: { canPlaceCalls: true, hasOutboundNumber: true, outboundNumber: "+14******0199", plan: "STARTER", trialEndsAt: null, problems: [], twilioAccountSid: null } }));

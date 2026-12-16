@@ -367,7 +367,12 @@ export interface CallingReadiness {
   usesOwnTwilio?: boolean;
   twilioAccountSid: string | null;
   twilioStatus?: string | null;
+  /** null or missing: the calling service does not offer the choice. */
+  callVoice?: CallVoice | null;
 }
+
+/** cedar is heard as male, marin as female. */
+export type CallVoice = "cedar" | "marin";
 
 export interface CallingStatus {
   available: boolean;

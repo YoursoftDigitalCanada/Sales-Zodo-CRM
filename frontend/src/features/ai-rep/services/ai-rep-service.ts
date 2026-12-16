@@ -18,6 +18,7 @@ import type {
   MetaConnectionInput,
   TemplateSyncResult,
   CallingStatus,
+  CallVoice,
   WhatsAppProvider,
   MessagingConnectionInput,
   MessagingSummary,
@@ -142,6 +143,9 @@ export const aiRepApi = {
   },
   async disconnectCallNumber(): Promise<{ disconnected: boolean; webhooksRestored: boolean }> {
     return unwrap(await api.delete("/ai-rep/calls/provisioning/twilio"));
+  },
+  async setCallVoice(voice: CallVoice): Promise<CallingStatus> {
+    return unwrap(await api.put("/ai-rep/calls/provisioning/voice", { voice }));
   },
   async testCall(to: string): Promise<{ placed: boolean; message?: string; status?: string }> {
     return unwrap(await api.post("/ai-rep/calls/provisioning/test-call", { to }));

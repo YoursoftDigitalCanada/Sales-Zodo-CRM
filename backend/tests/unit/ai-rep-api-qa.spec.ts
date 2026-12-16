@@ -125,7 +125,7 @@ describe('routes and mounting', () => {
     // The channels work (Meta WhatsApp, one-click AI calling) adds these; every one is covered in ai-rep-channels-*.db.test.ts.
     const channels = [
       'get /calls/provisioning', 'post /calls/provisioning/enable', 'post /calls/provisioning/reconnect', 'delete /calls/provisioning',
-      'put /calls/provisioning/twilio', 'delete /calls/provisioning/twilio', 'post /calls/provisioning/test-call',
+      'put /calls/provisioning/twilio', 'delete /calls/provisioning/twilio', 'post /calls/provisioning/test-call', 'put /calls/provisioning/voice',
       'get /messaging/meta', 'put /messaging/meta', 'delete /messaging/meta', 'post /messaging/meta/test', 'post /messaging/meta/verify-token/rotate',
       'post /messaging/meta/templates/sync', 'put /messaging/whatsapp-provider',
     ];

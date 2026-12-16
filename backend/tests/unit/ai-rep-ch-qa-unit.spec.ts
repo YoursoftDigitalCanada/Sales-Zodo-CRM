@@ -108,7 +108,7 @@ describe('calling readiness from the platform is cleaned', () => {
 
 describe('every new owner route is for owners and admins, and only uses the session tenant', () => {
   const src = fs.readFileSync(path.join(__dirname, '../../src/modules/ai-rep/ai-rep.controller.ts'), 'utf8');
-  const names = ['getMetaConnection', 'saveMetaConnection', 'deleteMetaConnection', 'testMetaConnection', 'rotateMetaVerifyToken', 'syncMetaTemplates', 'setWhatsAppProvider', 'provisioningStatus', 'turnOnCalling', 'reconnectCalling', 'turnOffCalling', 'connectCallNumber', 'disconnectCallNumber', 'testCall'];
+  const names = ['getMetaConnection', 'saveMetaConnection', 'deleteMetaConnection', 'testMetaConnection', 'rotateMetaVerifyToken', 'syncMetaTemplates', 'setWhatsAppProvider', 'provisioningStatus', 'turnOnCalling', 'reconnectCalling', 'turnOffCalling', 'connectCallNumber', 'disconnectCallNumber', 'setCallVoice', 'testCall'];
   it.each(names)('%s starts with requireAdmin and never reads a tenant id from the request', (name) => {
     const start = src.indexOf(`    ${name}: wrap(`);
     expect(start).toBeGreaterThan(0);

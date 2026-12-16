@@ -193,7 +193,13 @@ export interface CallingReadiness {
   twilioStatus: 'NOT_CONNECTED' | 'ACTIVE' | 'PROBLEM';
   twilioLastError: string | null;
   connectionActive: boolean;
+  /** The voice of the AI's calls; null when the platform does not offer the choice (yet). */
+  callVoice: CallVoice | null;
 }
+
+/** cedar is heard as male (the default), marin as female. */
+export const CALL_VOICES = ['cedar', 'marin'] as const;
+export type CallVoice = (typeof CALL_VOICES)[number];
 
 const cache = new Map<string, { at: number; value: CallingReadiness | null }>();
 export const clearReadinessCache = (tenantId?: string): void => {
@@ -226,6 +232,7 @@ export function cleanReadiness(raw: unknown): CallingReadiness {
     twilioStatus: status,
     twilioLastError: typeof r.twilioLastError === 'string' && r.twilioLastError.trim() ? cleanProviderText(r.twilioLastError, 200) : null,
     connectionActive: r.connectionActive === true,
+    callVoice: CALL_VOICES.find((v) => v === r.callVoice) ?? null,
   };
 }
 
@@ -478,6 +485,20 @@ export async function disconnectNumber(tenantId: string) {
   });
   clearReadinessCache(tenantId);
   return { disconnected: answer.body.disconnected === true, webhooksRestored: answer.body.webhooksRestored === true };
+}
+
+/** The male or female voice of this business's AI calls. It is stored on the calling platform and used from the next call. */
+export async function setCallVoice(tenantId: string, voice: CallVoice) {
+  const server = requireServer();
+  await withTenantLock(tenantId, 'calling', async () => {
+    try {
+      await platform(server, 'PUT', `/tenants/${encodeURIComponent(tenantId)}/voice`, { voice });
+    } catch (error) {
+      toHttp(error);
+    }
+  });
+  clearReadinessCache(tenantId);
+  return getProvisioningStatus(tenantId);
 }
 
 export async function testCall(tenantId: string, to: string) {

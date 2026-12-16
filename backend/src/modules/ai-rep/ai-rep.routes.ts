@@ -35,6 +35,7 @@ router.post('/calls/provisioning/reconnect', aiRepController.reconnectCalling);
 router.delete('/calls/provisioning', aiRepController.turnOffCalling);
 router.put('/calls/provisioning/twilio', aiRepController.connectCallNumber);
 router.delete('/calls/provisioning/twilio', aiRepController.disconnectCallNumber);
+router.put('/calls/provisioning/voice', aiRepController.setCallVoice);
 router.post('/calls/provisioning/test-call', aiRepController.testCall);
 router.get('/calls/connection', aiRepController.getConnection);
 router.put('/calls/connection', aiRepController.saveConnection);

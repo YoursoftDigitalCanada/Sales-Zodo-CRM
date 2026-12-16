@@ -269,6 +269,23 @@ d('one-click AI calling', () => {
     });
   });
 
+  describe('Male or female voice', () => {
+    it('is saved on the platform for this business only, read back fresh, and only cedar or marin are ever shown', async () => {
+      const t = await seed();
+      let saved: unknown;
+      reply = (c: Call): Reply => {
+        if (c.method === 'PUT' && c.path.endsWith('/voice')) { saved = c.body.voice; return { status: 200, body: {} }; }
+        return { status: 200, body: { ...READINESS, callVoice: saved } };
+      };
+      expect((await prov.getProvisioningStatus(t)).readiness.callVoice).toBeNull();
+      expect((await prov.setCallVoice(t, 'marin')).readiness.callVoice).toBe('marin');
+      expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ path: `/tenants/${t}/voice`, body: { voice: 'marin' } });
+      expect(prov.cleanReadiness({ callVoice: '<b>x</b>' }).callVoice).toBeNull();
+      reply = refuse(409, 'AGENT_MISSING');
+      await expect(prov.setCallVoice(t, 'cedar')).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/Reconnect/) });
+    });
+  });
+
   describe('Test call to my phone', () => {
     it('sends the number in E.164 to the platform and reports the result; the limit message is plain', async () => {
       const t = await seed();

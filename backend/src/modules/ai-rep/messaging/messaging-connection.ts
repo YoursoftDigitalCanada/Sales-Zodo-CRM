@@ -11,7 +11,7 @@ import { NOTICE_MIN_GAP_MS } from '../voice/voice-connection';
 import { toE164 } from '../voice/phone';
 import { cleanProviderText } from '../ai-rep.text';
 import { getMetaCreds } from './meta-connection';
-import { accountOwnsMessagingService, accountOwnsNumber, accountOwnsWhatsAppSender, TwilioCreds, TwilioError } from './twilio-messaging';
+import { accountOwnsMessagingService, accountOwnsNumber, accountOwnsWhatsAppSender, checkAccount, TwilioCreds, TwilioError } from './twilio-messaging';
 
 export type MessagingChannel = 'SMS' | 'WHATSAPP';
 /** Account-level errors in a row that pause a channel for the tenant. */
@@ -118,7 +118,9 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
   const finalSms = smsFrom === undefined ? existing?.smsFrom ?? null : smsFrom;
   const finalService = service === undefined ? existing?.messagingServiceSid ?? null : service;
   const finalWhatsapp = whatsappFrom === undefined ? existing?.whatsappFrom ?? null : whatsappFrom;
-  if (!existing && !finalSms && !finalService && !finalWhatsapp) throw new BadRequestError('Give at least one sender: an SMS number, a messaging service or a WhatsApp number.');
+  // The account comes first on the settings page, its numbers after it: an own account may be saved without a sender.
+  const ownAccountEntered = Boolean(effectiveSid && authToken);
+  if (!existing && !ownAccountEntered && !finalSms && !finalService && !finalWhatsapp) throw new BadRequestError('Give at least one sender: an SMS number, a messaging service or a WhatsApp number.');
   // The server's own account is for the tenants listed in AI_REP_SERVER_TWILIO_TENANT_IDS only.
   if (!effectiveSid && !mayUseServerAccount(tenantId)) throw new BadRequestError('accountSid: enter your own Twilio Account SID and auth token (Twilio console, Account info).');
 
@@ -130,7 +132,7 @@ export async function saveMessagingConnection(tenantId: string, input: Messaging
       whatsappFrom: finalWhatsapp && (credentialsChanged || finalWhatsapp !== existing?.whatsappFrom) ? finalWhatsapp : null,
       messagingServiceSid: finalService && (credentialsChanged || finalService !== existing?.messagingServiceSid) ? finalService : null,
     };
-    if (toCheck.smsFrom || toCheck.whatsappFrom || toCheck.messagingServiceSid) {
+    if (toCheck.smsFrom || toCheck.whatsappFrom || toCheck.messagingServiceSid || ownAccountEntered) {
       let creds: TwilioCreds | null = null;
       if (effectiveSid && authToken) creds = { accountSid: effectiveSid, authToken };
       else if (effectiveSid && existing?.authTokenEncrypted && !clearToken) {
@@ -251,6 +253,8 @@ export async function verifySendersOwnership(
   senders: { smsFrom?: string | null; whatsappFrom?: string | null; messagingServiceSid?: string | null },
 ): Promise<void> {
   try {
+    // With no sender to look up, the account itself is checked, so a wrong id or token is never saved as connected.
+    if (!senders.messagingServiceSid && !senders.smsFrom && !senders.whatsappFrom) await checkAccount(creds);
     if (senders.messagingServiceSid && !(await accountOwnsMessagingService(creds, senders.messagingServiceSid))) {
       throw new BadRequestError('messagingServiceSid: this messaging service does not belong to your Twilio account. Use a service from the account whose id you entered.');
     }

@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Free one phone number from the old calling account
+      - name: Check the newest calls (read only)
         env:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
@@ -20,6 +20,4 @@ jobs:
           chmod 600 "$HOME/.ssh/zodo_deploy_key"
           SSH_OPTIONS=(-i "$HOME/.ssh/zodo_deploy_key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o HostKeyAlias=zodo-sales-production -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=.github/zodo-sales-production-known-hosts -o ConnectTimeout=20 -o ServerAliveInterval=15)
           SSH=(ssh -T "${SSH_OPTIONS[@]}" "$VPS_USER@salesapi.zodo.ca")
-          "${SSH[@]}" 'bash -s' < deploy/calling/free-old-number.sh
-          "${SSH[@]}" 'bash -s' < deploy/check-restart-readiness.sh
-          "${SSH[@]}" 'ARCHIVE_FOLDERS="$HOME/calling-db-backup" nice -n 10 /var/www/sales-zodo-crm/.runtime/node-v22.23.3-linux-x64/bin/node -' < deploy/backup-to-object-storage.cjs
+          "${SSH[@]}" 'bash -s' < deploy/calling/check-last-call.sh

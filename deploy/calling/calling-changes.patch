@@ -950,7 +950,7 @@ index c768fa0..a16359f 100644
    return (Buffer.byteLength(base64Payload, "base64") / 8_000) * 1_000;
  }
 diff --git a/apps/api/src/modules/realtime/realtime.gateway.spec.ts b/apps/api/src/modules/realtime/realtime.gateway.spec.ts
-index bfb3dfb..44a7515 100644
+index bfb3dfb..78e0010 100644
 --- a/apps/api/src/modules/realtime/realtime.gateway.spec.ts
 +++ b/apps/api/src/modules/realtime/realtime.gateway.spec.ts
 @@ -323,6 +323,51 @@ describe("RealtimeGateway reliability", () => {
@@ -958,11 +958,11 @@ index bfb3dfb..44a7515 100644
    });
  
 +  it("opens a call we placed even though the line already carries sound", async () => {
-+    agentContext.load.mockResolvedValue({ ...contextFor("MZEARLY"), callDirection: "OUTBOUND" });
++    agentContext.load.mockResolvedValue({ ...contextFor("MZFIRST"), callDirection: "OUTBOUND" });
 +    sessions.create.mockResolvedValue({
 +      session: { id: "realtime-early" },
 +      conversationId: "conversation-early",
-+      tenant: { organizationId: "org-MZEARLY" },
++      tenant: { organizationId: "org-MZFIRST" },
 +    });
 +    let resolveMemory: (value: Awaited<ReturnType<typeof agentContext.memoryBundle>>) => void;
 +    agentContext.memoryBundle.mockReturnValue(
@@ -972,16 +972,16 @@ index bfb3dfb..44a7515 100644
 +    );
 +
 +    const start = gateway.start({
-+      streamSid: "MZEARLY",
-+      callSid: "CAEARLY",
++      streamSid: "MZFIRST",
++      callSid: "CAFIRST",
 +      sendToTwilio: jest.fn().mockReturnValue(true),
 +      closeTwilio: jest.fn(),
 +    });
-+    for (let index = 0; index < 5 && !gateway.has("MZEARLY"); index += 1) {
++    for (let index = 0; index < 5 && !gateway.has("MZFIRST"); index += 1) {
 +      await Promise.resolve();
 +    }
 +
-+    gateway.media("MZEARLY", "early-caller-audio");
++    gateway.media("MZFIRST", "early-caller-audio");
 +    resolveMemory!({
 +      instructions: "",
 +      customerMemory: null,
@@ -991,12 +991,12 @@ index bfb3dfb..44a7515 100644
 +    await start;
 +
 +    expect(audioBridge.forwardTwilioAudio).toHaveBeenCalledWith({
-+      streamSid: "MZEARLY",
++      streamSid: "MZFIRST",
 +      realtimeSessionId: "realtime-early",
 +      payload: "early-caller-audio",
 +    });
 +    expect(connections.send).toHaveBeenCalledWith(
-+      "MZEARLY",
++      "MZFIRST",
 +      expect.objectContaining({ type: "response.create" }),
 +    );
 +    expect(metrics.increment).not.toHaveBeenCalledWith("startup_greeting_skipped_for_caller_audio");

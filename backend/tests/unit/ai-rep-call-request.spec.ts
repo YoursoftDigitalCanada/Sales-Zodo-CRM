@@ -93,6 +93,8 @@ const testLead = (over = {}) => ({ ...lead, timezone: null, country: null, city:
 const wrote = (bodyText: string) => ({ id: 'm1', subject: 'Re: Zodo', bodyText, at: new Date('2026-12-16T18:10:00Z') });
 const call = (o: object = {}) => reply({ move: 'call', message: '', thinking: 'They want a call.', call_at: '', cancel_call: false, lead_phone: '', lead_time_zone: '', ...o });
 const promised = (callAt: string, over = {}) => ({ type: 'DECIDED', channel: 'CALL', createdAt: new Date('2026-12-16T17:00:00Z'), summary: 'will call', metadata: { move: 'CALL', requested: true, callAt }, ...over });
+// The clock there, not a UTC time: British Columbia's winter offset depends on the age of the timezone data.
+const inVancouver = (at: Date) => at.toLocaleString('sv-SE', { timeZone: 'America/Vancouver' });
 const FRIDAY = '2026-12-18T22:00:00.000Z';
 
 beforeEach(() => {
@@ -135,16 +137,16 @@ describe('"call me now"', () => {
   it('in the evening: the call waits for the morning, and the note says so when an email may go out', async () => {
     getSettings.mockResolvedValue(callsOn({ quietEnd: '23:30' }));
     says(call());
-    await processEnrollment('e1', NIGHT); // 19:00 in Vancouver
-    expect(updates().nextActionAt.toISOString()).toBe('2026-12-17T17:30:00.000Z');
+    await processEnrollment('e1', NIGHT); // after hours in Vancouver
+    expect(inVancouver(updates().nextActionAt)).toBe('2026-12-17 09:30:00');
     expect(sendAsOwner.mock.calls[0][2].bodyText).toMatch(/next time I can call is Thursday.*17.*9:30.*ending in 1294/);
   });
   it('at a time they name: planned for that time on their clock, and confirmed', async () => {
     says(call({ call_at: '2026-12-18T14:00' }));
     await processEnrollment('e1', NOW);
-    expect(updates().nextActionAt.toISOString()).toBe(FRIDAY);
+    expect(inVancouver(updates().nextActionAt)).toBe('2026-12-18 14:00:00');
     expect(sendAsOwner.mock.calls[0][2].bodyText).toMatch(/I'll call you on Friday/);
-    expect(logEvent.mock.calls.find((c) => c[1] === 'DECIDED')![3].metadata).toMatchObject({ requested: true, callAt: FRIDAY });
+    expect(logEvent.mock.calls.find((c) => c[1] === 'DECIDED')![3].metadata).toMatchObject({ requested: true, callAt: updates().nextActionAt.toISOString() });
   });
   it.each(['2026-12-10T14:00', 'Thursday', '2026-11-31T10:00'])('a time that cannot be right (%s) goes to a person, not to a wrong call', async (call_at) => {
     says(call({ call_at }));

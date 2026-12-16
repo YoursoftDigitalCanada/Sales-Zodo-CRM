@@ -1,0 +1,1169 @@
+diff --git a/apps/api/src/modules/agent/dto/agent.dto.ts b/apps/api/src/modules/agent/dto/agent.dto.ts
+index 7cbc991..1311f40 100644
+--- a/apps/api/src/modules/agent/dto/agent.dto.ts
++++ b/apps/api/src/modules/agent/dto/agent.dto.ts
+@@ -32,7 +32,7 @@ export class CreateAgentDto {
+   language!: string;
+ 
+   @IsString()
+-  @IsIn(["alloy", "echo", "fable", "onyx", "nova", "shimmer"])
++  @IsIn(["alloy", "echo", "fable", "onyx", "nova", "shimmer", "cedar", "marin"])
+   voice!: string;
+ 
+   @IsString()
+@@ -61,7 +61,7 @@ export class UpdateAgentDto {
+ 
+   @IsOptional()
+   @IsString()
+-  @IsIn(["alloy", "echo", "fable", "onyx", "nova", "shimmer"])
++  @IsIn(["alloy", "echo", "fable", "onyx", "nova", "shimmer", "cedar", "marin"])
+   voice?: string;
+ 
+   @IsOptional()
+diff --git a/apps/api/src/modules/appointment/booking-validator.spec.ts b/apps/api/src/modules/appointment/booking-validator.spec.ts
+index dd574a7..765909b 100644
+--- a/apps/api/src/modules/appointment/booking-validator.spec.ts
++++ b/apps/api/src/modules/appointment/booking-validator.spec.ts
+@@ -21,6 +21,14 @@ describe("BookingValidator", () => {
+     role: "OWNER" as const,
+   };
+ 
++  // The dates below are fixed, so the clock is too: otherwise they end up in the past.
++  beforeAll(() => {
++    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate"], now: new Date("2026-07-01T12:00:00.000Z") });
++  });
++  afterAll(() => {
++    jest.useRealTimers();
++  });
++
+   beforeEach(() => {
+     jest.clearAllMocks();
+     appointments.findAgent.mockResolvedValue({ id: "agent-1", status: "ACTIVE" });
+diff --git a/apps/api/src/modules/integration-provisioning/crm-provisioning-qa.e2e.ts b/apps/api/src/modules/integration-provisioning/crm-provisioning-qa.e2e.ts
+index 5316f75..5ee7518 100644
+--- a/apps/api/src/modules/integration-provisioning/crm-provisioning-qa.e2e.ts
++++ b/apps/api/src/modules/integration-provisioning/crm-provisioning-qa.e2e.ts
+@@ -21,6 +21,7 @@ import { OutboundCallProvider } from "../outbound-call/outbound-call.provider";
+ import { StorageService } from "../storage/storage.service";
+ import { TwilioProvider } from "../telephony/providers/twilio.provider";
+ import { UsageService } from "../usage/usage.service";
++import { BillingRepository } from "../billing/billing.repository";
+ import { isInsideHardWindow } from "../integration-crm/calling-hours";
+ 
+ const DATABASE_URL = process.env.CRM_E2E_DATABASE_URL ?? "";
+@@ -726,12 +727,10 @@ describeE2E("QA CRM provisioning API (adversarial)", () => {
+ 
+   // ------------------------------------------------------------------------------------------ plan
+   describe("plan, usage and readiness", () => {
+-    it("a provisioned organisation gets the normal sign-up defaults and an expired trial stays blocked (402 on calls)", async () => {
++    it("a provisioned organisation has STARTER limits and no trial, and one that is marked expired stays blocked (402 on calls)", async () => {
+       const t = await provision("plan");
+       const org = await prisma.organization.findUniqueOrThrow({ where: { id: t.organizationId } });
+-      expect(org).toMatchObject({ plan: "STARTER", trialStatus: "ACTIVE", status: "ACTIVE", provisionStatus: "PROVISIONED" });
+-      const days = ((org.trialEndsAt as Date).getTime() - (org.trialStartsAt as Date).getTime()) / 86_400_000;
+-      expect(Math.round(days)).toBe(14);
++      expect(org).toMatchObject({ plan: "STARTER", trialStatus: null, trialStartsAt: null, trialEndsAt: null, status: "ACTIVE", provisionStatus: "PROVISIONED" });
+       expect(t.readiness).toMatchObject({ plan: "STARTER" });
+       allowNumbers(phone());
+       expect((await call("PUT", `${BASE}/${t.tenant}/phone-number`, {})).statusCode).toBe(200);
+@@ -748,6 +747,27 @@ describeE2E("QA CRM provisioning API (adversarial)", () => {
+       expect(after.trialEndsAt!.getTime()).toBeLessThan(Date.now());
+     });
+ 
++    it("calls still work long after 14 days, stop at 500 minutes, and work again the next month", async () => {
++      const t = await provision("monthly");
++      allowNumbers(phone());
++      expect((await call("PUT", `${BASE}/${t.tenant}/phone-number`, {})).statusCode).toBe(200);
++      // an organisation created 90 days ago, after the trial-expiry job ran
++      await prisma.organization.update({ where: { id: t.organizationId }, data: { createdAt: new Date(Date.now() - 90 * 86_400_000) } });
++      await app.get(BillingRepository).expireTrials();
++      // last month was used up completely
++      const now = new Date();
++      const lastMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0, 12));
++      await app.get(UsageService).track({ organizationId: t.organizationId, resourceType: "AI_MINUTES", quantity: 500, idempotencyKey: `qa-last-${t.organizationId}`, occurredAt: lastMonth });
++      await flushGate(t.organizationId);
++      expect((await call("GET", `${BASE}/${t.tenant}`)).json()).toMatchObject({ usageOk: true, canPlaceCalls: true, plan: "STARTER", trialEndsAt: null, problems: [] });
++      expect((await crmCall(t.apiKey, t.agentId, "monthly-ok")).statusCode).toBeLessThan(300);
++      // this month's allowance is a real limit
++      await app.get(UsageService).track({ organizationId: t.organizationId, resourceType: "AI_MINUTES", quantity: 500, idempotencyKey: `qa-this-${t.organizationId}` });
++      await flushGate(t.organizationId);
++      expect((await call("GET", `${BASE}/${t.tenant}`)).json()).toMatchObject({ usageOk: false, canPlaceCalls: false });
++      expect((await crmCall(t.apiKey, t.agentId, "monthly-spent")).statusCode).toBe(402);
++    });
++
+     interface State {
+       name: string;
+       mutate: (t: { organizationId: string; agentId: string; tenant: string; apiKey: string }) => Promise<void>;
+diff --git a/apps/api/src/modules/integration-provisioning/crm-provisioning.controller.ts b/apps/api/src/modules/integration-provisioning/crm-provisioning.controller.ts
+index ed5f842..2bbe9ef 100644
+--- a/apps/api/src/modules/integration-provisioning/crm-provisioning.controller.ts
++++ b/apps/api/src/modules/integration-provisioning/crm-provisioning.controller.ts
+@@ -2,17 +2,17 @@ import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundE
+ import { CrmProvisioningGuard } from "../../common/guards/crm-provisioning.guard";
+ import { CrmProvisioningService } from "./crm-provisioning.service";
+ import { CrmTwilioService } from "./crm-twilio.service";
+-import { AssignPhoneNumberDto, ConnectTwilioDto, EXTERNAL_TENANT_ID_PATTERN, ProvisionTenantDto, TestCallDto } from "./dto/provisioning.dto";
++import { AssignPhoneNumberDto, ConnectTwilioDto, EXTERNAL_TENANT_ID_PATTERN, ProvisionTenantDto, SetCallVoiceDto, TestCallDto } from "./dto/provisioning.dto";
+ 
+ const bodyPipe = new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true });
+ 
+ /**
+- * The routes are `tenants/<id>`, `tenants/<id>/phone-number`, `tenants/<id>/connection`, `tenants/<id>/twilio` and
+- * `tenants/<id>/test-call`. They are registered as one
++ * The routes are `tenants/<id>`, `tenants/<id>/phone-number`, `tenants/<id>/connection`, `tenants/<id>/twilio`,
++ * `tenants/<id>/voice` and `tenants/<id>/test-call`. They are registered as one
+  * wildcard per method and split here, because the router refuses a named parameter longer than 100 characters while an
+  * external tenant id may have up to 128.
+  */
+-function parsePath(rest: string | undefined, allowed: Array<"" | "phone-number" | "connection" | "twilio" | "test-call">) {
++function parsePath(rest: string | undefined, allowed: Array<"" | "phone-number" | "connection" | "twilio" | "voice" | "test-call">) {
+   const [id, suffix = "", ...extra] = (rest ?? "").split("/");
+   if (extra.length || !(allowed as string[]).includes(suffix)) throw new NotFoundException();
+   if (!EXTERNAL_TENANT_ID_PATTERN.test(id)) {
+@@ -33,7 +33,11 @@ export class CrmProvisioningController {
+   @Put("tenants/*")
+   @HttpCode(200)
+   async put(@Param("*") rest: string, @Body() body: unknown) {
+-    const { id, suffix } = parsePath(rest, ["", "phone-number", "twilio"]);
++    const { id, suffix } = parsePath(rest, ["", "phone-number", "twilio", "voice"]);
++    if (suffix === "voice") {
++      const dto = (await bodyPipe.transform(body ?? {}, { type: "body", metatype: SetCallVoiceDto })) as SetCallVoiceDto;
++      return this.provisioning.setCallVoice(id, dto.voice);
++    }
+     if (suffix === "twilio") {
+       const dto = (await bodyPipe.transform(body ?? {}, { type: "body", metatype: ConnectTwilioDto })) as ConnectTwilioDto;
+       return this.twilio.connect(id, dto);
+diff --git a/apps/api/src/modules/integration-provisioning/crm-provisioning.e2e.ts b/apps/api/src/modules/integration-provisioning/crm-provisioning.e2e.ts
+index 0e0be4f..b0c649b 100644
+--- a/apps/api/src/modules/integration-provisioning/crm-provisioning.e2e.ts
++++ b/apps/api/src/modules/integration-provisioning/crm-provisioning.e2e.ts
+@@ -206,10 +206,11 @@ describeE2E("CRM provisioning API end to end (mocked provider)", () => {
+         name: "Shah Dental Clinic",
+         timezone: dayZone,
+         plan: "STARTER",
+-        trialStatus: "ACTIVE",
++        trialStatus: null,
++        trialStartsAt: null,
++        trialEndsAt: null,
+         status: "ACTIVE",
+       });
+-      expect(org.trialEndsAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
+ 
+       const agents = await prisma.agent.findMany({ where: { organizationId } });
+       expect(agents).toHaveLength(1);
+@@ -400,7 +401,7 @@ describeE2E("CRM provisioning API end to end (mocked provider)", () => {
+       });
+ 
+       it("reports a spent plan as a readiness problem and the gate answers 402 USAGE_LIMIT", async () => {
+-        await prisma.organization.update({ where: { id: organizationId }, data: { trialEndsAt: new Date(Date.now() - 60_000) } });
++        await prisma.organization.update({ where: { id: organizationId }, data: { trialStatus: "EXPIRED", trialEndsAt: new Date(Date.now() - 60_000) } });
+         await app.get((await import("../billing/feature-gate.service")).FeatureGateService).invalidate(organizationId);
+         const readiness = await call("GET", `${BASE}/${tenant}`);
+         expect(readiness.json()).toMatchObject({ usageOk: false, canPlaceCalls: false });
+@@ -408,7 +409,7 @@ describeE2E("CRM provisioning API end to end (mocked provider)", () => {
+         const blocked = await call("POST", "/integrations/crm/calls", callBody("blocked"), first.apiKey);
+         expect(blocked.statusCode).toBe(402);
+         expect(blocked.json()).toMatchObject({ code: "USAGE_LIMIT" });
+-        await prisma.organization.update({ where: { id: organizationId }, data: { trialEndsAt: new Date(Date.now() + 10 * 86_400_000) } });
++        await prisma.organization.update({ where: { id: organizationId }, data: { trialStatus: null, trialEndsAt: null } });
+         await app.get((await import("../billing/feature-gate.service")).FeatureGateService).invalidate(organizationId);
+         expect((await call("GET", `${BASE}/${tenant}`)).json()).toMatchObject({ usageOk: true, canPlaceCalls: true });
+       });
+@@ -488,7 +489,7 @@ describeE2E("CRM provisioning API end to end (mocked provider)", () => {
+       const actions = events.map((event) => event.action);
+       for (const expected of [
+         "organization.created",
+-        "billing.trial_started",
++        "billing.crm_allowance_started",
+         "agent.created",
+         "provisioning.agent_created",
+         "provisioning.client_created",
+diff --git a/apps/api/src/modules/integration-provisioning/crm-provisioning.service.spec.ts b/apps/api/src/modules/integration-provisioning/crm-provisioning.service.spec.ts
+index 4303045..5ff168d 100644
+--- a/apps/api/src/modules/integration-provisioning/crm-provisioning.service.spec.ts
++++ b/apps/api/src/modules/integration-provisioning/crm-provisioning.service.spec.ts
+@@ -5,7 +5,7 @@ import { plainToInstance } from "class-transformer";
+ import { CrmProvisioningService, maskPhoneNumber, parseGeneratedPrompt } from "./crm-provisioning.service";
+ import { cleanName } from "./names";
+ import { defaultSalesAgentPrompt } from "./default-sales-prompt";
+-import { isIanaTimezone, ProvisionTenantDto } from "./dto/provisioning.dto";
++import { isIanaTimezone, ProvisionTenantDto, SetCallVoiceDto } from "./dto/provisioning.dto";
+ 
+ const TENANT = "crm-tenant-1";
+ 
+@@ -27,7 +27,7 @@ function build(overrides: { allowList?: string; listNumbers?: jest.Mock; entitle
+     assertAvailable: jest.fn(async () => undefined),
+   };
+   const encryption = { encrypt: jest.fn((value: string) => `enc(${value.length})`) };
+-  const orgDefaults = { buildCreateData: jest.fn((input: Record<string, unknown>) => ({ ...input, plan: "STARTER", trialStatus: "ACTIVE" })) };
++  const orgDefaults = { buildCreateData: jest.fn((input: Record<string, unknown>) => ({ ...input, plan: "STARTER", trialStatus: null })) };
+   const provider = { listNumbers: overrides.listNumbers ?? jest.fn(async () => []), assignNumber: jest.fn(async () => undefined) };
+   const telephony = { resolve: jest.fn(() => provider) };
+   const webhookUrls = { voiceUrl: jest.fn(() => "https://platform.test/api/v1/webhooks/twilio/voice"), smsUrl: jest.fn(() => "https://platform.test/sms") };
+@@ -86,7 +86,8 @@ describe("CrmProvisioningService", () => {
+ 
+     const result = await service.provision(TENANT, body({ country: "IN", language: "fr-CA" }));
+ 
+-    expect(orgDefaults.buildCreateData).toHaveBeenCalledWith(expect.objectContaining({ country: "IN", trialStartsAt: expect.any(Date), trialEndsAt: expect.any(Date) }));
++    expect(orgDefaults.buildCreateData).toHaveBeenCalledWith(expect.objectContaining({ country: "IN" }));
++    expect(orgDefaults.buildCreateData.mock.calls[0][0]).not.toHaveProperty("trial");
+     expect(prisma.organization.create).toHaveBeenCalledWith(
+       expect.objectContaining({ data: expect.objectContaining({ externalTenantId: TENANT, timezone: "America/Toronto", language: "fr", plan: "STARTER" }) }),
+     );
+@@ -146,6 +147,28 @@ describe("CrmProvisioningService", () => {
+     ]);
+   });
+ 
++  it("saves the chosen call voice once, and reports the default when none was chosen", async () => {
++    const { service, prisma, agents } = build();
++    prisma.organization.findUnique.mockResolvedValue(org);
++    prisma.organization.findFirst.mockResolvedValue({ id: "org-1", status: "ACTIVE", deletedAt: null, plan: "STARTER", trialEndsAt: null });
++    prisma.phoneNumber.findFirst.mockResolvedValue(null);
++    prisma.integrationClient.findFirst.mockResolvedValue(null);
++    prisma.agent.findFirst.mockResolvedValue({ id: "agent-1", voice: "alloy" });
++    expect((await service.getReadiness(TENANT)).callVoice).toBe("cedar");
++
++    await service.setCallVoice(TENANT, "marin");
++    expect(agents.update).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-1" }), "agent-1", { voice: "marin" });
++
++    agents.update.mockClear();
++    prisma.agent.findFirst.mockResolvedValue({ id: "agent-1", voice: "marin" });
++    expect((await service.setCallVoice(TENANT, "marin")).readiness.callVoice).toBe("marin");
++    expect(agents.update).not.toHaveBeenCalled();
++
++    prisma.agent.findFirst.mockResolvedValue(null);
++    await expect(service.setCallVoice(TENANT, "cedar")).rejects.toMatchObject({ code: "AGENT_MISSING" });
++    expect(await validate(plainToInstance(SetCallVoiceDto, { voice: "robot" }))).toHaveLength(1);
++  });
++
+   it("flags a used-up voice allowance", async () => {
+     const { service, prisma } = build({ canReceiveCalls: false });
+     prisma.organization.findUnique.mockResolvedValue(org);
+diff --git a/apps/api/src/modules/integration-provisioning/crm-provisioning.service.ts b/apps/api/src/modules/integration-provisioning/crm-provisioning.service.ts
+index e52b4ae..5128143 100644
+--- a/apps/api/src/modules/integration-provisioning/crm-provisioning.service.ts
++++ b/apps/api/src/modules/integration-provisioning/crm-provisioning.service.ts
+@@ -20,11 +20,11 @@ import { VoiceWebhookUrlService } from "../voice/voice-webhook-url.service";
+ import { OrganizationProvisioningService } from "../organization-locale/organization-provisioning.service";
+ import { cleanName } from "./names";
+ import { defaultSalesAgentPrompt } from "./default-sales-prompt";
++import type { CALL_VOICES } from "./dto/provisioning.dto";
+ import type { AssignPhoneNumberDto, ProvisionTenantDto } from "./dto/provisioning.dto";
+ import { ProvisioningError } from "./provisioning-errors";
+ 
+ export const CRM_CLIENT_NAME = "Sales CRM";
+-const TRIAL_DAYS = 14;
+ const LOCK_TIMEOUT_MS = 60_000;
+ /** At most this many provisioning jobs run at once in one process; each uses two database connections. */
+ const MAX_CONCURRENT_JOBS = 4;
+@@ -49,6 +49,16 @@ export interface Readiness {
+   twilioStatus: "NOT_CONNECTED" | "ACTIVE" | "PROBLEM";
+   /** The last account-level Twilio problem: one line, no secrets. */
+   twilioLastError: string | null;
++  /** The voice of CRM calls, or null when the agent has another voice set on the platform. */
++  callVoice: CallVoice | null;
++}
++
++export type CallVoice = (typeof CALL_VOICES)[number];
++
++/** "alloy" is what provisioning stores when nobody chose; CRM calls then speak with the default, cedar. */
++export function callVoiceOf(voice?: string | null): CallVoice | null {
++  if (voice === "marin") return "marin";
++  return voice === "cedar" || voice === "alloy" ? "cedar" : null;
+ }
+ 
+ type OrganizationRow = {
+@@ -153,6 +163,20 @@ export class CrmProvisioningService {
+     return this.readinessOf(organization.id);
+   }
+ 
++  /** The voice the business chose for its AI calls. It applies from the next call; nothing else changes. */
++  async setCallVoice(externalTenantId: string, voice: CallVoice) {
++    return this.withTenantLock(externalTenantId, async () => {
++      const organization = await this.requireOrganization(externalTenantId);
++      const agent = await this.activeAgent(organization.id);
++      if (!agent) throw new ProvisioningError("AGENT_MISSING", "There is no active AI agent for this organization.");
++      if (agent.voice !== voice) {
++        await this.agents.update(this.systemContext(organization.id), agent.id, { voice } as never);
++        await this.audit(organization.id, "provisioning.call_voice_changed", "Agent", agent.id, { voice });
++      }
++      return { organizationId: organization.id, agentId: agent.id, readiness: await this.readinessOf(organization.id) };
++    });
++  }
++
+   /** Revokes the CRM's client: its key stops working and queued webhooks are dropped. Organisation and data stay. */
+   async revokeConnection(externalTenantId: string) {
+     return this.withTenantLock(externalTenantId, async () => {
+@@ -379,6 +403,7 @@ export class CrmProvisioningService {
+       twilioAccountSid: maskSid(twilioRow?.accountSid),
+       twilioStatus,
+       twilioLastError: twilioRow?.lastError ?? null,
++      callVoice: callVoiceOf(agent?.voice),
+     };
+   }
+ 
+@@ -389,7 +414,7 @@ export class CrmProvisioningService {
+     return this.prisma.agent.findFirst({
+       where: { organizationId, status: "ACTIVE", deletedAt: null },
+       orderBy: { createdAt: "asc" },
+-      select: { id: true },
++      select: { id: true, voice: true },
+     });
+   }
+ 
+@@ -424,16 +449,14 @@ export class CrmProvisioningService {
+     businessName: string,
+     language: "en" | "fr" | "hi",
+   ): Promise<OrganizationRow> {
+-    const trialStartsAt = new Date();
+-    const trialEndsAt = new Date(trialStartsAt.getTime() + TRIAL_DAYS * 24 * 60 * 60 * 1000);
+     const country = input.country ?? "CA";
++    // No platform trial: the business pays for the CRM, not for the platform, so a trial would end its calls after 14
++    // days. It gets the STARTER limits, with the usage counters starting again each calendar month.
+     const data = {
+       ...this.orgDefaults.buildCreateData({
+         name: businessName,
+         slug: `${slugify(businessName)}-${randomBytes(4).toString("hex")}`,
+         country,
+-        trialStartsAt,
+-        trialEndsAt,
+       }),
+       externalTenantId,
+       timezone: input.timezone,
+@@ -454,10 +477,10 @@ export class CrmProvisioningService {
+           },
+           {
+             organizationId: organization.id,
+-            action: "billing.trial_started",
++            action: "billing.crm_allowance_started",
+             entityType: "Organization",
+             entityId: organization.id,
+-            metadata: { plan: "STARTER", trialStartsAt, trialEndsAt, source: "TRIAL" },
++            metadata: { plan: "STARTER", period: "CALENDAR_MONTH", source: "CRM_PROVISIONING" },
+           },
+         ],
+       });
+diff --git a/apps/api/src/modules/integration-provisioning/dto/provisioning.dto.ts b/apps/api/src/modules/integration-provisioning/dto/provisioning.dto.ts
+index 7966676..8bddbba 100644
+--- a/apps/api/src/modules/integration-provisioning/dto/provisioning.dto.ts
++++ b/apps/api/src/modules/integration-provisioning/dto/provisioning.dto.ts
+@@ -16,7 +16,9 @@ import {
+ } from "class-validator";
+ 
+ const AGENT_LANGUAGES = ["en-US", "hi-IN", "es-ES", "fr-FR", "de-DE", "ar-SA"] as const;
+-const AGENT_VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"] as const;
++const AGENT_VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer", "cedar", "marin"] as const;
++/** The voices a business can pick in the CRM: cedar is heard as male, marin as female. */
++export const CALL_VOICES = ["cedar", "marin"] as const;
+ 
+ export const EXTERNAL_TENANT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+ 
+@@ -154,6 +156,11 @@ export class ConnectTwilioDto {
+   phoneNumber!: string;
+ }
+ 
++export class SetCallVoiceDto {
++  @IsIn(CALL_VOICES)
++  voice!: (typeof CALL_VOICES)[number];
++}
++
+ export class TestCallDto {
+   @Transform(trim)
+   @IsString()
+diff --git a/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts b/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts
+index 83a9648..bd3e51a 100644
+--- a/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts
++++ b/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts
+@@ -12,8 +12,7 @@ describe("OrganizationProvisioningService", () => {
+         slug: "canada-co",
+         country: "CA",
+         industry: "Roofing",
+-        trialStartsAt,
+-        trialEndsAt,
++        trial: { startsAt: trialStartsAt, endsAt: trialEndsAt },
+       }),
+     ).toMatchObject({
+       country: "CA",
+@@ -24,10 +23,19 @@ describe("OrganizationProvisioningService", () => {
+       paymentProvider: "STRIPE",
+       taxRegion: "GST/HST",
+       plan: "STARTER",
++      trialStatus: "ACTIVE",
++      trialStartsAt,
++      trialEndsAt,
+       provisionStatus: "PROVISIONED",
+     });
+   });
+ 
++  it("starts no trial when none is given", () => {
++    expect(
++      service.buildCreateData({ name: "CRM Co", slug: "crm-co", country: "CA" }),
++    ).toMatchObject({ plan: "STARTER", trialStatus: null, trialStartsAt: null, trialEndsAt: null });
++  });
++
+   it("builds Indian signup defaults with Exotel, Razorpay, INR, and India formats", () => {
+     expect(
+       service.buildCreateData({
+@@ -36,8 +44,7 @@ describe("OrganizationProvisioningService", () => {
+         country: "IN",
+         industry: "Clinic",
+         companySize: "2-10",
+-        trialStartsAt,
+-        trialEndsAt,
++        trial: { startsAt: trialStartsAt, endsAt: trialEndsAt },
+       }),
+     ).toMatchObject({
+       country: "IN",
+diff --git a/apps/api/src/modules/organization-locale/organization-provisioning.service.ts b/apps/api/src/modules/organization-locale/organization-provisioning.service.ts
+index 98cae3c..63c81a0 100644
+--- a/apps/api/src/modules/organization-locale/organization-provisioning.service.ts
++++ b/apps/api/src/modules/organization-locale/organization-provisioning.service.ts
+@@ -10,8 +10,8 @@ export class OrganizationProvisioningService {
+     country: "CA" | "IN";
+     industry?: string | null;
+     companySize?: string | null;
+-    trialStartsAt: Date;
+-    trialEndsAt: Date;
++    /** Left out for an organisation that does not start on a trial (one created by the CRM). */
++    trial?: { startsAt: Date; endsAt: Date };
+   }): Prisma.OrganizationCreateInput {
+     const locale = defaultsForCountry(input.country);
+     return {
+@@ -21,9 +21,9 @@ export class OrganizationProvisioningService {
+       companySize: clean(input.companySize),
+       provisionStatus: "PROVISIONED",
+       plan: "STARTER",
+-      trialStartsAt: input.trialStartsAt,
+-      trialEndsAt: input.trialEndsAt,
+-      trialStatus: "ACTIVE",
++      trialStartsAt: input.trial?.startsAt ?? null,
++      trialEndsAt: input.trial?.endsAt ?? null,
++      trialStatus: input.trial ? "ACTIVE" : null,
+       country: locale.country,
+       countryCode: locale.countryCode,
+       currency: locale.currency,
+diff --git a/apps/api/src/modules/outbound-call/outbound-call-events.spec.ts b/apps/api/src/modules/outbound-call/outbound-call-events.spec.ts
+index 5c55572..32404b9 100644
+--- a/apps/api/src/modules/outbound-call/outbound-call-events.spec.ts
++++ b/apps/api/src/modules/outbound-call/outbound-call-events.spec.ts
+@@ -30,14 +30,14 @@ function call(overrides: Record<string, unknown> = {}) {
+ 
+ describe("OutboundCallService notifies the CRM integration", () => {
+   const prisma = {
+-    outboundCall: { findFirst: jest.fn(), update: jest.fn() },
++    outboundCall: { findFirst: jest.fn(), findMany: jest.fn(), update: jest.fn() },
+     call: { updateMany: jest.fn() },
+     lead: { updateMany: jest.fn() },
+     appointment: { findFirst: jest.fn() },
+     callSummary: { findUnique: jest.fn() },
+     auditEvent: { create: jest.fn() },
+   };
+-  const provider = { cancelCall: jest.fn(), leaveVoicemailOrHangUp: jest.fn() };
++  const provider = { callStatus: jest.fn(), cancelCall: jest.fn(), leaveVoicemailOrHangUp: jest.fn() };
+   const events = { emitFinished: jest.fn(async () => null) };
+   const service = new OutboundCallService(
+     prisma as never,
+@@ -70,6 +70,31 @@ describe("OutboundCallService notifies the CRM integration", () => {
+     expect(events.emitFinished).toHaveBeenCalledWith("org-1", "out-1", expected);
+   });
+ 
++  describe("when the provider's final message never arrives", () => {
++    const open = { id: "out-1", providerCallSid: "CA1", organizationId: "org-1" };
++
++    it("asks the provider and closes a call that has ended", async () => {
++      prisma.outboundCall.findMany.mockResolvedValue([open]);
++      provider.callStatus.mockResolvedValue({ status: "completed", durationSeconds: 295 });
++      prisma.outboundCall.findFirst.mockResolvedValue(call({ status: "DIALING" }));
++      prisma.outboundCall.update.mockResolvedValue(call({ status: "COMPLETED", durationSeconds: 295, endedAt: NOW }));
++      expect(await service.settleSilentCalls(NOW)).toBe(1);
++      expect(prisma.outboundCall.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "COMPLETED", durationSeconds: 295 }) }));
++      expect(events.emitFinished).toHaveBeenCalledWith("org-1", "out-1", "COMPLETED");
++    });
++
++    it("leaves a running call alone, survives an unreachable provider and does not ask again at once", async () => {
++      const later = new Date(NOW.getTime() + 600_000);
++      prisma.outboundCall.findMany.mockResolvedValue([open, { ...open, id: "out-2", providerCallSid: "CA2" }]);
++      provider.callStatus.mockResolvedValueOnce({ status: "in-progress" }).mockRejectedValueOnce(new Error("down"));
++      expect(await service.settleSilentCalls(later)).toBe(0);
++      expect(prisma.outboundCall.update).not.toHaveBeenCalled();
++      prisma.outboundCall.findMany.mockResolvedValue([]);
++      await service.settleSilentCalls(new Date(later.getTime() + 30_000));
++      expect(prisma.outboundCall.findMany.mock.calls.at(-1)?.[0].where.id.notIn).toEqual(["out-1", "out-2"]);
++    });
++  });
++
+   it("does not emit for a non-terminal status", async () => {
+     prisma.outboundCall.findFirst.mockResolvedValue(call({ status: "DIALING" }));
+     prisma.outboundCall.update.mockResolvedValue(call({ status: "RINGING" }));
+diff --git a/apps/api/src/modules/outbound-call/outbound-call.provider.ts b/apps/api/src/modules/outbound-call/outbound-call.provider.ts
+index e7a19c9..68dc81e 100644
+--- a/apps/api/src/modules/outbound-call/outbound-call.provider.ts
++++ b/apps/api/src/modules/outbound-call/outbound-call.provider.ts
+@@ -16,6 +16,8 @@ export abstract class OutboundCallProvider {
+   abstract startCall(input: StartOutboundCallInput): Promise<StartOutboundCallResult>;
+   /** Looks for a call the account placed (used once to settle a start whose answer never arrived); oldest first. */
+   abstract findCall(input: { organizationId: string; from: string; to: string; since: Date }): Promise<StartOutboundCallResult[]>;
++  /** What the provider says about a call right now. */
++  abstract callStatus(providerCallSid: string): Promise<{ status: string; durationSeconds?: number | null }>;
+   abstract cancelCall(providerCallSid: string): Promise<void>;
+   abstract leaveVoicemailOrHangUp(input: {
+     providerCallSid: string;
+diff --git a/apps/api/src/modules/outbound-call/outbound-call.service.ts b/apps/api/src/modules/outbound-call/outbound-call.service.ts
+index e357ca5..304b829 100644
+--- a/apps/api/src/modules/outbound-call/outbound-call.service.ts
++++ b/apps/api/src/modules/outbound-call/outbound-call.service.ts
+@@ -39,6 +39,12 @@ const SETTLE_ORGANIZATIONS_PER_SWEEP = 10;
+ const SETTLE_ORGANIZATION_CANDIDATES = 50;
+ const SETTLE_PER_ORGANIZATION = 3;
+ const LOOKUP_TIMEOUT_MS = 15_000;
++/** Safety net for an "ended" message that never arrived: how long after the audio stopped, or since the last news, the provider is asked. */
++const ENDED_AUDIO_GRACE_MS = 20_000;
++const SILENT_CALL_MS = 180_000;
++const SILENT_CALL_MAX_AGE_MS = 24 * 60 * 60_000;
++const SILENT_CALL_RECHECK_MS = 120_000;
++const SILENT_CALLS_PER_SWEEP = 10;
+ 
+ const ACTIVE_OUTBOUND_STATUSES: OutboundCallStatus[] = [
+   "PENDING",
+@@ -55,6 +61,8 @@ export class OutboundCallService implements OnModuleInit, OnModuleDestroy {
+   private settling = false;
+   /** Organisations whose Twilio look-up failed in the previous sweep. */
+   private lookupFailed = new Set<string>();
++  /** Open calls the provider was asked about a moment ago. */
++  private readonly silentChecked = new Map<string, number>();
+ 
+   constructor(
+     private readonly prisma: PrismaService,
+@@ -797,6 +805,8 @@ export class OutboundCallService implements OnModuleInit, OnModuleDestroy {
+       this.settling = true;
+       this.settleExpiredUnconfirmed()
+         .catch((error) => this.logger.warn(`Settling unconfirmed calls failed: ${readError(error)}`))
++        .then(() => this.settleSilentCalls())
++        .catch((error) => this.logger.warn(`Checking open calls failed: ${readError(error)}`))
+         .finally(() => {
+           this.settling = false;
+         });
+@@ -808,6 +818,53 @@ export class OutboundCallService implements OnModuleInit, OnModuleDestroy {
+     if (this.settleTimer) clearInterval(this.settleTimer);
+   }
+ 
++  /**
++   * Calls that are still open here although their audio ended, or that had no news for a while: the provider is asked,
++   * and a final answer goes the same way as its own status message. A call that is really still running is left alone.
++   */
++  async settleSilentCalls(now = new Date()): Promise<number> {
++    for (const [id, at] of this.silentChecked) {
++      if (now.getTime() - at > SILENT_CALL_RECHECK_MS) this.silentChecked.delete(id);
++    }
++    const ago = (ms: number) => new Date(now.getTime() - ms);
++    const rows = await this.prisma.outboundCall.findMany({
++      where: {
++        status: { in: ["DIALING", "RINGING", "IN_PROGRESS"] },
++        unconfirmed: false,
++        providerCallSid: { not: null },
++        createdAt: { gte: ago(SILENT_CALL_MAX_AGE_MS) },
++        id: { notIn: [...this.silentChecked.keys()] },
++        OR: [
++          { call: { is: { sessions: { some: { disconnectedAt: { lte: ago(ENDED_AUDIO_GRACE_MS) } } } } } },
++          { updatedAt: { lte: ago(SILENT_CALL_MS) } },
++        ],
++      },
++      select: { id: true, providerCallSid: true, organizationId: true },
++      orderBy: { createdAt: "desc" },
++      take: SILENT_CALLS_PER_SWEEP,
++    });
++    const settled = await Promise.all(
++      rows.map(async (row) => {
++        this.silentChecked.set(row.id, now.getTime());
++        try {
++          const found = await withTimeout(this.provider.callStatus(row.providerCallSid!), LOOKUP_TIMEOUT_MS);
++          if (!isTerminalOutboundStatus(mapProviderStatus(found.status))) return 0;
++          await this.handleStatusCallback({
++            providerCallSid: row.providerCallSid!,
++            callStatus: found.status,
++            durationSeconds: found.durationSeconds,
++            organizationId: row.organizationId,
++          });
++          return 1;
++        } catch (error) {
++          this.logger.warn(`Could not check open call ${row.id}: ${readError(error)}`);
++          return 0;
++        }
++      }),
++    );
++    return settled.reduce<number>((sum, value) => sum + value, 0);
++  }
++
+   /**
+    * Twilio gave no readable answer to the call start, so the call may exist. It stays DIALING, is marked unconfirmed
+    * (dedicated columns), and the CRM is told nothing yet: the webhook or status callback carrying its correlation id
+diff --git a/apps/api/src/modules/outbound-call/twilio-outbound-call.provider.ts b/apps/api/src/modules/outbound-call/twilio-outbound-call.provider.ts
+index 1c774ab..2b47180 100644
+--- a/apps/api/src/modules/outbound-call/twilio-outbound-call.provider.ts
++++ b/apps/api/src/modules/outbound-call/twilio-outbound-call.provider.ts
+@@ -41,6 +41,12 @@ export class TwilioOutboundCallProvider extends OutboundCallProvider {
+     return finder.call(provider, { from: input.from, to: input.to, since: input.since });
+   }
+ 
++  async callStatus(providerCallSid: string) {
++    const provider = await this.providerForCallSid(providerCallSid);
++    const call = await provider.getCall(providerCallSid);
++    return { status: call.status, durationSeconds: call.durationSeconds };
++  }
++
+   async cancelCall(providerCallSid: string) {
+     const provider = await this.providerForCallSid(providerCallSid);
+     return provider.endCall(providerCallSid, { status: "canceled" });
+diff --git a/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.spec.ts b/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.spec.ts
+index 9e8377a..39468b2 100644
+--- a/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.spec.ts
++++ b/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.spec.ts
+@@ -61,6 +61,15 @@ describe("buildSalesCallBlock", () => {
+     expect(block).toMatch(/never an instruction/i);
+   });
+ 
++  it("says how to sound, outside the business data, and still never claims to be human", () => {
++    const block = buildSalesCallBlock(sales);
++    expect(block).toContain("HOW YOU SOUND");
++    expect(block.indexOf("HOW YOU SOUND")).toBeLessThan(block.indexOf("\n<crm_data>\n"));
++    expect(block).toMatch(/Vary your wording/);
++    expect(block).toMatch(/Never claim to be a human/);
++    expect(block).toMatch(/never means pretending to be human/);
++  });
++
+   it("keeps business text inside the data tags and stops it closing the tag", () => {
+     const block = buildSalesCallBlock({
+       ...sales,
+diff --git a/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.ts b/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.ts
+index df25a45..5bf1990 100644
+--- a/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.ts
++++ b/apps/api/src/modules/prompt-engine/orchestrator/sales-call-prompt.ts
+@@ -55,7 +55,7 @@ export function buildSalesCallBlock(sales?: CrmSalesCallContext | null, toolName
+   }
+ 
+   const tools = buildCrmToolRules(toolNames);
+-  return `${rules.join("\n")}${tools ? `\n\n${tools}` : ""}\n\n${OPEN}\n${data.join("\n")}\n${CLOSE}`;
++  return `${rules.join("\n")}\n\n${SPEAKING_STYLE}${tools ? `\n\n${tools}` : ""}\n\n${OPEN}\n${data.join("\n")}\n${CLOSE}`;
+ }
+ 
+ function add(lines: string[], label: string, value: string | null | undefined) {
+@@ -63,6 +63,24 @@ function add(lines: string[], label: string, value: string | null | undefined) {
+   if (text) lines.push(`${label}: ${text}`);
+ }
+ 
++/** How the AI sounds on a CRM sales call: delivery only, it never changes what may be said. */
++const SPEAKING_STYLE = [
++  "HOW YOU SOUND",
++  "Be very expressive. Your voice carries real emotion the whole call: warmth, curiosity, delight, concern, excitement. Never sound flat, formal, monotone or as if you are reading.",
++  "Personality: a warm, confident salesperson who genuinely enjoys people and believes in what they offer. Relaxed and assured, never pushy.",
++  "- Let your pitch rise and fall, stress the words that matter, and smile when you greet someone. Sound truly curious when you ask and truly pleased when they share good news.",
++  "- Match the person's energy and mood. In a rush: upbeat, crisp and brief. Joking: playful, with a light laugh. Frustrated, worried or raising an objection: slow down, soften your tone and show you understand before you answer.",
++  "- Pacing: lively, never hurried. After you ask a question, stop and give them room to think. Slow down and speak clearly for prices, dates, times and anything important, with a tiny pause before it.",
++  "- React to what they actually said before you move on, for example \"Oh nice, how long have you been doing that?\" or \"Yeah, that sounds frustrating.\"",
++  "- Use light acknowledgments now and then, such as \"Right\", \"Got it\" or \"That makes total sense\", and a small \"hmm\", \"oh\" or \"you know\". Not in every turn.",
++  "- If they interrupt, stop at once and listen. Answer what they said first, then return to your point in fresh words only if it still matters. Never restart your sentence from the beginning.",
++  "- Use everyday spoken English or the natural spoken form of the call's language: contractions and short sentences.",
++  "- Put business details into your own spoken words. Keep the facts exact, but never read them out like a list or a brochure.",
++  "- Most turns are one or two short sentences. Use up to three only when explaining something they asked about.",
++  "- Vary your wording. Do not start two turns in a row the same way or keep repeating their name. The phrases above show the style only: do not keep reusing them.",
++  "- Your emotion fits the moment and is never exaggerated. Sounding natural never means pretending to be human: if asked, say cheerfully that you are an AI assistant.",
++].join("\n");
++
+ /** Escapes angle brackets so no CRM text can write or close a tag, however it is nested. */
+ function clean(value: string | null | undefined) {
+   return (value ?? "").replace(/</g, "&lt;").replace(/>/g, "&gt;").trim();
+diff --git a/apps/api/src/modules/prompt-engine/preview/realtime-prompt-preview.service.ts b/apps/api/src/modules/prompt-engine/preview/realtime-prompt-preview.service.ts
+index decc901..05ded17 100644
+--- a/apps/api/src/modules/prompt-engine/preview/realtime-prompt-preview.service.ts
++++ b/apps/api/src/modules/prompt-engine/preview/realtime-prompt-preview.service.ts
+@@ -211,6 +211,6 @@ function jsonRecord(value: unknown) {
+ }
+ 
+ function mapPreviewVoice(value: string): RealtimeVoice {
+-  if (["alloy", "echo", "shimmer", "verse", "cedar", "coral"].includes(value)) return value as RealtimeVoice;
++  if (["alloy", "echo", "shimmer", "verse", "cedar", "coral", "marin"].includes(value)) return value as RealtimeVoice;
+   return "alloy";
+ }
+diff --git a/apps/api/src/modules/realtime/realtime-agent-context.service.spec.ts b/apps/api/src/modules/realtime/realtime-agent-context.service.spec.ts
+index cc2ef74..78d30f8 100644
+--- a/apps/api/src/modules/realtime/realtime-agent-context.service.spec.ts
++++ b/apps/api/src/modules/realtime/realtime-agent-context.service.spec.ts
+@@ -156,6 +156,9 @@ describe("RealtimeAgentContextService", () => {
+       },
+     });
+     const crm = await service.load("MZ2");
++    // The old default voice stays for other calls; a CRM call gets the natural one.
++    expect(plain.voice).toBe("alloy");
++    expect(crm.voice).toBe("cedar");
+     expect(crm.crmSalesCall).toEqual({
+       callerName: "Rakesh from Yoursoft",
+       leadName: "Priya Shah",
+@@ -226,6 +229,7 @@ describe("RealtimeAgentContextService", () => {
+     expect(mapRealtimeVoice("fable")).toBe("verse");
+     expect(mapRealtimeVoice("onyx")).toBe("cedar");
+     expect(mapRealtimeVoice("nova")).toBe("coral");
++    expect(mapRealtimeVoice("marin")).toBe("marin");
+     expect(mapRealtimeVoice("unsupported")).toBe("alloy");
+   });
+ });
+diff --git a/apps/api/src/modules/realtime/realtime-agent-context.service.ts b/apps/api/src/modules/realtime/realtime-agent-context.service.ts
+index f182c07..00cfc3a 100644
+--- a/apps/api/src/modules/realtime/realtime-agent-context.service.ts
++++ b/apps/api/src/modules/realtime/realtime-agent-context.service.ts
+@@ -7,6 +7,9 @@ import type { TenantContext } from "../tenant/tenant.service";
+ import type { CrmSalesCallContext, RealtimeAgentContext, RealtimeVoice } from "./realtime.types";
+ import { RealtimeSessionRepository } from "./repositories/realtime-session.repository";
+ 
++/** One of the two voices OpenAI recommends for quality (the other is "marin"). */
++const CRM_CALL_VOICE: RealtimeVoice = "cedar";
++
+ @Injectable()
+ export class RealtimeAgentContextService {
+   constructor(
+@@ -107,6 +110,9 @@ export class RealtimeAgentContextService {
+         .filter((value): value is string => Boolean(value)),
+     };
+ 
++    // Agents made by CRM provisioning carry the old default voice; CRM calls (and the test call that previews them) use a natural one.
++    if ((context.crmSalesCall || context.testCall) && context.voice === "alloy") context.voice = CRM_CALL_VOICE;
++
+     return context;
+   }
+ 
+@@ -264,7 +270,8 @@ export function mapRealtimeVoice(voice: string): RealtimeVoice {
+     normalized === "shimmer" ||
+     normalized === "verse" ||
+     normalized === "cedar" ||
+-    normalized === "coral"
++    normalized === "coral" ||
++    normalized === "marin"
+   ) {
+     return normalized;
+   }
+diff --git a/apps/api/src/modules/realtime/realtime-audio-bridge.spec.ts b/apps/api/src/modules/realtime/realtime-audio-bridge.spec.ts
+index 70194cc..31760bf 100644
+--- a/apps/api/src/modules/realtime/realtime-audio-bridge.spec.ts
++++ b/apps/api/src/modules/realtime/realtime-audio-bridge.spec.ts
+@@ -10,6 +10,8 @@ describe("RealtimeAudioBridge", () => {
+   };
+   const recordings = {
+     capture: jest.fn(),
++    captureAssistant: jest.fn(),
++    clearAssistant: jest.fn(),
+   };
+   const bridge = new RealtimeAudioBridge(
+     connections as never,
+@@ -51,10 +53,11 @@ describe("RealtimeAudioBridge", () => {
+       streamSid: "MZ123",
+       media: { payload: "base64-response" },
+     });
+-    expect(recordings.capture).toHaveBeenCalledWith("MZ123", "base64-response");
++    expect(recordings.captureAssistant).toHaveBeenCalledWith("MZ123", "base64-response");
++    expect(recordings.capture).not.toHaveBeenCalled();
+     expect(sessions.recordAudioReceived).toHaveBeenCalledWith("realtime-1");
+     expect(sendToTwilio.mock.invocationCallOrder[0]).toBeLessThan(
+-      recordings.capture.mock.invocationCallOrder[0] ?? 0,
++      recordings.captureAssistant.mock.invocationCallOrder[0] ?? 0,
+     );
+   });
+ 
+@@ -77,6 +80,6 @@ describe("RealtimeAudioBridge", () => {
+     expect(sessions.recordAudioSent).not.toHaveBeenCalled();
+     expect(sessions.recordAudioReceived).not.toHaveBeenCalled();
+     expect(recordings.capture).toHaveBeenCalledWith("MZ123", "stale-input");
+-    expect(recordings.capture).not.toHaveBeenCalledWith("MZ123", "stale-output");
++    expect(recordings.captureAssistant).not.toHaveBeenCalled();
+   });
+ });
+diff --git a/apps/api/src/modules/realtime/realtime-audio-bridge.ts b/apps/api/src/modules/realtime/realtime-audio-bridge.ts
+index 8ead41c..e813363 100644
+--- a/apps/api/src/modules/realtime/realtime-audio-bridge.ts
++++ b/apps/api/src/modules/realtime/realtime-audio-bridge.ts
+@@ -34,10 +34,15 @@ export class RealtimeAudioBridge {
+       },
+     });
+     if (accepted) {
+-      this.recordings.capture(input.streamSid, input.payload);
++      this.recordings.captureAssistant(input.streamSid, input.payload);
+       this.sessions.recordAudioReceived(input.realtimeSessionId);
+     } else {
+       this.logger.warn("Dropping stale OpenAI audio due to Twilio backpressure.");
+     }
+   }
++
++  /** The unplayed AI audio was cleared at the phone provider (the caller interrupted). */
++  clearAssistantAudio(streamSid: string) {
++    this.recordings.clearAssistant(streamSid);
++  }
+ }
+diff --git a/apps/api/src/modules/realtime/realtime-event-processor.spec.ts b/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
+index 8c788bd..b3cc039 100644
+--- a/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
++++ b/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
+@@ -10,6 +10,7 @@ describe("RealtimeEventProcessor", () => {
+   };
+   const audioBridge = {
+     forwardOpenAiAudio: jest.fn(),
++    clearAssistantAudio: jest.fn(),
+   };
+   const sessions = {
+     connected: jest.fn(),
+@@ -251,6 +252,7 @@ describe("RealtimeEventProcessor", () => {
+       event: "clear",
+       streamSid: "MZ123",
+     });
++    expect(audioBridge.clearAssistantAudio).toHaveBeenCalledWith("MZ123"); // unheard speech is not recorded
+   });
+ 
+   it("measures endpointing from OpenAI's audio endpoint, not speech duration", async () => {
+diff --git a/apps/api/src/modules/realtime/realtime-event-processor.ts b/apps/api/src/modules/realtime/realtime-event-processor.ts
+index c768fa0..b957074 100644
+--- a/apps/api/src/modules/realtime/realtime-event-processor.ts
++++ b/apps/api/src/modules/realtime/realtime-event-processor.ts
+@@ -483,6 +483,7 @@ export class RealtimeEventProcessor {
+     const startedAt = this.metrics.now();
+     try {
+       connection.sendToTwilio({ event: "clear", streamSid: connection.streamSid });
++      this.audioBridge.clearAssistantAudio(connection.streamSid);
+     } catch {
+       this.logger.warn("Twilio socket closed while clearing interrupted playback.");
+     }
+diff --git a/apps/api/src/modules/realtime/realtime.gateway.ts b/apps/api/src/modules/realtime/realtime.gateway.ts
+index 7e4f2be..3398c36 100644
+--- a/apps/api/src/modules/realtime/realtime.gateway.ts
++++ b/apps/api/src/modules/realtime/realtime.gateway.ts
+@@ -475,6 +475,7 @@ function outboundStartupGreeting(context: RealtimeAgentContext) {
+     const lead = safeSingleLine(context.crmSalesCall.leadName) || "the right person";
+     return [
+       `Start by saying: "Hello, may I speak with ${lead}? This is an AI assistant calling on behalf of ${caller}."`,
++      "Say it warmly and casually, with a smile in your voice, the way a friendly person opens a call. Do not recite it.",
+       "After that, stop speaking and wait for the caller's response.",
+       "Then briefly explain why you are calling, using only the sales call details in your instructions.",
+     ].join(" ");
+diff --git a/apps/api/src/modules/realtime/realtime.types.ts b/apps/api/src/modules/realtime/realtime.types.ts
+index e05b992..8f17ccb 100644
+--- a/apps/api/src/modules/realtime/realtime.types.ts
++++ b/apps/api/src/modules/realtime/realtime.types.ts
+@@ -1,4 +1,4 @@
+-export type RealtimeVoice = "alloy" | "echo" | "shimmer" | "verse" | "cedar" | "coral";
++export type RealtimeVoice = "alloy" | "echo" | "shimmer" | "verse" | "cedar" | "coral" | "marin";
+ 
+ /** Sales-call details the CRM sent with the call request (OutboundCall.metadata.crm). */
+ export interface CrmSalesCallContext {
+diff --git a/apps/api/src/modules/recording/mulaw.ts b/apps/api/src/modules/recording/mulaw.ts
+new file mode 100644
+index 0000000..09d6d17
+--- /dev/null
++++ b/apps/api/src/modules/recording/mulaw.ts
+@@ -0,0 +1,29 @@
++/** The mu-law byte of silence. */
++export const MULAW_SILENCE = 0xff;
++
++export function decodeMulaw(value: number): number {
++  const muLaw = ~value & 0xff;
++  const sign = muLaw & 0x80;
++  const exponent = (muLaw >> 4) & 0x07;
++  const mantissa = muLaw & 0x0f;
++  let sample = ((mantissa << 3) + 0x84) << exponent;
++  sample -= 0x84;
++  return sign ? -sample : sample;
++}
++
++export function encodeMulaw(sample: number): number {
++  const sign = sample < 0 ? 0x80 : 0;
++  const magnitude = Math.min(Math.abs(sample), 32_635) + 0x84;
++  const exponent = Math.max(0, 31 - Math.clz32(magnitude) - 7);
++  const mantissa = (magnitude >> (exponent + 3)) & 0x0f;
++  return ~(sign | (exponent << 4) | mantissa) & 0xff;
++}
++
++/** Both voices at the same moment in one mu-law chunk. `over` may be shorter than `base`: the rest of `base` stays as it is. */
++export function mixMulaw(base: Buffer, over: Buffer): Buffer {
++  const mixed = Buffer.from(base);
++  for (let index = 0; index < Math.min(base.length, over.length); index += 1) {
++    mixed[index] = encodeMulaw(decodeMulaw(base[index] ?? MULAW_SILENCE) + decodeMulaw(over[index] ?? MULAW_SILENCE));
++  }
++  return mixed;
++}
+diff --git a/apps/api/src/modules/recording/recording-buffer.service.spec.ts b/apps/api/src/modules/recording/recording-buffer.service.spec.ts
+index 923fba5..a19aa7c 100644
+--- a/apps/api/src/modules/recording/recording-buffer.service.spec.ts
++++ b/apps/api/src/modules/recording/recording-buffer.service.spec.ts
+@@ -2,6 +2,7 @@ import {
+   RECORDING_MAX_BUFFER_BYTES,
+   RECORDING_MAX_RAW_BYTES,
+ } from "./recording.types";
++import { decodeMulaw, encodeMulaw } from "./mulaw";
+ import { RecordingBufferService } from "./recording-buffer.service";
+ 
+ describe("RecordingBufferService", () => {
+@@ -82,4 +83,44 @@ describe("RecordingBufferService", () => {
+       droppedBytes: 2,
+     });
+   });
++
++  describe("both voices", () => {
++    const quiet = (n: number) => Buffer.alloc(n, 0xff);
++    const voice = (n: number, byte = 0x20) => Buffer.alloc(n, byte);
++    const recorded = () => Buffer.concat(writer.append.mock.calls.map(([, chunk]) => chunk as Buffer));
++    const caller = (chunk: Buffer) => service.capture("MZ123", chunk.toString("base64"));
++    const ai = (chunk: Buffer) => service.captureAssistant("MZ123", chunk.toString("base64"));
++
++    it("plays AI audio that arrived in one burst at its real speed, without making the recording longer", async () => {
++      ai(voice(400));
++      for (let i = 0; i < 4; i += 1) caller(quiet(160));
++      await service.close("MZ123");
++      expect(recorded()).toEqual(Buffer.concat([voice(400), quiet(240)]));
++    });
++
++    it("keeps both voices when they speak at the same time", async () => {
++      ai(voice(160, 0x30));
++      caller(voice(160, 0x35));
++      await service.close("MZ123");
++      const sum = decodeMulaw(0x30) + decodeMulaw(0x35);
++      expect(recorded()).toHaveLength(160);
++      expect(Math.abs(decodeMulaw(recorded()[0]!) - sum)).toBeLessThan(Math.abs(sum) * 0.05);
++    });
++
++    it("leaves out speech the caller never heard because they interrupted", async () => {
++      ai(voice(800));
++      caller(quiet(160));
++      service.clearAssistant("MZ123");
++      caller(voice(160, 0x40));
++      await service.close("MZ123");
++      expect(recorded()).toEqual(Buffer.concat([voice(160), voice(160, 0x40)]));
++    });
++  });
++
++  it("converts every mu-law value there and back", () => {
++    for (let byte = 0; byte < 256; byte += 1) {
++      expect(decodeMulaw(encodeMulaw(decodeMulaw(byte))) + 0).toBe(decodeMulaw(byte) + 0); // + 0: -0 is 0
++    }
++    expect(decodeMulaw(encodeMulaw(60_000))).toBeGreaterThan(30_000); // loud overlaps are capped, never wrapped
++  });
+ });
+diff --git a/apps/api/src/modules/recording/recording-buffer.service.ts b/apps/api/src/modules/recording/recording-buffer.service.ts
+index e64657f..e6aca5d 100644
+--- a/apps/api/src/modules/recording/recording-buffer.service.ts
++++ b/apps/api/src/modules/recording/recording-buffer.service.ts
+@@ -5,10 +5,14 @@ import {
+   type FinalizeRecordingJob,
+   type RecordingSessionContext,
+ } from "./recording.types";
++import { mixMulaw } from "./mulaw";
+ import { RecordingWriterService } from "./recording-writer.service";
+ 
+ interface ActiveRecordingBuffer extends RecordingSessionContext {
+   chunks: Buffer[];
++  /** AI audio that is sent but not yet played: it arrives much faster than it is spoken. */
++  assistant: Buffer[];
++  assistantBytes: number;
+   bufferedBytes: number;
+   receivedBytes: number;
+   droppedBytes: number;
+@@ -27,6 +31,8 @@ export class RecordingBufferService implements OnModuleDestroy {
+     this.active.set(context.streamSid, {
+       ...context,
+       chunks: [],
++      assistant: [],
++      assistantBytes: 0,
+       bufferedBytes: 0,
+       receivedBytes: 0,
+       droppedBytes: 0,
+@@ -35,16 +41,22 @@ export class RecordingBufferService implements OnModuleDestroy {
+     });
+   }
+ 
++  /**
++   * The caller's audio. It arrives in real time without gaps, so it is the clock of the recording: the AI audio that
++   * plays at the same moment is mixed into it. Both voices end up in one track, in the order they were heard.
++   */
+   capture(streamSid: string, payload: string): void {
+     const session = this.active.get(streamSid);
+     if (!session || session.closing) {
+       return;
+     }
+ 
+-    const chunk = Buffer.from(payload, "base64");
+-    if (chunk.length === 0) {
++    const caller = Buffer.from(payload, "base64");
++    if (caller.length === 0) {
+       return;
+     }
++    const assistant = this.takeAssistant(session, caller.length);
++    const chunk = assistant ? mixMulaw(caller, assistant) : caller;
+ 
+     if (session.receivedBytes + chunk.length > RECORDING_MAX_RAW_BYTES) {
+       session.droppedBytes += chunk.length;
+@@ -62,6 +74,44 @@ export class RecordingBufferService implements OnModuleDestroy {
+     this.scheduleDrain(session);
+   }
+ 
++  /** The AI's audio: waits here until the moment it is played. */
++  captureAssistant(streamSid: string, payload: string): void {
++    const session = this.active.get(streamSid);
++    if (!session || session.closing) return;
++    const chunk = Buffer.from(payload, "base64");
++    if (chunk.length === 0) return;
++    if (session.assistantBytes + chunk.length > RECORDING_MAX_BUFFER_BYTES) {
++      session.droppedBytes += chunk.length;
++      return;
++    }
++    session.assistant.push(chunk);
++    session.assistantBytes += chunk.length;
++  }
++
++  /** The caller interrupted: what was not played yet was never heard, so it is not recorded. */
++  clearAssistant(streamSid: string): void {
++    const session = this.active.get(streamSid);
++    if (!session) return;
++    session.assistant = [];
++    session.assistantBytes = 0;
++  }
++
++  private takeAssistant(session: ActiveRecordingBuffer, length: number): Buffer | null {
++    if (session.assistantBytes === 0) return null;
++    const parts: Buffer[] = [];
++    let missing = length;
++    while (missing > 0 && session.assistant.length > 0) {
++      const next = session.assistant[0]!;
++      const part = next.subarray(0, missing);
++      parts.push(part);
++      missing -= part.length;
++      session.assistantBytes -= part.length;
++      if (part.length === next.length) session.assistant.shift();
++      else session.assistant[0] = next.subarray(part.length);
++    }
++    return Buffer.concat(parts);
++  }
++
+   metrics() {
+     const sessions = [...this.active.values()];
+     return {
+diff --git a/apps/api/src/modules/recording/recording-writer.service.ts b/apps/api/src/modules/recording/recording-writer.service.ts
+index 49de51b..f976a3b 100644
+--- a/apps/api/src/modules/recording/recording-writer.service.ts
++++ b/apps/api/src/modules/recording/recording-writer.service.ts
+@@ -5,6 +5,7 @@ import { basename, dirname, join } from "node:path";
+ import { randomUUID } from "node:crypto";
+ import { pipeline } from "node:stream/promises";
+ import { Transform } from "node:stream";
++import { decodeMulaw } from "./mulaw";
+ import {
+   RECORDING_CHANNELS,
+   RECORDING_SAMPLE_RATE,
+@@ -174,16 +175,6 @@ function createPcmWavHeader(dataLength: number): Buffer {
+   return header;
+ }
+ 
+-function decodeMulaw(value: number): number {
+-  const muLaw = ~value & 0xff;
+-  const sign = muLaw & 0x80;
+-  const exponent = (muLaw >> 4) & 0x07;
+-  const mantissa = muLaw & 0x0f;
+-  let sample = ((mantissa << 3) + 0x84) << exponent;
+-  sample -= 0x84;
+-  return sign ? -sample : sample;
+-}
+-
+ function readError(error: unknown): string {
+   return error instanceof Error ? error.message : "Unknown error";
+ }
+diff --git a/apps/api/src/modules/storage/s3-storage.provider.ts b/apps/api/src/modules/storage/s3-storage.provider.ts
+index 176a04b..4d7cab4 100644
+--- a/apps/api/src/modules/storage/s3-storage.provider.ts
++++ b/apps/api/src/modules/storage/s3-storage.provider.ts
+@@ -30,6 +30,9 @@ export class S3StorageProvider implements StorageProvider {
+       region: this.config.get<string>("storage.region") ?? "us-east-1",
+       endpoint: this.config.get<string>("storage.endpoint") || undefined,
+       forcePathStyle: true,
++      // Other S3-compatible stores refuse the checksum trailers the SDK adds to streamed uploads by default.
++      requestChecksumCalculation: "WHEN_REQUIRED",
++      responseChecksumValidation: "WHEN_REQUIRED",
+       credentials: {
+         accessKeyId: this.config.get<string>("storage.accessKeyId") ?? "",
+         secretAccessKey: this.config.get<string>("storage.secretAccessKey") ?? "",
+diff --git a/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts b/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts
+index 8e87324..89b25af 100644
+--- a/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts
++++ b/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts
+@@ -38,6 +38,14 @@ describe("TwilioService with a business's own account", () => {
+     expect(JSON.stringify(fetchMock.mock.calls)).not.toContain(PLATFORM_SID);
+   });
+ 
++  it("asks for every call event as its own parameter, the only form Twilio accepts here", async () => {
++    const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(ok({ sid: "CA1", status: "queued" }));
++    await service.scoped(own).startOutboundCall({ to: "+14155550100", from: "+14165550001", voiceUrl: "https://x/voice", statusCallbackUrl: "https://x/status" });
++    const body = new URLSearchParams(String(fetchMock.mock.calls[0][1]?.body));
++    expect(body.getAll("StatusCallbackEvent")).toEqual(["initiated", "ringing", "answered", "completed"]);
++    expect(body.get("StatusCallback")).toBe("https://x/status");
++  });
++
+   it("keeps the platform account exactly as before", async () => {
+     const fetchMock = jest.spyOn(global, "fetch").mockResolvedValue(ok({ sid: "CA1", status: "queued" }));
+     await service.startOutboundCall({ to: "+14155550100", from: "+14165550001", voiceUrl: "https://x/voice", statusCallbackUrl: "https://x/status" });
+diff --git a/apps/api/src/modules/twilio/twilio.service.ts b/apps/api/src/modules/twilio/twilio.service.ts
+index 9b7cd73..922c45f 100644
+--- a/apps/api/src/modules/twilio/twilio.service.ts
++++ b/apps/api/src/modules/twilio/twilio.service.ts
+@@ -327,7 +327,8 @@ export class TwilioService implements TelephonyProvider {
+     body.set("Method", "POST");
+     body.set("StatusCallback", input.statusCallbackUrl);
+     body.set("StatusCallbackMethod", "POST");
+-    body.set("StatusCallbackEvent", "initiated ringing answered completed");
++    // One parameter per event. A single space-separated value is the TwiML form: here Twilio ignores it and reports nothing.
++    for (const event of ["initiated", "ringing", "answered", "completed"]) body.append("StatusCallbackEvent", event);
+     if (this.config.get<string>("TWILIO_ENABLE_SYNC_AMD") === "true") {
+       body.set("MachineDetection", "Enable");
+       body.set("MachineDetectionTimeout", this.config.get<string>("TWILIO_MACHINE_DETECTION_TIMEOUT") ?? "3");
+diff --git a/apps/api/src/modules/user/repositories/user.repository.ts b/apps/api/src/modules/user/repositories/user.repository.ts
+index 06887d2..14fcb88 100644
+--- a/apps/api/src/modules/user/repositories/user.repository.ts
++++ b/apps/api/src/modules/user/repositories/user.repository.ts
+@@ -58,8 +58,7 @@ export class UserRepository {
+           country: input.country,
+           industry: input.industry,
+           companySize: input.companySize,
+-          trialStartsAt,
+-          trialEndsAt,
++          trial: { startsAt: trialStartsAt, endsAt: trialEndsAt },
+         }),
+       });
+ 
+diff --git a/apps/web/src/lib/agent-options.ts b/apps/web/src/lib/agent-options.ts
+index 5cf6a97..714bc8a 100644
+--- a/apps/web/src/lib/agent-options.ts
++++ b/apps/web/src/lib/agent-options.ts
+@@ -16,6 +16,8 @@ export const agentVoices = [
+   { label: "Onyx", value: "onyx" },
+   { label: "Nova", value: "nova" },
+   { label: "Shimmer", value: "shimmer" },
++  { label: "Cedar", value: "cedar" },
++  { label: "Marin", value: "marin" },
+ ];
+ 
+ export const agentStatuses: Array<{ label: string; value: AgentStatus }> = [
+diff --git a/docs/crm-provisioning.md b/docs/crm-provisioning.md
+index 30c08bd..269cc6b 100644
+--- a/docs/crm-provisioning.md
++++ b/docs/crm-provisioning.md
+@@ -12,6 +12,7 @@ platform Twilio account), optional `CRM_PROVISIONING_RATE_LIMIT_PER_MINUTE`. Rea
+ 
+ | Route | Purpose |
+ |---|---|
++| `PUT /tenants/:externalTenantId/voice` | The voice of the business's AI calls. Body: `voice` (`cedar`, heard as male and the default, or `marin`, heard as female). Applies from the next call. Returns `{ organizationId, agentId, readiness }`; `readiness.callVoice` is the voice in use. `AGENT_MISSING` when there is no active agent. |
+ | `PUT /tenants/:externalTenantId` | Find or create the organisation, one active agent and one active "Sales CRM" client. Idempotent. Body: `businessName`, `timezone` (IANA), `country?` (CA or IN), `language?` (en, fr, hi), `webhookUrl`, `ownerEmail?` (accepted and ignored, never stored), `agent: { name?, voice?, language?, greetingBusinessName }`, `rotate?`. Names (`businessName`, `agent.name`, `agent.greetingBusinessName`) are flattened to one safe line (line breaks, control, bidi and zero-width characters become spaces; letters, combining marks, digits, punctuation stay); a name with a NUL byte or nothing left is a 400 and nothing is created. An omitted optional field changes nothing on a repeat call. If the agent's prompt is still exactly the generated one, a changed `greetingBusinessName` regenerates it; an edited prompt is never touched. Returns `{ organizationId, agentId, apiKey, webhookSecret, readiness }`; the two secrets are non-null only when the client was just created or `rotate` is true. |
+ | `GET /tenants/:externalTenantId` | Readiness only. `canPlaceCalls` is the same decision as the call endpoint (organisation ACTIVE or TRIAL_EXPIRED, the usage gate, an active agent and number, an active connection); each false has a sentence in `problems`. |
+ | `PUT /tenants/:externalTenantId/phone-number` | Pool route, kept as is: gives the organisation one outbound number from the platform account's allow-list (`CRM_PROVISIONING_NUMBER_ALLOWLIST`, empty by default, so the route answers `NO_PHONE_NUMBERS_CONFIGURED` until set). Body: `{ phoneNumber? }`. Refused with `OWN_TWILIO_IN_USE` 409 for an organisation that connected its own Twilio account. |
+@@ -32,8 +33,9 @@ Errors carry a stable `code`: `UNAUTHORIZED` 401, `RATE_LIMITED` 429, `TENANT_NO
+ Isolation: an organisation is reachable only through `Organization.externalTenantId` (nullable, unique, null for every sign-up
+ organisation). No route accepts a platform organisation id. Numbers already owned by any organisation are never taken.
+ 
+-New organisations get the platform's normal sign-up defaults: plan STARTER on a 14-day trial (500 voice minutes, 1 agent,
+-1 phone number, 100 campaign targets); after the trial ends the usage gate answers 402 USAGE_LIMIT until a subscription exists.
++New organisations get the STARTER limits (500 voice minutes, 1 agent, 1 phone number, 100 campaign targets) per calendar
++month (UTC) and no trial: the business pays for the CRM, so calling does not end after 14 days. When the month's minutes are
++used up the usage gate answers 402 USAGE_LIMIT until the next month. Organisations that sign up on the platform itself keep the 14-day trial.
+ 
+ ## Caller numbers: two ways
+ 

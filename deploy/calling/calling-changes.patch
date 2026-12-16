@@ -810,7 +810,7 @@ index 8ead41c..e813363 100644
 +  }
  }
 diff --git a/apps/api/src/modules/realtime/realtime-event-processor.spec.ts b/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
-index 8c788bd..b3cc039 100644
+index 8c788bd..17a6a34 100644
 --- a/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
 +++ b/apps/api/src/modules/realtime/realtime-event-processor.spec.ts
 @@ -10,6 +10,7 @@ describe("RealtimeEventProcessor", () => {
@@ -829,11 +829,92 @@ index 8c788bd..b3cc039 100644
    });
  
    it("measures endpointing from OpenAI's audio endpoint, not speech duration", async () => {
+@@ -288,21 +290,33 @@ describe("RealtimeEventProcessor", () => {
+     );
+   });
+ 
+-  it("cancels an active response before first audio and answers after caller stops", async () => {
+-    await processor.process(connection, { type: "response.created" });
+-    await processor.process(connection, { type: "input_audio_buffer.speech_started" });
+-
++  const interruptBeforeAudio = async (live: typeof connection) => {
++    await processor.process(live, { type: "response.created" });
++    await processor.process(live, { type: "input_audio_buffer.speech_started" });
+     expect(connections.send).toHaveBeenCalledWith("MZ123", { type: "response.cancel" });
+-    await processor.process(connection, { type: "input_audio_buffer.speech_stopped" });
++    await processor.process(live, { type: "input_audio_buffer.speech_stopped" });
++  };
++  const created = () => connections.send.mock.calls.map(([, event]) => event).filter((event) => event.type === "response.create");
++
++  it("answers with its full prompt when the person spoke just before the AI did", async () => {
++    await interruptBeforeAudio(connection);
+     await processor.process(connection, { type: "response.done" });
++    expect(created()).toEqual([{ type: "response.create", response: { output_modalities: ["audio"] } }]);
++  });
+ 
+-    expect(connections.send).toHaveBeenCalledWith("MZ123", {
+-      type: "response.create",
+-      response: {
+-        output_modalities: ["audio"],
+-        instructions: expect.stringContaining("caller spoke while the greeting was starting"),
+-      },
+-    });
++  it("still opens an outbound call properly when the person says hello first", async () => {
++    const live = { ...connection, context: { ...connection.context, callDirection: "OUTBOUND" as const }, openingInstructions: "Say who you are." };
++    await interruptBeforeAudio(live);
++    await processor.process(live, { type: "response.done" });
++    expect(created()).toHaveLength(1);
++    expect(created()[0].response.instructions).toMatch(/You called them.*Say who you are\./);
++  });
++
++  it("does not answer twice when OpenAI already answers the person by itself", async () => {
++    await interruptBeforeAudio(connection);
++    await processor.process(connection, { type: "response.created" });
++    await processor.process(connection, { type: "response.done" });
++    expect(created()).toEqual([]);
+   });
+ 
+   it("does not issue duplicate cancellation for repeated speech_started events", async () => {
 diff --git a/apps/api/src/modules/realtime/realtime-event-processor.ts b/apps/api/src/modules/realtime/realtime-event-processor.ts
-index c768fa0..b957074 100644
+index c768fa0..a16359f 100644
 --- a/apps/api/src/modules/realtime/realtime-event-processor.ts
 +++ b/apps/api/src/modules/realtime/realtime-event-processor.ts
-@@ -483,6 +483,7 @@ export class RealtimeEventProcessor {
+@@ -19,7 +19,8 @@ interface PlaybackState {
+   firstWriteAt?: number;
+ }
+ 
+-type PendingResponse = { instructions?: string };
++/** `optional`: only needed if OpenAI does not answer the caller by itself; never spoken on top of its own answer. */
++type PendingResponse = { instructions?: string; optional?: boolean };
+ 
+ @Injectable()
+ export class RealtimeEventProcessor {
+@@ -68,6 +69,7 @@ export class RealtimeEventProcessor {
+         return;
+       case "response.created":
+         this.activeResponses.add(connection.streamSid);
++        if (this.pendingResponses.get(connection.streamSid)?.optional) this.pendingResponses.delete(connection.streamSid);
+         if (this.endCallRequested.has(connection.streamSid)) {
+           this.endingResponse.add(connection.streamSid);
+         }
+@@ -131,6 +133,7 @@ export class RealtimeEventProcessor {
+           });
+           if (playback && playback.firstWriteAt === undefined) {
+             playback.firstWriteAt = this.metrics.now();
++            connection.openingInstructions = undefined;
+             this.metrics.observe("twilio_first_audio_write_ms", firstAudioStartedAt);
+             if (connection.startupStartedAt !== undefined) {
+               this.metrics.observe("first_greeting_audio_ms", connection.startupStartedAt);
+@@ -421,7 +424,7 @@ export class RealtimeEventProcessor {
+     const reason = event.error?.message ?? "OpenAI Realtime error.";
+     if (isActiveResponseConflict(reason)) {
+       const requested = this.sentResponses.get(connection.streamSid);
+-      if (requested) {
++      if (requested && !requested.optional) {
+         this.pendingResponses.set(connection.streamSid, requested);
+       }
+       this.sentResponses.delete(connection.streamSid);
+@@ -483,6 +486,7 @@ export class RealtimeEventProcessor {
      const startedAt = this.metrics.now();
      try {
        connection.sendToTwilio({ event: "clear", streamSid: connection.streamSid });
@@ -841,11 +922,115 @@ index c768fa0..b957074 100644
      } catch {
        this.logger.warn("Twilio socket closed while clearing interrupted playback.");
      }
+@@ -492,9 +496,10 @@ export class RealtimeEventProcessor {
+     const hasResponse = this.activeResponses.has(connection.streamSid) || Boolean(playback);
+     if (hasResponse && !this.cancellingResponses.has(connection.streamSid)) {
+       if (!playback && this.activeResponses.has(connection.streamSid)) {
++        // Instructions sent with a response replace the whole prompt, so only the opening line carries its own.
+         this.respondAfterSpeechStops.set(connection.streamSid, {
+-          instructions:
+-            "The caller spoke while the greeting was starting. Respond naturally to their latest message now. Keep it brief and helpful.",
++          ...(connection.openingInstructions ? { instructions: spokeFirstInstructions(connection) } : {}),
++          optional: true,
+         });
+       }
+       try {
+@@ -544,6 +549,13 @@ export class RealtimeEventProcessor {
+   }
+ }
+ 
++/** The person spoke before the AI was heard, for example with "Hello?": the call still opens the right way. */
++function spokeFirstInstructions(connection: RealtimeConnection): string {
++  return connection.context.callDirection === "OUTBOUND"
++    ? `The person answered and spoke first. You called them, they did not call you: never ask how you can help. React to their words in a word or two, then open the call. ${connection.openingInstructions}`
++    : `The caller spoke while the greeting was starting. Respond naturally to their latest message now. Keep it brief and helpful. ${connection.openingInstructions}`;
++}
++
+ function pcmuDurationMs(base64Payload: string): number {
+   return (Buffer.byteLength(base64Payload, "base64") / 8_000) * 1_000;
+ }
+diff --git a/apps/api/src/modules/realtime/realtime.gateway.spec.ts b/apps/api/src/modules/realtime/realtime.gateway.spec.ts
+index bfb3dfb..44a7515 100644
+--- a/apps/api/src/modules/realtime/realtime.gateway.spec.ts
++++ b/apps/api/src/modules/realtime/realtime.gateway.spec.ts
+@@ -323,6 +323,51 @@ describe("RealtimeGateway reliability", () => {
+     expect(metrics.increment).toHaveBeenCalledWith("startup_greeting_skipped_for_caller_audio");
+   });
+ 
++  it("opens a call we placed even though the line already carries sound", async () => {
++    agentContext.load.mockResolvedValue({ ...contextFor("MZEARLY"), callDirection: "OUTBOUND" });
++    sessions.create.mockResolvedValue({
++      session: { id: "realtime-early" },
++      conversationId: "conversation-early",
++      tenant: { organizationId: "org-MZEARLY" },
++    });
++    let resolveMemory: (value: Awaited<ReturnType<typeof agentContext.memoryBundle>>) => void;
++    agentContext.memoryBundle.mockReturnValue(
++      new Promise((resolve) => {
++        resolveMemory = resolve;
++      }) as ReturnType<typeof agentContext.memoryBundle>,
++    );
++
++    const start = gateway.start({
++      streamSid: "MZEARLY",
++      callSid: "CAEARLY",
++      sendToTwilio: jest.fn().mockReturnValue(true),
++      closeTwilio: jest.fn(),
++    });
++    for (let index = 0; index < 5 && !gateway.has("MZEARLY"); index += 1) {
++      await Promise.resolve();
++    }
++
++    gateway.media("MZEARLY", "early-caller-audio");
++    resolveMemory!({
++      instructions: "",
++      customerMemory: null,
++      greetingInstructions: null,
++      greetingDecision: null,
++    });
++    await start;
++
++    expect(audioBridge.forwardTwilioAudio).toHaveBeenCalledWith({
++      streamSid: "MZEARLY",
++      realtimeSessionId: "realtime-early",
++      payload: "early-caller-audio",
++    });
++    expect(connections.send).toHaveBeenCalledWith(
++      "MZEARLY",
++      expect.objectContaining({ type: "response.create" }),
++    );
++    expect(metrics.increment).not.toHaveBeenCalledWith("startup_greeting_skipped_for_caller_audio");
++  });
++
+   it("supports a bounded server VAD production override", async () => {
+     config.get.mockImplementation((key: string) => {
+       if (key === "openai.realtimeVadMode") return "server_vad";
 diff --git a/apps/api/src/modules/realtime/realtime.gateway.ts b/apps/api/src/modules/realtime/realtime.gateway.ts
-index 7e4f2be..3398c36 100644
+index 7e4f2be..3bbef7f 100644
 --- a/apps/api/src/modules/realtime/realtime.gateway.ts
 +++ b/apps/api/src/modules/realtime/realtime.gateway.ts
-@@ -475,6 +475,7 @@ function outboundStartupGreeting(context: RealtimeAgentContext) {
+@@ -183,7 +183,10 @@ export class RealtimeGateway implements OnModuleDestroy {
+           )
+           .catch(() => undefined);
+       }
+-      const hasBufferedCallerAudio = connection.startupAudio.length > 0;
++      connection.openingInstructions = buildStartupGreetingInstructions(context, memoryBundle.greetingInstructions);
++      // On a call we placed the AI always opens. The line carries sound from the first moment, so early audio does not mean
++      // the person is talking; if they are, speech detection stops the opening and it is answered properly.
++      const hasBufferedCallerAudio = connection.startupAudio.length > 0 && context.callDirection !== "OUTBOUND";
+       for (const payload of connection.startupAudio.splice(0)) {
+         this.forwardAudio(connection, payload);
+       }
+@@ -192,7 +195,7 @@ export class RealtimeGateway implements OnModuleDestroy {
+           type: "response.create",
+           response: {
+             output_modalities: ["audio"],
+-            instructions: buildStartupGreetingInstructions(context, memoryBundle.greetingInstructions),
++            instructions: connection.openingInstructions,
+           },
+         });
+       } else {
+@@ -475,6 +478,7 @@ function outboundStartupGreeting(context: RealtimeAgentContext) {
      const lead = safeSingleLine(context.crmSalesCall.leadName) || "the right person";
      return [
        `Start by saying: "Hello, may I speak with ${lead}? This is an AI assistant calling on behalf of ${caller}."`,
@@ -854,7 +1039,7 @@ index 7e4f2be..3398c36 100644
        "Then briefly explain why you are calling, using only the sales call details in your instructions.",
      ].join(" ");
 diff --git a/apps/api/src/modules/realtime/realtime.types.ts b/apps/api/src/modules/realtime/realtime.types.ts
-index e05b992..8f17ccb 100644
+index e05b992..3f3e558 100644
 --- a/apps/api/src/modules/realtime/realtime.types.ts
 +++ b/apps/api/src/modules/realtime/realtime.types.ts
 @@ -1,4 +1,4 @@
@@ -863,6 +1048,15 @@ index e05b992..8f17ccb 100644
  
  /** Sales-call details the CRM sent with the call request (OutboundCall.metadata.crm). */
  export interface CrmSalesCallContext {
+@@ -88,6 +88,8 @@ export interface RealtimeConnection {
+   /** The CRM tools were registered for this live call (a CRM-started call only). */
+   crmTools?: boolean;
+   startupAudio: string[];
++  /** How the call opens. Set until the AI has been heard for the first time. */
++  openingInstructions?: string;
+   inputAudioOriginAt?: number;
+   startupKnowledgeWarm?: boolean;
+   startupStartedAt?: number;
 diff --git a/apps/api/src/modules/recording/mulaw.ts b/apps/api/src/modules/recording/mulaw.ts
 new file mode 100644
 index 0000000..09d6d17

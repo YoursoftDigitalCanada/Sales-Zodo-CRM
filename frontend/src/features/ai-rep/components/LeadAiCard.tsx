@@ -203,7 +203,7 @@ export function LeadAiCard({ leadId, leadName, hasEmail, timezone, doNotContact,
             type="text"
             value={tz}
             disabled={!canEdit || saving}
-            placeholder="America/Toronto (blank uses the company time zone)"
+            placeholder="America/Toronto (blank: the AI works it out)"
             onChange={(event) => setTz(event.target.value)}
             onBlur={saveTimezone}
             onKeyDown={(event) => event.key === "Enter" && (event.target as HTMLInputElement).blur()}

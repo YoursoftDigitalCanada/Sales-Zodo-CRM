@@ -5,6 +5,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
 import { config } from '../../config';
+import { checkRepliesSoon } from '../../modules/ai-rep/ai-rep.wakeups';
 import { notificationsService } from '../../modules/notifications/notifications.service';
 import { sanitizeIncomingEmailHtml } from '../utils/email-html-sanitizer';
 import { prisma } from '../../config/database';
@@ -369,6 +370,9 @@ class ImapService {
                 sentAt: isSent ? timestamp : null,
             },
         });
+
+        // A reply from a lead the AI Sales Rep works is read within a minute (never fails email storing)
+        if (!isSent) await checkRepliesSoon(tenantId, fromAddr?.address);
 
         // Trigger notification bell for incoming emails
         if (!isSent && options.notifyIncoming !== false) {

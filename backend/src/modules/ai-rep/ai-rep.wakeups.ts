@@ -59,3 +59,24 @@ export async function unansweredInboundCandidates(now: Date, limit: number): Pro
     ORDER BY t."updatedAt" ASC
     LIMIT ${limit}`);
 }
+
+/**
+ * An email from a lead has just arrived: the enrollments of that lead move to the front of the reply check, so the next
+ * worker pass (within a minute) reads it. Best effort: the regular reply check is the second chance.
+ */
+export async function checkRepliesSoon(tenantId: string, fromAddress: string | null | undefined, now: Date = new Date()): Promise<void> {
+  const email = (fromAddress ?? '').trim();
+  if (!email) return;
+  try {
+    const open = await prisma.aiRepEnrollment.findFirst({ where: { tenantId, status: { in: WATCHED } }, select: { id: true } });
+    if (!open) return;
+    const leads = await prisma.lead.findMany({ where: { tenantId, email: { equals: email, mode: 'insensitive' } }, select: { id: true }, take: 20 });
+    if (!leads.length) return;
+    await prisma.aiRepEnrollment.updateMany({
+      where: { tenantId, leadId: { in: leads.map((l) => l.id) }, status: { in: WATCHED } },
+      data: { updatedAt: new Date(now.getTime() - 24 * 60 * 60_000) },
+    });
+  } catch (error) {
+    logger.warn('[AI Rep] could not bring a reply check forward', { tenantId, error: (error as Error).message });
+  }
+}

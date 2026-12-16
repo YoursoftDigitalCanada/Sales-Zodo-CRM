@@ -405,6 +405,8 @@ export interface CallGuardSettings {
   voiceAgentId?: string | null;
   /** false = read the tenant's daily usage without counting a call against it. Default true. */
   consumeTenantLimit?: boolean;
+  /** The lead asked for this call: the gap since the last call does not hold it back. */
+  askedByLead?: boolean;
 }
 
 export interface CallGuardEnrollment extends GuardEnrollment {
@@ -526,7 +528,7 @@ export async function checkCall(
     select: { startedAt: true, salesOutcome: true },
   });
   // A callback the lead asked for is not held back by the gap.
-  if (last && last.salesOutcome !== 'CALLBACK_REQUESTED') {
+  if (last && !settings.askedByLead && last.salesOutcome !== 'CALLBACK_REQUESTED') {
     // Calendar based: the gap is one working DAY, so the next call may start when the calling window
     // opens on the next working day (not at the same clock time as the last call, which would undo the
     // "other half of the day" retry time chosen after a no-answer).

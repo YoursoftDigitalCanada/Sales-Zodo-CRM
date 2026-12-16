@@ -5,7 +5,7 @@
 
 import { bookingActive, bookingStep, readOffered, stripQuoted } from './booking/booking.engine';
 import { fillEmptyBodies } from './ai-rep.email-text';
-import { decideReply } from './ai-rep.reply-brain';
+import { CallFacts, decideReply } from './ai-rep.reply-brain';
 import { decideStep } from './ai-rep.step-brain';
 import { chooseMessageChannel } from './ai-rep.message-channel';
 import { messageGuardSettings } from './ai-rep.message-engine';
@@ -17,11 +17,13 @@ import { logEvent } from './ai-rep.events';
 import { assertLease, attachLease, LeaseLostError } from './ai-rep.lease';
 import { createOwnerTask, Enrollment, handOver, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
 import { handleOpenCall, runCallStep } from './ai-rep.call-engine';
-import { addWorkingDays, check, GuardResult, GuardSettings, resolveTimeZone } from './ai-rep.guard';
+import { addWorkingDays, callTimeZone, check, GuardResult, GuardSettings, resolveTimeZone } from './ai-rep.guard';
 import { classifyReply, findNewReplies, FoundReply, ReplyClassification, SentContext } from './ai-rep.replies';
 import { emailCount, nextPlanAction, planPosition, resolvePlan } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
 import { leadCallNumber } from './voice/phone';
+import { callNote, localLabel, missingForCall, prepareCall, requestedCall, SOON_MS } from './ai-rep.call-request';
+import { fillLeadDetails, learnFromReply } from './ai-rep.lead-details';
 import { handleInboundMessages, messagesCanReach, lastCallUnanswered, messagingOn, runMessageStep } from './ai-rep.message-engine';
 import { AiRepKnowledge, AiRepOutcome, AiRepPlanChannel, AiRepPlanStep, CLOSED_LEAD_STATUSES } from './ai-rep.types';
 import { chooseProduct, sendAsOwner, writeStepEmail } from './ai-rep.writer';
@@ -81,6 +83,10 @@ interface EngineLead {
   phone: string | null;
   mobileNo: string | null;
   country: string | null;
+  city: string | null;
+  state: string | null;
+  zipCode: string | null;
+  propertyAddress: string | null;
   smsConsent: boolean;
   whatsappConsent: boolean;
 }
@@ -103,6 +109,10 @@ const LEAD_SELECT = {
   phone: true,
   mobileNo: true,
   country: true,
+  city: true,
+  state: true,
+  zipCode: true,
+  propertyAddress: true,
   smsConsent: true,
   whatsappConsent: true,
 } as const;
@@ -159,8 +169,8 @@ const countAutoAnswers = (enrollment: Enrollment) =>
 
 const replySubject = (subject: string) => (/^\s*re:/i.test(subject) ? subject.trim() : `Re: ${subject.trim() || 'your message'}`);
 
-/** A call can be the next thing: calls are on, there is an agent and a number, attempts are left and the plan still has a step for it. */
-export function callPossible(enrollment: Enrollment, lead: { phone: string | null; mobileNo: string | null; country: string | null }, settings: Settings): boolean {
+/** Calls can be used for this lead once a number is known: calls are on, there is an agent, attempts are left and the plan still has a step for it. */
+export function callsOpen(enrollment: Enrollment, settings: Settings): boolean {
   const plan = resolvePlan(settings);
   return (
     settings.callsEnabled &&
@@ -168,9 +178,24 @@ export function callPossible(enrollment: Enrollment, lead: { phone: string | nul
     plan.custom &&
     planPosition(enrollment, true) < plan.steps.length &&
     !enrollment.phoneBad &&
-    (enrollment.callAttempts ?? 0) < settings.maxCallAttempts &&
-    Boolean(leadCallNumber(lead))
+    (enrollment.callAttempts ?? 0) < settings.maxCallAttempts
   );
+}
+
+/** A call can be the next thing: calls are open for this lead and there is a number. */
+export function callPossible(enrollment: Enrollment, lead: { phone: string | null; mobileNo: string | null; country: string | null }, settings: Settings): boolean {
+  return callsOpen(enrollment, settings) && Boolean(leadCallNumber(lead));
+}
+
+/** What the AI is told about phoning this lead. */
+export function callFactsFor(lead: Pick<EngineLead, 'phone' | 'mobileNo' | 'country' | 'timezone'>, planned: { at: Date } | null, now: Date): CallFacts {
+  const zone = callTimeZone(lead);
+  return {
+    numberEnding: leadCallNumber(lead)?.number.slice(-4) ?? null,
+    missing: missingForCall(lead),
+    localNow: zone ? `${localLabel(now, zone)} ${now.getUTCFullYear()}` : null,
+    planned: planned && zone ? localLabel(planned.at, zone) : null,
+  };
 }
 
 /** The channels that are switched on and possible for this lead now. */
@@ -195,12 +220,14 @@ async function sendAnswer(
   timeZone: string,
   now: Date,
   patch: Prisma.AiRepEnrollmentUpdateManyMutationInput = {},
+  /** A call promised to the lead keeps its time. */
+  keepCallAt: Date | null = null,
 ): Promise<void> {
   await assertLease(enrollment);
   const sent = await sendAsOwner(enrollment, lead, { subject: answer.subject, bodyText: answer.bodyText });
   const earliest = addWorkingDays(now, AUTO_REPLY_PAUSE_WORKING_DAYS, guardCfg, timeZone);
   const next = enrollment.nextActionAt && enrollment.nextActionAt.getTime() > earliest.getTime() ? enrollment.nextActionAt : earliest;
-  await save(enrollment, { ...patch, lastActionAt: now, nextActionAt: next, pendingDraft: Prisma.DbNull });
+  await save(enrollment, { ...patch, lastActionAt: now, nextActionAt: keepCallAt ?? next, pendingDraft: Prisma.DbNull });
   await logEvent(enrollment, 'AUTO_REPLIED', `AI Sales Rep answered ${leadName(lead)}${answer.thinking ? `: ${answer.thinking}` : ''}`, {
     channel: 'EMAIL',
     emailId: sent.id,
@@ -208,25 +235,29 @@ async function sendAnswer(
   });
 }
 
-/** The lead wants a call: the next run places it (through the call guard), whatever the plan had next. */
+/** The lead wants a call: it is placed at `at` (through the call guard), whatever the plan had next. */
 export async function planCall(
   enrollment: Enrollment,
   lead: Parameters<typeof leadName>[0],
   settings: Settings,
   thinking: string,
-  now: Date,
+  at: Date,
+  when: string,
   patch: Prisma.AiRepEnrollmentUpdateManyMutationInput,
 ): Promise<void> {
   const position = planPosition(enrollment, resolvePlan(settings).custom);
-  await save(enrollment, { ...patch, nextActionAt: now, nextActionType: 'CALL' });
-  await logEvent(enrollment, 'DECIDED', `AI Sales Rep will call ${leadName(lead)}: ${thinking}`, { channel: 'CALL', metadata: { move: 'CALL', position, thinking } });
+  await save(enrollment, { ...patch, nextActionAt: at, nextActionType: 'CALL' });
+  await logEvent(enrollment, 'DECIDED', `AI Sales Rep will call ${leadName(lead)}${when ? ` on ${when}, their local time` : ' now'}: ${thinking}`, {
+    channel: 'CALL',
+    metadata: { move: 'CALL', position, thinking, requested: true, callAt: at.toISOString() },
+  });
 }
 
 /** An answer that was ready outside the sending hours and waits on the enrollment for its time. */
-function waitingAnswer(enrollment: Enrollment): { subject: string; bodyText: string; thinking: string } | null {
-  const draft = enrollment.pendingDraft as { kind?: string; subject?: string; bodyText?: string; thinking?: string } | null;
+function waitingAnswer(enrollment: Enrollment): { subject: string; bodyText: string; thinking: string; callAt: Date | null } | null {
+  const draft = enrollment.pendingDraft as { kind?: string; subject?: string; bodyText?: string; thinking?: string; callAt?: string } | null;
   if (draft?.kind !== 'ANSWER_LATER' || !draft.bodyText) return null;
-  return { subject: draft.subject || 'Re: your message', bodyText: draft.bodyText, thinking: draft.thinking || '' };
+  return { subject: draft.subject || 'Re: your message', bodyText: draft.bodyText, thinking: draft.thinking || '', callAt: draft.callAt ? new Date(draft.callAt) : null };
 }
 
 /**
@@ -243,6 +274,7 @@ async function thinkAndAct(ctx: {
   guardCfg: GuardSettings;
   timeZone: string;
   now: Date;
+  planned: { at: Date } | null;
   offerMeeting: () => Promise<EngineResult | null>;
 }): Promise<EngineResult | null> {
   const { enrollment, lead, settings, replies, category, summary, guardCfg, timeZone, now } = ctx;
@@ -250,22 +282,27 @@ async function thinkAndAct(ctx: {
   const newest = replies[replies.length - 1];
   const lastInboundAt = newest.at;
   const knowledge = settings.knowledge as AiRepKnowledge;
+  const { planned } = ctx;
+  const said = replies.map((r) => ({ ...r, bodyText: stripQuoted(r.bodyText) || r.bodyText }));
   const decision = await decideReply({
     enrollment,
     lead,
     knowledge,
-    reply: replyText(replies.map((r) => ({ ...r, bodyText: stripQuoted(r.bodyText) || r.bodyText }))),
+    reply: replyText(said),
     replyIds: replies.map((r) => r.id),
     category,
     channel: 'EMAIL',
-    canCall: callPossible(enrollment, lead, settings),
+    canCall: callsOpen(enrollment, settings),
+    calls: callFactsFor(lead, planned, now),
     meetingsAutomatic: settings.bookingEnabled && Boolean(await bookingActive(enrollment.tenantId, enrollment.ownerUserId)),
     now,
   });
   if (!decision) return null;
-  const { move, message } = decision;
+  const { move } = decision;
+  let { message } = decision;
   const thinking = decision.thinking || summary;
   await assertLease(enrollment);
+  const learned = await learnFromReply(enrollment, lead, { phone: decision.leadPhone, timeZone: decision.leadTimeZone }, said.map((r) => r.bodyText).join('\n'));
 
   // A refusal is never answered back: the AI may only agree to write later, or stop.
   if (move === 'stop') return category === 'not_interested' ? null : toPerson(`replied, and the AI thinks they do not want this: ${thinking}`);
@@ -274,18 +311,40 @@ async function thinkAndAct(ctx: {
     await save(enrollment, { lastInboundAt, nextActionAt: next });
     await logEvent(enrollment, 'RESCHEDULED', `AI Sales Rep will write to ${leadName(lead)} again on ${next.toISOString().slice(0, 10)}: ${thinking}`, {
       channel: 'EMAIL',
-      metadata: { nextActionAt: next.toISOString(), thinking },
+      metadata: { nextActionAt: next.toISOString(), thinking, cancelsCall: true },
     });
     return { outcome: 'reply', detail: 'follow_up_later' };
   }
   if (category === 'not_interested') return null;
 
-  const hot = category === 'interested' || category === 'meeting_request' || move === 'offer_meeting';
+  const hot = category === 'interested' || category === 'meeting_request' || move === 'offer_meeting' || move === 'call';
   if (hot) await prisma.lead.updateMany({ where: { id: lead.id, tenantId: enrollment.tenantId }, data: { temperature: 'HOT' } });
   if (move === 'hand_over') return toPerson(thinking);
   if (move === 'call') {
-    await planCall(enrollment, lead, settings, thinking, now, { lastInboundAt });
-    return { outcome: 'reply', detail: 'call_next' };
+    const request = await prepareCall({ enrollment, lead, settings, otherNumber: learned.otherNumber, callAt: decision.callAt, now });
+    if (request.kind === 'person') return toPerson(`${request.reason}: ${thinking}`);
+    if (request.kind === 'call') {
+      const later = request.at.getTime() - now.getTime() > SOON_MS;
+      let confirmed: Prisma.AiRepEnrollmentUpdateManyMutationInput = {};
+      // A call that is not right now is confirmed by email, when an email may go out now.
+      if (later && settings.mode !== 'APPROVE_FIRST' && (await check(guardCfg, enrollment, lead, now)).ok) {
+        await assertLease(enrollment);
+        const sent = await sendAsOwner(enrollment, lead, { subject: replySubject(newest.subject), bodyText: callNote(lead.firstName, request) });
+        await logEvent(enrollment, 'AUTO_REPLIED', `AI Sales Rep told ${leadName(lead)} when it will call`, { channel: 'EMAIL', emailId: sent.id, metadata: { callAt: request.at.toISOString() } });
+        confirmed = { lastActionAt: now };
+      }
+      const when = later ? localLabel(request.at, request.timeZone) : '';
+      await planCall(enrollment, lead, settings, thinking, request.at, when, { lastInboundAt, pendingDraft: Prisma.DbNull, ...confirmed });
+      await notifyOwner(enrollment, `${leadName(lead)} asked for a call`, later ? `The AI will call on ${when} (their local time).` : 'The AI is about to call.');
+      return { outcome: 'reply', detail: 'call_next' };
+    }
+    message = message ?? request.question; // a number or a place is missing: ask for it
+  }
+  // A planned call stays planned whatever is answered now, unless they called it off.
+  let keepCallAt = planned?.at ?? null;
+  if (keepCallAt && decision.cancelCall) {
+    keepCallAt = null;
+    await logEvent(enrollment, 'RESCHEDULED', `${leadName(lead)} no longer wants the planned call: ${thinking}`, { channel: 'CALL', metadata: { cancelsCall: true } });
   }
   if (move === 'offer_meeting') {
     const offered = await ctx.offerMeeting();
@@ -300,7 +359,7 @@ async function thinkAndAct(ctx: {
 
   const guard = await check(guardCfg, enrollment, lead, now);
   if (guard.ok) {
-    await sendAnswer(enrollment, lead, answer, guardCfg, timeZone, now, { lastInboundAt });
+    await sendAnswer(enrollment, lead, answer, guardCfg, timeZone, now, { lastInboundAt, ...(planned && !keepCallAt ? { nextActionType: 'EMAIL' } : {}) }, keepCallAt);
     if (hot) await notifyOwner(enrollment, `${leadName(lead)} is interested`, `The AI answered: ${thinking}`);
     return { outcome: 'reply', detail: 'auto_replied' };
   }
@@ -311,7 +370,7 @@ async function thinkAndAct(ctx: {
     return { outcome: 'reply', detail: 'blocked' };
   }
   // Outside the sending hours or over a limit: the answer is kept and goes out at the next allowed time.
-  await save(enrollment, { lastInboundAt, nextActionAt: guard.retryAt, pendingDraft: { ...answer, kind: 'ANSWER_LATER' } });
+  await save(enrollment, { lastInboundAt, nextActionAt: guard.retryAt, pendingDraft: { ...answer, kind: 'ANSWER_LATER', ...(keepCallAt ? { callAt: keepCallAt.toISOString() } : {}) } });
   await logEvent(enrollment, 'RESCHEDULED', `AI Sales Rep wrote an answer to ${leadName(lead)} and will send it in the next sending hours: ${thinking}`, {
     channel: 'EMAIL',
     metadata: { nextActionAt: guard.retryAt.toISOString(), thinking },
@@ -362,6 +421,8 @@ async function handleReplies(
     metadata: { category: result.category, confident: result.confident },
   });
 
+  await fillLeadDetails(enrollment, lead, true);
+  const planned = await requestedCall(enrollment);
   const timeZone = await resolveTimeZone(enrollment.tenantId, lead);
   const guardCfg: GuardSettings = { ...guardSettings(settings), answeringLead: true };
   // A reply makes an answer that was still waiting for its sending time out of date.
@@ -392,7 +453,7 @@ async function handleReplies(
   }
   if (result.category !== 'unsubscribe' && result.category !== 'out_of_office') {
     const done = await thinkAndAct({
-      enrollment, lead, settings, replies, category: result.category, summary, guardCfg, timeZone, now,
+      enrollment, lead, settings, replies, category: result.category, summary, guardCfg, timeZone, now, planned,
       offerMeeting: () => (choosing ? Promise.resolve(null) : meetingStep('meeting_request')),
     });
     if (done) return done;
@@ -433,7 +494,7 @@ async function handleReplies(
           const earliest = addWorkingDays(now, AUTO_REPLY_PAUSE_WORKING_DAYS, guardCfg, timeZone);
           const next =
             enrollment.nextActionAt && enrollment.nextActionAt.getTime() > earliest.getTime() ? enrollment.nextActionAt : earliest;
-          await save(enrollment, { lastInboundAt, lastActionAt: now, nextActionAt: next });
+          await save(enrollment, { lastInboundAt, lastActionAt: now, nextActionAt: planned?.at ?? next });
           await logEvent(enrollment, 'AUTO_REPLIED', `AI Sales Rep answered ${leadName(lead)}'s question: ${result.answer!.subject}`, {
             channel: 'EMAIL',
             emailId: sent.id,
@@ -457,6 +518,11 @@ async function handleReplies(
     }
 
     case 'out_of_office': {
+      if (planned) {
+        // An automatic away message does not undo a call the lead asked for.
+        await save(enrollment, { lastInboundAt });
+        return { outcome: 'reply', detail: 'out_of_office' };
+      }
       const next = addWorkingDays(now, OUT_OF_OFFICE_WORKING_DAYS, guardCfg, timeZone);
       await save(enrollment, { lastInboundAt, nextActionAt: next });
       await logEvent(enrollment, 'RESCHEDULED', `${leadName(lead)} is away; next email moved to ${next.toISOString().slice(0, 10)}`, {
@@ -581,6 +647,8 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     await stopEnrollment(enrollment, `Lead status is ${lead.status}`, null, now);
     return { outcome: 'stopped', detail: 'closed_status' };
   }
+  // Missing details the address or the phone number already tell (free: no model is asked here).
+  if (settings.callsEnabled || messagingOn(settings)) await fillLeadDetails(enrollment, lead);
   const email = (lead.email || '').trim();
   // A lead with a dialable phone and no email is worked by phone when calls are on and the plan has a CALL step:
   // its email steps are skipped, its call steps run. Without calls, a lead with no email is unreachable as before.
@@ -630,7 +698,7 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     const cfg: GuardSettings = { ...guardSettings(settings), answeringLead: true };
     const allowed = await check(cfg, enrollment, lead, now);
     if (!allowed.ok) return guardStop(enrollment, lead, allowed, now);
-    await sendAnswer(enrollment, lead, answer, cfg, await resolveTimeZone(enrollment.tenantId, lead), now);
+    await sendAnswer(enrollment, lead, answer, cfg, await resolveTimeZone(enrollment.tenantId, lead), now, {}, answer.callAt);
     return { outcome: 'sent', detail: 'answer' };
   }
 
@@ -655,6 +723,15 @@ async function run(enrollment: Enrollment, now: Date): Promise<EngineResult> {
     });
     return { outcome: 'completed' };
   }
+
+  // A call the lead asked for is a promise: it takes this step, whatever channel was planned here.
+  if (plan.custom && (await requestedCall(enrollment))) {
+    const asked = plan.steps.map((s, i): AiRepPlanStep => (i === position ? { channel: 'CALL', day: s.day } : s));
+    await fillLeadDetails(enrollment, lead, true);
+    const result = await runCallStep(enrollment, lead, settings, asked, position, now, true);
+    return { outcome: result.outcome as EngineOutcome, detail: result.detail };
+  }
+  if (plan.steps[position]?.channel === 'CALL' && settings.callsEnabled) await fillLeadDetails(enrollment, lead, true);
 
   // 6a. Think before acting: is the planned contact still the best next move for this lead?
   let focus = '';

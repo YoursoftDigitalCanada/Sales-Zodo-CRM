@@ -6,7 +6,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { logger } from '../../common/utils/logger';
 import { notificationsService } from '../notifications/notifications.service';
-import { Enrollment, leadName, notifyOwner, save, stopEnrollment } from './ai-rep.actions';
+import { Enrollment, leadName, notifyOwner, save, stopEnrollment, createOwnerTask, handOver } from './ai-rep.actions';
 import { assertLease, LeaseLostError } from './ai-rep.lease';
 import { applyCallResult, countAttempt, failCallByTimeout, giveUpCallStep } from './ai-rep.call-results';
 import { logEvent } from './ai-rep.events';
@@ -217,6 +217,7 @@ async function applyGuard(
   steps: AiRepPlanStep[],
   position: number,
   now: Date,
+  askedByLead = false,
 ): Promise<CallStepResult | null> {
   if (guard.ok) return null;
   const keep = { product: enrollment.product, productReason: enrollment.productReason };
@@ -230,6 +231,12 @@ async function applyGuard(
     // Not now (hours, daily maximum, minimum gap, or a paused connection): the step stays.
     await save(enrollment, { ...keep, nextActionType: 'CALL', nextActionAt: retryAt });
     return { outcome: 'retry_later', detail: retryAt.toISOString() };
+  }
+  if (!('block' in guard) && 'skip' in guard && askedByLead) {
+    // The lead is waiting for this call: never skipped quietly, a person takes over.
+    await handOver(enrollment, lead, `asked for a call, but the AI could not place it: ${guard.reason}`, { outcome: 'INTERESTED', channel: 'CALL' });
+    await createOwnerTask(enrollment, lead, `${leadName(lead)} asked for a call and the AI could not place it (${guard.reason}). Please call them.`);
+    return { outcome: 'waiting', detail: 'requested_call_handed_over' };
   }
   if (!('block' in guard) && 'skip' in guard) return skipStep(enrollment, lead, steps, position, guard.reason, now);
   if (!('block' in guard)) return { outcome: 'error', detail: 'guard' }; // unreachable
@@ -249,12 +256,13 @@ export async function runCallStep(
   steps: AiRepPlanStep[],
   position: number,
   now: Date,
+  askedByLead = false,
 ): Promise<CallStepResult> {
-  const guardCfg = callGuardSettings(settings);
+  const guardCfg: CallGuardSettings = { ...callGuardSettings(settings), askedByLead };
 
   // Pre-check: reads the daily maximum without counting; counted right before the call.
   const pre = await checkCall({ ...guardCfg, consumeTenantLimit: false }, enrollment, lead, now);
-  const stopped = await applyGuard(pre, enrollment, lead, steps, position, now);
+  const stopped = await applyGuard(pre, enrollment, lead, steps, position, now, askedByLead);
   if (stopped) return stopped;
 
   const knowledge = settings.knowledge as AiRepKnowledge;
@@ -270,7 +278,7 @@ export async function runCallStep(
 
   await assertLease(enrollment); // the model call above can be slow
   const go = await checkCall(guardCfg, enrollment, lead, now);
-  const refused = await applyGuard(go, enrollment, lead, steps, position, now);
+  const refused = await applyGuard(go, enrollment, lead, steps, position, now, askedByLead);
   if (refused) return refused;
   if (!go.ok) return { outcome: 'error', detail: 'guard' }; // unreachable: applyGuard handles every refusal
 

@@ -69,7 +69,7 @@ const knowledge = {
 const settings = (over = {}) => ({
   enabled: true, paused: false, mode: 'AUTOPILOT', knowledge, emailSteps: 4, stepGapDays: [0, 3, 7, 12], quietStart: '09:00', quietEnd: '18:00',
   sendDays: [1, 2, 3, 4, 5], maxPerLeadPerDay: 1, maxPerTenantPerDay: 100, allowPersonalEmails: true, bookingEnabled: false, callsEnabled: false,
-  smsEnabled: false, whatsappEnabled: false, voiceAgentId: null, maxCallAttempts: 3, plan: null, ...over,
+  callStart: '09:30', callEnd: '17:30', callDays: [1, 2, 3, 4, 5], smsEnabled: false, whatsappEnabled: false, voiceAgentId: null, maxCallAttempts: 3, plan: null, ...over,
 });
 const enrollment = (over = {}) => ({
   id: 'e1', tenantId: 't1', leadId: 'l1', status: 'ACTIVE', ownerUserId: 'u1', ownerEmployeeId: null, product: 'Zodo', productReason: '', step: 1, planStep: 1,

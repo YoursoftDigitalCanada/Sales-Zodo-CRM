@@ -56,6 +56,7 @@ jest.mock('../../src/modules/ai-rep/ai-rep.settings', () => ({ getSettings: (...
 jest.mock('../../src/modules/ai-rep/ai-rep.guard', () => {
   const actual = jest.requireActual('../../src/modules/ai-rep/ai-rep.guard');
   return {
+    ...actual,
     addWorkingDays: actual.addWorkingDays,
     resolveTimeZone: async () => 'America/Toronto',
     check: (...a: unknown[]) => guardCheck(...a),

@@ -51,6 +51,7 @@ jest.mock('../../src/modules/ai-rep/ai-rep.settings', () => ({ getSettings: (...
 jest.mock('../../src/modules/ai-rep/ai-rep.guard', () => {
   const actual = jest.requireActual('../../src/modules/ai-rep/ai-rep.guard');
   return {
+    ...actual,
     addWorkingDays: actual.addWorkingDays,
     resolveTimeZone: async () => 'America/Toronto',
     check: (...a: unknown[]) => guardCheck(...a),
@@ -344,5 +345,28 @@ describe('start-call failures (C4)', () => {
     expect(r.outcome).toBe('retry_later');
     expect(releaseCallSlot).toHaveBeenCalledWith(TENANT);
     expect(callCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe('a call the lead asked for', () => {
+  const asked = { type: 'DECIDED', channel: 'CALL', createdAt: new Date(NOW.getTime() - 5 * MIN), metadata: { move: 'CALL', requested: true, callAt: NOW.toISOString() } };
+  beforeEach(() => {
+    eventFind.mockResolvedValue([asked]);
+    enrollmentFind.mockResolvedValue(enrollment({ planStep: 2, step: 1 })); // the plan has an email here
+  });
+  it('is dialled although the plan has an email there, and the gap since the last call does not hold it back', async () => {
+    getVoiceClient.mockResolvedValue({ startCall, getCall });
+    startCall.mockResolvedValue({ callId: 'p1' });
+    buildStartCallRequest.mockResolvedValue({});
+    expect((await processEnrollment('en1', NOW)).outcome).toBe('call_started');
+    expect(checkCall.mock.calls.every((c) => c[0].askedByLead === true)).toBe(true);
+    expect(sendAsOwner).not.toHaveBeenCalled();
+  });
+  it('that cannot be placed goes to the owner, it is never skipped quietly', async () => {
+    checkCall.mockResolvedValue({ ok: false, skip: true, reason: 'The lead has no known timezone or single-timezone country' });
+    expect((await processEnrollment('en1', NOW)).detail).toBe('requested_call_handed_over');
+    expect(lastUpdate()).toMatchObject({ status: 'WAITING_HUMAN', outcome: 'INTERESTED' });
+    expect(notify).toHaveBeenCalled();
+    expect(loggedTypes()).toEqual(['HANDOVER']);
   });
 });

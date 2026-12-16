@@ -370,6 +370,19 @@ index 7966676..8bddbba 100644
  export class TestCallDto {
    @Transform(trim)
    @IsString()
+diff --git a/apps/api/src/modules/openai/openai.provider.ts b/apps/api/src/modules/openai/openai.provider.ts
+index 29864fb..680b6f4 100644
+--- a/apps/api/src/modules/openai/openai.provider.ts
++++ b/apps/api/src/modules/openai/openai.provider.ts
+@@ -191,7 +191,7 @@ export class OpenAiProvider implements AiProvider {
+   }): Promise<TranscribeAudioResult> {
+     const model = this.openaiConfig.transcriptionModel();
+     const controller = new AbortController();
+-    const timeout = setTimeout(() => controller.abort(), Math.max(this.openaiConfig.timeoutMs(), 120_000));
++    const timeout = setTimeout(() => controller.abort(), Math.max(this.openaiConfig.timeoutMs(), 300_000));
+     const form = new FormData();
+     form.set("file", await openAsBlob(input.filePath, { type: "audio/wav" }), input.fileName);
+     form.set("model", model);
 diff --git a/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts b/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts
 index 83a9648..bd3e51a 100644
 --- a/apps/api/src/modules/organization-locale/organization-provisioning.service.spec.ts
@@ -1083,6 +1096,89 @@ index 176a04b..4d7cab4 100644
        credentials: {
          accessKeyId: this.config.get<string>("storage.accessKeyId") ?? "",
          secretAccessKey: this.config.get<string>("storage.secretAccessKey") ?? "",
+diff --git a/apps/api/src/modules/transcription/transcript.worker.spec.ts b/apps/api/src/modules/transcription/transcript.worker.spec.ts
+index 2a8e194..73b2f0c 100644
+--- a/apps/api/src/modules/transcription/transcript.worker.spec.ts
++++ b/apps/api/src/modules/transcription/transcript.worker.spec.ts
+@@ -92,6 +92,23 @@ describe("TranscriptWorker", () => {
+     expect(callSummaries.enqueueForTranscript).toHaveBeenCalledWith("org-1", "transcript-1");
+   });
+ 
++  it("uses the lines written down live and never waits for the audio to be typed out", async () => {
++    const context = await transcripts.processingContext();
++    const messages = [{ senderType: "USER", content: "Hello", createdAt: new Date(), metadata: null }];
++    transcripts.processingContext.mockResolvedValue({ ...context, conversation: { messages } });
++    const worker = new TranscriptWorker(
++      config as never, transcripts as never, storage as never, ai as never, segmentation as never, summaries as never, usage as never, callSummaries as never,
++    );
++
++    await worker.process({ organizationId: "org-1", transcriptId: "transcript-1", recordingId: "recording-1" });
++
++    expect(ai.transcribeAudio).not.toHaveBeenCalled();
++    expect(storage.downloadToFile).not.toHaveBeenCalled();
++    expect(segmentation.structure).toHaveBeenCalledWith(expect.objectContaining({ conversationMessages: messages }));
++    expect(transcripts.complete).toHaveBeenCalledWith("org-1", "transcript-1", expect.objectContaining({ provider: "live", language: "en", durationSeconds: 4 }));
++    expect(callSummaries.enqueueForTranscript).toHaveBeenCalledWith("org-1", "transcript-1");
++  });
++
+   it("does no work when another worker already claimed the transcript", async () => {
+     transcripts.markProcessing.mockResolvedValue({ count: 0 });
+     const worker = new TranscriptWorker(
+diff --git a/apps/api/src/modules/transcription/transcript.worker.ts b/apps/api/src/modules/transcription/transcript.worker.ts
+index 0cb689b..db0c5e8 100644
+--- a/apps/api/src/modules/transcription/transcript.worker.ts
++++ b/apps/api/src/modules/transcription/transcript.worker.ts
+@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import type { Prisma } from "../../../generated/prisma";
+ import { OpenAiProvider } from "../openai/openai.provider";
++import type { TranscribeAudioResult } from "../openai/interfaces/ai-provider.interface";
+ import { SummaryGenerationWorker } from "../call-summary/summary-generation.worker";
+ import { StorageService } from "../storage/storage.service";
+ import { TranscriptRepository } from "./repositories/transcript.repository";
+@@ -123,28 +124,30 @@ export class TranscriptWorker implements OnModuleInit, OnModuleDestroy {
+     const tempDirectory = await mkdtemp(join(tmpdir(), "call-transcript-"));
+     const localPath = join(tempDirectory, sanitizeFileName(context.callRecording.fileName));
+     try {
+-      await this.storage.downloadToFile(context.callRecording.storagePath, localPath);
+-      const transcription = await this.ai.transcribeAudio({
+-        filePath: localPath,
+-        fileName: context.callRecording.fileName,
+-        language: normalizeLanguage(context.call.agent.language),
+-      });
++      const language = normalizeLanguage(context.call.agent.language);
++      const live = context.conversation?.messages ?? [];
++      let transcription: TranscribeAudioResult | null = null;
++      // What was said is already written down live, with the right speaker. The audio is only typed out when it is not.
++      if (live.length === 0) {
++        await this.storage.downloadToFile(context.callRecording.storagePath, localPath);
++        transcription = await this.ai.transcribeAudio({ filePath: localPath, fileName: context.callRecording.fileName, language });
++      }
+       const segments = this.segmentation.structure({
+-        transcriptionSegments: transcription.segments,
+-        conversationMessages: context.conversation?.messages ?? [],
++        transcriptionSegments: transcription?.segments ?? [],
++        conversationMessages: live,
+         callStartedAt: context.call.startedAt,
+       });
+       const fullText =
+         segments.length > 0
+           ? segments.map(formatSegment).join("\n")
+-          : transcription.text.trim();
++          : (transcription?.text.trim() ?? "");
+       const summary = await this.summaries.generate(fullText, job.organizationId);
+       const confidence = averageConfidence(segments);
+       const completed = await this.transcripts.complete(job.organizationId, job.transcriptId, {
+-        language: transcription.language,
+-        provider: `openai:${transcription.model}`,
++        language: transcription ? transcription.language : language,
++        provider: transcription ? `openai:${transcription.model}` : "live",
+         durationSeconds:
+-          transcription.durationSeconds ?? context.callRecording.durationSeconds ?? undefined,
++          transcription?.durationSeconds ?? context.callRecording.durationSeconds ?? undefined,
+         fullText,
+         wordCount: countWords(fullText),
+         confidence,
 diff --git a/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts b/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts
 index 8e87324..89b25af 100644
 --- a/apps/api/src/modules/twilio/twilio.service.own-account.spec.ts

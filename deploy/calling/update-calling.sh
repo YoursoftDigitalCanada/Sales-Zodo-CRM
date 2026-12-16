@@ -31,6 +31,7 @@ healthy; grep -q "cwd: '" "$CONF"
 LIVE="select count(*) from call_sessions where \"disconnectedAt\" is null and \"createdAt\">now()-interval '1 hour'"
 for i in $(seq 20); do [ "$(q "$LIVE")" = 0 ] && break; [ "$i" = 20 ] && { echo 'a call is still running; try again later'; exit 1; }; sleep 15; done
 echo 'no call is running'
+for i in $(seq 24); do [ "$(q "select count(*) from call_transcripts where status='PROCESSING' and \"updatedAt\">now()-interval '10 minutes'")" = 0 ] && break; sleep 10; done; echo 'no transcript is being written'
 mkdir -p "$B"; cp -p "$ENVF" "$B/platform.env"; cp -p "$CONF" "$B/apps.config.cjs"
 
 echo '== recording storage'
@@ -66,11 +67,20 @@ sleep 45
 pm2 jlist | "$NODE" -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{let bad=0;for(const p of JSON.parse(s)){const e=p.pm2_env;console.log(p.name,e.status,"restarts",e.restart_time,Math.round(p.monit.memory/1048576)+" MB");if(p.name==="zodo-calling-api"&&(e.status!=="online"||e.restart_time>0))bad=1}process.exit(bad)})'
 pm2 save >/dev/null; DONE=1; echo 'updated'
 
-echo '== recordings that could not be stored before'
-(cd "$R/apps/api" && "$NODE" --env-file="$ENVF" -e '
-const { Queue } = require("bullmq"); const q = new Queue("call-recordings", { connection: { url: process.env.REDIS_URL, maxRetriesPerRequest: null } });
-(async () => { const jobs = await q.getFailed(0, 20); for (const j of jobs) await j.retry("failed").catch((e) => console.log("not retried:", e.message.slice(0, 80))); console.log("tried again:", jobs.length); await q.close(); process.exit(0); })().catch((e) => { console.log("could not try again:", e.name); process.exit(0); });') || true
-sleep 100
+echo '== transcripts that could not be made before'
+(cd "$R/apps/api" && "$NODE" --env-file="$ENVF" - <<'J'
+const { Queue } = require('bullmq');
+const { TRANSCRIPTION_QUEUE_NAME } = require('./dist/modules/transcription/transcription.types.js');
+(async () => {
+  const q = new Queue(TRANSCRIPTION_QUEUE_NAME, { connection: { url: process.env.REDIS_URL, maxRetriesPerRequest: null } });
+  const failed = await q.getFailed(0, 20), waiting = await q.getDelayed(0, 20);
+  for (const j of failed) await j.retry('failed').catch(() => undefined);
+  for (const j of waiting) await j.promote().catch(() => undefined);
+  console.log('tried again:', failed.length + waiting.length); process.exit(0);
+})().catch((e) => { console.log('could not try again:', e.name); process.exit(0); });
+J
+) || true
+sleep 60
 q "select 'call '||to_char(o.\"createdAt\",'HH24:MI')||' | '||o.status||' | '||coalesce(o.\"durationSeconds\"::text,'-')||' s | recording '||coalesce((select r.status::text from call_recordings r where r.\"callId\"=o.\"callId\" limit 1),'-')||' | transcript '||coalesce((select t.status::text from call_transcripts t where t.\"callId\"=o.\"callId\" limit 1),'-')||' | summary '||(exists(select 1 from call_summaries s where s.\"callId\"=o.\"callId\")) from outbound_calls o order by o.\"createdAt\" desc limit 4" || true
 q "select 'message to the CRM '||to_char(\"createdAt\",'HH24:MI:SS')||' | '||type||' | '||status||' | answer '||coalesce(\"lastStatusCode\"::text,'-') from webhook_deliveries order by \"createdAt\" desc limit 6" || true
 pm2 logs zodo-calling-api --nostream --lines 80 --raw 2>/dev/null | grep -E '"level":(40|50|60)' | grep -v Billing | filter | tail -10 || true

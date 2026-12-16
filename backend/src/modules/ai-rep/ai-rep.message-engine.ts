@@ -6,15 +6,16 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 
-import { bookingStep } from './booking/booking.engine';
-import { guardSettings } from './ai-rep.engine';
+import { bookingActive, bookingStep, readOffered } from './booking/booking.engine';
+import { callPossible, guardSettings, planCall } from './ai-rep.engine';
+import { decideReply } from './ai-rep.reply-brain';
 import { assertLease } from './ai-rep.lease';
 import { Enrollment, handOver, createOwnerTask, leadName, save, stopEnrollment } from './ai-rep.actions';
 import { logEvent } from './ai-rep.events';
 import { addWorkingDays, resolveTimeZone } from './ai-rep.guard';
 import { chooseMessageChannel } from './ai-rep.message-channel';
 import { MessageGuardSettings } from './ai-rep.message-guard';
-import { classifyMessage, ConversationLine } from './ai-rep.message-replies';
+import { classifyMessage, cleanAnswer, ConversationLine } from './ai-rep.message-replies';
 import { fillVariables, messageFacts, renderSms, renderTemplate } from './ai-rep.message-text';
 import { nextPlanAction } from './ai-rep.plan';
 import { getSettings } from './ai-rep.settings';
@@ -120,7 +121,7 @@ async function skipStep(enrollment: Enrollment, lead: MessageLead, steps: AiRepP
   return { outcome: 'skipped', detail: reason };
 }
 
-async function lastCallUnanswered(enrollment: Enrollment): Promise<boolean> {
+export async function lastCallUnanswered(enrollment: Enrollment): Promise<boolean> {
   const call = await prisma.aiRepCall.findFirst({
     where: { tenantId: enrollment.tenantId, enrollmentId: enrollment.id, resultHandledAt: { not: null }, startedAt: { gte: enrollment.startedAt } },
     orderBy: { startedAt: 'desc' },
@@ -354,6 +355,49 @@ export async function handleInboundMessages(enrollment: Enrollment, lead: Messag
     await save(enrollment, { lastInboundAt, ...data });
   };
 
+  // Think first, as a salesperson would: what does the lead want and what is the best next move? Opt-outs and away messages
+  // keep their fixed rules, and a reply to offered times is first read as a choice (below).
+  const choosing = readOffered(enrollment.offeredSlots, now).length > 0;
+  if (enrollment.status === 'ACTIVE' && !choosing && result.category !== 'unsubscribe' && result.category !== 'out_of_office') {
+    const decision = await decideReply({
+      enrollment,
+      lead,
+      knowledge,
+      reply: rows.map((r) => r.body).join('\n'),
+      replyIds: [],
+      category: result.category,
+      channel,
+      messages: (await history(enrollment.tenantId, lead.id, channel, first.createdAt)).map((h) => `${h.direction === 'INBOUND' ? 'Lead' : 'Us'}: ${h.text}`),
+      canCall: callPossible(enrollment, lead, settings),
+      meetingsAutomatic: settings.bookingEnabled && Boolean(await bookingActive(enrollment.tenantId, enrollment.ownerUserId)),
+      now,
+    });
+    if (decision) {
+      await assertLease(enrollment);
+      const thinking = decision.thinking || summary;
+      if (decision.move === 'follow_up_later') {
+        const next = new Date(now.getTime() + decision.followUpDays * 24 * HOUR);
+        await finish({ nextActionAt: next });
+        await logEvent(enrollment, 'RESCHEDULED', `AI Sales Rep will contact ${leadName(lead)} again on ${next.toISOString().slice(0, 10)}: ${thinking}`, { channel, metadata: { nextActionAt: next.toISOString(), thinking } });
+        return { outcome: 'reply', detail: 'follow_up_later' };
+      }
+      if (decision.move === 'call' && result.category !== 'not_interested') {
+        await finish();
+        await planCall(enrollment, lead, settings, thinking, now, {});
+        return { outcome: 'reply', detail: 'call_next' };
+      }
+      // The message goes through the question path below: its limits, hours and "sent once" rules apply.
+      const text = cleanAnswer(decision.message, channel, knowledge);
+      const wantsMeeting = decision.move === 'offer_meeting';
+      if (result.category !== 'not_interested' && text && (decision.move === 'reply' || (wantsMeeting && !settings.bookingEnabled))) {
+        if (wantsMeeting || result.category === 'interested' || result.category === 'meeting_request') {
+          await prisma.lead.updateMany({ where: { id: lead.id, tenantId: enrollment.tenantId }, data: { temperature: 'HOT' } });
+        }
+        Object.assign(result, { category: 'question', answer: text, confident: true, summary: thinking });
+      } else if (wantsMeeting && result.category !== 'not_interested') result.category = 'meeting_request';
+    }
+  }
+
   if (result.category === 'interested' || result.category === 'meeting_request' || result.category === 'other') {
     if (result.category !== 'other') await prisma.lead.updateMany({ where: { id: lead.id, tenantId: enrollment.tenantId }, data: { temperature: 'HOT' } });
     const step = await bookingStep({
@@ -446,7 +490,7 @@ export async function handleInboundMessages(enrollment: Enrollment, lead: Messag
           const nextAt = enrollment.nextActionAt && enrollment.nextActionAt.getTime() > earliest.getTime() ? enrollment.nextActionAt : earliest;
           await finish({ lastActionAt: now, nextActionAt: nextAt });
           if (sent.status !== 'duplicate') {
-            await logEvent(enrollment, 'AUTO_REPLIED', `AI Sales Rep answered ${leadName(lead)}'s ${label} question`, { channel, metadata: { question: summary, messageId: sent.message.id } });
+            await logEvent(enrollment, 'AUTO_REPLIED', `AI Sales Rep answered ${leadName(lead)} on ${label}: ${result.summary || summary}`, { channel, metadata: { question: summary, messageId: sent.message.id } });
           }
           return { outcome: 'reply', detail: 'auto_replied' };
         }

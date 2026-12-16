@@ -54,6 +54,7 @@ const EVENT_LABELS: Record<string, string> = {
   OPT_OUT: "Opted out",
   OPT_IN: "Opted in",
   ERROR: "Problem",
+  DECIDED: "AI decided the next step",
   MEETING_OFFERED: "Meeting times offered",
   MEETING_BOOKED: "Meeting booked",
   MEETING_CANCELLED: "Meeting cancelled",

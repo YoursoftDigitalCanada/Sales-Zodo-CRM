@@ -14,6 +14,9 @@ import { leadCallNumber, singleZoneForCountry, toE164 } from './voice/phone';
 export const DESTINATION_BLOCKED_SOURCE = 'destination-not-allowed';
 import { connectionHealthy } from './voice/voice-connection';
 
+/** Automatic answers to one lead per day, next to the outreach limit the owner sets. */
+export const MAX_ANSWERS_PER_LEAD_PER_DAY = 4;
+
 export interface GuardSettings {
   enabled: boolean;
   paused: boolean;
@@ -32,6 +35,11 @@ export interface GuardSettings {
   consumeTenantLimit?: boolean;
   /** A notice about a meeting the guest asked for (not AI outreach): it neither uses nor waits for the tenant's daily AI allowance. */
   skipTenantLimit?: boolean;
+  /**
+   * An answer to an email the lead just wrote, not outreach: the outreach limit per lead does not hold it back (the first
+   * email of the day would otherwise block every answer). Answers have their own daily limit instead.
+   */
+  answeringLead?: boolean;
 }
 
 export interface GuardEnrollment {
@@ -349,11 +357,11 @@ export async function check(
     where: {
       enrollmentId: enrollment.id,
       tenantId: enrollment.tenantId,
-      type: { in: ['EMAIL_SENT', 'AUTO_REPLIED'] },
+      type: { in: settings.answeringLead ? ['AUTO_REPLIED'] : ['EMAIL_SENT', 'AUTO_REPLIED'] },
       createdAt: { gte: startOfLocalDay(now, timeZone) },
     },
   });
-  if (sentToday >= settings.maxPerLeadPerDay) {
+  if (sentToday >= (settings.answeringLead ? MAX_ANSWERS_PER_LEAD_PER_DAY : settings.maxPerLeadPerDay)) {
     return { ok: false, retryAt: nextRetryAt(settings, timeZone, now) };
   }
 

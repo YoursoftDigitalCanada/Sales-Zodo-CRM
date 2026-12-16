@@ -27,7 +27,7 @@ const modelCalls: any[] = [];
 jest.mock('../../src/modules/ai-agent/agent-llm', () => ({
   ...jest.requireActual('../../src/modules/ai-agent/agent-llm'),
   countTokens: jest.fn(async () => undefined),
-  openai: () => ({ chat: { completions: { create: jest.fn(async (args: any) => { modelCalls.push(args); return { usage: null, choices: [{ message: { content: JSON.stringify({ choice: modelChoice }) } }] }; }) } } }),
+  openai: () => ({ chat: { completions: { create: jest.fn(async (args: any) => { if (!String(args.response_format?.json_schema?.name).startsWith('ai_rep_next_')) modelCalls.push(args); /* the thinking step is not a choice of a time */ return { usage: null, choices: [{ message: { content: JSON.stringify({ choice: modelChoice }) } }] }; }) } } }),
 }));
 
 const d = dbEnabled() ? describe : describe.skip;

@@ -113,7 +113,7 @@ async function main() {
       fail('The bucket is readable without a key, so the new copy was removed');
     }
     console.log(`Stored and checked ${key} (${megabytes(size)})`);
-    await prune(kind);
+    if (kind !== 'archive') await prune(kind); // archives are one-off copies and are never removed here
   }
 
   // Feeds a stored copy to a reading tool and returns what it printed, or null when it cannot read it.
@@ -146,6 +146,20 @@ async function main() {
   }
 
   try {
+    if (process.env.ARCHIVE_FOLDERS) {
+      // One-off copy of old folders before they are cleared. Any unreadable or changing file fails the copy.
+      for (const folder of process.env.ARCHIVE_FOLDERS.split(':')) {
+        if (!fs.statSync(folder).isDirectory()) fail(`${folder} is not a folder`);
+        const args = ['-n', 'tar', '--exclude=node_modules', '-czf', '-', '-C', path.dirname(folder), path.basename(folder)];
+        await store('archive', `${stamp}-${path.basename(folder)}.tar.gz`, 'sudo', args, {}, [0], async (body) => {
+          const list = await readBack(await body(), 'tar', ['-tzf', '-']);
+          if (list) console.log(`${path.basename(folder)} copy holds ${list.split('\n').filter((line) => line && !line.endsWith('/')).length} files`);
+          return Boolean(list);
+        });
+      }
+      console.log('Archive complete');
+      return;
+    }
     const url = new URL(env.DATABASE_URL || fail('DATABASE_URL is missing'));
     const pg = {
       PGHOST: url.hostname, PGPORT: url.port || '5432', PGDATABASE: decodeURIComponent(url.pathname.slice(1)),

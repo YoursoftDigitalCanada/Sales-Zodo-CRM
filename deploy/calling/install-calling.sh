@@ -59,7 +59,7 @@ cd "$R"
 echo '== start'
 cat > "$SHARED/apps.config.cjs" <<C
 module.exports = { apps: [
-  { name: 'zodo-calling-api', cwd: '$R/apps/api', script: 'dist/main.js', interpreter: '$NODE', node_args: '--max-old-space-size=448', max_memory_restart: '700M', env: { NODE_ENV: 'production' }, kill_timeout: 15000 },
+  { name: 'zodo-calling-api', cwd: '$R/apps/api', script: 'dist/main.js', interpreter: '$NODE', node_args: '--env-file=$ENVF --max-old-space-size=448', max_memory_restart: '700M', env: { NODE_ENV: 'production' }, kill_timeout: 15000 },
 ] };
 C
 clean_pm2 delete zodo-calling-api zodo-calling-web >/dev/null 2>&1 || true  # the entries the stopped first attempt left

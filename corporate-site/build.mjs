@@ -344,6 +344,16 @@ await writeFile(path.join(outputDir, "sitemap.xml"), `<?xml version="1.0" encodi
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${pages.filter(({ route }) => !sharedCorporateRoutes.has(route)).map(({ route }) => `  <url><loc>${selfUrlForRoute(route)}</loc><lastmod>2026-09-13</lastmod></url>`).join("\n")}
 </urlset>\n`);
+await writeFile(path.join(outputDir, "rss.xml"), `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+  <title>ZODO Sales CRM updates</title>
+  <link>https://sales.zodo.ca/whats-new</link>
+  <description>Product updates shown on the ZODO Sales What's New page.</description>
+  <language>en-ca</language>
+  <item><title>AI Assistant in ZODO CRM</title><description>Get AI-powered insights about leads, tasks and deals.</description><link>https://sales.zodo.ca/whats-new</link><guid isPermaLink="false">sales-crm-ai-assistant-20240515</guid><pubDate>Wed, 15 May 2024 09:00:00 GMT</pubDate></item>
+  <item><title>Advanced Search &amp; Filters</title><description>Advanced search with multiple filters, saved searches and quick sorting across modules.</description><link>https://sales.zodo.ca/whats-new</link><guid isPermaLink="false">sales-crm-search-20240510</guid><pubDate>Fri, 10 May 2024 09:00:00 GMT</pubDate></item>
+  <item><title>Fixed: Report Export Issues</title><description>Resolved report exports for affected data ranges.</description><link>https://sales.zodo.ca/whats-new</link><guid isPermaLink="false">sales-crm-report-export-20240418</guid><pubDate>Thu, 18 Apr 2024 09:00:00 GMT</pubDate></item>
+</channel></rss>\n`);
 await writeFile(path.join(outputDir, "404.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found - ZODO</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/zodofavicon512by512gg.svg"><style>body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#111827;display:grid;min-height:100vh;place-items:center;margin:0;text-align:center}.box{max-width:32rem;padding:2rem}img{width:9rem}h1{font-size:2rem}p{color:#64748b;line-height:1.6}a{display:inline-block;margin-top:1rem;padding:.75rem 1.15rem;border-radius:10px;background:#2563eb;color:white;text-decoration:none;font-weight:700}</style></head><body><main class="box"><img src="/assets/zodofavicon512by512.svg" alt="ZODO"><h1>Page not found</h1><p>The page you requested is not available.</p><a href="/">Return home</a></main></body></html>`);
 
 console.log(`Built ${pages.length} ZODO pages in ${outputDir}`);

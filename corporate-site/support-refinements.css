@@ -98,3 +98,12 @@ body.zodo-legal-page { overflow-x: clip; overflow-y: visible; }
   .section-hero :is(.tasks-group-svg, .integrations-svg-group) { height: 130px !important; }
   .section-hero .centertext3555 { width: 44px; height: 44px; flex-basis: 44px; }
 }
+
+/* Reopened support requests: keep expanded FAQs readable and linked actions clear. */
+.additional-contact-faqs[hidden] { display: none !important; }
+.additional-contact-faqs { display: grid; gap: 12px; margin-top: 16px; }
+.additional-contact-faqs details { border: 1px solid #dbe4ee; border-radius: 10px; padding: 14px 16px; background: #fff; }
+.additional-contact-faqs summary { cursor: pointer; font-weight: 600; }
+.additional-contact-faqs p { margin: 12px 0 0; }
+.wn-btn-primary, .wn-btn-secondary { text-decoration: none; }
+.wn-btn-primary:focus-visible, .wn-btn-secondary:focus-visible, .cp-map-card-link:focus-visible, .cp-view-all:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }

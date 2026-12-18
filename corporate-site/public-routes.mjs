@@ -8,6 +8,7 @@ export const publicRoutes = new Map([
   ...["about-us", "contact-us", "product", "pricing", "book-demo", "sign-in"].map((route) => [`/${route}.html`, `${route}.html`]),
   ["/robots.txt", "robots.txt"],
   ["/sitemap.xml", "sitemap.xml"],
+  ["/rss.xml", "rss.xml"],
   ["/zodo-site/favicon.png", "favicon.png"],
   ["/zodo-site/favicon.ico", "favicon.ico"],
 ]);

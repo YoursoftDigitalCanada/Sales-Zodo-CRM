@@ -28,6 +28,7 @@ const expectedRoutes = [
   "favicon.png",
   "robots.txt",
   "sitemap.xml",
+  "rss.xml",
 ];
 const primaryPageRoutes = [
   "index.html",
@@ -48,7 +49,7 @@ await assert.rejects(access(path.join(dist, "blog/roofing-crm/index.html")));
 assert.equal(publicRoutes.has("/blog/roofing-crm"), false);
 assert.equal(publicRoutes.has("/blog/roofing-crm/"), false);
 const solutions = await readFile(path.join(dist, "solutions/index.html"), "utf8");
-assert.match(solutions, /<h1>ZODO Sales CRM Solutions<\/h1>/);
+assert.match(solutions, /<h1 class="sol-hero-title">\s*ZODO Sales CRM Solutions\s*<\/h1>/);
 assert.doesNotMatch(solutions, /http-equiv="refresh"/);
 assert.match(solutions, /href="https:\/\/sales\.zodo\.ca\/solutions\/"/);
 assert.match(solutions, /href="\/book-demo\?crm=sales"/);
@@ -69,6 +70,10 @@ for (const route of ["product", "solutions", "contact", "pricing", "book-demo"])
 const sitemap = await readFile(path.join(dist, "sitemap.xml"), "utf8");
 assert.equal((sitemap.match(/<loc>/g) || []).length, 6);
 assert.doesNotMatch(sitemap, /sales\.zodo\.ca\/(?:about|blog|whats-new|privacy-policy|terms-of-service)\//);
+const rss = await readFile(path.join(dist, "rss.xml"), "utf8");
+assert.match(rss, /<rss version="2\.0">/);
+assert.match(rss, /<title>ZODO Sales CRM updates<\/title>/);
+assert.match(await readFile(path.join(dist, "whats-new/index.html"), "utf8"), /href="\/rss\.xml"[^>]*>RSS Feed/);
 
 const favicon = await readFile(path.join(dist, "favicon.ico"));
 assert.equal(favicon.readUInt16LE(0), 0);

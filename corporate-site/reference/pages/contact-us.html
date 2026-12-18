@@ -224,7 +224,7 @@
               <div class="cp-map-card">
                 <h4 class="cp-map-card-title">YourSoft Digital Inc.</h4>
                 <p class="cp-map-card-address">100 University Ave, Suite 800<br>Toronto, ON M5J 1V6, Canada</p>
-                <a href="#" class="cp-map-card-link">Get Directions <i data-lucide="arrow-right"></i></a>
+                <a href="https://www.google.com/maps/search/?api=1&amp;query=100%20University%20Ave%20Suite%20800%20Toronto%20ON%20M5J%201V6" target="_blank" rel="noopener noreferrer" class="cp-map-card-link">Get Directions <i data-lucide="arrow-right"></i></a>
               </div>
             </div>
           </div>
@@ -297,7 +297,12 @@
               </div>
 
             </div>
-            <a href="#" class="cp-view-all">View all FAQs <i data-lucide="arrow-right"></i></a>
+            <div id="additional-contact-faqs" class="additional-contact-faqs" hidden>
+              <details><summary>Which CRM should I choose?</summary><p>Book a walkthrough and tell us about your team. We will show the workflows relevant to your business.</p></details>
+              <details><summary>Can I try ZODO before choosing a plan?</summary><p>Yes. <a href="/book-demo?crm=sales">Book a guided walkthrough</a> or <a href="/signup">start with a Sales workspace</a>.</p></details>
+              <details><summary>Where can I compare plans?</summary><p>Visit our <a href="/pricing">pricing page</a> to compare plans and included features.</p></details>
+            </div>
+            <button type="button" class="cp-view-all" data-expand-faqs aria-expanded="false" aria-controls="additional-contact-faqs">View all FAQs <i data-lucide="arrow-right"></i></button>
           </div>
 
           <!-- CTA Section -->
@@ -377,6 +382,14 @@
     // FAQ Accordion Logic
     document.addEventListener('DOMContentLoaded', () => {
       const faqItems = document.querySelectorAll('.cp-faq-item');
+      const expandFaqs = document.querySelector('[data-expand-faqs]');
+      const additionalFaqs = document.getElementById('additional-contact-faqs');
+      expandFaqs?.addEventListener('click', () => {
+        const expanded = expandFaqs.getAttribute('aria-expanded') === 'true';
+        additionalFaqs.hidden = expanded;
+        expandFaqs.setAttribute('aria-expanded', String(!expanded));
+        expandFaqs.firstChild.textContent = expanded ? 'View all FAQs ' : 'Show fewer FAQs ';
+      });
       
       faqItems.forEach(item => {
         const trigger = item.querySelector('.cp-faq-trigger');

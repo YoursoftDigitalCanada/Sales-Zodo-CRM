@@ -176,7 +176,7 @@ describe("Contract creator", () => {
     await renderAt("/contracts/new");
     await vi.waitFor(() => expect(getClients).toHaveBeenCalled());
     await fill("#contract-title", "Software services agreement");
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Company *"]')!.click());
+    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Company (required)"]')!.click());
     await vi.waitFor(() => expect([...document.body.querySelectorAll('[role="option"]')].some((item) => item.textContent?.includes("Acme"))).toBe(true));
     const company = [...document.body.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Acme")) as HTMLElement;
     await act(async () => company.click());
@@ -195,7 +195,7 @@ describe("Contract creator", () => {
     createContract.mockResolvedValueOnce({ ...savedContract, kind: "CONTRACTOR", clientId: null, client: null, projectId: null, quoteId: null, contactId: "contractor-1" });
     await renderAt("/contracts/new");
     await act(async () => [...document.body.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')].find((item) => item.textContent?.includes("Contractor agreement"))!.click());
-    expect(document.body.querySelector('button[aria-label="Company *"]')).toBeNull();
+    expect(document.body.querySelector('button[aria-label="Company (required)"]')).toBeNull();
     await fill("#contract-title", "Independent contractor agreement");
     await click("Add contractor");
     await fill("#contractor-first-name", "Taylor");
@@ -272,6 +272,11 @@ describe("Contract creator", () => {
     await fill("#initials-recipient-name", "Different Person");
     await click("Review");
     expect(button("Send for signature").disabled).toBe(true);
+    await click("Change PDF");
+    await click("Parse and edit");
+    expect(document.body.textContent).toContain("Switch to Parse and edit?");
+    await click("Keep ready PDF");
+    expect(document.body.textContent).toContain("Its original pages and layout are preserved");
   });
 
   it("does not create a contract from a rejected tenant-scoped Proposal lookup", async () => {
@@ -389,7 +394,7 @@ describe("Contract creator", () => {
     await renderAt("/contracts/new");
     await vi.waitFor(() => expect(getClients).toHaveBeenCalled());
     await fill("#contract-title", "Services without stated fee");
-    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Company *"]')!.click());
+    await act(async () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Company (required)"]')!.click());
     await vi.waitFor(() => expect([...document.body.querySelectorAll('[role="option"]')].some((item) => item.textContent?.includes("Acme"))).toBe(true));
     await act(async () => ([...document.body.querySelectorAll('[role="option"]')].find((item) => item.textContent?.includes("Acme")) as HTMLElement).click());
     await click("Continue");

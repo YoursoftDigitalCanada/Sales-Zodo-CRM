@@ -98,19 +98,20 @@ function RecordPicker<T extends Choice>({ label, value, selected, items, search,
 }) {
   const [open, setOpen] = useState(false);
   const choices = uniqueChoices(items, selected);
+  const plainLabel = label.replace(/\s*\*$/, "");
   return <div className="min-w-0 space-y-2">
     <Label>{label}</Label>
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label={label} disabled={disabled}
+        <Button type="button" variant="outline" role="combobox" aria-expanded={open} aria-label={label.endsWith("*") ? `${plainLabel} (required)` : plainLabel} disabled={disabled}
           className="h-10 w-full justify-between gap-2 border-border bg-card px-3 font-normal text-foreground">
-          <span className="truncate">{selected?.label || (value ? "Loading selection..." : `Select ${label.toLowerCase()}`)}</span>
+          <span className="truncate">{selected?.label || (value ? "Loading selection..." : `Select ${plainLabel.toLowerCase()}`)}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(360px,calc(100vw-2rem))] p-0">
         <Command shouldFilter={false}>
-          <CommandInput placeholder={`Search ${label.toLowerCase()}...`} value={search} onValueChange={onSearch} />
+          <CommandInput placeholder={`Search ${plainLabel.toLowerCase()}...`} value={search} onValueChange={onSearch} />
           <CommandList>
             <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandItem value="none" onSelect={() => { onSelect(null); setOpen(false); }}>None</CommandItem>
@@ -125,6 +126,8 @@ function RecordPicker<T extends Choice>({ label, value, selected, items, search,
     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
   </div>;
 }
+
+const COMPANY_LOOKUP_ERROR = "Companies could not be loaded. Try searching again.";
 
 function money(value: string, currency: string) {
   return new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(Number(value || 0));
@@ -185,6 +188,7 @@ export default function ContractCreator() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ContractImportDraft | null>(null);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
+  const [confirmEditModeOpen, setConfirmEditModeOpen] = useState(false);
   const [record, setRecord] = useState<ContractEntity | null>(null);
   const recordIdRef = useRef<string | null>(routeId || null);
   const loadedIdRef = useRef<string | null>(null);
@@ -234,6 +238,13 @@ export default function ContractCreator() {
     if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);
     pdfUrlRef.current = null;
     setPdfUrl(null);
+  };
+
+  const switchToEditMode = () => {
+    setDocumentMode("edit");
+    setUploadedPdf(null);
+    setDirty(true);
+    clearPdf();
   };
 
   const change = (patch: Partial<Draft>) => {
@@ -439,7 +450,8 @@ export default function ContractCreator() {
     const timer = window.setTimeout(() => {
       void getClients({ search: companySearch.trim() || undefined, limit: 100 })
         .then((items) => { if (!cancelled) setCompanies(items.map(asCompany).filter((item): item is CompanyChoice => Boolean(item))); })
-        .catch(() => { if (!cancelled) setLookupError("Companies could not be loaded. Try searching again."); });
+        .then(() => { if (!cancelled) setLookupError((current) => current === COMPANY_LOOKUP_ERROR ? null : current); })
+        .catch(() => { if (!cancelled) setLookupError(COMPANY_LOOKUP_ERROR); });
     }, 200);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [companySearch, draft.kind]);
@@ -496,6 +508,13 @@ export default function ContractCreator() {
       ? "Remove the contract value field from the document or enable a structured contract value." : null);
   const canSend = Boolean(canUpdateContracts && pdfUrl && record && !dirty && !importResult && !sendDesignError &&
     (documentMode === "ready" || !designSaveError(design)));
+  // Explain why "Send for signature" is disabled (sendDesignError is already shown on its own).
+  const sendBlockedReason = canSend || sendDesignError ? null
+    : !canUpdateContracts ? "You do not have permission to send contracts."
+      : importResult ? "Apply or discard the imported draft on the Document step first."
+        : documentMode !== "ready" && designSaveError(design) ? designSaveError(design)
+          : !record || !pdfUrl || dirty ? "Save and preview the PDF to send the latest version."
+            : null;
 
   const selectKind = (kind: Draft["kind"]) => {
     if (kind === draft.kind) return;
@@ -719,9 +738,9 @@ export default function ContractCreator() {
   const deliver = async () => {
     if (!canSend || !record) return;
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailPattern.test(recipientEmail.trim())) { toast.error("Enter a valid contractor email address."); return; }
+    if (!emailPattern.test(recipientEmail.trim())) { toast.error(`Enter a valid ${draft.kind === "CONTRACTOR" ? "contractor" : "customer"} email address.`); return; }
     if (!emailPattern.test(ownerEmail.trim())) { toast.error("Enter a valid company Owner email address."); return; }
-    if (recipientEmail.trim().toLowerCase() === ownerEmail.trim().toLowerCase()) { toast.error("Contractor and company Owner must use different email addresses."); return; }
+    if (recipientEmail.trim().toLowerCase() === ownerEmail.trim().toLowerCase()) { toast.error(`The ${draft.kind === "CONTRACTOR" ? "contractor" : "customer"} and company Owner must use different email addresses.`); return; }
     requestIdRef.current ||= crypto.randomUUID();
     setBusy("sending");
     try {
@@ -770,6 +789,7 @@ export default function ContractCreator() {
   </div>;
 
   const isBusy = Boolean(busy || importBusy);
+  const loadingRecord = busy === "loading" && Boolean(routeId) && !record;
   return <>
     <FinPage className="fin-editor-page">
     <FinHead
@@ -791,7 +811,7 @@ export default function ContractCreator() {
       <div className="fin-split fin-editor-split">
         <main className="min-w-0"><FinCard className="fin-editor-card">
           {busy === "loading" && !record && <div role="status" className="flex items-center gap-2 py-8 text-sm text-body-text"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
-          {step === "details" && <section aria-labelledby="contract-details-heading" className="space-y-6">
+          {step === "details" && !loadingRecord && <section aria-labelledby="contract-details-heading" className="space-y-6">
             <div><h2 id="contract-details-heading" className="fin-sec-h">Contract details</h2></div>
             <div className="space-y-2"><Label>Agreement type</Label><div role="group" aria-label="Agreement type" className="seg fin-pressed">
               {([['SALES', 'Sales agreement'], ['CONTRACTOR', 'Contractor agreement']] as const).map(([kind, label]) => <button key={kind} type="button" aria-pressed={draft.kind === kind} onClick={() => selectKind(kind)} className={draft.kind === kind ? "on" : ""}>{label}</button>)}
@@ -807,7 +827,7 @@ export default function ContractCreator() {
             </div>}
             <div className="border-t border-border pt-5"><Button type="button" onClick={() => setStep("agreement")}>Continue <Icon name="arrowRight" size={15} /></Button></div>
           </section>}
-          {step === "agreement" && <section aria-labelledby="contract-agreement-heading" className="space-y-6">
+          {step === "agreement" && !loadingRecord && <section aria-labelledby="contract-agreement-heading" className="space-y-6">
             <div><h2 id="contract-agreement-heading" className="fin-sec-h">Agreement</h2></div>
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex items-center gap-3 sm:col-span-2"><Switch id="contract-show-value" checked={draft.showValue} onCheckedChange={(showValue) => change({ showValue })} className="data-[state=checked]:bg-success" /><Label htmlFor="contract-show-value">Include contract value</Label></div>
@@ -817,10 +837,10 @@ export default function ContractCreator() {
             </div>
             <div className="flex gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setStep("details")}>Back</Button><Button type="button" onClick={() => setStep("document")}>Document <Icon name="arrowRight" size={15} /></Button></div>
           </section>}
-          {step === "document" && <section aria-labelledby="contract-document-heading" className="space-y-5">
+          {step === "document" && !loadingRecord && <section aria-labelledby="contract-document-heading" className="space-y-5">
             <div><h2 id="contract-document-heading" className="fin-sec-h">Document</h2></div>
             <div role="group" aria-label="Contract document method" className="seg fin-pressed">
-              <button type="button" aria-pressed={documentMode === "edit"} onClick={() => { if (documentMode !== "edit") { setDocumentMode("edit"); setUploadedPdf(null); setDirty(true); clearPdf(); } }}
+              <button type="button" aria-pressed={documentMode === "edit"} onClick={() => { if (documentMode !== "edit") { if (uploadedPdf) setConfirmEditModeOpen(true); else switchToEditMode(); } }}
                 className={documentMode === "edit" ? "on" : ""}>Parse and edit</button>
               <button type="button" aria-pressed={documentMode === "ready"} onClick={() => { if (documentMode !== "ready") { setDocumentMode("ready"); setDirty(true); clearPdf(); } }}
                 className={documentMode === "ready" ? "on" : ""}>Send ready PDF</button>
@@ -872,15 +892,15 @@ export default function ContractCreator() {
             <div className="xl:hidden">{preview}</div>
             <div className="flex gap-2 border-t border-border pt-5"><Button type="button" variant="outline" onClick={() => setStep("agreement")}>Back</Button><Button type="button" onClick={() => setStep("review")}>Review <Icon name="arrowRight" size={15} /></Button></div>
           </section>}
-          {step === "review" && <section aria-labelledby="contract-review-heading" className="space-y-5">
+          {step === "review" && !loadingRecord && <section aria-labelledby="contract-review-heading" className="space-y-5">
             <div><h2 id="contract-review-heading" className="fin-sec-h">Review and send</h2></div>
             <dl className="divide-y divide-border border-y border-border text-sm">
-              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", money(draft.value, draft.currency)]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
+              {[["Title", draft.title || "Not entered"], ...(draft.kind === "CONTRACTOR" ? [["Contractor", selectedContact?.label || "Not selected"]] : [["Company", selectedCompany?.label || "Not selected"], ["Contact", selectedContact?.label || "Not selected"], ["Deal", selectedDeal?.label || "Not linked"], ["Proposal", selectedProposal?.label || "Not linked"]]), ...(draft.showValue ? [["Value", draft.value.trim() ? money(draft.value, draft.currency) : "Not entered"]] : []), ["Dates", `${draft.startDate || "—"} to ${draft.endDate || "—"}`]].map(([label, value]) => <div key={label} className="flex justify-between gap-4 py-3"><dt className="text-muted-foreground">{label}</dt><dd className="max-w-[65%] break-words text-right font-medium">{value}</dd></div>)}
             </dl>
             {sendDesignError && <div role="alert" className="fin-alert warn">{sendDesignError}</div>}
             <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setStep("document")}>{documentMode === "ready" ? "Change PDF" : "Edit document"}</Button><Button type="button" onClick={() => void generatePreview()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record) || documentMode === "ready" && !uploadedPdf}>{busy === "preview" ? <Icon name="refresh" size={15} className="fin-spin" /> : <FileText className="mr-2 h-4 w-4" />}Save and preview PDF</Button></div>
             <div className="xl:hidden">{preview}</div>
-            <div className="border-t border-border pt-5"><Button type="button" onClick={() => setSendOpen(true)} disabled={!canSend || isBusy}><Icon name="send" size={15} />Send for signature</Button></div>
+            <div className="border-t border-border pt-5"><Button type="button" onClick={() => setSendOpen(true)} disabled={!canSend || isBusy} aria-describedby={sendBlockedReason ? "contract-send-blocked" : undefined}><Icon name="send" size={15} />Send for signature</Button>{sendBlockedReason && <p id="contract-send-blocked" className="mt-2 text-xs text-body-text">{sendBlockedReason}</p>}</div>
           </section>}
         </FinCard></main>
         <aside aria-label="Contract preview" className="fin-preview-rail">{preview}</aside>
@@ -895,6 +915,12 @@ export default function ContractCreator() {
           <div className="space-y-2"><Label htmlFor="contract-owner-email">Company Owner email *</Label><Input id="contract-owner-email" type="email" autoComplete="email" value={ownerEmail} onChange={(event) => { setOwnerEmail(event.target.value); requestIdRef.current = null; }} /><p className="text-xs text-muted-foreground">This address will receive the private company-signing link after the customer signs. Check it carefully.</p></div>
         </div>
         <DialogFooter><Button type="button" variant="outline" onClick={() => setSendOpen(false)} disabled={isBusy}>Cancel</Button><Button type="button" onClick={() => void deliver()} disabled={isBusy || !canSend || !recipientEmail.trim() || !ownerEmail.trim()}>{busy === "sending" ? <Icon name="refresh" size={15} className="fin-spin" /> : <Icon name="send" size={15} />}Send contract</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <Dialog open={confirmEditModeOpen} onOpenChange={setConfirmEditModeOpen}>
+      <DialogContent className="max-w-md rounded-md">
+        <DialogHeader><DialogTitle>Switch to Parse and edit?</DialogTitle><DialogDescription>The uploaded ready-made PDF will be removed from this contract. The next save will use the editable document instead.</DialogDescription></DialogHeader>
+        <DialogFooter><Button type="button" variant="outline" onClick={() => setConfirmEditModeOpen(false)}>Keep ready PDF</Button><Button type="button" onClick={() => { setConfirmEditModeOpen(false); switchToEditMode(); }}>Remove PDF and edit</Button></DialogFooter>
       </DialogContent>
     </Dialog>
     <Dialog open={importConfirmOpen} onOpenChange={setImportConfirmOpen}>

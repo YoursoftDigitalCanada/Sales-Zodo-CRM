@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
 import { generateEstimatePDF, downloadPDFBlob } from "@/features/roof-estimator/utils/generate-estimate-pdf";
 import { buildEstimateSummaryPdf } from "@/features/roof-estimator/utils/generate-estimate-summary-pdf";
-import { getClients, getClientById, type ClientEntity } from "@/features/clients/services/clients-service";
+import { getAllClients, getClientById, type ClientEntity } from "@/features/clients/services/clients-service";
 import { getLeads, getLeadById, type LeadEntity } from "@/features/leads/services/leads-service";
 import {
   getWallet,
@@ -630,7 +630,7 @@ export default function RoofEstimatorWizard() {
   useEffect(() => {
     (async () => {
       try {
-        const [c, l] = await Promise.all([getClients(), getLeads()]);
+        const [c, l] = await Promise.all([getAllClients(), getLeads()]);
         setClients(c);
         setLeads(l);
       } catch { /* silent */ }

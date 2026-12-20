@@ -10,7 +10,7 @@ import {
   addGroupMembers,
   removeGroupMember,
 } from "@/features/groups";
-import { getClients } from "@/features/clients";
+import { getAllClients } from "@/features/clients";
 import TplIcon from "@/components/planora/tpl/Icon";
 import { AvatarStack, Card, CardHead, Chip, Empty, Menu, PageHead, SearchInput, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
 import { Donut } from "@/components/planora/tpl/Charts";
@@ -1221,7 +1221,7 @@ const ClientGroupsPage = () => {
       setLoading(true);
       const [groupsData, clientsData] = await Promise.all([
         getGroups(),
-        getClients().catch(() => []),
+        getAllClients().catch(() => []),
       ]);
 
       const normClients: Client[] = (clientsData as any[]).map((c: any) => ({

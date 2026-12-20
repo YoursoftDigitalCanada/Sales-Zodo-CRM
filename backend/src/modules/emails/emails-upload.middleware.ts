@@ -4,11 +4,7 @@ import path from 'path';
 import { randomUUID as uuidv4 } from 'crypto';
 import { Request } from 'express';
 import { config } from '../../config';
-
-const BLOCKED_EXTENSIONS = new Set([
-    '.exe', '.bat', '.cmd', '.sh', '.ps1', '.msi', '.dll', '.com', '.vbs',
-    '.js', '.jar', '.scr', '.pif', '.hta', '.cpl', '.inf', '.reg',
-]);
+import { MAX_EMAIL_ATTACHMENTS, MAX_EMAIL_ATTACHMENT_BYTES, isBlockedEmailAttachmentName } from './emails-attachment-limits';
 
 const storage = multer.diskStorage({
     destination: (req: Request, _file, cb) => {
@@ -30,7 +26,7 @@ const storage = multer.diskStorage({
 
 const fileFilter = (_req: Request, file: Express.Multer.File, cb: multer.FileFilterCallback) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (BLOCKED_EXTENSIONS.has(ext)) {
+    if (isBlockedEmailAttachmentName(file.originalname)) {
         cb(new Error(`File type ${ext} is not allowed for security reasons`));
         return;
     }
@@ -42,7 +38,7 @@ export const uploadEmailAttachments = multer({
     storage,
     fileFilter,
     limits: {
-        fileSize: Math.max(config.upload.maxFileSize, 50 * 1024 * 1024),
-        files: 10,
+        fileSize: MAX_EMAIL_ATTACHMENT_BYTES,
+        files: MAX_EMAIL_ATTACHMENTS,
     },
-}).array('attachments', 10);
+}).array('attachments', MAX_EMAIL_ATTACHMENTS);

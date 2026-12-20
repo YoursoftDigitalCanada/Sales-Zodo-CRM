@@ -22,7 +22,7 @@ import {
 } from "@/features/calendar";
 import { getEmployees } from "@/features/users";
 import { getLeads } from "@/features/leads/services/leads-service";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients } from "@/features/clients/services/clients-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import Icon from "@/components/planora/tpl/Icon";
 import {
@@ -440,7 +440,7 @@ function EventFormModal({
         ),
       )
       .catch(() => setLinkedLeads([]));
-    getClients({ limit: 100 })
+    getAllClients()
       .then((clients) =>
         setLinkedClients(
           clients

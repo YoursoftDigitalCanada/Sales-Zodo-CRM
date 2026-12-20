@@ -359,13 +359,9 @@ const getInitialComposeValues = (
   if (forwardEmail) {
     const recipients = forwardEmail.to.map((r) => (r.name && r.name !== r.email ? `${r.name} <${r.email}>` : r.email)).filter(Boolean).join(", ");
     const header = `\n\n---------- Forwarded message ----------\nFrom: ${forwardEmail.from.name} <${forwardEmail.from.email}>\nDate: ${forwardEmail.date}${forwardEmail.time ? ` at ${forwardEmail.time}` : ""}\nSubject: ${forwardEmail.subject}${recipients ? `\nTo: ${recipients}` : ""}`;
-    // The send API only accepts uploaded files, not references to the original attachments, so name them instead.
-    const attachmentNote = forwardEmail.attachments?.length
-      ? `\n\nOriginal attachments (not included, download and attach them if needed): ${forwardEmail.attachments.map((a) => a.name).join(", ")}`
-      : "";
     // Forward the full (already sanitized) body; the 120-char preview is only a fallback when no body is available.
     const originalBody = forwardEmail.body || plainTextToHtml(forwardEmail.preview);
-    forwardedHtml = `${plainTextToHtml(header)}<br/><br/>${originalBody}${attachmentNote ? `<br/>${plainTextToHtml(attachmentNote)}` : ""}`;
+    forwardedHtml = `${plainTextToHtml(header)}<br/><br/>${originalBody}`;
   }
 
   return {
@@ -380,6 +376,19 @@ const getInitialComposeValues = (
 // ============================================
 // COMPOSE EMAIL (template "New email" modal)
 // ============================================
+
+type ForwardedAttachment = { messageId: string; attachmentId: string; name: string; size: string };
+
+// The original message's attachments travel with a Forward as server-side references (no re-upload).
+const getInitialForwardedAttachments = (forwardEmail?: Email, preset?: unknown): ForwardedAttachment[] =>
+  forwardEmail && !preset
+    ? (forwardEmail.attachments || []).map((attachment) => ({
+        messageId: forwardEmail.id,
+        attachmentId: attachment.id,
+        name: attachment.name,
+        size: attachment.size,
+      }))
+    : [];
 
 const splitAddresses = (value: string) =>
   value
@@ -431,6 +440,7 @@ const ComposeEmailDialog = ({
   const [showBcc, setShowBcc] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
   const [attachments, setAttachments] = useState<File[]>([]);
+  const [forwardedAttachments, setForwardedAttachments] = useState<ForwardedAttachment[]>(() => getInitialForwardedAttachments(forwardEmail, preset));
   const [isSending, setIsSending] = useState(false);
   const [tried, setTried] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
@@ -451,6 +461,7 @@ const ComposeEmailDialog = ({
     setShowCc(Boolean(initialValues.cc));
     setShowBcc(Boolean(initialValues.bcc));
     setAttachments([]);
+    setForwardedAttachments(getInitialForwardedAttachments(forwardEmail, preset));
     setIsMinimized(false);
     setTried(false);
     setScheduleOpen(false);
@@ -496,6 +507,9 @@ const ComposeEmailDialog = ({
       bodyHtml: currentBodyHtml,
       bodyText: htmlToPlainText(currentBodyHtml).trim(),
       attachments,
+      ...(forwardedAttachments.length
+        ? { forwardAttachments: forwardedAttachments.map(({ messageId, attachmentId }) => ({ messageId, attachmentId })) }
+        : {}),
     };
   };
 
@@ -610,6 +624,7 @@ const ComposeEmailDialog = ({
     const currentBody = editorRef.current ? editorRef.current.innerHTML : bodyHtml;
     return (
       attachments.length > 0
+      || forwardedAttachments.length !== getInitialForwardedAttachments(forwardEmail, preset).length
       || to.trim() !== initial.to.trim()
       || cc.trim() !== (initial.cc || "").trim()
       || bcc.trim() !== (initial.bcc || "").trim()
@@ -871,8 +886,21 @@ const ComposeEmailDialog = ({
             />
           </div>
         </div>
-        {attachments.length ? (
+        {attachments.length || forwardedAttachments.length ? (
           <div className="ib-files">
+            {forwardedAttachments.map((attachment) => (
+              <Chip key={`fwd-${attachment.messageId}-${attachment.attachmentId}`} tone="muted" className="sm">
+                <Icon name="paperclip" size={12} /> {attachment.name}
+                {attachment.size ? ` (${attachment.size})` : null}
+                <button
+                  type="button"
+                  onClick={() => setForwardedAttachments((prev) => prev.filter((item) => item.attachmentId !== attachment.attachmentId || item.messageId !== attachment.messageId))}
+                  aria-label={`Remove ${attachment.name}`}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </Chip>
+            ))}
             {attachments.map((file, index) => (
               <Chip key={`${file.name}-${index}`} tone="muted" className="sm">
                 <Icon name="paperclip" size={12} /> {file.name}

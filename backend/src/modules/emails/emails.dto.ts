@@ -9,6 +9,11 @@ export type EmailEncryption = 'SSL/TLS' | 'STARTTLS' | 'NONE';
 // folder(EmailFolder), isRead, isStarred, sentById, receivedAt, sentAt
 // ============================================================================
 
+export interface ForwardAttachmentRefDto {
+    messageId: string;
+    attachmentId: string;
+}
+
 export interface SendEmailDto {
     mailAccountId?: string;
     toAddresses: { email: string; name?: string }[];
@@ -28,6 +33,8 @@ export interface SendEmailDto {
         size: number;
         path: string;
     }[];
+    /** Attachments of other emails in the same mailbox to re-attach (Forward). */
+    forwardAttachments?: ForwardAttachmentRefDto[];
 }
 
 export interface SaveDraftDto {
@@ -49,6 +56,8 @@ export interface SaveDraftDto {
         size: number;
         path: string;
     }[];
+    /** Attachments of other emails in the same mailbox to re-attach (Forward). */
+    forwardAttachments?: ForwardAttachmentRefDto[];
 }
 
 export interface EmailQueryDto {

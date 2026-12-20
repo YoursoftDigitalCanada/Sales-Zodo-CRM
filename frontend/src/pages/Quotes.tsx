@@ -61,7 +61,7 @@ import {
 } from "@/features/quotes";
 import { createProjectFromQuote } from "@/features/projects";
 import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
-import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
+import { getAllClients, type ClientEntity } from "@/features/clients/services/clients-service";
 import { getLeads, type LeadEntity } from "@/features/leads/services/leads-service";
 
 const apiErrorMessage = (err: unknown, fallback: string) => {
@@ -438,7 +438,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
 
   useEffect(() => {
     if (isOpen) {
-      getClients().then(setClients).catch(() => { });
+      getAllClients().then(setClients).catch(() => { });
       getLeads().then(setLeads).catch(() => { });
       getDeals({ limit: 100 }).then(setDeals).catch(() => { });
     }

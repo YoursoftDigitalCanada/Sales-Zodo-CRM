@@ -2116,7 +2116,9 @@ const FileManagerPage = () => {
       try {
         await apiUploadFile(
           file,
-          { folderId: currentFolderId || undefined },
+          // In a client / lead / job Files view, attach the upload to that
+          // record so it shows up in the filtered list after reload.
+          { folderId: currentFolderId || undefined, ...linkedRecordFilters },
           (pct) => {
             setUploadingFiles((prev) =>
               prev.map((f) => f.id === uploadId ? { ...f, progress: pct } : f)
@@ -2139,14 +2141,16 @@ const FileManagerPage = () => {
     loadStorage();
   };
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
+  // Plain function (not memoised) so a drop always uses the current folder
+  // and linked client / lead / job, not values captured on an earlier render.
+  const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
     const droppedFiles = Array.from(e.dataTransfer.files);
     if (droppedFiles.length > 0) {
       handleUpload(droppedFiles);
     }
-  }, [currentFolderId]);
+  };
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();

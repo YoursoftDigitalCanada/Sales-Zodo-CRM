@@ -108,7 +108,8 @@ import {
   MoreVertical,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getClients, deleteClient } from "@/services/clientService";
+import { deleteClient } from "@/services/clientService";
+import { loadAllClients } from "@/features/clients/services/clients-service";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
@@ -317,8 +318,7 @@ const mapClientFromApi = (client: any): Client => ({
 // ============================================
 
 const CLIENT_STATUS_TONE: Record<string, string> = { Active: "green", Pending: "amber", Inactive: "muted" };
-const CLIENT_PAGE_SIZE = 100; // backend max per request
-const CLIENT_LOAD_CAP = 5000;
+const CLIENT_LOAD_CAP = 5000; // clients-service pages through 100 per request (backend max)
 
 const EXPORT_COLUMNS: { label: string; get: (c: Client) => unknown }[] = [
   { label: "ID", get: (c) => c.id },
@@ -741,17 +741,7 @@ const ClientListPage = () => {
     setIsLoading(true);
     try {
       // Search, filters and paging run client-side, so load every page (API max is 100/page).
-      const clientsData: any[] = [];
-      let capped = false;
-      for (let page = 1; ; page += 1) {
-        const batch = (await getClients({ page, limit: CLIENT_PAGE_SIZE })) as any[];
-        clientsData.push(...batch);
-        if (batch.length < CLIENT_PAGE_SIZE) break;
-        if (clientsData.length >= CLIENT_LOAD_CAP) {
-          capped = true;
-          break;
-        }
-      }
+      const { items: clientsData, capped } = await loadAllClients({ cap: CLIENT_LOAD_CAP });
       setLoadCapped(capped);
 
       const enrichedData = clientsData.map((client: any) => {

@@ -25,6 +25,7 @@ import { Donut } from "@/components/planora/tpl/Charts";
 import { hueOf } from "@/components/planora/tpl/format";
 import { KpiRow, SRC_COLORS, TplError, TplLoading, TplPage } from "../Leads/tpl-kit";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { API_BASE_URL } from "@/services/api/config";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -89,8 +90,7 @@ function publicFormUrl(publicId: string) {
 }
 
 function apiEmbedUrl(publicId: string) {
-  const apiOrigin = import.meta.env.VITE_API_URL || "https://salesapi.zodo.ca/api/v1";
-  return `${String(apiOrigin).replace(/\/$/, "")}/public/forms/${publicId}/embed.js`;
+  return `${API_BASE_URL}/public/forms/${publicId}/embed.js`;
 }
 
 export default function FormBuilderPage() {

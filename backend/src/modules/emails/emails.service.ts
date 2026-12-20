@@ -3,6 +3,7 @@ import { EmailFolder } from '@prisma/client';
 import {
     SendEmailDto,
     SaveDraftDto,
+    ForwardAttachmentRefDto,
     EmailQueryDto,
     MailboxConfigStatusDto,
     MailboxSettingsResponseDto,
@@ -25,6 +26,9 @@ import sharp from 'sharp';
 import { resolveTenantUploadPath } from '../files/file-storage-path';
 import { randomUUID } from 'crypto';
 import { appendOpenTrackingPixel, createOpenTrackingToken } from './email-open-tracking';
+import { MAX_EMAIL_ATTACHMENTS, MAX_EMAIL_ATTACHMENT_BYTES, isBlockedEmailAttachmentName } from './emails-attachment-limits';
+
+type LoadedForwardAttachment = { filename: string; mimeType: string; size: number; content: Buffer };
 
 export class EmailsService {
     private escapeHtml(value: string) {
@@ -154,6 +158,91 @@ export class EmailsService {
                 size: file.size,
                 path: path.posix.join('/uploads', tenantId, 'emails', file.filename),
                 content: await fs.readFile(filePath),
+            };
+        }));
+    }
+
+    /**
+     * Load attachments of existing emails for Forward. Each reference must point to an
+     * email in this tenant AND this user's mailbox (same scope as the download route),
+     * and the stored file must sit inside the tenant upload directory. Upload limits
+     * (count, per-file size, blocked types) apply exactly as for uploaded files.
+     */
+    async loadForwardedAttachments(
+        tenantId: string,
+        mailboxOwnerUserId: string,
+        refs: ForwardAttachmentRefDto[] = [],
+        uploadedCount = 0,
+    ): Promise<LoadedForwardAttachment[]> {
+        if (!Array.isArray(refs) || refs.length === 0) return [];
+
+        const seen = new Set<string>();
+        const unique = refs.filter((ref) => {
+            const key = `${ref.messageId}:${ref.attachmentId}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+        });
+
+        if (uploadedCount + unique.length > MAX_EMAIL_ATTACHMENTS) {
+            throw new BadRequestError(`An email can carry at most ${MAX_EMAIL_ATTACHMENTS} attachments`, ErrorCodes.INVALID_INPUT);
+        }
+
+        const emails = new Map<string, Awaited<ReturnType<typeof emailsRepository.findById>>>();
+        const loaded: LoadedForwardAttachment[] = [];
+        for (const ref of unique) {
+            if (!emails.has(ref.messageId)) {
+                emails.set(ref.messageId, await emailsRepository.findById(ref.messageId, tenantId, mailboxOwnerUserId));
+            }
+            const email = emails.get(ref.messageId);
+            if (!email) throw new NotFoundError('Forwarded email not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+            const attachment = (email.attachments || []).find((item) => item.id === ref.attachmentId);
+            if (!attachment) throw new NotFoundError('Forwarded attachment not found', ErrorCodes.RESOURCE_NOT_FOUND);
+
+            if (isBlockedEmailAttachmentName(attachment.filename)) {
+                throw new BadRequestError(`"${attachment.filename}" cannot be attached for security reasons`, ErrorCodes.INVALID_INPUT);
+            }
+
+            const filePath = this.resolveAttachmentPath(attachment.path, tenantId);
+            const stat = await fs.stat(filePath).catch(() => null);
+            if (!stat || !stat.isFile()) {
+                throw new NotFoundError(`Attachment "${attachment.filename}" no longer exists`, ErrorCodes.RESOURCE_NOT_FOUND);
+            }
+            if (stat.size > MAX_EMAIL_ATTACHMENT_BYTES) {
+                throw new BadRequestError(
+                    `"${attachment.filename}" is larger than the ${Math.floor(MAX_EMAIL_ATTACHMENT_BYTES / (1024 * 1024))} MB attachment limit`,
+                    ErrorCodes.INVALID_INPUT,
+                );
+            }
+
+            loaded.push({
+                filename: attachment.filename,
+                mimeType: attachment.mimeType || 'application/octet-stream',
+                size: stat.size,
+                content: await fs.readFile(filePath),
+            });
+        }
+        return loaded;
+    }
+
+    /**
+     * Give the new email its own copy of each forwarded file, so permanently deleting
+     * either the original or the forward never removes the other's attachment.
+     */
+    private async storeForwardedAttachments(tenantId: string, attachments: LoadedForwardAttachment[]) {
+        if (attachments.length === 0) return [];
+        const uploadDir = path.resolve(config.upload.uploadPath, tenantId, 'emails');
+        await fs.mkdir(uploadDir, { recursive: true });
+        return Promise.all(attachments.map(async (attachment) => {
+            const safeName = (attachment.filename || 'attachment').replace(/[^a-zA-Z0-9._-]/g, '_').substring(0, 100) || 'attachment';
+            const storedName = `${randomUUID()}-${safeName}`;
+            await fs.writeFile(path.join(uploadDir, storedName), attachment.content);
+            return {
+                filename: attachment.filename,
+                mimeType: attachment.mimeType,
+                size: attachment.size,
+                path: path.posix.join('/uploads', tenantId, 'emails', storedName),
             };
         }));
     }
@@ -297,6 +386,12 @@ export class EmailsService {
             throw new BadRequestError('At least one recipient email address is required');
         }
 
+        const forwardedAttachments = await this.loadForwardedAttachments(
+            tenantId, mailboxOwnerUserId, data.forwardAttachments, files.length,
+        ).catch(async (error) => {
+            await this.cleanupUploadedFiles(files);
+            throw error;
+        });
         const uploadedAttachments = await this.buildUploadedAttachments(tenantId, files);
         const mailboxSignature = await this.buildMailboxSignature(tenantId, mailboxConfig.smtp);
         const bodyHtml = `${data.bodyHtml || data.bodyText || ''}${mailboxSignature.html}`;
@@ -322,7 +417,7 @@ export class EmailsService {
                 html: appendOpenTrackingPixel(bodyHtml, openTrackingToken),
                 text: bodyText || undefined,
                 replyTo,
-                attachments: uploadedAttachments.map((attachment) => ({
+                attachments: [...uploadedAttachments, ...forwardedAttachments].map((attachment) => ({
                     filename: attachment.filename,
                     content: attachment.content,
                     contentType: attachment.mimeType,
@@ -352,6 +447,7 @@ export class EmailsService {
             );
         }
 
+        const storedForwardedAttachments = await this.storeForwardedAttachments(tenantId, forwardedAttachments);
         const email = await emailsRepository.send(tenantId, {
             ...data,
             bodyHtml,
@@ -359,12 +455,15 @@ export class EmailsService {
             messageId: delivery.messageId,
             fromName: senderName,
             fromAddress: senderEmail,
-            attachments: uploadedAttachments.map(({ filename, mimeType, size, path: attachmentPath }) => ({
-                filename,
-                mimeType,
-                size,
-                path: attachmentPath,
-            })),
+            attachments: [
+                ...uploadedAttachments.map(({ filename, mimeType, size, path: attachmentPath }) => ({
+                    filename,
+                    mimeType,
+                    size,
+                    path: attachmentPath,
+                })),
+                ...storedForwardedAttachments,
+            ],
         }, {
             sentByEmployeeId: actor?.employeeId,
             mailboxOwnerUserId,
@@ -400,15 +499,25 @@ export class EmailsService {
             await this.cleanupUploadedFiles(files);
             throw new NotFoundError('Mail account not found');
         }
+        const forwardedAttachments = await this.loadForwardedAttachments(
+            tenantId, mailboxOwnerUserId, data.forwardAttachments, files.length,
+        ).catch(async (error) => {
+            await this.cleanupUploadedFiles(files);
+            throw error;
+        });
         const uploadedAttachments = await this.buildUploadedAttachments(tenantId, files);
+        const storedForwardedAttachments = await this.storeForwardedAttachments(tenantId, forwardedAttachments);
         const draft = await emailsRepository.saveDraft(tenantId, {
             ...data,
-            attachments: uploadedAttachments.map(({ filename, mimeType, size, path: attachmentPath }) => ({
-                filename,
-                mimeType,
-                size,
-                path: attachmentPath,
-            })),
+            attachments: [
+                ...uploadedAttachments.map(({ filename, mimeType, size, path: attachmentPath }) => ({
+                    filename,
+                    mimeType,
+                    size,
+                    path: attachmentPath,
+                })),
+                ...storedForwardedAttachments,
+            ],
         }, {
             sentByEmployeeId: actor?.employeeId,
             mailboxOwnerUserId,

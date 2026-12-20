@@ -16,7 +16,7 @@ vi.mock("@/features/contracts", () => ({
   createContract, declineContract, deleteContract, downloadContractPdf, getContractById, getContractContacts, getContracts, sendContract,
 }));
 vi.mock("@/lib/access-control", () => ({ canAccessFeature: (feature: string) => feature !== "files" }));
-vi.mock("@/features/clients/services/clients-service", () => ({ getClients }));
+vi.mock("@/features/clients/services/clients-service", () => ({ getClients, getAllClients: getClients }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDealById, getDeals }));
 vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuoteById, getQuotes }));
 vi.mock("@/lib/axios", () => ({ default: { get: apiGet, post: apiPost } }));

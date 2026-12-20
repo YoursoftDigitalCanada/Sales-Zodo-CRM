@@ -212,6 +212,61 @@ describe('FilesService shared downloads', () => {
     expect(result.uploadedById).toBe('user-1');
   });
 
+  it('links an upload to the client / lead / job it was uploaded from', async () => {
+    mockDb.client.findFirst.mockResolvedValue({ id: 'client-1' });
+    mockDb.lead.findFirst.mockResolvedValue({ id: 'lead-1' });
+    mockFilesRepository.create.mockResolvedValue({
+      id: 'file-2',
+      tenantId: 'tenant-a',
+      name: 'Site.jpg',
+      originalName: 'Site.jpg',
+      mimeType: 'image/jpeg',
+      size: BigInt(10),
+      path: tenantFilePath,
+      extension: '.jpg',
+      checksum: 'checksum',
+      folderId: null,
+      isStarred: false,
+      isShared: false,
+      shareLink: null,
+      shareExpiresAt: null,
+      tags: [],
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+      deletedAt: null,
+      uploadedById: 'user-1',
+    });
+
+    await filesService.upload('tenant-a', {
+      path: tenantFilePath,
+      originalname: 'Site.jpg',
+      mimetype: 'image/jpeg',
+      size: 10,
+    } as any, { clientId: 'client-1', leadId: 'lead-1', projectId: 'deal-1', uploadedById: 'user-1' });
+
+    expect(mockDb.client.findFirst).toHaveBeenCalledWith({ where: { id: 'client-1', tenantId: 'tenant-a' }, select: { id: true } });
+    expect(mockDb.lead.findFirst).toHaveBeenCalledWith({ where: { id: 'lead-1', tenantId: 'tenant-a' }, select: { id: true } });
+    expect(mockDb.project.findFirst).toHaveBeenCalledWith({ where: { id: 'deal-1', tenantId: 'tenant-a' }, select: { id: true } });
+    expect(mockFilesRepository.create).toHaveBeenCalledWith('tenant-a', expect.objectContaining({
+      folderId: null,
+      clientId: 'client-1',
+      leadId: 'lead-1',
+      projectId: 'deal-1',
+    }));
+  });
+
+  it('rejects linking an upload to a client from another tenant', async () => {
+    mockDb.client.findFirst.mockResolvedValue(null);
+
+    await expect(filesService.upload('tenant-a', {
+      path: tenantFilePath,
+      originalname: 'Site.jpg',
+      mimetype: 'image/jpeg',
+      size: 10,
+    } as any, { clientId: 'client-other', uploadedById: 'user-1' })).rejects.toThrow('Company does not belong to this tenant');
+    expect(mockFilesRepository.create).not.toHaveBeenCalled();
+  });
+
   it('rejects shared downloads whose stored path escapes the tenant upload root', async () => {
     mockFilesRepository.findByShareLink.mockResolvedValue({
       id: 'file-outside',

@@ -29,7 +29,7 @@ import { copyText, downloadCsv } from "@/components/planora/tpl/files";
 import { Notice } from "@/components/planora";
 import { pageWindow } from "@/components/planora/utils";
 import { useToast } from "@/components/ui/use-toast";
-import { getAllClients as getClientEntities } from "@/features/clients";
+import { getAllClients as getClientEntities, loadAllPages } from "@/features/clients";
 import { getDeals } from "@/features/projects/services/projects-service";
 import { getEmployees } from "@/features/users";
 import api from "@/lib/axios";
@@ -74,6 +74,7 @@ import {
 } from "./contacts/constants";
 
 const OVERDUE_MS = 30 * DAY;
+const CONTACT_LOAD_CAP = 5000;
 
 const lastContactedLabel = (c: Contact, now: number) => (c.lastContacted && timeOf(c.lastContacted) ? ago(timeOf(c.lastContacted), now) : "Never");
 
@@ -381,22 +382,10 @@ const ClientContactListPage = () => {
     setIsLoading(true);
     try {
       // Search, filters and paging run client-side, so load every page (API max is 100/page).
-      const pageSize = 100;
-      const CONTACT_LOAD_CAP = 5000;
-      const apiContacts: any[] = [];
-      let capped = false;
-      for (let page = 1; ; page += 1) {
-        const res = await api.get("/contacts", { params: { page, limit: pageSize, sortBy: "contactName", sortOrder: "asc" } });
-        const batch = res.data?.data?.data || res.data?.data || [];
-        apiContacts.push(...(Array.isArray(batch) ? batch : []));
-        const meta = res.data?.meta || res.data?.data?.meta;
-        const hasNextPage = typeof meta?.hasNextPage === "boolean" ? meta.hasNextPage : batch.length === pageSize;
-        if (!hasNextPage) break;
-        if (apiContacts.length >= CONTACT_LOAD_CAP) {
-          capped = true;
-          break;
-        }
-      }
+      const { items: apiContacts, capped } = await loadAllPages<any>("/contacts", {
+        params: { sortBy: "contactName", sortOrder: "asc" },
+        cap: CONTACT_LOAD_CAP,
+      });
       const mapped: Contact[] = apiContacts.map(mapApiContact);
       setContacts(mapped);
       setLoadCapped(capped);

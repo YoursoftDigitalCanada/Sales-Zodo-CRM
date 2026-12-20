@@ -74,7 +74,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createProject, updateProject, getProjectById } from "@/features/projects";
 import type { ProjectEntity } from "@/features/projects";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients } from "@/features/clients/services/clients-service";
 import { getEmployees } from "@/features/users/services/users-service";
 
 // ============================================
@@ -717,7 +717,7 @@ const AddProjectPage = () => {
   useEffect(() => {
     const fetchDropdownData = async () => {
       try {
-        const clientsData = await getClients();
+        const clientsData = await getAllClients();
         setApiClients(
           (clientsData || [])
             .map((c: any) => ({

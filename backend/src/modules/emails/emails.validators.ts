@@ -1,9 +1,20 @@
 import { z } from 'zod';
+import { MAX_EMAIL_ATTACHMENTS } from './emails-attachment-limits';
 
 const emailAddress = z.object({
     email: z.string().email(),
     name: z.string().optional(),
 });
+
+// References to attachments already stored on another email in the same mailbox (used by Forward).
+const forwardAttachmentRef = z.object({
+    messageId: z.string().uuid(),
+    attachmentId: z.string().uuid(),
+}).strict();
+const forwardAttachmentsField = z.array(forwardAttachmentRef).max(MAX_EMAIL_ATTACHMENTS).optional();
+const withinAttachmentLimit = (data: { attachmentsCount: number; forwardAttachments?: unknown[] }) =>
+    data.attachmentsCount + (data.forwardAttachments?.length || 0) <= MAX_EMAIL_ATTACHMENTS;
+const attachmentLimitMessage = { message: `An email can carry at most ${MAX_EMAIL_ATTACHMENTS} attachments`, path: ['forwardAttachments'] };
 
 export const sendEmailSchema = z.object({
     body: z.object({
@@ -17,13 +28,14 @@ export const sendEmailSchema = z.object({
         clientId: z.string().uuid().optional(),
         leadId: z.string().uuid().optional(),
         attachmentsCount: z.number().int().min(0).optional().default(0),
+        forwardAttachments: forwardAttachmentsField,
     }).refine((data) => {
         const hasBodyText = Boolean(data.bodyText?.trim());
         const hasBodyHtml = Boolean(data.bodyHtml?.trim());
-        return hasBodyText || hasBodyHtml || data.attachmentsCount > 0;
+        return hasBodyText || hasBodyHtml || data.attachmentsCount > 0 || (data.forwardAttachments?.length || 0) > 0;
     }, {
         message: 'Provide email content or at least one attachment',
-    }),
+    }).refine(withinAttachmentLimit, attachmentLimitMessage),
 });
 
 export const saveDraftSchema = z.object({
@@ -39,15 +51,16 @@ export const saveDraftSchema = z.object({
         leadId: z.string().uuid().optional(),
         scheduledFor: z.string().datetime().nullable().optional(),
         attachmentsCount: z.number().int().min(0).optional().default(0),
+        forwardAttachments: forwardAttachmentsField,
     }).refine((data) => {
         const hasRecipients = (data.toAddresses?.length || 0) > 0 || (data.ccAddresses?.length || 0) > 0 || (data.bccAddresses?.length || 0) > 0;
         const hasBodyText = Boolean(data.bodyText?.trim());
         const hasBodyHtml = Boolean(data.bodyHtml?.trim());
         const hasSubject = Boolean(data.subject?.trim());
-        return hasRecipients || hasBodyText || hasBodyHtml || hasSubject || data.attachmentsCount > 0;
+        return hasRecipients || hasBodyText || hasBodyHtml || hasSubject || data.attachmentsCount > 0 || (data.forwardAttachments?.length || 0) > 0;
     }, {
         message: 'Provide at least one draft field or attachment',
-    }),
+    }).refine(withinAttachmentLimit, attachmentLimitMessage),
 });
 
 export const emailQuerySchema = z.object({

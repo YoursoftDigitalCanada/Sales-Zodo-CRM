@@ -12,6 +12,13 @@ export interface SendEmailPayload {
     leadId?: string;
     scheduledFor?: string | null;
     attachments?: File[];
+    /** Attachments already stored on another email in this mailbox, re-attached server-side (Forward). */
+    forwardAttachments?: ForwardAttachmentRef[];
+}
+
+export interface ForwardAttachmentRef {
+    messageId: string;
+    attachmentId: string;
 }
 
 export interface EmailResponse {
@@ -316,6 +323,10 @@ function buildEmailFormData(payload: SendEmailPayload): FormData {
 
     for (const file of payload.attachments || []) {
         formData.append("attachments", file);
+    }
+
+    if (payload.forwardAttachments?.length) {
+        formData.append("forwardAttachments", JSON.stringify(payload.forwardAttachments));
     }
 
     return formData;

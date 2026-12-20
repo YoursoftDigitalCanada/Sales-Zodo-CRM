@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { Loader2, Search, UserRound, Building2, UserPlus, Save, CheckCircle2, ArrowRight } from "lucide-react";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import { getLeads } from "@/features/leads/services/leads-service";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients } from "@/features/clients/services/clients-service";
 import {
     createInspection,
     updateInspection,
@@ -580,7 +580,7 @@ const InspectionEditor = ({
                 setSelectorLoading(true);
                 const [leads, clients] = await Promise.all([
                     getLeads({ limit: 200 }),
-                    getClients(),
+                    getAllClients(),
                 ]);
                 if (cancelled) return;
                 setLeadOptions(

@@ -47,8 +47,34 @@ function parseOptionalString(value: unknown): string | undefined {
     return typeof value === 'string' ? value : undefined;
 }
 
+/**
+ * Forwarded-attachment references arrive as an array (JSON bodies) or as a JSON
+ * string (multipart bodies). Anything malformed is passed through for the
+ * validator to reject; an absent value stays absent.
+ */
+function parseForwardAttachments(value: unknown): unknown {
+    if (value === undefined || value === null || value === '') return undefined;
+    const parseEntry = (entry: unknown) => {
+        if (typeof entry !== 'string') return entry;
+        try {
+            return JSON.parse(entry);
+        } catch {
+            return entry;
+        }
+    };
+    if (Array.isArray(value)) {
+        // Repeated multipart fields: each entry may be one reference or a JSON array of them.
+        return value.flatMap((entry) => {
+            const parsed = parseEntry(entry);
+            return Array.isArray(parsed) ? parsed : [parsed];
+        });
+    }
+    return parseEntry(value);
+}
+
 export function normalizeSendEmailBody(req: Request, _res: Response, next: NextFunction): void {
     const files = ((req as any).files as Express.Multer.File[] | undefined) || [];
+    const forwardAttachments = parseForwardAttachments(req.body?.forwardAttachments);
 
     req.body = {
         mailAccountId: parseOptionalString(req.body?.mailAccountId),
@@ -62,6 +88,7 @@ export function normalizeSendEmailBody(req: Request, _res: Response, next: NextF
         leadId: parseOptionalString(req.body?.leadId),
         scheduledFor: parseOptionalString(req.body?.scheduledFor),
         attachmentsCount: files.length,
+        ...(forwardAttachments !== undefined ? { forwardAttachments } : {}),
     };
 
     next();

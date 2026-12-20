@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { Check, ChevronDown, Download, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button, FinCard, FinHead, FinPage, Icon } from "./finance-tpl/kit";
@@ -22,7 +22,7 @@ import { getQuoteById, getQuotes, type QuoteEntity } from "@/features/quotes/ser
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import api from "@/lib/axios";
-import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 type Step = "details" | "agreement" | "document" | "review";
 type Choice = { id: string; label: string };
@@ -163,7 +163,6 @@ function syncLegacySections(design: ContractDesign, current: Draft, patch: Parti
 }
 
 export default function ContractCreator() {
-  const navigate = useNavigate();
   const { branding } = useWorkspaceBranding();
   const { id: routeId } = useParams();
   const [searchParams] = useSearchParams();
@@ -198,31 +197,12 @@ export default function ContractCreator() {
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
 
-  /* Unsaved-changes guard. The app uses <BrowserRouter> (not a data router), so useBlocker is not
-     available: warn on tab close/reload via beforeunload and confirm on the in-page back link. */
-  useEffect(() => {
-    if (!dirty) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [dirty]);
-
-  const leaveToContracts = async (event: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (!dirty || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const ok = await confirmDialog("You have unsaved changes to this contract. Leave without saving and discard them?", {
-      title: "Discard unsaved changes?",
-      confirmLabel: "Leave without saving",
-      cancelLabel: "Keep editing",
-    });
-    if (ok) {
-      setDirty(false);
-      navigate("/contracts");
-    }
-  };
+  /* Unsaved-changes guard (tab close, in-app links, browser Back/Forward). The page's own
+     navigations go through the guard's navigate so they never prompt and keep history clean. */
+  const { navigate } = useUnsavedChangesGuard(dirty, {
+    message: "You have unsaved changes to this contract. Leave without saving and discard them?",
+    onDiscard: () => setDirty(false),
+  });
   const [busy, setBusy] = useState<"loading" | "saving" | "preview" | "sending" | null>(routeId ? "loading" : null);
   const [showErrors, setShowErrors] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -343,7 +323,7 @@ export default function ContractCreator() {
       if (cancelled) return;
       if (contract.status !== "DRAFT") {
         toast.error("Only draft contracts can be edited.");
-        navigate(`/contracts?contractId=${encodeURIComponent(routeId)}`, { replace: true });
+        void navigate(`/contracts?contractId=${encodeURIComponent(routeId)}`, { replace: true });
         return;
       }
       recordIdRef.current = contract.id;
@@ -667,7 +647,7 @@ export default function ContractCreator() {
       loadedIdRef.current = existingId ? saved.id : null;
       setRecord(saved);
       setDirty(false);
-      if (!existingId && canUpdateContracts && !stayOnPage) navigate(`/contracts/${saved.id}/edit${previewAfterSave ? "?preview=1" : ""}`, { replace: true });
+      if (!existingId && canUpdateContracts && !stayOnPage) void navigate(`/contracts/${saved.id}/edit${previewAfterSave ? "?preview=1" : ""}`, { replace: true });
       toast.success(existingId ? "Draft updated" : "Draft created");
       return saved;
     } catch (error: any) {
@@ -732,7 +712,7 @@ export default function ContractCreator() {
       setImportError(error?.response?.data?.message || error?.message || "Could not save the PDF contract.");
     } finally {
       setImportBusy(false);
-      if (!hadRecord && canUpdateContracts) navigate(`/contracts/${saved.id}/edit`, { replace: true });
+      if (!hadRecord && canUpdateContracts) void navigate(`/contracts/${saved.id}/edit`, { replace: true });
     }
   };
 
@@ -748,7 +728,7 @@ export default function ContractCreator() {
       await sendContract(record.id, recipientEmail.trim(), ownerEmail.trim(), requestIdRef.current);
       toast.success(`Contract email accepted for delivery to ${recipientEmail.trim()}`);
       setSendOpen(false);
-      navigate(`/contracts?contractId=${encodeURIComponent(record.id)}`);
+      void navigate(`/contracts?contractId=${encodeURIComponent(record.id)}`);
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Delivery was not confirmed. Check the contract status before retrying.");
     } finally { setBusy(null); }
@@ -796,12 +776,12 @@ export default function ContractCreator() {
       page="/contracts"
       eyebrow="Contracts"
       title={routeId ? "Edit contract" : "Create contract"}
-      sub={<span className="fin-head-sub"><Link to="/contracts" className="fin-back-link" onClick={(event) => void leaveToContracts(event)}><Icon name="arrowLeft" size={14} />Contracts</Link><span>{record?.contractNumber || "Unsaved draft"}</span></span>}
+      sub={<span className="fin-head-sub"><Link to="/contracts" className="fin-back-link"><Icon name="arrowLeft" size={14} />Contracts</Link><span>{record?.contractNumber || "Unsaved draft"}</span></span>}
     >
       <Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)}><Icon name="check" size={15} />Save draft</Button>
     </FinHead>
     <div className="fin-editor">
-      {lookupError && <div role="alert" className="fin-alert danger fin-alert-row"><span>{lookupError}</span>{prefillBlocked && <Button type="button" variant="outline" size="sm" onClick={() => { setPrefillBlocked(false); setLookupError(null); setDraft(emptyDraft()); setSelectedCompany(null); setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); activeDealIdRef.current = null; activeProposalIdRef.current = null; navigate("/contracts/new", { replace: true }); }}>Start without links</Button>}</div>}
+      {lookupError && <div role="alert" className="fin-alert danger fin-alert-row"><span>{lookupError}</span>{prefillBlocked && <Button type="button" variant="outline" size="sm" onClick={() => { setPrefillBlocked(false); setLookupError(null); setDraft(emptyDraft()); setSelectedCompany(null); setSelectedContact(null); setSelectedDeal(null); setSelectedProposal(null); activeDealIdRef.current = null; activeProposalIdRef.current = null; void navigate("/contracts/new", { replace: true }); }}>Start without links</Button>}</div>}
       <nav aria-label="Contract creation" className="seg fin-stepper">
         {(["details", "agreement", "document", "review"] as Step[]).map((item, index) => <button key={item} type="button" onClick={() => setStep(item)}
           aria-current={step === item ? "step" : undefined} className={step === item ? "on" : ""}>

@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients } from "@/features/clients/services/clients-service";
 import { getLeads } from "@/features/leads/services/leads-service";
 import {
   autocompleteAddress,
@@ -414,7 +414,7 @@ export default function EstimateModule(): JSX.Element {
     let mounted = true;
     setLoadingRecipients(true);
 
-    const loadClients = getClients()
+    const loadClients = getAllClients()
       .then((clientsData) => {
         if (!mounted) return;
         const mappedClients = (clientsData || [])

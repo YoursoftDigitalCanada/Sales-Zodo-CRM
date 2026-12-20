@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { AiRecordPicker, type AiRecordOption } from "@/features/sales-ai/components/AiRecordPicker";
-import { getClients } from "@/features/clients/services/clients-service";
+import { getAllClients } from "@/features/clients/services/clients-service";
 import { getLeads } from "@/features/leads/services/leads-service";
 import { getProjects } from "@/features/projects/services/projects-service";
 import { generateEmail, getAIContacts } from "@/features/sales-ai";
@@ -31,7 +31,7 @@ export default function AIEmailGeneratorPage() {
   const leadsQuery = useQuery({ queryKey: ["ai-records", "leads"], queryFn: () => getLeads({ limit: 200 }) });
   const dealsQuery = useQuery({ queryKey: ["ai-records", "deals"], queryFn: () => getProjects({ limit: 200, sortBy: "updatedAt", sortOrder: "desc" }) });
   const contactsQuery = useQuery({ queryKey: ["ai-records", "contacts"], queryFn: getAIContacts });
-  const clientsQuery = useQuery({ queryKey: ["ai-records", "clients"], queryFn: getClients });
+  const clientsQuery = useQuery({ queryKey: ["ai-records", "clients"], queryFn: () => getAllClients() });
   const leadOptions = useMemo(() => compact((leadsQuery.data || []).map((lead: any) => option(lead.id, text(lead.firstName, lead.lastName) || lead.fullName || lead.email || "Lead", text(lead.email, lead.organization || lead.companyName)))), [leadsQuery.data]);
   const dealOptions = useMemo(() => compact((dealsQuery.data || []).map((deal: any) => option(deal.id, deal.organization || deal.name || "Deal", text(deal.client?.clientName, deal.dealStatus)))), [dealsQuery.data]);
   const contactOptions = useMemo(() => compact((contactsQuery.data || []).map((contact: any) => option(contact.id, contact.contactName || text(contact.firstName, contact.lastName) || contact.email || "Contact", text(contact.email, contact.company?.clientName || contact.companyName)))), [contactsQuery.data]);

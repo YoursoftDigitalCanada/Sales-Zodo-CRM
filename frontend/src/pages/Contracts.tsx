@@ -30,7 +30,7 @@ import {
   sendContract,
   updateContract,
 } from "@/features/contracts";
-import { getClients, type ClientEntity } from "@/features/clients/services/clients-service";
+import { getAllClients, getClients, type ClientEntity } from "@/features/clients/services/clients-service";
 import { getDealById, getDeals, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { getQuoteById, getQuotes, type QuoteEntity } from "@/features/quotes/services/quotes-service";
 import api from "@/lib/axios";
@@ -775,7 +775,7 @@ export default function ContractsPage() {
     try {
       const [contractResult, clientResult, contactResult] = await Promise.all([
         getContracts(),
-        getClients().catch((error) => {
+        getAllClients().catch((error) => {
           console.warn("Could not load companies for contracts", error);
           return [];
         }),

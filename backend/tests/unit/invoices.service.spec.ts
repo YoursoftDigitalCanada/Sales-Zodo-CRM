@@ -15,7 +15,7 @@ const mockDb = {
   quote: { findFirst: jest.fn() },
   contract: { findFirst: jest.fn() },
   tenantSettings: { findUnique: jest.fn() },
-  invoice: { findFirst: jest.fn(), update: jest.fn() },
+  invoice: { findFirst: jest.fn(), update: jest.fn(), count: jest.fn() },
   invoicePayment: { findFirst: jest.fn(), update: jest.fn(), findMany: jest.fn() },
   customerSubscription: { findFirst: jest.fn(), update: jest.fn(), updateMany: jest.fn() },
 };
@@ -147,9 +147,14 @@ describe('InvoicesService Sales CRM readiness', () => {
       tenantSettings: { invoicePrefix: 'ACME-', invoiceTerms: 'Payment due on receipt.', currency: 'CAD' },
     });
 
+    mockDb.invoice.count.mockResolvedValue(4);
+    mockDb.invoice.findFirst.mockResolvedValueOnce({ id: 'taken' }).mockResolvedValueOnce(null);
+
     await expect(invoicesService.getCreationDefaults('tenant-1')).resolves.toEqual({
-      invoicePrefix: 'ACME-', paymentTermsDays: 0, terms: 'Payment due on receipt.', currency: 'CAD',
+      invoicePrefix: 'ACME-', nextInvoiceNumber: 'ACME-00006', paymentTermsDays: 0, terms: 'Payment due on receipt.', currency: 'CAD',
     });
+    expect(mockDb.invoice.count).toHaveBeenCalledWith({ where: { tenantId: 'tenant-1' } });
+    expect(mockDb.invoice.findFirst).toHaveBeenCalledWith({ where: { tenantId: 'tenant-1', invoiceNumber: 'ACME-00005' }, select: { id: true } });
     expect(mockDb.tenant.findUnique).toHaveBeenCalledWith({
       where: { id: 'tenant-1' }, include: { tenantSettings: true },
     });

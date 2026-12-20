@@ -2536,12 +2536,29 @@ export class InvoicesService {
         const paymentTermsDays = financePreferences.paymentTermsDays !== undefined
             && Number.isInteger(configuredDays) && configuredDays >= 0 && configuredDays <= 365
             ? configuredDays : 14;
+        const invoicePrefix = tenant.tenantSettings?.invoicePrefix || 'INV-';
         return {
-            invoicePrefix: tenant.tenantSettings?.invoicePrefix || 'INV-',
+            invoicePrefix,
+            nextInvoiceNumber: await this.nextFreeInvoiceNumber(tenantId, invoicePrefix),
             paymentTermsDays,
             terms: tenant.tenantSettings?.invoiceTerms || null,
             currency: tenant.tenantSettings?.currency || 'CAD',
         };
+    }
+
+    /**
+     * Suggests the next unused invoice number (`<prefix>00001` style, as recurring invoices use) so a
+     * new invoice form does not start from a random, possibly duplicate number. Returns null when no
+     * free number is found quickly; the client then keeps its own fallback.
+     */
+    private async nextFreeInvoiceNumber(tenantId: string, prefix: string): Promise<string | null> {
+        const count = await prisma.invoice.count({ where: { tenantId } });
+        for (let next = count + 1; next <= count + 50; next += 1) {
+            const candidate = `${prefix}${String(next).padStart(5, '0')}`;
+            const taken = await prisma.invoice.findFirst({ where: { tenantId, invoiceNumber: candidate }, select: { id: true } });
+            if (!taken) return candidate;
+        }
+        return null;
     }
 
     async getMany(tenantId: string, query: InvoiceQueryDto) {

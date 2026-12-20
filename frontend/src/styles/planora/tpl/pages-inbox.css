@@ -352,12 +352,14 @@
   color: var(--red);
   background: var(--red-bg);
 }
-.pl-tpl .ib-item:hover .ib-quick-acts {
+.pl-tpl .ib-item:hover .ib-quick-acts,
+.pl-tpl .ib-item:focus-within .ib-quick-acts {
   opacity: 1;
   transform: none;
   pointer-events: auto;
 }
-.pl-tpl .ib-item:hover .ib-row1 time {
+.pl-tpl .ib-item:hover .ib-row1 time,
+.pl-tpl .ib-item:focus-within .ib-row1 time {
   opacity: 0;
 }
 

@@ -13,6 +13,7 @@ import {
   AutomationReviewResolution,
   FailedAutomationEvent,
   cancelAutomationReminder,
+  deleteAutomationRule,
   disableAutomationRule,
   enableAutomationRule,
   getAutomationReminders,
@@ -24,6 +25,7 @@ import {
   retryFailedAutomationEvent,
   retryAutomationRun,
   seedAutomationDefaults,
+  updateAutomationRule,
 } from "@/features/automation";
 import { getStoredEmployee, isStoredEmployeeAdmin } from "@/features/auth/lib/auth-storage";
 import { resolveNotificationTarget } from "@/features/notifications/utils/notification-navigation";
@@ -37,6 +39,13 @@ const STATUS_TONE: Record<string, string> = { SUCCESS: "green", SENT: "green", F
 function StatusChip({ status }: { status: string }) {
   const value = String(status || "").toUpperCase() || "ACTIVE";
   return <Chip tone={STATUS_TONE[value] || "accent"} className="sm">{value}</Chip>;
+}
+
+/** "lead" + "3f2a…uuid" -> "Lead #3f2a1b"; the full id stays in the tooltip. */
+function EntityCell({ row }: { row: AutomationRecord }) {
+  const type = humanize(row.entityType) || "Record";
+  const id = String(row.entityId || "");
+  return <td title={id ? `${type} ${id}` : undefined}>{type}{id ? <span className="wf-meta"> #{id.replace(/-/g, "").slice(0, 6)}</span> : null}</td>;
 }
 
 const dateTime = (value: unknown) => (value ? new Date(String(value)).toLocaleString() : "-");
@@ -118,7 +127,7 @@ function Flow({ trigger, steps, step = -1, compact = false, bare = false }: any)
 }
 
 /* ---------------- one rule card ---------------- */
-function WorkflowCard({ w, runs, d, k, canUpdate, onToggle }: any) {
+function WorkflowCard({ w, runs, d, k, canUpdate, canDelete, busy, onToggle, onEdit, onDelete }: any) {
   const now = useNow(30000);
   const mine = runs.filter((run: AutomationRecord) => run.ruleId === w.id || run.automationRuleId === w.id);
   const ok = mine.filter((run: AutomationRecord) => ["SUCCESS", "SENT"].includes(String(run.status || "").toUpperCase())).length;
@@ -141,7 +150,7 @@ function WorkflowCard({ w, runs, d, k, canUpdate, onToggle }: any) {
             <span>{last ? `Last run ${ago(last, now).toLowerCase()}` : `Priority ${w.priority ?? "-"}`}</span>
           </span>
         </div>
-        {canUpdate ? <Toggle on={Boolean(w.isActive)} onChange={() => onToggle(w)} label={`${w.isActive ? "Disable" : "Enable"} ${w.name}`} /> : <StatusChip status={w.isActive ? "ACTIVE" : "DISABLED"} />}
+        {canUpdate ? <Toggle on={Boolean(w.isActive)} onChange={() => onToggle(w)} disabled={busy} label={`${w.isActive ? "Disable" : "Enable"} ${w.name}`} /> : <StatusChip status={w.isActive ? "ACTIVE" : "DISABLED"} />}
       </header>
 
       <div className="rv" style={{ "--i": 1 }}>
@@ -167,6 +176,20 @@ function WorkflowCard({ w, runs, d, k, canUpdate, onToggle }: any) {
         <span className="wf-stat">
           <b>{Array.isArray(w.actions) ? w.actions.length : 0}</b> actions · priority {w.priority ?? "-"}
         </span>
+        {canUpdate || canDelete ? (
+          <span className="wf-row-actions">
+            {canUpdate ? (
+              <button type="button" className="btn ghost sm" onClick={() => onEdit(w)} disabled={busy} aria-label={`Edit ${w.name}`}>
+                <Icon name="edit" size={14} /> Edit
+              </button>
+            ) : null}
+            {canDelete ? (
+              <button type="button" className="btn ghost sm" onClick={() => onDelete(w)} disabled={busy} aria-label={`Delete ${w.name}`}>
+                <Icon name="trash" size={14} /> Delete
+              </button>
+            ) : null}
+          </span>
+        ) : null}
       </footer>
     </Card>
   );
@@ -217,7 +240,7 @@ function RunsTable({ title, sub, rows, onOpen, onRetry, canRetry, loading, hasEr
           <tr key={run.id} style={{ "--i": i }}>
             <td>{dateTime(run.createdAt)}</td>
             <td className="wf-mono">{run.triggerType}</td>
-            <td>{run.entityType} · {run.entityId}</td>
+            <EntityCell row={run} />
             <td><StatusChip status={run.status} /></td>
             <td className="wf-meta">{actionSummary(run)}</td>
             <td className="wf-err">{run.error || "-"}</td>
@@ -241,6 +264,7 @@ function RunsTable({ title, sub, rows, onOpen, onRetry, canRetry, loading, hasEr
 export default function AutomationPage() {
   const navigate = useNavigate();
   const canUpdate = useCanPerformAction("automation", "update");
+  const canDelete = useCanPerformAction("automation", "delete");
   const canRun = useHasPermission("automation.run");
   const isAdmin = isStoredEmployeeAdmin(getStoredEmployee());
   const [loading, setLoading] = useState(true);
@@ -250,10 +274,24 @@ export default function AutomationPage() {
   const [reminders, setReminders] = useState<AutomationRecord[]>([]);
   const [tab, setTab] = useState<Tab>("rules");
   const [q, setQ] = useState("");
+  const [seeding, setSeeding] = useState(false);
+  /** Rules with an enable/disable/save/delete call in flight; their controls are disabled until it ends. */
+  const [busyRules, setBusyRules] = useState<Set<string>>(() => new Set());
+  const [retryTarget, setRetryTarget] = useState<AutomationRecord | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<AutomationRecord | null>(null);
+  const [editTarget, setEditTarget] = useState<AutomationRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AutomationRecord | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const markBusy = (id: string, on: boolean) => setBusyRules((current) => {
+    const next = new Set(current);
+    if (on) next.add(id); else next.delete(id);
+    return next;
+  });
 
-  const load = async () => {
+  /** Reload everything. After an action the reload is quiet, so the KPI tiles keep their numbers instead of flashing "...". */
+  const load = async ({ quiet = false }: { quiet?: boolean } = {}) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setLoadError("");
       const [ruleRows, runRows, reminderRows] = await Promise.all([
         getAutomationRules(),
@@ -305,45 +343,100 @@ export default function AutomationPage() {
   }, [rules, reminders, runs]);
 
   const seedDefaults = async () => {
+    if (seeding) return;
+    setSeeding(true);
     try {
       const result = await seedAutomationDefaults();
       toast.success(`Default rules ready${result?.created ? `: ${result.created} added` : ""}`);
-      load();
+      await load({ quiet: true });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Failed to seed defaults");
+    } finally {
+      setSeeding(false);
     }
   };
 
   const toggleRule = async (rule: AutomationRecord) => {
+    if (busyRules.has(rule.id)) return;
+    const enable = !rule.isActive;
+    markBusy(rule.id, true);
     try {
-      if (rule.isActive) await disableAutomationRule(rule.id);
-      else await enableAutomationRule(rule.id);
-      toast.success(`${rule.name} ${rule.isActive ? "disabled" : "enabled"}`);
-      load();
+      if (enable) await enableAutomationRule(rule.id);
+      else await disableAutomationRule(rule.id);
+      setRules((list) => list.map((row) => (row.id === rule.id ? { ...row, isActive: enable } : row)));
+      toast.success(`${rule.name} ${enable ? "enabled" : "disabled"}`);
+      await load({ quiet: true });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Failed to update rule");
+    } finally {
+      markBusy(rule.id, false);
     }
   };
 
-  const cancelReminder = async (id: string) => {
+  const saveRule = async (rule: AutomationRecord, values: { name: string; description: string; priority: number }) => {
+    markBusy(rule.id, true);
+    setActionBusy(true);
     try {
-      await cancelAutomationReminder(id);
+      await updateAutomationRule(rule.id, { name: values.name, description: values.description || null, priority: values.priority, triggerType: rule.triggerType });
+      toast.success("Rule saved");
+      setEditTarget(null);
+      await load({ quiet: true });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Failed to save rule");
+    } finally {
+      markBusy(rule.id, false);
+      setActionBusy(false);
+    }
+  };
+
+  const deleteRule = async () => {
+    const rule = deleteTarget;
+    if (!rule || actionBusy) return;
+    markBusy(rule.id, true);
+    setActionBusy(true);
+    try {
+      await deleteAutomationRule(rule.id);
+      toast.success(`${rule.name} deleted`);
+      setDeleteTarget(null);
+      await load({ quiet: true });
+    } catch (error: any) {
+      toast.error(error?.response?.data?.message || "Failed to delete rule");
+    } finally {
+      markBusy(rule.id, false);
+      setActionBusy(false);
+    }
+  };
+
+  const cancelReminder = async () => {
+    if (!cancelTarget || actionBusy) return;
+    setActionBusy(true);
+    try {
+      await cancelAutomationReminder(cancelTarget.id);
       toast.success("Reminder cancelled");
-      load();
+      setCancelTarget(null);
+      await load({ quiet: true });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Failed to cancel reminder");
+    } finally {
+      setActionBusy(false);
     }
   };
 
-  const retryRun = async (id: string) => {
+  const retryRun = async () => {
+    if (!retryTarget || actionBusy) return;
+    setActionBusy(true);
     try {
-      await retryAutomationRun(id);
+      await retryAutomationRun(retryTarget.id);
       toast.success("Automation retry started");
-      load();
+      setRetryTarget(null);
+      await load({ quiet: true });
     } catch (error: any) {
       toast.error(error?.response?.data?.message || "Failed to retry automation run");
+    } finally {
+      setActionBusy(false);
     }
   };
+  const askRetry = (id: string) => setRetryTarget(runs.find((run) => run.id === id) || null);
 
   const term = q.trim().toLowerCase();
   const matches = (row: AutomationRecord, fields: unknown[]) => !term || fields.some((field) => String(field ?? "").toLowerCase().includes(term));
@@ -364,12 +457,12 @@ export default function AutomationPage() {
     <div className="pl-tpl">
       <div className="wf-page">
         <PageHead eyebrow="Automation" title="Automation" sub="Rules that run the moment their trigger fires — reminders, follow-ups and record updates on autopilot.">
-          <button type="button" className="btn outline" onClick={load} disabled={loading}>
+          <button type="button" className="btn outline" onClick={() => load()} disabled={loading}>
             <Icon name="refresh" size={17} className={loading ? "spin" : ""} /> Refresh
           </button>
           {canRun ? (
-            <button type="button" className="btn accent" onClick={seedDefaults}>
-              <Icon name="play" size={17} /> Seed defaults
+            <button type="button" className="btn accent" onClick={seedDefaults} disabled={seeding}>
+              <Icon name="play" size={17} /> {seeding ? "Seeding…" : "Seed defaults"}
             </button>
           ) : null}
         </PageHead>
@@ -378,7 +471,7 @@ export default function AutomationPage() {
           <div className="wf-notice error" role="alert">
             <Icon name="info" size={17} />
             <span>{loadError}</span>
-            <button type="button" className="btn outline sm" onClick={load}>Retry</button>
+            <button type="button" className="btn outline sm" onClick={() => load()}>Retry</button>
           </div>
         ) : null}
         {loading ? <p role="status" className="wf-desc">Loading automation...</p> : null}
@@ -439,14 +532,14 @@ export default function AutomationPage() {
         </div>
 
         {tab === "overview" ? (
-          <RunsTable title="Recent automation activity" sub="Latest rule runs" rows={shownRuns.slice(0, 8)} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} d={400} />
+          <RunsTable title="Recent automation activity" sub="Latest rule runs" rows={shownRuns.slice(0, 8)} onOpen={(target) => navigate(target)} onRetry={askRetry} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} d={400} />
         ) : null}
 
         {tab === "rules" ? (
           shownRules.length ? (
             <div className="wf-grid">
               {shownRules.map((rule, i) => (
-                <WorkflowCard key={rule.id} w={rule} runs={runs} d={400 + i * 80} k={i} canUpdate={canUpdate} onToggle={toggleRule} />
+                <WorkflowCard key={rule.id} w={rule} runs={runs} d={400 + i * 80} k={i} canUpdate={canUpdate} canDelete={canDelete} busy={busyRules.has(rule.id)} onToggle={toggleRule} onEdit={setEditTarget} onDelete={setDeleteTarget} />
               ))}
             </div>
           ) : !loading && !loadError ? (
@@ -458,7 +551,7 @@ export default function AutomationPage() {
                 action={rules.length ? (
                   <button type="button" className="btn accent sm" onClick={() => setQ("")}>Clear search</button>
                 ) : canRun ? (
-                  <button type="button" className="btn accent sm" onClick={seedDefaults}>Seed defaults</button>
+                  <button type="button" className="btn accent sm" onClick={seedDefaults} disabled={seeding}>{seeding ? "Seeding…" : "Seed defaults"}</button>
                 ) : null}
               />
             </Card>
@@ -479,14 +572,14 @@ export default function AutomationPage() {
                 <tr key={reminder.id} style={{ "--i": i }}>
                   <td>{dateTime(reminder.scheduledFor)}</td>
                   <td className="wf-mono">{reminder.reminderType}</td>
-                  <td>{reminder.entityType} · {reminder.entityId}</td>
+                  <EntityCell row={reminder} />
                   <td>{reminder.channel}</td>
                   <td><StatusChip status={reminder.status} /></td>
                   <td>
                     <div className="wf-row-actions">
                       {target ? <button type="button" className="btn ghost sm" onClick={() => navigate(target)}>Open</button> : null}
                       {canUpdate && ["SCHEDULED", "PENDING"].includes(String(reminder.status || "").toUpperCase()) ? (
-                        <button type="button" className="btn outline sm" onClick={() => cancelReminder(reminder.id)}>Cancel</button>
+                        <button type="button" className="btn outline sm" onClick={() => setCancelTarget(reminder)}>Cancel</button>
                       ) : null}
                     </div>
                   </td>
@@ -497,7 +590,7 @@ export default function AutomationPage() {
         ) : null}
 
         {tab === "runs" ? (
-          <RunsTable title="Runs / logs" sub={`${num(runs.length)} recent runs`} rows={shownRuns} onOpen={(target) => navigate(target)} onRetry={retryRun} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} d={400} />
+          <RunsTable title="Runs / logs" sub={`${num(runs.length)} recent runs`} rows={shownRuns} onOpen={(target) => navigate(target)} onRetry={askRetry} canRetry={canRun} loading={loading} hasError={Boolean(loadError)} d={400} />
         ) : null}
 
         {tab === "defaults" ? (
@@ -512,8 +605,8 @@ export default function AutomationPage() {
               </span>
             </header>
             {canRun ? (
-              <button type="button" className="btn accent" onClick={seedDefaults}>
-                <Icon name="play" size={16} /> Seed defaults
+              <button type="button" className="btn accent" onClick={seedDefaults} disabled={seeding}>
+                <Icon name="play" size={16} /> {seeding ? "Seeding…" : "Seed defaults"}
               </button>
             ) : (
               <p className="wf-desc">You need the automation run permission to install the defaults.</p>
@@ -523,7 +616,111 @@ export default function AutomationPage() {
 
         {isAdmin && tab === "repair" ? <RepairPanel canRun={canRun} /> : null}
       </div>
+
+      {retryTarget ? (
+        <Modal
+          open
+          onClose={() => { if (!actionBusy) setRetryTarget(null); }}
+          title="Retry this automation run?"
+          sub="The rule's actions run again, so emails, SMS, tasks or other side effects may happen a second time. Check that the first attempt did not already reach the customer."
+          icon="replay"
+          footer={
+            <>
+              <span className="grow" />
+              <button type="button" className="btn ghost" onClick={() => setRetryTarget(null)} disabled={actionBusy}>Cancel</button>
+              <button type="button" className="btn accent" onClick={retryRun} disabled={actionBusy}>{actionBusy ? "Retrying…" : "Retry run"}</button>
+            </>
+          }
+        >
+          <p className="wf-meta">{retryTarget.triggerType} · {humanize(retryTarget.entityType)} · {dateTime(retryTarget.createdAt)}</p>
+        </Modal>
+      ) : null}
+
+      {cancelTarget ? (
+        <Modal
+          open
+          onClose={() => { if (!actionBusy) setCancelTarget(null); }}
+          title="Cancel this reminder?"
+          sub="It will not be sent, and a cancelled reminder cannot be turned back on."
+          icon="clock"
+          footer={
+            <>
+              <span className="grow" />
+              <button type="button" className="btn ghost" onClick={() => setCancelTarget(null)} disabled={actionBusy}>Keep reminder</button>
+              <button type="button" className="btn danger" onClick={cancelReminder} disabled={actionBusy}>{actionBusy ? "Cancelling…" : "Cancel reminder"}</button>
+            </>
+          }
+        >
+          <p className="wf-meta">{humanize(cancelTarget.reminderType)} · {humanize(cancelTarget.entityType)} · {dateTime(cancelTarget.scheduledFor)}</p>
+        </Modal>
+      ) : null}
+
+      {editTarget ? (
+        <RuleEditor rule={editTarget} busy={actionBusy} onClose={() => { if (!actionBusy) setEditTarget(null); }} onSave={(values) => saveRule(editTarget, values)} />
+      ) : null}
+
+      {deleteTarget ? (
+        <Modal
+          open
+          onClose={() => { if (!actionBusy) setDeleteTarget(null); }}
+          title="Delete this rule?"
+          sub={`“${deleteTarget.name}” stops running and is removed. Past runs stay in the log. Seed defaults can install a default rule again.`}
+          icon="trash"
+          footer={
+            <>
+              <span className="grow" />
+              <button type="button" className="btn ghost" onClick={() => setDeleteTarget(null)} disabled={actionBusy}>Cancel</button>
+              <button type="button" className="btn danger" onClick={deleteRule} disabled={actionBusy}>{actionBusy ? "Deleting…" : "Delete rule"}</button>
+            </>
+          }
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Edit a rule's name, description and priority. Its trigger and actions come from the defaults and stay as they are. */
+function RuleEditor({ rule, busy, onClose, onSave }: { rule: AutomationRecord; busy: boolean; onClose: () => void; onSave: (values: { name: string; description: string; priority: number }) => void }) {
+  const [name, setName] = useState(String(rule.name || ""));
+  const [description, setDescription] = useState(String(rule.description || ""));
+  const [priority, setPriority] = useState(String(rule.priority ?? 100));
+  const priorityNumber = Number(priority);
+  const priorityValid = priority.trim() !== "" && Number.isInteger(priorityNumber);
+  const valid = name.trim().length > 0 && priorityValid;
+  const dirty = name !== String(rule.name || "") || description !== String(rule.description || "") || priority !== String(rule.priority ?? 100);
+  const save = () => {
+    if (!valid || busy) return;
+    onSave({ name: name.trim().slice(0, 160), description: description.trim().slice(0, 1000), priority: priorityNumber });
+  };
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      dirty={dirty && !busy}
+      title="Edit rule"
+      sub={`Trigger: ${rule.triggerType}. The trigger and actions are set by the default template and cannot be changed here.`}
+      icon="edit"
+      width={520}
+      footer={
+        <>
+          <span className="grow" />
+          <button type="button" className="btn ghost" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className="btn accent" onClick={save} disabled={busy || !valid || !dirty}>{busy ? "Saving…" : "Save rule"}</button>
+        </>
+      }
+    >
+      <form className="form" onSubmit={(event) => { event.preventDefault(); save(); }}>
+        <Field label="Name">
+          <input className="input" value={name} onChange={(event) => setName(event.target.value)} maxLength={160} required aria-invalid={!name.trim() || undefined} autoFocus />
+        </Field>
+        <Field label="Description">
+          <textarea className="input" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1000} rows={3} />
+        </Field>
+        <Field label="Priority" hint="Lower numbers run first.">
+          <input className="input" type="number" step={1} value={priority} onChange={(event) => setPriority(event.target.value)} aria-invalid={!priorityValid || undefined} />
+        </Field>
+      </form>
+    </Modal>
   );
 }
 

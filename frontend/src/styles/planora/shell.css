@@ -357,6 +357,20 @@
   scrollbar-width: none;
 }
 
+/* Fade the edge that has more tabs out of view (set by GroupTabs). */
+.pl-tabs[data-more-right="1"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+.pl-tabs[data-more-left="1"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+}
+.pl-tabs[data-more-left="1"][data-more-right="1"] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent);
+}
+
 .pl-tabs::-webkit-scrollbar {
   display: none;
 }
@@ -987,11 +1001,20 @@
   }
 }
 
+/* Phone overflow menu for the controls hidden below 560px. */
+.pl-top-actions .pl-more {
+  display: none;
+}
+
 @media (max-width: 560px) {
   .pl-top-actions .is-gear,
   .pl-top-actions .pl-select,
   .pl-top-actions .is-secondary {
     display: none;
+  }
+
+  .pl-top-actions .pl-more {
+    display: inline-grid;
   }
 
   .pl-searchbar {

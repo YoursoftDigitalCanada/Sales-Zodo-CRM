@@ -12,6 +12,7 @@ import { Avatar } from "@/components/planora/tpl/ui";
 import { Button, FinCard, FinChip, FinEmpty, FinHead, FinLoading, FinPage, Icon, statusTone } from "@/pages/finance-tpl/kit";
 import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { parseCalendarDate } from "@/features/invoices/utils/invoice-print";
 
 interface Invoice {
   id: string; // This is the GUID from backend
@@ -21,7 +22,53 @@ interface Invoice {
   status: string;
   total: number;
   currency: string;
+  amountPaid: number;
+  paymentCount: number;
+  sentAt: string;
+  viewedAt: string;
+  paidAt: string;
 }
+
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Draft',
+  SENT: 'Sent',
+  VIEWED: 'Viewed',
+  PAID: 'Paid',
+  PARTIALLY_PAID: 'Partially Paid',
+  OVERDUE: 'Overdue',
+  CANCELLED: 'Cancelled',
+  REFUNDED: 'Refunded',
+};
+
+const statusLabel = (status: string) => {
+  const key = (status || 'DRAFT').toUpperCase();
+  return STATUS_LABELS[key] || key.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
+};
+
+// The backend only deletes drafts that were never sent, viewed or paid and have no payments.
+const canDeleteInvoiceRow = (invoice: Invoice) =>
+  (invoice.status || 'DRAFT').toUpperCase() === 'DRAFT'
+  && !invoice.sentAt
+  && !invoice.viewedAt
+  && !invoice.paidAt
+  && invoice.amountPaid <= 0
+  && invoice.paymentCount === 0;
+
+const formatIssueDate = (value: string | null) => {
+  const date = parseCalendarDate(value);
+  return date ? date.toLocaleDateString('en-CA', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+};
+
+const FILTER_LABELS: Record<string, string> = {
+  clientId: 'Client',
+  contactId: 'Contact',
+  projectId: 'Deal',
+  quoteId: 'Proposal',
+  contractId: 'Contract',
+};
+
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
 
 const formatMoney = (value: number, currency: string) => {
   try {
@@ -48,6 +95,11 @@ const toInvoiceRow = (raw: Record<string, any>): Invoice => ({
   status: asText(raw.status),
   total: Number(raw.total ?? 0) || 0,
   currency: asText(raw.currency) || 'CAD',
+  amountPaid: Number(raw.amountPaid ?? 0) || 0,
+  paymentCount: Array.isArray(raw.payments) ? raw.payments.length : 0,
+  sentAt: asText(raw.sentAt),
+  viewedAt: asText(raw.viewedAt),
+  paidAt: asText(raw.paidAt),
 });
 
 const LIST_FILTER_KEYS = ['clientId', 'contactId', 'projectId', 'quoteId', 'contractId'] as const;
@@ -56,7 +108,7 @@ export default function InvoiceList() {
   const navigate = useNavigate();
   const { toast } = useToast();
   useInvoiceCreateShortcut(); // shell top bar "Create Invoice"
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -73,8 +125,15 @@ export default function InvoiceList() {
         const value = params.get(key);
         if (value) filters[key] = value;
       });
-      const data = await getInvoices(filters);
-      setInvoices((Array.isArray(data) ? data : []).map((row) => toInvoiceRow(row as Record<string, any>)));
+      // The API caps a page at 100, so walk every page instead of silently stopping at the first.
+      const rows: Record<string, any>[] = [];
+      for (let page = 1; page <= MAX_PAGES; page += 1) {
+        const data = await getInvoices({ ...filters, page, limit: PAGE_SIZE });
+        const pageRows = Array.isArray(data) ? (data as Record<string, any>[]) : [];
+        rows.push(...pageRows);
+        if (pageRows.length < PAGE_SIZE) break;
+      }
+      setInvoices(rows.map((row) => toInvoiceRow(row)));
     } catch (err: any) {
       console.error("Failed to load invoices", err);
       setLoadError(err?.response?.data?.message || "Could not load invoices.");
@@ -118,6 +177,16 @@ export default function InvoiceList() {
     }
   };
 
+  const activeFilters = LIST_FILTER_KEYS
+    .map((key) => ({ key, value: searchParams.get(key) }))
+    .filter((entry): entry is { key: (typeof LIST_FILTER_KEYS)[number]; value: string } => Boolean(entry.value));
+
+  const clearFilters = () => {
+    const next = new URLSearchParams(searchParams);
+    LIST_FILTER_KEYS.forEach((key) => next.delete(key));
+    setSearchParams(next, { replace: true });
+  };
+
   const handleEdit = (id: string) => {
     navigate(`/invoice/${id}/edit`);
   };
@@ -131,6 +200,17 @@ export default function InvoiceList() {
       </FinHead>
 
       <FinCard className="ct-table-card">
+        {activeFilters.length > 0 ? (
+          <div className="bulkbar" role="status">
+            <span className="grow">
+              Filtered by {activeFilters.map((entry) => FILTER_LABELS[entry.key] || entry.key).join(', ')}
+              {!loading && !loadError ? ` · ${invoices.length} invoice${invoices.length === 1 ? '' : 's'}` : ''}
+            </span>
+            <Button size="sm" variant="outline" onClick={clearFilters}>
+              <Icon name="close" size={14} stroke={2.4} /> Clear filter
+            </Button>
+          </div>
+        ) : null}
         {loading ? (
           <FinLoading label="Loading invoices..." />
         ) : loadError ? (
@@ -139,6 +219,13 @@ export default function InvoiceList() {
             title="Could not load invoices"
             body={loadError}
             action={<Button variant="secondary" onClick={() => void fetchInvoices()}>Retry</Button>}
+          />
+        ) : invoices.length === 0 && activeFilters.length > 0 ? (
+          <FinEmpty
+            icon="search"
+            title="No invoices match this filter"
+            body="There are no invoices linked to this record yet."
+            action={<Button variant="outline" onClick={clearFilters}>Show all invoices</Button>}
           />
         ) : invoices.length === 0 ? (
           <FinEmpty
@@ -174,7 +261,13 @@ export default function InvoiceList() {
                         </span>
                         <div className="person-text">
                           <strong>
-                            <button type="button" onClick={() => navigate(`/invoice/${inv.id}`)} style={{ all: "unset", cursor: "pointer" }} title="View invoice">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/invoice/${inv.id}`)}
+                              className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                              style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer" }}
+                              title="View invoice"
+                            >
                               {inv.invoiceNumber}
                             </button>
                           </strong>
@@ -189,9 +282,9 @@ export default function InvoiceList() {
                         </div>
                       </div>
                     </td>
-                    <td className="nowrap muted">{inv.issueDate ? new Date(inv.issueDate).toLocaleDateString() : "—"}</td>
+                    <td className="nowrap muted">{formatIssueDate(inv.issueDate)}</td>
                     <td>
-                      <FinChip tone={inv.status ? statusTone(inv.status) : "blue"}>{inv.status || 'DRAFT'}</FinChip>
+                      <FinChip tone={inv.status ? statusTone(inv.status) : "blue"}>{statusLabel(inv.status)}</FinChip>
                     </td>
                     <td className="num"><strong>{formatMoney(inv.total, inv.currency)}</strong></td>
                     <td className="td-menu">
@@ -212,9 +305,11 @@ export default function InvoiceList() {
                             <DropdownMenuItem onClick={() => handleEdit(inv.id)} className="rounded-md">
                               <Icon name="pencil" size={15} className="mr-2" /> Update
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleDelete(inv)} className="rounded-md text-destructive focus:text-destructive">
-                              <Icon name="trash" size={15} className="mr-2" /> Delete
-                            </DropdownMenuItem>
+                            {canDeleteInvoiceRow(inv) ? (
+                              <DropdownMenuItem onClick={() => handleDelete(inv)} className="rounded-md text-destructive focus:text-destructive">
+                                <Icon name="trash" size={15} className="mr-2" /> Delete
+                              </DropdownMenuItem>
+                            ) : null}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </div>

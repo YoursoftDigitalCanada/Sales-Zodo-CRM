@@ -1,6 +1,6 @@
 // Planora side band: workspace logo, one icon per navigation group, and the
 // account menu. On phones the band becomes the floating bottom dock (CSS only).
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useDockMagnify } from "./useDockMagnify";
 import { Link } from "react-router-dom";
 import { CreditCard, HelpCircle, LogOut, Settings, UserCog } from "lucide-react";
@@ -10,7 +10,18 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useWorkspaceProfile } from "@/components/useWorkspaceProfile";
+import { canOpenRoute } from "@/lib/access-control";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import { cn } from "@/lib/utils";
@@ -40,12 +51,18 @@ function ProfileAvatar({ size }: { size: number }) {
 
 function AccountMenu() {
   const profile = useWorkspaceProfile();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const signOut = async () => {
+    setSigningOut(true);
     await logoutCurrentSession().catch(() => undefined);
     window.location.href = "/login";
   };
+  // /help needs the Support module; don't offer a link that would only bounce.
+  const canOpenHelp = canOpenRoute("/help");
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button type="button" className="pl-band-user" aria-label="Account menu">
@@ -78,19 +95,42 @@ function AccountMenu() {
             Plans &amp; billing
           </Link>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild className="pl-menu-item">
-          <Link to="/help">
-            <HelpCircle size={18} aria-hidden />
-            Help &amp; support
-          </Link>
-        </DropdownMenuItem>
+        {canOpenHelp ? (
+          <DropdownMenuItem asChild className="pl-menu-item">
+            <Link to="/help">
+              <HelpCircle size={18} aria-hidden />
+              Help &amp; support
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <div className="pl-menu-sep" role="separator" />
-        <DropdownMenuItem className="pl-menu-item is-danger" onSelect={() => void signOut()}>
+        <DropdownMenuItem className="pl-menu-item is-danger" onSelect={() => setConfirmSignOut(true)}>
           <LogOut size={18} aria-hidden />
           Log out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <AlertDialog open={confirmSignOut} onOpenChange={(open) => !signingOut && setConfirmSignOut(open)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Log out of Zodo?</AlertDialogTitle>
+          <AlertDialogDescription>Anything you haven&apos;t saved on this page will be lost.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={signingOut}>Stay signed in</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={signingOut}
+            onClick={(event) => {
+              event.preventDefault();
+              void signOut();
+            }}
+          >
+            {signingOut ? "Logging out…" : "Log out"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 }
 

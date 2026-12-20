@@ -457,8 +457,10 @@ export class FormsService {
   }
 
   private validateRequiredFields(fields: FormBuilderFieldDto[], data: Record<string, unknown>) {
+    // File upload can't be filled in on the public form (no public file storage), so it is never
+    // counted as missing; otherwise a required upload field would block every submission.
     const missing = fields
-      .filter((field) => field.required && !['section_heading', 'divider'].includes(field.type))
+      .filter((field) => field.required && !['section_heading', 'divider', 'file_upload'].includes(field.type))
       .filter((field) => {
         const value = data[field.internalName] ?? data[field.id];
         return value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0);

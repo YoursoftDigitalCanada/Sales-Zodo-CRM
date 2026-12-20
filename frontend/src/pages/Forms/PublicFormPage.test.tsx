@@ -60,4 +60,41 @@ describe("PublicFormPage submit error", () => {
     expect(classes).toContain("text-destructive");
     expect(classes).not.toContain("bg-destructive");
   });
+
+  it("ties labels to inputs and does not block on a required file upload field", async () => {
+    const service = await import("@/features/forms/services/forms-service");
+    vi.mocked(service.getPublicForm).mockResolvedValueOnce({
+      name: "Apply",
+      description: "",
+      thankYouMessage: "Thanks",
+      fields: [
+        { id: "f1", type: "text", label: "Full Name", internalName: "full_name", required: true, width: "FULL", order: 0, defaultValue: "Jane" },
+        { id: "f2", type: "file_upload", label: "Resume", internalName: "resume", required: true, width: "FULL", order: 1 },
+      ],
+    } as never);
+    vi.mocked(service.submitPublicForm).mockResolvedValueOnce({ thankYouMessage: "Got it" } as never);
+    await act(async () => {
+      root.render(
+        <MemoryRouter initialEntries={["/f/abc"]}>
+          <Routes>
+            <Route path="/f/:publicId" element={<PublicFormPage />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const label = Array.from(container.querySelectorAll("label")).find((el) => el.textContent?.includes("Full Name"));
+    const input = container.querySelector("#public-form-f1");
+    expect(label?.getAttribute("for")).toBe("public-form-f1");
+    expect(input?.tagName).toBe("INPUT");
+
+    await act(async () => {
+      container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    expect(service.submitPublicForm).toHaveBeenCalled();
+    expect(container.textContent).toContain("Got it");
+  });
 });

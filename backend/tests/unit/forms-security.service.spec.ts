@@ -81,6 +81,15 @@ describe('FormsService security helpers', () => {
     },
   );
 
+  it('does not count a required file upload field as missing', () => {
+    const fields = [
+      { id: 'f1', type: 'text', label: 'Name', internalName: 'name', required: true },
+      { id: 'f2', type: 'file_upload', label: 'Resume', internalName: 'resume', required: true },
+    ];
+    expect(() => service.validateRequiredFields(fields, { name: 'Jane' })).not.toThrow();
+    expect(() => service.validateRequiredFields(fields, {})).toThrow('Missing required fields: Name');
+  });
+
   it('hashes visitor IPs with the configured server secret', () => {
     const result = service.hashIp('203.0.113.10');
     const expected = crypto

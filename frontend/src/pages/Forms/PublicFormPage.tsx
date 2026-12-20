@@ -58,7 +58,8 @@ export default function PublicFormPage() {
     event.preventDefault();
     if (!publicId || !form) return;
     const missing = (form.fields || [])
-      .filter((field: FormBuilderField) => field.required && !["section_heading", "divider", "hidden"].includes(field.type))
+      // file_upload can't be filled in here (it renders as "not available"), so it never counts as missing.
+      .filter((field: FormBuilderField) => field.required && !["section_heading", "divider", "hidden", "file_upload"].includes(field.type))
       .filter((field: FormBuilderField) => {
         const value = values[field.internalName];
         return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0);
@@ -119,28 +120,36 @@ function PublicField({ field, value, onChange }: { field: FormBuilderField; valu
   const className = field.width === "HALF" ? "" : "sm:col-span-2";
   const required = Boolean(field.required);
   const textValue = typeof value === "string" ? value : "";
+  const controlId = `public-form-${field.id}`;
+  const labelId = `${controlId}-label`;
+  const helpId = field.helpText ? `${controlId}-help` : undefined;
+  const isGroup = ["checkbox_group", "multi_select"].includes(field.type);
 
   return (
     <div className={className}>
-      <Label>{field.label}{required && <span className="text-destructive"> *</span>}</Label>
+      {isGroup ? (
+        <p id={labelId} className="text-sm font-medium leading-none">{field.label}{required && <span className="text-destructive"> *</span>}</p>
+      ) : (
+        <Label id={labelId} htmlFor={controlId}>{field.label}{required && <span className="text-destructive"> *</span>}</Label>
+      )}
       {field.type === "textarea" ? (
-        <Textarea required={required} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
+        <Textarea id={controlId} required={required} aria-describedby={helpId} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
       ) : ["dropdown", "radio"].includes(field.type) ? (
-        <Select value={textValue} onValueChange={onChange}>
-          <SelectTrigger><SelectValue placeholder={field.placeholder || "Select"} /></SelectTrigger>
+        <Select value={textValue} onValueChange={onChange} required={required}>
+          <SelectTrigger id={controlId} aria-required={required || undefined} aria-describedby={helpId}><SelectValue placeholder={field.placeholder || "Select"} /></SelectTrigger>
           <SelectContent>{(field.options || []).map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
-      ) : ["checkbox_group", "multi_select"].includes(field.type) ? (
-        <div className="mt-2 space-y-2">
+      ) : isGroup ? (
+        <div role="group" aria-labelledby={labelId} aria-required={required || undefined} aria-describedby={helpId} className="mt-2 space-y-2">
           {(field.options || []).map((option) => {
             const selected = Array.isArray(value) ? value.includes(option.value) : false;
             return <label key={option.value} className="flex items-center gap-2 text-sm"><Checkbox checked={selected} onCheckedChange={(checked) => onChange(checked ? [...(Array.isArray(value) ? value : []), option.value] : (Array.isArray(value) ? value.filter((item) => item !== option.value) : []))} />{option.label}</label>;
           })}
         </div>
       ) : (
-        <Input required={required} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
+        <Input id={controlId} required={required} aria-describedby={helpId} type={field.type === "phone" ? "tel" : field.type === "address" ? "text" : field.type} placeholder={field.placeholder || ""} value={textValue} onChange={(e) => onChange(e.target.value)} />
       )}
-      {field.helpText && <p className="mt-1 text-xs text-muted-foreground">{field.helpText}</p>}
+      {field.helpText && <p id={helpId} className="mt-1 text-xs text-muted-foreground">{field.helpText}</p>}
     </div>
   );
 }

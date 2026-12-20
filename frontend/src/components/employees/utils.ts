@@ -22,7 +22,7 @@ export const getEmployeeStatusConfig = (status: EmployeeStatus) => {
 
 export const getEmploymentTypeConfig = (type: EmploymentType) => {
   const configs = {
-    'full-time': { label: 'Full Time', color: 'bg-[#23D3EE]/10 text-[#23D3EE]' },
+    'full-time': { label: 'Full Time', color: 'bg-info/15 text-info' },
     'part-time': { label: 'Part Time', color: 'bg-primary/10 text-primary' },
     contract: { label: 'Contract', color: 'bg-warning/15 text-warning' },
     intern: { label: 'Intern', color: 'bg-primary/10 text-primary' },
@@ -45,7 +45,7 @@ export const getAttendanceStatusConfig = (status: AttendanceStatus) => {
 
 export const getLeaveTypeConfig = (type: LeaveType) => {
   const configs = {
-    annual: { label: 'Annual Leave', color: 'bg-[#23D3EE]/10 text-[#23D3EE]', icon: '🌴' },
+    annual: { label: 'Annual Leave', color: 'bg-info/15 text-info', icon: '🌴' },
     sick: { label: 'Sick Leave', color: 'bg-destructive/15 text-destructive', icon: '🏥' },
     personal: { label: 'Personal Leave', color: 'bg-primary/15 text-primary', icon: '👤' },
     maternity: { label: 'Maternity Leave', color: 'bg-primary/15 text-primary', icon: '👶' },
@@ -66,12 +66,24 @@ export const getLeaveStatusConfig = (status: LeaveStatus) => {
   return configs[status];
 };
 
+// The CRM is Canadian (default country "Canada"), so amounts are shown in Canadian dollars.
 export const formatCurrency = (amount: number): string => {
-  return new Intl.NumberFormat('en-US', {
+  return new Intl.NumberFormat('en-CA', {
     style: 'currency',
-    currency: 'USD',
+    currency: 'CAD',
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
+  }).format(amount);
+};
+
+/** Short form for cards: $400, $12K, $1.5M. Small amounts are no longer rounded down to "$0k". */
+export const formatCurrencyCompact = (amount: number): string => {
+  return new Intl.NumberFormat('en-CA', {
+    style: 'currency',
+    currency: 'CAD',
+    notation: 'compact',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
   }).format(amount);
 };
 

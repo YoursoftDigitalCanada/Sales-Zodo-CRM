@@ -65,13 +65,14 @@ const employeeFormSchema = z.object({
   firstName: z.string().trim().min(2, 'First name must be at least 2 characters').refine(isValidPersonName, `First name ${PERSON_NAME_VALIDATION_MESSAGE}`),
   lastName: z.string().trim().min(2, 'Last name must be at least 2 characters').refine(isValidPersonName, `Last name ${PERSON_NAME_VALIDATION_MESSAGE}`),
   email: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE),
-  phone: z.string().trim().refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE),
+  // Phone and salary are optional so older records without them can still be edited.
+  phone: z.string().trim().refine((value) => !value || isValidCanadianPhoneNumber(value), CANADIAN_PHONE_VALIDATION_MESSAGE),
   position: z.string().min(2, 'Position is required'),
   departmentId: z.string().min(1, 'Department is required'),
   employmentType: z.enum(['full-time', 'part-time', 'contract', 'intern']),
   status: z.enum(['active', 'inactive', 'on-leave', 'probation']),
   joinDate: z.string().min(1, 'Join date is required'),
-  salary: z.string().min(1, 'Salary is required'),
+  salary: z.string().trim().refine((value) => !value || (Number.isFinite(Number(value)) && Number(value) >= 0), 'Enter a salary of 0 or more, or leave it blank'),
   street: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
@@ -88,6 +89,25 @@ const employeeFormSchema = z.object({
 });
 
 type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
+
+/** Editing keeps an unchanged phone that predates the Canadian-format check instead of forcing a new one. */
+const buildEmployeeFormSchema = (originalPhone?: string) => {
+  const legacyPhone = (originalPhone || '').trim();
+  if (!legacyPhone || isValidCanadianPhoneNumber(legacyPhone)) return employeeFormSchema;
+  return employeeFormSchema.extend({
+    phone: z.string().trim().refine(
+      (value) => !value || value === legacyPhone || isValidCanadianPhoneNumber(value),
+      CANADIAN_PHONE_VALIDATION_MESSAGE,
+    ),
+  });
+};
+
+/** Local calendar date (yyyy-MM-dd). toISOString() gives the UTC date, which is tomorrow on Canadian evenings. */
+const toLocalDateInput = (value: Date) => {
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${value.getFullYear()}-${month}-${day}`;
+};
 type EditableEmployee = Employee & { portalEmail?: string };
 type EmployeeFormStep = 'basic' | 'employment' | 'address' | 'emergency' | 'portal';
 
@@ -127,11 +147,12 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
   const [activeStep, setActiveStep] = useState<EmployeeFormStep>('basic');
   const [avatarPreview, setAvatarPreview] = useState(editingEmployee?.avatar || '');
   const [isAvatarUploading, setIsAvatarUploading] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const submitIntentRef = useRef(false);
   const formSteps = editingEmployee ? EDIT_EMPLOYEE_FORM_STEPS : EMPLOYEE_FORM_STEPS;
   const form = useForm<EmployeeFormValues>({
-    resolver: zodResolver(employeeFormSchema),
+    resolver: zodResolver(buildEmployeeFormSchema(editingEmployee?.phone)),
     defaultValues: {
       firstName: editingEmployee?.firstName || '',
       lastName: editingEmployee?.lastName || '',
@@ -143,7 +164,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       status: editingEmployee?.status || 'active',
       joinDate: editingEmployee?.joinDate
         ? new Date(editingEmployee.joinDate).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+        : toLocalDateInput(new Date()),
       salary: editingEmployee?.salary?.toString() || '',
       street: editingEmployee?.address?.street || '',
       city: editingEmployee?.address?.city || '',
@@ -170,7 +191,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       status: editingEmployee?.status || 'active',
       joinDate: editingEmployee?.joinDate
         ? new Date(editingEmployee.joinDate).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+        : toLocalDateInput(new Date()),
       salary: editingEmployee?.salary?.toString() || '',
       street: editingEmployee?.address?.street || '',
       city: editingEmployee?.address?.city || '',
@@ -201,6 +222,12 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
     if (!canUpdateEmployee) {
       toast.error('You do not have permission to update employees.');
+      event.target.value = '';
+      return;
+    }
+
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+      toast.error('Please upload a PNG, JPG, or WEBP photo.');
       event.target.value = '';
       return;
     }
@@ -272,7 +299,17 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       return;
     }
 
-    const didSave = await onSubmit(data);
+    if (isSubmitting) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    let didSave = false;
+    try {
+      didSave = await onSubmit(data);
+    } finally {
+      setIsSubmitting(false);
+    }
     if (!didSave) {
       return;
     }
@@ -369,7 +406,8 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
             className="space-y-6"
           >
             <Tabs value={activeStep} onValueChange={(value) => { void goToStep(value as EmployeeFormStep); }} className="w-full">
-              <TabsList className={`grid w-full ${editingEmployee ? 'grid-cols-4' : 'grid-cols-5'}`}>
+              {/* Scrolls sideways on phones instead of squeezing five labels into a fixed grid. */}
+              <TabsList className={`flex w-full justify-start overflow-x-auto sm:grid ${editingEmployee ? 'sm:grid-cols-4' : 'sm:grid-cols-5'}`}>
                 <TabsTrigger value="basic">Basic Info</TabsTrigger>
                 <TabsTrigger value="employment">Employment</TabsTrigger>
                 <TabsTrigger value="address">Address</TabsTrigger>
@@ -392,7 +430,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/jpg,image/webp,image/svg+xml"
+                      accept="image/png,image/jpeg,image/jpg,image/webp"
                       className="hidden"
                       onChange={handleAvatarUpload}
                     />
@@ -402,6 +440,8 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                         size="icon"
                         variant="outline"
                         disabled={!editingEmployee || isAvatarUploading}
+                        aria-label={isAvatarUploading ? 'Uploading employee photo' : 'Upload employee photo'}
+                        title="Upload employee photo"
                         onClick={() => fileInputRef.current?.click()}
                         className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full"
                       >
@@ -411,16 +451,16 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   </div>
                 </div>
                 <p className="text-center text-xs text-muted-foreground">
-                  {editingEmployee ? 'PNG, JPG, WEBP, or SVG. Maximum 2MB.' : 'Employee photo can be uploaded after the employee record is created.'}
+                  {editingEmployee ? 'PNG, JPG, or WEBP. Maximum 2MB.' : 'Employee photo can be uploaded after the employee record is created.'}
                 </p>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="firstName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>First Name</FormLabel>
+                        <FormLabel>First Name <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <div className="relative">
                             <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -437,7 +477,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     name="lastName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Last Name</FormLabel>
+                        <FormLabel>Last Name <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <Input {...field} placeholder="Thompson" />
                         </FormControl>
@@ -452,11 +492,11 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   name="email"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Email</FormLabel>
+                      <FormLabel>Email <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                       <FormControl>
                         <div className="relative">
                           <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <Input {...field} className="pl-10" placeholder="alex.manager@company.com" />
+                          <Input {...field} type="email" inputMode="email" autoComplete="email" className="pl-10" placeholder="alex.manager@company.com" />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -473,7 +513,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormControl>
                         <div className="relative">
                           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <Input {...field} className="pl-10" placeholder="+1 (555) 123-4567" />
+                          <Input {...field} type="tel" autoComplete="tel" className="pl-10" placeholder="+1 (555) 123-4567" />
                         </div>
                       </FormControl>
                       <FormMessage />
@@ -507,7 +547,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   name="position"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Position</FormLabel>
+                      <FormLabel>Position <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                       <FormControl>
                         <div className="relative">
                           <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -524,7 +564,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   name="departmentId"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Department</FormLabel>
+                      <FormLabel>Department <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
@@ -545,13 +585,13 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="employmentType"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Employment Type</FormLabel>
+                        <FormLabel>Employment Type <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl>
                             <SelectTrigger>
@@ -575,7 +615,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                     name="status"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Status</FormLabel>
+                        <FormLabel>Status <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <Select
                           value={field.value}
                           onValueChange={field.onChange}
@@ -599,13 +639,13 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="joinDate"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Join Date</FormLabel>
+                        <FormLabel>Join Date <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <div className="relative">
                             <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -665,7 +705,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="city"
@@ -695,7 +735,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="zipCode"
@@ -848,12 +888,16 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
               {isLastStep ? (
                 <Button
                   type="submit"
+                  disabled={isSubmitting}
                   className="bg-primary hover:bg-brand-active text-primary-foreground"
                   onClick={() => {
                     submitIntentRef.current = true;
                   }}
                 >
-                  {editingEmployee ? 'Update Employee' : 'Add Employee'}
+                  {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {isSubmitting
+                    ? (editingEmployee ? 'Updating…' : 'Adding…')
+                    : (editingEmployee ? 'Update Employee' : 'Add Employee')}
                 </Button>
               ) : (
                 <Button

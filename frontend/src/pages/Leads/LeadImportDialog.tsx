@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, Check, ChevronLeft, ChevronRight, FileUp, Loader2 } from "lucide-react";
 import { LEAD_IMPORT_FIELDS, type LeadImportField } from "@contracts/lead-import";
 import api from "@/lib/axios";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/components/ui/use-toast";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { buildLeadImportPayload, mappedImportRow, type ImportMapping, type ImportOption } from "@/features/leads/lead-import-review";
 
 type Preview = {
@@ -27,7 +28,7 @@ type Props = {
   employees: ImportOption[];
   leadSources: ImportOption[];
   canAssignLeads: boolean;
-  onImported: () => Promise<unknown>;
+  onImported: (result?: { imported: number; failed: number; duplicates: number }) => Promise<unknown>;
   resolveTagIdsByNames: (names: string[]) => Promise<unknown>;
 };
 
@@ -49,6 +50,14 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
   const [selectedRow, setSelectedRow] = useState<number | null>(null);
   const [busy, setBusy] = useState<"preview" | "save" | null>(null);
   const [importResult, setImportResult] = useState<{ imported: number; failed: number; errors: string[] } | null>(null);
+  const editPanelRef = useRef<HTMLDivElement | null>(null);
+
+  /* The row editor sits below the paginated table; bring it into view when a row is picked. */
+  useEffect(() => {
+    if (selectedRow === null) return;
+    editPanelRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+    editPanelRef.current?.querySelector("input")?.focus({ preventScroll: true });
+  }, [selectedRow]);
 
   const reviews = useMemo(() => preview?.rows.map((row, index) => {
     const fields = { ...mappedImportRow(row, mapping), ...overrides[index] };
@@ -65,8 +74,16 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
     setDefaultRep(""); setDefaultSource("");
     setImportResult(null);
   };
-  const changeOpen = (next: boolean) => {
+  const changeOpen = async (next: boolean) => {
     if (busy) return;
+    if (!next && preview && !importResult) {
+      const discard = await confirmDialog("Close the import? The uploaded file, column mapping and any row edits will be discarded.", {
+        title: "Discard this import?",
+        confirmLabel: "Discard import",
+        cancelLabel: "Keep reviewing",
+      });
+      if (!discard) return;
+    }
     if (!next) reset();
     onOpenChange(next);
   };
@@ -101,28 +118,40 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
   const save = async () => {
     if (!preview || !reviews.length || invalidCount || importResult) return;
     setBusy("save");
+    /* Tags must exist before the import (leads reference them by id). Remember which ones this
+       import creates so they can be removed again if the import itself fails. */
+    let createdTagIds: string[] = [];
     try {
       const names = [...new Set(reviews.flatMap((row) => row.tagNames))];
+      const readTags = async () => {
+        const tagResponse = await api.get("/tags/all");
+        return (tagResponse?.data?.data || tagResponse?.data || []) as ImportOption[];
+      };
+      const existingTagIds = names.length ? new Set((await readTags()).map((tag) => String(tag.id))) : new Set<string>();
       if (names.length) await resolveTagIdsByNames(names);
-      const tagResponse = names.length ? await api.get("/tags/all") : null;
-      const tags = (tagResponse?.data?.data || tagResponse?.data || []) as ImportOption[];
+      const tags = names.length ? await readTags() : [];
+      createdTagIds = tags.filter((tag) => !existingTagIds.has(String(tag.id))).map((tag) => String(tag.id));
       const tagMap = new Map(tags.map((tag) => [normalized(tag.name), tag.id]));
       const leads = reviews.map((row) => ({ ...row.lead, tagIds: row.tagNames.map((name) => tagMap.get(normalized(name))).filter(Boolean) }));
       const response = await api.post("/leads/import", { leads });
       const result = response.data?.data || {};
-      await onImported();
+      createdTagIds = [];
+      await onImported({ imported: result.imported ?? leads.length, failed: result.failed ?? 0, duplicates: result.duplicates ?? 0 });
       const failed = result.failed ?? 0;
       toast({ title: failed ? "Lead import partially completed" : "Lead import completed", description: `${result.imported ?? leads.length} imported, ${failed} failed, ${result.duplicates ?? 0} duplicates handled.${failed && result.errors?.[0] ? ` ${result.errors[0]}` : ""}`, variant: failed ? "destructive" : undefined });
       setBusy(null);
       if (failed) setImportResult({ imported: result.imported ?? 0, failed, errors: result.errors || [] });
       else { reset(); onOpenChange(false); }
     } catch (error) {
+      if (createdTagIds.length) {
+        await Promise.allSettled(createdTagIds.map((id) => api.delete(`/tags/${id}`)));
+      }
       toast({ title: "Import failed", description: errorMessage(error, "The leads could not be imported."), variant: "destructive" });
       setBusy(null);
     }
   };
 
-  return <Dialog open={open} onOpenChange={changeOpen}>
+  return <Dialog open={open} onOpenChange={(next) => void changeOpen(next)}>
     <DialogContent className="max-w-[min(960px,96vw)] max-h-[92vh] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>Import leads</DialogTitle>
@@ -150,10 +179,10 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Column mapping</h3>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {preview.headers.map((header) => <div key={header} className="min-w-0">
-                <Label className="block truncate mb-1" title={header}>{header}</Label>
+              {preview.headers.map((header, headerIndex) => <div key={header} className="min-w-0">
+                <Label htmlFor={`lead-import-map-${headerIndex}`} className="block truncate mb-1" title={header}>{header}</Label>
                 <Select value={mapping[header] || "ignore"} onValueChange={(value) => changeMapping(header, value)}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id={`lead-import-map-${headerIndex}`}><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="ignore">Ignore column</SelectItem>{LEAD_IMPORT_FIELDS.map(([key, label]) => <SelectItem key={key} value={key} disabled={mappedFields.has(key) && mapping[header] !== key}>{label}</SelectItem>)}</SelectContent>
                 </Select>
               </div>)}
@@ -161,8 +190,8 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
             {unmappedHeaders.length > 0 && <p className="text-xs text-muted-foreground">Unmapped columns will be ignored: {unmappedHeaders.join(", ")}.</p>}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div><Label>Default lead source</Label><Select value={defaultSource || "automatic"} onValueChange={(value) => setDefaultSource(value === "automatic" ? "" : value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="automatic">Use file value / none</SelectItem>{leadSources.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
-            {canAssignLeads && <div><Label>Default assigned rep</Label><Select value={defaultRep || "automatic"} onValueChange={(value) => setDefaultRep(value === "automatic" ? "" : value)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="automatic">Use file value / auto-assign</SelectItem>{employees.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>}
+            <div><Label htmlFor="lead-import-default-source">Default lead source</Label><Select value={defaultSource || "automatic"} onValueChange={(value) => setDefaultSource(value === "automatic" ? "" : value)}><SelectTrigger id="lead-import-default-source"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="automatic">Use file value / none</SelectItem>{leadSources.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>
+            {canAssignLeads && <div><Label htmlFor="lead-import-default-rep">Default assigned rep</Label><Select value={defaultRep || "automatic"} onValueChange={(value) => setDefaultRep(value === "automatic" ? "" : value)}><SelectTrigger id="lead-import-default-rep"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="automatic">Use file value / auto-assign</SelectItem>{employees.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectContent></Select></div>}
           </div>
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Review records</h3>
@@ -173,7 +202,7 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
             </div>
             {pageCount > 1 && <div className="flex items-center justify-end gap-2"><Button size="icon" variant="outline" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page"><ChevronLeft className="h-4 w-4" /></Button><span className="text-sm">{page + 1} / {pageCount}</span><Button size="icon" variant="outline" disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)} aria-label="Next page"><ChevronRight className="h-4 w-4" /></Button></div>}
           </div>
-          {selectedRow !== null && reviews[selectedRow] && <div className="border rounded p-4 space-y-3">
+          {selectedRow !== null && reviews[selectedRow] && <div ref={editPanelRef} className="border rounded p-4 space-y-3">
             <div className="flex justify-between items-center"><h3 className="font-semibold text-sm">Edit row {selectedRow + 1}</h3><Button size="sm" variant="ghost" onClick={() => setSelectedRow(null)}>Done</Button></div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{LEAD_IMPORT_FIELDS.filter(([field]) => field !== "fullName").map(([field, label]) => <div key={field} className="min-w-0"><Label htmlFor={`import-${selectedRow}-${field}`}>{label}</Label><Input id={`import-${selectedRow}-${field}`} value={reviews[selectedRow].fields[field] || ""} onChange={(event) => setField(selectedRow, field, event.target.value)} /></div>)}</div>
             {reviews[selectedRow].errors.length > 0 && <div className="text-sm text-destructive space-y-1">{reviews[selectedRow].errors.map((error, index) => <p key={index}>{error}</p>)}</div>}
@@ -181,7 +210,7 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
         </>}
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={() => changeOpen(false)} disabled={Boolean(busy)}>Cancel</Button>
+        <Button variant="outline" onClick={() => void changeOpen(false)} disabled={Boolean(busy)}>Cancel</Button>
         <Button onClick={() => void save()} disabled={!preview || !reviews.length || invalidCount > 0 || Boolean(busy) || Boolean(importResult)}>
           {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <FileUp className="h-4 w-4 mr-2" />}Import {reviews.length || ""} leads
         </Button>

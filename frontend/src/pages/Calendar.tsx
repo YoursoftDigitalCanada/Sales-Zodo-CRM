@@ -282,6 +282,21 @@ function useMounted(open: boolean, ms = 320) {
 // ONE EVENT ROW (side panel + agenda)
 // ============================================
 
+/** Stands in for a numbers card when events did not load, so nothing reads as a free, healthy schedule. */
+function LoadFailed({ label }: { label: string }) {
+  return (
+    <div role="status" className="cl-free">
+      <span>
+        <Icon name="info" size={18} />
+      </span>
+      <p>
+        <strong>—</strong>
+        Couldn't load {label.toLowerCase()}s, so these numbers are unknown.
+      </p>
+    </div>
+  );
+}
+
 type RowActions = {
   open: (e: CalendarEvent) => void;
   edit?: (e: CalendarEvent) => void;
@@ -863,6 +878,7 @@ function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onCl
     <Modal
       open={open}
       onClose={onClose}
+      dirty={!saving && (date !== isoDay(event.start) || start !== hhmm(event.start))}
       title="Reschedule"
       sub={`${event.title}${event.location ? ` · ${event.location}` : ""}`}
       icon="clock"
@@ -1665,7 +1681,7 @@ const CalendarPage = () => {
         <div className="cl">
           <PageHead
             title={title}
-            sub={`${plural(monthCount, entityLabel.toLowerCase())} in ${MONTHS_LONG[anchor.getMonth()]} · ${todayCount ? `${todayCount} today` : "nothing booked today"}`}
+            sub={loadError ? `Couldn't load ${entityLabel.toLowerCase()}s` : isLoading ? "Loading…" : `${plural(monthCount, entityLabel.toLowerCase())} in ${MONTHS_LONG[anchor.getMonth()]} · ${todayCount ? `${todayCount} today` : "nothing booked today"}`}
           >
             <button type="button" className="btn outline" onClick={goToday}>
               <Icon name="target" size={17} /> Today
@@ -1956,7 +1972,7 @@ const CalendarPage = () => {
               <Card className="cl-day" d={80}>
                 <CardHead
                   title={`${DAYS_LONG[selDate.getDay()]}, ${selDate.getDate()} ${MONTHS_LONG[selDate.getMonth()]}`}
-                  sub={sel === todayIso ? `Today · ${plural(dayList.length, entityLabel.toLowerCase())}` : plural(dayList.length, entityLabel.toLowerCase())}
+                  sub={loadError ? (sel === todayIso ? "Today · —" : "—") : sel === todayIso ? `Today · ${plural(dayList.length, entityLabel.toLowerCase())}` : plural(dayList.length, entityLabel.toLowerCase())}
                 >
                   {canCreate ? (
                     <button type="button" className="icon-btn sm on" onClick={() => newOn(sel)} aria-label={`Add ${entityLabel.toLowerCase()} on this day`} data-tip={`Add ${entityLabel.toLowerCase()}`}>
@@ -1993,6 +2009,10 @@ const CalendarPage = () => {
 
               <Card className="cl-stats" d={160}>
                 <CardHead title="This week" sub={`${weekDays[0].getDate()} ${MONTHS[weekDays[0].getMonth()]} – ${weekDays[6].getDate()} ${MONTHS[weekDays[6].getMonth()]}`} />
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : (
+                  <>
                 <div className="cl-stats-body rv" style={{ "--i": 1 }}>
                   <Ring value={weekHours / WEEK_TARGET_H} size={104} stroke={10}>
                     <span className="cl-ring-txt">
@@ -2022,10 +2042,16 @@ const CalendarPage = () => {
                   })}
                   {!weekEvents.length ? <i style={{ flex: 1, background: "var(--soft-2)" }} /> : null}
                 </div>
+                  </>
+                )}
               </Card>
 
               <Card className="cl-stats" d={200}>
-                <CardHead title="Today" sub={`${plural(todayList.length, entityLabel.toLowerCase())} · ${plural(meetingCount, "meeting")}`} />
+                <CardHead title="Today" sub={loadError ? "—" : `${plural(todayList.length, entityLabel.toLowerCase())} · ${plural(meetingCount, "meeting")}`} />
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : (
+                  <>
                 <div className="cl-stats-body rv" style={{ "--i": 1 }}>
                   <Ring value={focusShare} size={104} stroke={10} color="var(--green)">
                     <span className="cl-ring-txt">
@@ -2052,6 +2078,8 @@ const CalendarPage = () => {
                   {focusHours > 0 ? <i style={{ flex: focusHours, background: "var(--green)" }} data-tip={`Focus · ${focusHours.toFixed(1)}h`} /> : null}
                   {totalMeetingHours > 0 ? <i style={{ flex: totalMeetingHours, background: "var(--accent)" }} data-tip={`Meetings · ${totalMeetingHours.toFixed(1)}h`} /> : null}
                 </div>
+                  </>
+                )}
               </Card>
 
               <Card className="cl-types" d={240}>
@@ -2066,7 +2094,7 @@ const CalendarPage = () => {
                         </span>
                         <span className="cl-type-txt">
                           <strong>{t.name}</strong>
-                          <small>{plural(active.filter((e) => e.category === t.id).length, entityLabel.toLowerCase())}</small>
+                          <small>{loadError ? "—" : plural(active.filter((e) => e.category === t.id).length, entityLabel.toLowerCase())}</small>
                         </span>
                         <Toggle size="sm" on={on} onChange={(v: boolean) => setHidden((h) => (v ? h.filter((x) => x !== t.id) : [...h, t.id]))} label={`Show ${t.name} events`} />
                       </li>
@@ -2076,8 +2104,8 @@ const CalendarPage = () => {
               </Card>
 
               <Card className="cl-insights" d={300}>
-                <CardHead title="Schedule insights" sub={`${upcomingCount} upcoming · ${highPriorityCount} high priority`} />
-                {visibleAlerts.length ? (
+                <CardHead title="Schedule insights" sub={loadError ? "—" : `${upcomingCount} upcoming · ${highPriorityCount} high priority`} />
+                {visibleAlerts.length && !loadError ? (
                   <ul className="mini-feed">
                     {visibleAlerts.map((a, i) => (
                       <li key={a.id} className="rv" style={{ "--i": i + 1 }}>
@@ -2145,11 +2173,13 @@ const CalendarPage = () => {
 
           <div className="an-row r2">
             <Card className="cl-activity" d={340}>
-              <CardHead title="Weekly activity" sub={`${plural(thisWeekEvents.length, entityLabel.toLowerCase())} this week`}>
-                {weeklyChange !== null ? <Delta value={weeklyChange} /> : null}
+              <CardHead title="Weekly activity" sub={loadError ? "—" : `${plural(thisWeekEvents.length, entityLabel.toLowerCase())} this week`}>
+                {weeklyChange !== null && !loadError ? <Delta value={weeklyChange} /> : null}
               </CardHead>
               <div className="rv" style={{ "--i": 1 }}>
-                {thisWeekEvents.length ? (
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : thisWeekEvents.length ? (
                   <Bars data={weeklyActivity} height={200} highlight={todayIndex} format={(v: number) => plural(v, entityLabel.toLowerCase())} />
                 ) : (
                   <Empty icon="chart" title="A quiet week" body={`No ${entityLabel.toLowerCase()}s booked this week yet.`} />
@@ -2158,7 +2188,9 @@ const CalendarPage = () => {
             </Card>
             <Card className="cl-bytype" d={400}>
               <CardHead title={`${entityLabel}s by type`} sub="Everything on this calendar" />
-              {typed.length ? (
+              {loadError ? (
+                <LoadFailed label={entityLabel} />
+              ) : typed.length ? (
                 <div className="ind-body">
                   <Donut data={typed} colors={typed.map((t) => t.color)} size={186} stroke={24} active={typeHover} onActive={setTypeHover}>
                     <span key={typeHover ?? "all"} className="ind-center">

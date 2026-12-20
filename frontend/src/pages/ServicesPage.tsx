@@ -208,11 +208,24 @@ const ServiceRow = ({
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
+          aria-label={`Select ${service.name}`}
           className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </TableCell>
       <TableCell>
-        <div className="person fin-click" onClick={onView}>
+        <div
+          className="person fin-click"
+          role="button"
+          tabIndex={0}
+          aria-label={`View ${service.name}`}
+          onClick={onView}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              onView();
+            }
+          }}
+        >
           <span className="ct-kpi-ic fin-row-ic" style={{ "--kc": categoryInfo.color } as React.CSSProperties}>
             <CategoryIcon size={18} />
           </span>
@@ -245,7 +258,7 @@ const ServiceRow = ({
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`View ${service.name}`} onClick={onView}>
                   <Eye size={16} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
@@ -254,7 +267,7 @@ const ServiceRow = ({
             {canUpdate && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`Edit ${service.name}`} onClick={onEdit}>
                     <Pencil size={16} className="text-muted-foreground" />
                   </Button>
                 </TooltipTrigger>
@@ -264,7 +277,7 @@ const ServiceRow = ({
           </TooltipProvider>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`More actions for ${service.name}`}>
                 <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
@@ -346,6 +359,16 @@ const ServiceCard = ({
       d={Math.round(delay * 1000) + 240}
       style={{ "--lc": categoryInfo.color } as React.CSSProperties}
       onClick={onView}
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${service.name}`}
+      onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onView();
+        }
+      }}
     >
       <span className="co-band" aria-hidden="true" />
       <div className="co-top rv" style={{ "--i": 0 } as React.CSSProperties}>
@@ -356,7 +379,7 @@ const ServiceCard = ({
           <h4>{service.name}</h4>
           <small>{service.description || categoryInfo.name}</small>
         </div>
-        <div className="fin-svc-menu" onClick={(e) => e.stopPropagation()}>
+        <div className="fin-svc-menu" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label={`Actions for ${service.name}`}>
@@ -421,7 +444,7 @@ const ServiceCard = ({
         </div>
       </dl>
       <div className="co-foot rv" style={{ "--i": 3 } as React.CSSProperties}>
-        <span className="co-owner" onClick={(e) => e.stopPropagation()}>
+        <span className="co-owner" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${service.name}`} />
           {isSelected ? "Selected" : "Select"}
         </span>
@@ -456,9 +479,15 @@ const ServiceFormDialog = ({
     durationMinutes: "",
   });
   const [saving, setSaving] = useState(false);
+  // The service being edited, kept while the dialog animates closed (the parent clears `service` on close).
+  const [editing, setEditing] = useState<ServiceItem | null>(service);
   const { toast } = useToast();
 
   useEffect(() => {
+    // Only load the form when the dialog opens; resetting on close would flip the title to
+    // "Create New Service" and blank the fields during the exit animation.
+    if (!isOpen) return;
+    setEditing(service);
     if (service) {
       setFormData({
         name: service.name,
@@ -506,10 +535,10 @@ const ServiceFormDialog = ({
         <div className="p-6 border-b border-border bg-success/10 sticky top-0 bg-card z-10">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground">
-              {service ? "Edit Service" : "Create New Service"}
+              {editing ? "Edit Service" : "Create New Service"}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {service ? "Update service details" : "Add a new service offering to your catalog"}
+              {editing ? "Update service details" : "Add a new service offering to your catalog"}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -517,12 +546,13 @@ const ServiceFormDialog = ({
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           {/* Service Name */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">
+            <Label htmlFor="service-name" className="text-sm font-medium text-muted-foreground">
               Service Name <span className="text-red-500">*</span>
             </Label>
             <div className="relative">
               <Package size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                id="service-name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="e.g., Website Development, SEO Audit"
@@ -571,7 +601,7 @@ const ServiceFormDialog = ({
           </div>
 
           {/* Price & Duration row */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
               <Label className="text-sm font-medium text-muted-foreground">Base Price (CAD)</Label>
               <div className="relative">
@@ -620,7 +650,7 @@ const ServiceFormDialog = ({
             >
               {saving ? (
                 <><Loader2 size={16} className="mr-2 animate-spin" /> Saving...</>
-              ) : service ? (
+              ) : editing ? (
                 "Update Service"
               ) : (
                 "Create Service"
@@ -658,7 +688,7 @@ const ServiceDetailDialog = ({
           <div className="flex items-start gap-4">
             <div
               className="w-14 h-14 rounded-md flex items-center justify-center flex-shrink-0"
-              style={{ backgroundColor: `${categoryInfo.color}15` }}
+              style={{ backgroundColor: `color-mix(in srgb, ${categoryInfo.color} 9%, transparent)` }}
             >
               <CategoryIcon size={28} style={{ color: categoryInfo.color }} />
             </div>
@@ -671,17 +701,11 @@ const ServiceDetailDialog = ({
               <div className="flex items-center gap-2 mt-1">
                 <span
                   className="text-xs font-medium px-2 py-0.5 rounded-md"
-                  style={{ backgroundColor: `${categoryInfo.color}15`, color: categoryInfo.color }}
+                  style={{ backgroundColor: `color-mix(in srgb, ${categoryInfo.color} 9%, transparent)`, color: categoryInfo.color }}
                 >
                   {categoryInfo.name}
                 </span>
-                <span className={cn(
-                  "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium",
-                  service.isActive ? "bg-green-50 text-green-600" : "bg-red-50 text-red-600"
-                )}>
-                  <span className={cn("w-1.5 h-1.5 rounded-full", service.isActive ? "bg-green-500" : "bg-red-500")} />
-                  {service.isActive ? "Active" : "Inactive"}
-                </span>
+                <FinChip tone={service.isActive ? "green" : "red"}>{service.isActive ? "Active" : "Inactive"}</FinChip>
               </div>
             </div>
           </div>
@@ -973,10 +997,10 @@ totalResults > pageSize ? (
                 Showing <b>{(page - 1) * pageSize + 1}</b>–<b>{Math.min(page * pageSize, totalResults)}</b> of <b>{totalResults}</b>
               </span>
               <div className="pager-btns">
-                <Button variant="ghost" size="icon" className="sm" disabled={page <= 1} onClick={() => setPage(1)}>
+                <Button variant="ghost" size="icon" className="sm" aria-label="First page" disabled={page <= 1} onClick={() => setPage(1)}>
                   <Icon name="chevLeft" size={15} /><Icon name="chevLeft" size={15} className="fin-dbl" />
                 </Button>
-                <Button variant="ghost" size="icon" className="sm" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                <Button variant="ghost" size="icon" className="sm" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>
                   <Icon name="chevLeft" size={17} />
                 </Button>
                 {Array.from({ length: totalPages }, (_, i) => i + 1)
@@ -984,15 +1008,15 @@ totalResults > pageSize ? (
                   .map((p, i, arr) => (
                     <React.Fragment key={p}>
                       {i > 0 && arr[i - 1] !== p - 1 && <span className="pg-gap">…</span>}
-                      <button type="button" className={cn("pg", p === page && "on")} onClick={() => setPage(p)} aria-current={p === page ? "page" : undefined}>
+                      <button type="button" className={cn("pg", p === page && "on")} onClick={() => setPage(p)} aria-label={`Page ${p}`} aria-current={p === page ? "page" : undefined}>
                         {p}
                       </button>
                     </React.Fragment>
                   ))}
-                <Button variant="ghost" size="icon" className="sm" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                <Button variant="ghost" size="icon" className="sm" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
                   <Icon name="chevRight" size={17} />
                 </Button>
-                <Button variant="ghost" size="icon" className="sm" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
+                <Button variant="ghost" size="icon" className="sm" aria-label="Last page" disabled={page >= totalPages} onClick={() => setPage(totalPages)}>
                   <Icon name="chevRight" size={15} /><Icon name="chevRight" size={15} className="fin-dbl" />
                 </Button>
               </div>
@@ -1094,15 +1118,17 @@ totalResults > pageSize ? (
           />
 
           {/* ── CONTENT ── */}
+          {/* Every branch is a fragment whose first child is the FinCard holding the toolbar, so React keeps
+              the search input mounted (and focused) when loading toggles, including in grid view. */}
           {loading ? (
-            <FinCard className="ct-table-card">{toolbar}<FinLoading label="Loading services..." /></FinCard>
+            <><FinCard className="ct-table-card">{toolbar}<FinLoading label="Loading services..." /></FinCard></>
           ) : loadError ? (
-            <FinCard className="ct-table-card">
+            <><FinCard className="ct-table-card">
               {toolbar}
               <FinEmpty icon="info" title="Services could not be loaded." action={<Button variant="outline" size="sm" onClick={() => { void fetchServices(); }}>Retry</Button>} />
-            </FinCard>
+            </FinCard></>
           ) : paginatedServices.length === 0 ? (
-            <FinCard className="ct-table-card">
+            <><FinCard className="ct-table-card">
               {toolbar}
               <FinEmpty
                 icon="layers"
@@ -1114,10 +1140,10 @@ totalResults > pageSize ? (
                   </Button>
                 ) : null}
               />
-            </FinCard>
+            </FinCard></>
           ) : viewMode === "list" ? (
             /* LIST VIEW */
-            <FinCard className="ct-table-card">
+            <><FinCard className="ct-table-card">
               {toolbar}
               <div className="table-wrap">
               <Table className="table min-w-[760px]">
@@ -1127,6 +1153,7 @@ totalResults > pageSize ? (
                       <Checkbox
                         checked={selectedIds.size === paginatedServices.length && paginatedServices.length > 0}
                         onCheckedChange={toggleSelectAll}
+                        aria-label="Select all services on this page"
                         className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                       />
                     </TableHead>
@@ -1161,7 +1188,7 @@ totalResults > pageSize ? (
               </Table>
               </div>
               {pager}
-            </FinCard>
+            </FinCard></>
           ) : (
             /* GRID VIEW */
             <>

@@ -246,8 +246,12 @@
    is allowed to shrink so long descriptions ellipsize instead of pushing
    the active pill and the help card past the card edge. --z undoes the
    desktop UI zoom so the cap matches the real window height. */
-.pl-tpl .st-layout {
-  grid-template-columns: minmax(200px, 270px) minmax(0, 1fr);
+/* Two columns only while the side nav is shown (above 980px, where
+   pages-settings.css hides it); below that the panel takes the full width. */
+@media (min-width: 981px) {
+  .pl-tpl .st-layout {
+    grid-template-columns: minmax(200px, 270px) minmax(0, 1fr);
+  }
 }
 .pl-tpl .st-nav {
   grid-template-columns: minmax(0, 1fr);

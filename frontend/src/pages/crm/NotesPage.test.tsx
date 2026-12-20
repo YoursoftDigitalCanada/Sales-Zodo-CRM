@@ -71,4 +71,17 @@ describe("Deal Notes unavailable states", () => {
 
     expect(getProjectNotes).toHaveBeenCalledWith("deal-1");
   });
+
+  it("pages through every deal and opens the first deal when the URL has none", async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({ id: `deal-${i + 1}`, name: `Deal ${i + 1}` }));
+    getProjects.mockImplementation(async ({ page }: { page: number }) => (page === 1 ? firstPage : [{ id: "deal-101", name: "Deal 101" }]));
+    getProjectNotes.mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={["/notes"]}><NotesPage /></MemoryRouter>);
+    });
+    await vi.waitFor(() => expect(getProjectNotes).toHaveBeenCalledWith("deal-1"));
+    expect(getProjects).toHaveBeenCalledWith({ page: 2, limit: 100 });
+    expect(container.textContent).not.toContain("No deals available");
+  });
 });

@@ -22,6 +22,20 @@ import {
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 
+const DEAL_PAGE_SIZE = 100;
+const DEAL_LOAD_CAP = 2000;
+
+/** Page through every deal (the API caps a page at 100) so later deals can still be picked. */
+async function loadAllProjects(): Promise<ProjectEntity[]> {
+  const all: ProjectEntity[] = [];
+  for (let page = 1; all.length < DEAL_LOAD_CAP; page += 1) {
+    const batch = await getProjects({ page, limit: DEAL_PAGE_SIZE });
+    all.push(...batch);
+    if (batch.length < DEAL_PAGE_SIZE) break;
+  }
+  return all;
+}
+
 function readError(error: unknown, fallback: string) {
   const candidate = error as { response?: { data?: { message?: string } }; message?: string };
   return candidate.response?.data?.message || candidate.message || fallback;
@@ -53,7 +67,7 @@ export default function NotesPage() {
     setProjectsLoading(true);
     setProjectsError(false);
     try {
-      const records = await getProjects({ limit: 200 });
+      const records = await loadAllProjects();
       setProjects(records);
       setProjectId((current) => current || records[0]?.id || "");
     } catch {
@@ -65,7 +79,10 @@ export default function NotesPage() {
   }, []);
 
   useEffect(() => { void loadProjects(); }, [loadProjects]);
-  useEffect(() => { setProjectId(requestedProjectId); }, [requestedProjectId]);
+  // A URL deal wins; with no deal in the URL (e.g. opened from the sidebar) keep the current deal, or fall back to the first one.
+  useEffect(() => {
+    setProjectId((current) => requestedProjectId || (current && projects.some((project) => project.id === current) ? current : projects[0]?.id || ""));
+  }, [requestedProjectId, projects]);
 
   const loadNotes = useCallback(async () => {
     const requestId = ++notesRequestRef.current;
@@ -223,7 +240,7 @@ export default function NotesPage() {
         <div className="toolbar">
           <label className="search-input"><Icon name="search" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search notes" aria-label="Search notes" /></label>
           <span className="grow" />
-          <div style={{ minWidth: 260 }}><Select value={projectId} onValueChange={(value) => { setProjectId(value); setSearchParams({ projectId: value }); }}><SelectTrigger><SelectValue placeholder="Select a deal" /></SelectTrigger><SelectContent>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectContent></Select></div>
+          <div style={{ flex: "1 1 220px", maxWidth: 320, minWidth: 0 }}><Select value={projectId} onValueChange={(value) => { setProjectId(value); const next = new URLSearchParams(searchParams); next.delete("dealId"); next.set("projectId", value); setSearchParams(next); }}><SelectTrigger aria-label="Deal"><SelectValue placeholder="Select a deal" /></SelectTrigger><SelectContent>{projects.map((project) => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectContent></Select></div>
         </div>
         {projectsError ? <TplError onRetry={() => void loadProjects()}>Deals could not be loaded.</TplError>
           : isLoading || projectsLoading ? <TplLoading label="Loading notes..." />

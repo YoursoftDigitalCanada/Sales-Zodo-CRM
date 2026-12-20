@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -168,6 +168,9 @@ export function NotificationBell({
   const navigate = useNavigate();
   const { toast } = useToast();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelId = useId();
   const hasLoadedRef = useRef(false);
   const announcedIdsRef = useRef<Set<string>>(new Set());
   const [isOpen, setIsOpen] = useState(false);
@@ -227,8 +230,34 @@ export function NotificationBell({
       }
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    // Move focus into the panel so keyboard users land on the list.
+    const raf = window.requestAnimationFrame(() => panelRef.current?.focus({ preventScroll: true }));
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.cancelAnimationFrame(raf);
+    };
+  }, [isOpen]);
+
+  // The panel is anchored to the bell, which isn't at the screen edge on phones;
+  // nudge it back inside the viewport instead of letting it run off the left side.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!isOpen || !panel) return;
+    panel.style.transform = "";
+    const rect = panel.getBoundingClientRect();
+    const margin = 8;
+    if (rect.left < margin) {
+      panel.style.transform = `translateX(${Math.ceil(margin - rect.left)}px)`;
+    }
   }, [isOpen]);
 
   const loadedUnread = useMemo(
@@ -415,13 +444,18 @@ export function NotificationBell({
   return (
     <div ref={containerRef} className={cn("relative", className)}>
       <button
+        ref={triggerRef}
         type="button"
-        aria-label="Open notifications"
+        aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? panelId : undefined}
         onClick={() => {
           const nextOpen = !isOpen;
           setIsOpen(nextOpen);
 
           if (nextOpen) {
+            // Asks the server again; the list we already have stays on screen meanwhile.
             void loadNotifications();
           }
         }}
@@ -446,8 +480,13 @@ export function NotificationBell({
       {/* CSS entrance (same fade/scale/rise as before) keeps the animation library out of the first download. */}
       {isOpen && (
           <div
+            ref={panelRef}
+            id={panelId}
+            role="dialog"
+            aria-label="Notifications"
+            tabIndex={-1}
             className={cn(
-              "animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150",
+              "outline-none animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150",
               "absolute right-0 z-50 mt-2 w-[calc(100vw-2rem)] max-w-80 overflow-hidden rounded-card border border-border bg-card shadow-card sm:w-80",
               dropdownClassName,
             )}
@@ -464,8 +503,8 @@ export function NotificationBell({
               </button>
             </div>
 
-            {isLoading ? (
-              <div className="p-4 text-sm text-muted-foreground">Loading notifications...</div>
+            {isLoading && notifications.length === 0 ? (
+              <div className="p-4 text-sm text-muted-foreground" role="status">Loading notifications…</div>
             ) : notifications.length === 0 ? (
               <div className="p-6 text-center">
                 <p className="text-sm font-medium text-foreground">No notifications yet</p>

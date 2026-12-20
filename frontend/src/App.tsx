@@ -25,7 +25,8 @@ import {
 import { getCurrentAccessContext } from "@/features/auth/services/access-context-service";
 import { WorkspaceBrandingProvider } from "@/features/settings/context/workspace-branding";
 import { getGeneralSettings } from "@/features/settings/services/settings-service";
-import { canPerformAction } from "@/lib/access-control";
+import { canOpenRoute, canPerformAction } from "@/lib/access-control";
+import { isMacPlatform } from "@/lib/shortcuts";
 import { isOnboardingRequired } from "@/lib/enabled-features";
 import {
   isRoofingProductVariant,
@@ -227,14 +228,30 @@ const LegacyProjectRedirect = () => {
   return <Navigate to={id ? `/deals?dealId=${encodeURIComponent(id)}` : "/deals"} replace />;
 };
 
+const BookingsRedirect = () => {
+  const { bookingId } = useParams();
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  if (bookingId) params.set("bookingId", bookingId);
+  const query = params.toString();
+  return <Navigate to={`/calendar${query ? `?${query}` : ""}`} replace />;
+};
+
 const LegacyProposalRedirect = () => {
   const location = useLocation();
   const token = new URLSearchParams(location.search).get("token")?.trim();
+  if (token) return <Navigate to={`/proposal/sign/${encodeURIComponent(token)}`} replace />;
+  // Old /proposal-view/:id links only work with their ?token. Without it there is
+  // nothing to look up, so say so instead of firing requests for "invalid".
   return (
-    <Navigate
-      to={token ? `/proposal/sign/${encodeURIComponent(token)}` : "/proposal/sign/invalid"}
-      replace
-    />
+    <main className="flex min-h-screen items-center justify-center bg-background px-6 text-center">
+      <div className="max-w-md space-y-3">
+        <h1 className="text-xl font-semibold text-foreground">This proposal link is incomplete</h1>
+        <p className="text-sm text-muted-foreground">
+          The link is missing its access code. Ask the person who sent the proposal to send you the link again.
+        </p>
+      </div>
+    </main>
   );
 };
 
@@ -517,6 +534,13 @@ const AppRoutes = () => {
   }, []);
 
   const handleOpenHelp = useCallback(() => {
+    if (!canOpenRoute("/help")) {
+      toast({
+        title: "Help Center isn't available",
+        description: "Your workspace or role doesn't include the Support module. Ask a workspace admin for access.",
+      });
+      return;
+    }
     navigate("/help");
   }, [navigate]);
 
@@ -645,6 +669,16 @@ const AppRoutes = () => {
         return;
       }
 
+      // While typing in a field, leave the browser's and the field's own shortcuts alone
+      // (Ctrl+N, Ctrl+S, Ctrl+Shift+I…); only the search shortcut above stays global.
+      const target = event.target as HTMLElement | null;
+      const typing = Boolean(
+        target
+          && (target.isContentEditable
+            || /^(input|textarea|select)$/i.test(target.tagName)),
+      );
+      if (typing) return;
+
       if (key === "p" && event.shiftKey) {
         event.preventDefault();
         setCommandPaletteOpen(true);
@@ -681,7 +715,8 @@ const AppRoutes = () => {
         return;
       }
 
-      if (key === "i" && event.shiftKey) {
+      // Ctrl+Shift+I opens the developer tools on Windows and Linux; only take it on a Mac.
+      if (key === "i" && event.shiftKey && (event.metaKey || isMacPlatform())) {
         event.preventDefault();
         void handleImportShortcut();
       }
@@ -1096,6 +1131,9 @@ const AppRoutes = () => {
 
         {/* ========== BUSINESS ROUTES ========== */}
         <Route path="/services" element={<AccessGuard featureId="finance" permissionModule="services" action="view"><ServicesPage /></AccessGuard>} />
+        {/* Bookings live in the Calendar now; keep old links and bookmarks working. */}
+        <Route path="/bookings" element={<BookingsRedirect />} />
+        <Route path="/bookings/:bookingId" element={<BookingsRedirect />} />
         {/* <Route
           path="/bookings"
           element={

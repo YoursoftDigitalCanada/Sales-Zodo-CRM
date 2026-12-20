@@ -42,7 +42,7 @@ const ROUTE_PATTERNS: RoutePattern[] = [
     { match: /^\/dashboard$/, module: "dashboard", page: "overview", label: "Dashboard" },
 
     // Leads
-    { match: /^\/pipeline$/, module: "deals", page: "pipeline", label: "Deals Pipeline" },
+    { match: /^\/pipeline$/, module: "tasks", page: "pipeline", label: "Task Pipeline" },
     { match: /^\/leads\/pipeline$/, module: "leads", page: "pipeline", label: "Lead Pipeline" },
     { match: /^\/leads\/sources$/, module: "leads", page: "sources", label: "Lead Sources" },
     { match: /^\/leads\/([a-f0-9-]+)$/, module: "leads", page: "detail", label: "Lead Detail", entityGroup: 1 },
@@ -64,7 +64,8 @@ const ROUTE_PATTERNS: RoutePattern[] = [
     { match: /^\/projects\/([a-f0-9-]+)\/edit$/, module: "deals", page: "edit", label: "Deal Edit", entityGroup: 1 },
     { match: /^\/projects\/([a-f0-9-]+)$/, module: "deals", page: "detail", label: "Deal Detail", entityGroup: 1 },
     { match: /^\/projects$/, module: "deals", page: "list", label: "Deals" },
-    { match: /^\/kanban$/, module: "deals", page: "pipeline", label: "Deals Pipeline" },
+    // /kanban redirects to the task pipeline (App.tsx); keep the label in step with it.
+    { match: /^\/kanban$/, module: "tasks", page: "pipeline", label: "Task Pipeline" },
 
     // Tasks
     { match: /^\/tasks$/, module: "tasks", page: "list", label: "Tasks" },

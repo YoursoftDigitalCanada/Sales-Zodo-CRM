@@ -91,6 +91,8 @@ export function resolveNotificationTarget(source?: NotificationNavigationSource 
   if (/^\/clients\/[^/]+$/.test(pathname)) {
     return pathname.replace(/^\/clients\//, "/client-list/") + search;
   }
+  // Old notifications stored "/kanban" for the former deals board, so they still open Deals.
+  // A typed /kanban goes to the task pipeline instead (see App.tsx and shell/navigation.ts).
   if (pathname === "/projects" || pathname === "/kanban") return `/deals${search}`;
   if (/^\/projects\/[^/]+$/.test(pathname)) {
     const dealId = pathname.split("/")[2];

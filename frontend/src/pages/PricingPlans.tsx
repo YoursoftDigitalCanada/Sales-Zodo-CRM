@@ -97,14 +97,15 @@ export default function PricingPlansPage() {
     saveMutation.mutate();
   };
 
-  useEffect(() => {
-    if (!open) setForm(emptyPlan);
-  }, [open]);
+  // The form is reset when the dialog opens (edit() / New Plan), not on close, so the
+  // "Edit Plan" title and fields don't flip to an empty "Create Plan" during the close animation.
 
   const plans = plansQuery.data || [];
-  const activePlans = plans.filter((plan: any) => plan.isActive).length;
-  const lowestMonthly = plans.length ? Math.min(...plans.map((plan: any) => Number(plan.monthlyPrice || 0))) : 0;
-  const highestMonthly = plans.length ? Math.max(...plans.map((plan: any) => Number(plan.monthlyPrice || 0))) : 0;
+  const sellablePlans = plans.filter((plan: any) => plan.isActive);
+  const activePlans = sellablePlans.length;
+  // Price KPIs only consider plans that are available for new subscriptions.
+  const lowestMonthly = sellablePlans.length ? Math.min(...sellablePlans.map((plan: any) => Number(plan.monthlyPrice || 0))) : null;
+  const highestMonthly = sellablePlans.length ? Math.max(...sellablePlans.map((plan: any) => Number(plan.monthlyPrice || 0))) : null;
 
   return (
     <>
@@ -145,8 +146,8 @@ export default function PricingPlansPage() {
             tiles={[
               { id: "plans", label: "Pricing plans", value: plans.length, icon: "tag", note: "packages your team can sell" },
               { id: "active", label: "Available", value: activePlans, icon: "checkCircle", tone: "var(--green)", note: "open for new subscriptions" },
-              { id: "from", label: "Starting at", value: money(lowestMonthly), icon: "dollar", tone: "var(--amber)", note: "lowest monthly price" },
-              { id: "top", label: "Top tier", value: money(highestMonthly), icon: "crown", tone: "var(--pink)", note: "highest monthly price" },
+              { id: "from", label: "Starting at", value: lowestMonthly === null ? "-" : money(lowestMonthly), icon: "dollar", tone: "var(--amber)", note: lowestMonthly === null ? "no plans available for sale" : "lowest available monthly price" },
+              { id: "top", label: "Top tier", value: highestMonthly === null ? "-" : money(highestMonthly), icon: "crown", tone: "var(--pink)", note: highestMonthly === null ? "no plans available for sale" : "highest available monthly price" },
             ]}
           />
           <div className="fin-grid-3 fin-plans">
@@ -187,18 +188,18 @@ export default function PricingPlansPage() {
       )}
     </FinPage>
       <Dialog open={open} onOpenChange={(nextOpen) => { if (!saveMutation.isPending) setOpen(nextOpen); }}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{form.id ? "Edit Plan" : "Create Plan"}</DialogTitle><DialogDescription>Configure recurring prices, setup fees, seat limits, and included Sales CRM features.</DialogDescription></DialogHeader>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>{form.id ? "Edit Plan" : "Create Plan"}</DialogTitle><DialogDescription>Configure recurring prices, setup fees, seat limits, and included Sales CRM features. Fields marked * are required.</DialogDescription></DialogHeader>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2 md:col-span-2"><Label>Plan Name</Label><Input value={form.planName} onChange={(e) => setForm((c: any) => ({ ...c, planName: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Monthly Price</Label><Input type="number" min="0" step="0.01" value={form.monthlyPrice} onChange={(e) => setForm((c: any) => ({ ...c, monthlyPrice: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Annual Price</Label><Input type="number" min="0" step="0.01" value={form.annualPrice} onChange={(e) => setForm((c: any) => ({ ...c, annualPrice: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Setup Fee</Label><Input type="number" min="0" step="0.01" value={form.setupFee} onChange={(e) => setForm((c: any) => ({ ...c, setupFee: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Seat Limit</Label><Input type="number" min="1" step="1" value={form.seatLimit || ""} onChange={(e) => setForm((c: any) => ({ ...c, seatLimit: e.target.value }))} /></div>
-            <div className="space-y-2 md:col-span-2"><Label>Included Features</Label><Textarea rows={5} value={form.includedFeatures} onChange={(e) => setForm((c: any) => ({ ...c, includedFeatures: e.target.value }))} placeholder="One feature per line" /></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="plan-name">Plan Name <span aria-hidden="true" className="text-destructive">*</span></Label><Input id="plan-name" required aria-required="true" value={form.planName} onChange={(e) => setForm((c: any) => ({ ...c, planName: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="plan-monthly-price">Monthly Price</Label><Input id="plan-monthly-price" type="number" min="0" step="0.01" value={form.monthlyPrice} onChange={(e) => setForm((c: any) => ({ ...c, monthlyPrice: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="plan-annual-price">Annual Price</Label><Input id="plan-annual-price" type="number" min="0" step="0.01" value={form.annualPrice} onChange={(e) => setForm((c: any) => ({ ...c, annualPrice: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="plan-setup-fee">Setup Fee</Label><Input id="plan-setup-fee" type="number" min="0" step="0.01" value={form.setupFee} onChange={(e) => setForm((c: any) => ({ ...c, setupFee: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="plan-seat-limit">Seat Limit</Label><Input id="plan-seat-limit" type="number" min="1" step="1" value={form.seatLimit || ""} onChange={(e) => setForm((c: any) => ({ ...c, seatLimit: e.target.value }))} /></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="plan-features">Included Features</Label><Textarea id="plan-features" rows={5} value={form.includedFeatures} onChange={(e) => setForm((c: any) => ({ ...c, includedFeatures: e.target.value }))} placeholder="One feature per line" /></div>
             <label className="md:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.isActive)} onChange={(event) => setForm((current: any) => ({ ...current, isActive: event.target.checked }))} />Available for new subscriptions</label>
           </div>
-          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)} disabled={saveMutation.isPending}>Cancel</Button><Button onClick={handleSave} disabled={saveMutation.isPending || !String(form.planName || "").trim()} className="bg-brand-active hover:bg-success">{saveMutation.isPending ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}Save Plan</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setOpen(false)} disabled={saveMutation.isPending}>Cancel</Button><Button onClick={handleSave} disabled={saveMutation.isPending} className="bg-brand-active hover:bg-success">{saveMutation.isPending ? <Loader2 className="mr-2 animate-spin" size={16} /> : null}Save Plan</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </>

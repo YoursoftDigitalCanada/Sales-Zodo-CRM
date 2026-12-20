@@ -58,6 +58,8 @@ export default function PublicContractSign() {
   const [declineOpen, setDeclineOpen] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
   const [error, setError] = useState("");
+  const [submittedPending, setSubmittedPending] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const baseUrl = buildApiUrl(`/public/contracts/${encodeURIComponent(token)}`);
   const onPdfReady = useCallback((ready: boolean) => setPdfReady(ready), []);
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -80,6 +82,14 @@ export default function PublicContractSign() {
     ? name.trim().length >= 2 ? { kind: "TYPED", text: name.trim() } : null
     : drawnSignature ? { kind: "DRAWN", dataUrl: drawnSignature } : null;
   const datePreview = datePreviewAt ? formatSigningDate(datePreviewAt, timeZone, includeTime) : null;
+  const missingSteps = [
+    !pdfReady && "wait for the PDF to finish loading",
+    name.trim().length < 2 && "enter your full legal name",
+    !signaturePreview && (signatureMode === "DRAWN" ? "draw your signature" : "type your name to create a signature"),
+    signaturePreview && !placement && "place your signature on the PDF",
+    datePreviewAt && !datePlacement && "place the date on the PDF (or remove it)",
+    !agreed && "tick the agreement box",
+  ].filter(Boolean) as string[];
   const canSubmit = Boolean(view?.canSign && pdfReady && name.trim().length >= 2 && signaturePreview && placement && agreed && (!datePreviewAt || datePlacement) && !submitting && !dateBusy);
 
   const addCurrentDate = async () => {
@@ -128,18 +138,15 @@ export default function PublicContractSign() {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.message || "Could not sign the contract. Please try again.");
-      if (view.role === "customer" && !result?.customerSignedAt && !result?.signedAt) {
-        throw new Error("Signing is still processing. Refresh this page to check its status.");
-      }
-      if (view.role === "owner" && !result?.signedAt) {
-        throw new Error("Signing is still processing. Refresh this page to check its status.");
-      }
+      const confirmed = view.role === "customer" ? Boolean(result?.customerSignedAt || result?.signedAt) : Boolean(result?.signedAt);
+      // The server accepted the signature; if it did not echo timestamps yet, still lock the form so it is not signed twice.
+      if (!confirmed) setSubmittedPending(true);
       setView((current) => current && ({
         ...current,
         canSign: false,
         signerName: name.trim(),
-        customerSignedAt: result.customerSignedAt || current.customerSignedAt,
-        signedAt: result.signedAt || current.signedAt,
+        customerSignedAt: result?.customerSignedAt || current.customerSignedAt,
+        signedAt: result?.signedAt || current.signedAt,
       }));
       setPlacement(null);
       setDatePlacement(null);
@@ -175,11 +182,20 @@ export default function PublicContractSign() {
     }
   };
 
-  const logoUrl = view?.company.logoUrl && /^https?:\/\//i.test(view.company.logoUrl)
+  const tenantLogoUrl = view?.company.logoUrl && /^https?:\/\//i.test(view.company.logoUrl)
     ? view.company.logoUrl
     : view?.company.logoUrl?.startsWith("/uploads/")
       ? `${API_ORIGIN}${view.company.logoUrl}`
-      : "/assets/zodo-logo-dark.svg";
+      : null;
+  const logoAlt = `${view?.company.name || "Zodo"} logo`;
+  const isExpired = Boolean(view && view.expiresAt && view.serverNow && new Date(view.expiresAt).getTime() < new Date(view.serverNow).getTime());
+  const closedMessage = submittedPending
+    ? "Your signature was submitted and is being processed. Refresh this page in a moment to see the final status."
+    : view?.role === "owner" && !view.customerSignedAt
+      ? "Waiting for the customer to sign. You can add the company signature after they sign."
+      : isExpired
+        ? "This signing link has expired. Please ask the sender for a new link."
+        : "This contract is being processed. Please refresh in a moment.";
   const money = view?.contract.showValue !== false && view && new Intl.NumberFormat("en-CA", { style: "currency", currency: view.contract.currency || "CAD" }).format(view.contract.value);
 
   return <main className="min-h-screen bg-sunken text-foreground">
@@ -187,7 +203,12 @@ export default function PublicContractSign() {
     <header className="border-b border-border bg-card">
       <div className="mx-auto flex min-h-20 max-w-[1500px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-7">
         <div className="flex min-w-0 items-center gap-4">
-          <img src={logoUrl} alt={`${view?.company.name || "Zodo"} logo`} className="max-h-11 max-w-36 object-contain" onError={(event) => { event.currentTarget.src = "/assets/zodo-logo-dark.svg"; }} />
+          {tenantLogoUrl && !logoFailed
+            ? <img src={tenantLogoUrl} alt={logoAlt} className="max-h-11 max-w-36 object-contain" onError={() => setLogoFailed(true)} />
+            : <>
+              <img src="/assets/zodo-logo-light.svg" alt={logoAlt} className="max-h-11 max-w-36 object-contain dark:hidden" />
+              <img src="/assets/zodo-logo-dark.svg" alt={logoAlt} className="hidden max-h-11 max-w-36 object-contain dark:block" />
+            </>}
           <div className="min-w-0 border-l border-border pl-4"><p className="truncate text-sm font-semibold">{view?.company.name || "Contract signing"}</p><p className="text-xs text-muted-foreground">Secure document review</p></div>
         </div>
         <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-success" />Private signing link</div>
@@ -245,11 +266,11 @@ export default function PublicContractSign() {
                 {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-success"><Check className="h-4 w-4" />Signature position selected</div>}
                 {placement && <div className="mt-4 space-y-3">
                   <label className="block text-xs font-medium text-muted-foreground" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
-                  <input id="signature-width" type="range" min="12" max={Math.floor(Math.min(0.8, 1 - placement.x) * 100)} step="1" value={Math.round(placement.width * 100)}
+                  <input id="signature-width" type="range" min="12" max={Math.max(12, Math.floor(Math.min(0.8, 1 - placement.x) * 100))} step="1" value={Math.round(placement.width * 100)}
                     onChange={(event) => setPlacement((current) => current && { ...current, width: Math.min(Number(event.target.value) / 100, 1 - current.x) })}
                     className="w-full accent-info" />
                   <label className="block text-xs font-medium text-muted-foreground" htmlFor="signature-height">Height <span className="float-right tabular-nums">{Math.round(placement.height * 100)}%</span></label>
-                  <input id="signature-height" type="range" min="4" max={Math.floor(Math.min(0.4, 1 - placement.y) * 100)} step="1" value={Math.round(placement.height * 100)}
+                  <input id="signature-height" type="range" min="4" max={Math.max(4, Math.floor(Math.min(0.4, 1 - placement.y) * 100))} step="1" value={Math.round(placement.height * 100)}
                     onChange={(event) => setPlacement((current) => current && { ...current, height: Math.min(Number(event.target.value) / 100, 1 - current.y) })}
                     className="w-full accent-info" />
                 </div>}
@@ -268,9 +289,10 @@ export default function PublicContractSign() {
               </div>
               <label className="mt-6 flex items-start gap-3 border-t border-border pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-info" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
               {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
-              <Button type="button" onClick={sign} disabled={!canSubmit} className="mt-5 h-11 w-full bg-info text-white hover:bg-info">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
+              <Button type="button" onClick={sign} disabled={!canSubmit} aria-describedby={missingSteps.length ? "sign-missing-steps" : undefined} className="mt-5 h-11 w-full bg-info text-white hover:bg-info">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
+              {missingSteps.length > 0 && !submitting && <p id="sign-missing-steps" className="mt-2 text-xs leading-5 text-muted-foreground">To sign, {missingSteps.join(", ")}.</p>}
               <Button variant="ghost" className="mt-2 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />{view.role === "owner" ? "Open customer-signed PDF" : "Open original PDF"}</a></Button>
-            </> : <div className="py-8 text-sm text-muted-foreground">This contract is being processed. Please refresh in a moment.</div>}
+            </> : <div className="py-8 text-sm text-muted-foreground">{closedMessage}</div>}
             {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-destructive text-destructive hover:bg-destructive hover:text-destructive"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
           </div>
         </aside>

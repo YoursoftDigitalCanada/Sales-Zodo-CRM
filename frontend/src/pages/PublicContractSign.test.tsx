@@ -268,6 +268,49 @@ describe("public contract signing", () => {
     expect(container.textContent).toContain("Prepared for Example Client");
   });
 
+  it("tells the signer which steps are still missing", async () => {
+    await renderPage();
+    const hint = () => container.querySelector("#sign-missing-steps")?.textContent ?? "";
+    expect(hint()).toContain("enter your full legal name");
+    expect(hint()).toContain("tick the agreement box");
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(hint()).toContain("place your signature on the PDF");
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await click("Add current date");
+    expect(hint()).toContain("place the date on the PDF");
+    await click("Place date on page 2");
+    expect(container.querySelector("#sign-missing-steps")).toBeNull();
+  });
+
+  it("locks the form when the server accepts a signature without timestamps", async () => {
+    await renderPage();
+    await click("Type");
+    const input = container.querySelector<HTMLInputElement>('#signer-name')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Buyer Person");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Place signature on page 2");
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    await click("Agree and sign");
+    expect(container.textContent).toContain("Your signature was submitted");
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect([...container.querySelectorAll("button")].some((item) => item.textContent?.includes("Agree and sign"))).toBe(false);
+  });
+
+  it("tells the owner to wait for the customer before countersigning", async () => {
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ ...contract, role: "owner", canSign: false }) });
+    await renderPage();
+    expect(container.textContent).toContain("Waiting for the customer to sign");
+  });
+
   it("keeps the document unsigned when the server rejects the request", async () => {
     await renderPage();
     await click("Draw signature");

@@ -4,6 +4,7 @@ import { prisma } from '../../config/database';
 import { BadRequestError, ConflictError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ledgerMoney } from '../accounting-engine/ledger/ledger-money';
 import { parsePaymentIdempotencyKey, paymentRequestFingerprint } from './payment-idempotency';
+import { recurrenceCreateData, recurrenceUpdateData } from './invoice-recurrence';
 const invoiceInclude = {
     client: {
         select: {
@@ -145,10 +146,13 @@ export class InvoicesRepository {
             data.discountAmount as any,
         );
 
+        const recurrence = recurrenceCreateData(data as any, dates.issueDate);
+
         const create = (client: Pick<Prisma.TransactionClient, 'invoice'>) => client.invoice.create({
             data: {
                 tenantId,
                 invoiceNumber: data.invoiceNumber,
+                ...recurrence,
                 clientId: data.clientId || undefined,
                 contactId: (data as any).contactId || undefined,
                 contractId: (data as any).contractId || undefined,
@@ -261,6 +265,8 @@ export class InvoicesRepository {
                 }
             }
 
+            const recurrence = recurrenceUpdateData(data as any, existing as any, dates?.issueDate ?? existing.issueDate);
+
             let totals = {};
             let lineAmounts: string[] = [];
             if (changingAmounts) {
@@ -309,6 +315,7 @@ export class InvoicesRepository {
                     ...(data.notes !== undefined && { notes: data.notes }),
                     ...(data.terms !== undefined && { terms: data.terms }),
                     ...(data.discountAmount !== undefined && { discountAmount: data.discountAmount }),
+                    ...recurrence,
                     ...totals,
                     ...(data.items && {
                         items: {

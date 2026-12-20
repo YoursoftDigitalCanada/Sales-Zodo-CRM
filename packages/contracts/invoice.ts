@@ -14,6 +14,9 @@ const invoicePaymentMethodValues = [
   "OTHER",
 ] as const;
 
+export const RECURRING_FREQUENCIES = ["weekly", "biweekly", "monthly", "quarterly", "yearly"] as const;
+export const RecurringFrequencySchema = z.enum(RECURRING_FREQUENCIES);
+
 export const InvoiceAddressSchema = z.object({
   address: z.string().max(500).optional().nullable(),
   city: z.string().max(100).optional().nullable(),
@@ -81,6 +84,9 @@ export const CreateInvoiceSchema = z.object({
   items: z.array(InvoiceItemSchema).min(1),
   notes: z.string().optional().nullable(),
   terms: z.string().optional().nullable(),
+  sendReminder: z.boolean().optional(),
+  isRecurring: z.boolean().optional(),
+  recurringFrequency: RecurringFrequencySchema.optional().nullable(),
 });
 
 export const UpdateInvoiceSchema = CreateInvoiceSchema.partial().extend({
@@ -136,5 +142,6 @@ export type UpdateInvoiceDto = z.input<typeof UpdateInvoiceSchema> & {
   items?: Array<InvoiceItemDto | CanonicalInvoiceItemDto>;
 };
 export type InvoiceQueryDto = z.input<typeof InvoiceQuerySchema>;
+export type RecurringFrequency = z.infer<typeof RecurringFrequencySchema>;
 export type InvoicePaymentMethod = z.infer<typeof InvoicePaymentMethodSchema>;
 export type RecordInvoicePaymentDto = z.input<typeof RecordInvoicePaymentSchema>;

@@ -2566,6 +2566,10 @@ export class InvoicesService {
         const invoice = await invoicesRepository.update(id, tenantId, normalizedData as any);
         const dto = toInvoiceResponseDto(invoice);
 
+        if (data.sendReminder !== undefined && data.sendReminder !== ((existing as any).sendReminder ?? true)) {
+            await this.syncReminderSchedule(tenantId, id, data.sendReminder);
+        }
+
         eventBus.emit('invoice.updated', {
             tenantId,
             invoiceId: dto.id,
@@ -2582,6 +2586,26 @@ export class InvoicesService {
         });
 
         return dto;
+    }
+
+    /**
+     * Applies a changed "Payment reminders" switch to reminders that are already scheduled:
+     * off cancels them, on schedules them again (the scheduler skips invoices that are not issued and unpaid).
+     * Loaded lazily because the sales automation module imports this service.
+     */
+    private async syncReminderSchedule(tenantId: string, invoiceId: string, sendReminder: boolean) {
+        try {
+            const { salesAutomationService } = await import('../automation/sales-automation.service');
+            if (sendReminder) {
+                await salesAutomationService.scheduleInvoiceReminders(tenantId, invoiceId, 'invoice.reminders.enabled');
+            } else {
+                await salesAutomationService.cancelEntityReminders(tenantId, 'Invoice', invoiceId);
+            }
+        } catch (error) {
+            logger.warn('[Invoices] Could not update scheduled payment reminders', {
+                tenantId, invoiceId, sendReminder, error: error instanceof Error ? error.message : String(error),
+            });
+        }
     }
 
     async delete(id: string, tenantId: string) {

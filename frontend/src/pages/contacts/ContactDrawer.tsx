@@ -119,7 +119,13 @@ export default function ContactDrawer({
         <button type="button" className="btn outline sm" onClick={onCall} disabled={!(c.contactNo || c.mobile)}>
           <Icon name="phone" size={16} /> Call
         </button>
-        <button type="button" className="btn outline sm" onClick={() => go("/calendar?create=1")}>
+        <button type="button" className="btn outline sm" onClick={() => {
+          // Carry the contact (and its account) so the meeting form can be prefilled.
+          const q = new URLSearchParams({ create: "1", contactId: String(c.id) });
+          if (c.clientId) q.set("clientId", String(c.clientId));
+          if (c.contactPerson) q.set("title", `Meeting with ${c.contactPerson}`);
+          go(`/calendar?${q.toString()}`);
+        }}>
           <Icon name="calendar" size={16} /> Meeting
         </button>
         {canUpdate ? (

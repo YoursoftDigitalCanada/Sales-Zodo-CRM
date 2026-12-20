@@ -277,4 +277,44 @@ describe("contract list actions", () => {
     await vi.waitFor(() => expect(downloadContractPdf).toHaveBeenCalledWith("contract-1"));
     await vi.waitFor(() => expect(document.body.querySelector('iframe[title="Contract CT-00003 PDF"]')).not.toBeNull());
   });
+
+  const listContract = (index: number, extra: Record<string, unknown> = {}) => ({
+    id: `contract-${index}`, contractNumber: `CT-${String(index).padStart(3, "0")}`, title: `Agreement ${index}`, status: "DRAFT",
+    client: { id: "client-1", clientName: "Acme" }, contact: null,
+    startDate: "2026-05-01T00:00:00.000Z", endDate: "2026-06-01T00:00:00.000Z", value: 100, currency: "CAD",
+    createdAt: "2026-05-01T00:00:00.000Z", updatedAt: "2026-05-02T00:00:00.000Z", ...extra,
+  });
+
+  it("totals pipeline value per currency, shows calendar dates as stored, and pages long lists", async () => {
+    getContracts.mockResolvedValue({ data: [
+      listContract(1, { value: 1000, currency: "CAD" }),
+      listContract(2, { value: 500, currency: "USD" }),
+      ...Array.from({ length: 28 }, (_, index) => listContract(index + 3, { value: 0 })),
+    ] });
+    await renderAt("");
+    await vi.waitFor(() => expect(document.body.textContent).toContain("CT-001"));
+    expect(document.body.textContent).toContain("$1,000.00 + US$500.00");
+    expect(document.body.textContent).toContain(new Date(2026, 4, 1).toLocaleDateString());
+    expect(document.body.textContent).toContain("Page 1 of 2");
+    expect(document.body.querySelectorAll("tbody tr")).toHaveLength(25);
+    await act(async () => [...document.body.querySelectorAll("button")].find((button) => button.textContent === "Next")?.click());
+    expect(document.body.textContent).toContain("Page 2 of 2");
+    expect(document.body.querySelectorAll("tbody tr")).toHaveLength(5);
+  });
+
+  it("keeps the delete dialog open with a pending state until the request finishes", async () => {
+    let finish: () => void = () => {};
+    deleteContract.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    getContracts.mockResolvedValue({ data: [listContract(1)] });
+    await renderAt("contractId=contract-1");
+    await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("CT-001"));
+    await act(async () => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Delete")?.click());
+    const confirm = [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Delete");
+    await act(async () => confirm?.click());
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Deleting..."));
+    await act(async () => confirm?.click());
+    expect(deleteContract).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(); });
+    await vi.waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Contract deleted successfully"));
+  });
 });

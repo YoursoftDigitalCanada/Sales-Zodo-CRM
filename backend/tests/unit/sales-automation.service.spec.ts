@@ -242,6 +242,35 @@ describe('SalesAutomationService', () => {
     }));
   });
 
+  it('schedules no reminders for an invoice whose Payment Reminders switch is off', async () => {
+    mockDb.invoice.findFirst.mockResolvedValue({
+      id: 'invoice-1', tenantId: 'tenant-1', invoiceNumber: 'INV-1', sendReminder: false,
+      dueDate: new Date('2026-06-10T00:00:00.000Z'), amountDue: 500, status: 'SENT',
+      contact: null, client: { clientName: 'Acme', primaryEmail: 'billing@acme.test' },
+    });
+
+    const result = await salesAutomationService.scheduleInvoiceReminders('tenant-1', 'invoice-1');
+
+    expect(result).toEqual([]);
+    expect(mockDb.salesReminderSchedule.upsert).not.toHaveBeenCalled();
+    // Reminders scheduled before the switch was turned off are cancelled.
+    expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-1', entityType: 'Invoice', entityId: 'invoice-1' }),
+      data: expect.objectContaining({ status: 'CANCELLED' }),
+    }));
+  });
+
+  it('treats an already-scheduled reminder as inactive once the invoice turns reminders off', async () => {
+    mockDb.invoice.findFirst.mockResolvedValue({ status: 'SENT', amountDue: 500, dueDate: null, sendReminder: false });
+    await expect((salesAutomationService as any).reminderSourceIsActive('tenant-1', 'Invoice', 'invoice-1')).resolves.toBe(false);
+    expect(mockDb.invoice.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({ sendReminder: true }),
+    }));
+
+    mockDb.invoice.findFirst.mockResolvedValue({ status: 'SENT', amountDue: 500, dueDate: null, sendReminder: true });
+    await expect((salesAutomationService as any).reminderSourceIsActive('tenant-1', 'Invoice', 'invoice-1')).resolves.toBe(true);
+  });
+
   it('rejects cancelling another tenant reminder', async () => {
     mockDb.salesReminderSchedule.findFirst.mockResolvedValue(null);
 
@@ -1743,7 +1772,7 @@ describe('SalesAutomationService', () => {
     expect(tenantMailerService.sendTenantEmail).not.toHaveBeenCalled();
     expect(mockDb.invoice.findFirst).toHaveBeenCalledWith({
       where: { id: 'invoice-1', tenantId: 'tenant-1' },
-      select: { status: true, amountDue: true, dueDate: true },
+      select: { status: true, amountDue: true, dueDate: true, sendReminder: true },
     });
     expect(mockDb.salesReminderSchedule.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: reminder.id, tenantId: 'tenant-1', status: 'PROCESSING', claimedBy: 'worker-a', attemptCount: 1 }),

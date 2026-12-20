@@ -64,7 +64,7 @@ import {
 import { cn } from "@/lib/utils";
 import { createInvoice, downloadInvoicePdf, getInvoiceById, getInvoiceCreationDefaults, sendInvoice, updateInvoice } from "@/services/invoiceService";
 import { printInvoiceDocument } from "@/features/invoices/utils/invoice-print";
-import { createClient, getClients } from "@/features/clients/services/clients-service";
+import { createClient, getAllClients } from "@/features/clients/services/clients-service";
 import { getLeadById, type LeadEntity } from "@/features/leads";
 import { getProjectById, type ProjectEntity } from "@/features/projects/services/projects-service";
 import { getCompanyProfile, type CompanyProfile } from "@/features/settings/services/settings-service";
@@ -466,6 +466,26 @@ const renderInvoiceAddressLines = (party: InvoiceFormData["billedBy"] | InvoiceF
   buildInvoiceAddressLines(party).map((line, index) => (
     <p key={`${line}-${index}`} className="text-sm text-muted-foreground">{line}</p>
   ));
+
+const RECURRING_FREQUENCY_VALUES = ["weekly", "biweekly", "monthly", "quarterly", "yearly"] as const;
+type RecurringFrequencyValue = (typeof RECURRING_FREQUENCY_VALUES)[number];
+const toRecurringFrequency = (value: unknown): RecurringFrequencyValue =>
+  (RECURRING_FREQUENCY_VALUES as readonly string[]).includes(String(value))
+    ? (String(value) as RecurringFrequencyValue)
+    : "monthly";
+
+/** Reads the saved reminder/recurring settings of an invoice into form values (edit hydration). */
+const readInvoiceScheduleSettings = (
+  invoice: unknown,
+  fallback: Pick<InvoiceFormData, "sendReminder" | "recurringFrequency">,
+): Pick<InvoiceFormData, "sendReminder" | "isRecurring" | "recurringFrequency"> => {
+  const record = invoice && typeof invoice === "object" ? (invoice as Record<string, unknown>) : {};
+  return {
+    sendReminder: typeof record.sendReminder === "boolean" ? record.sendReminder : (fallback.sendReminder ?? true),
+    isRecurring: record.isRecurring === true,
+    recurringFrequency: toRecurringFrequency(record.recurringFrequency ?? fallback.recurringFrequency),
+  };
+};
 
 const getProjectInvoice = (project: ProjectEntity, invoiceId: string) =>
   (project.invoices || []).find((invoice) => readText(invoice.id) === invoiceId) || null;
@@ -1684,9 +1704,7 @@ const CreateInvoicePage = () => {
           terms: readText(invoice?.terms) || readText(project.quote?.terms) || currentValues.terms || "",
           discount: toNumber(invoice?.discountAmount),
           discountType: "fixed",
-          sendReminder: currentValues.sendReminder ?? true,
-          isRecurring: false,
-          recurringFrequency: currentValues.recurringFrequency || "monthly",
+          ...readInvoiceScheduleSettings(invoice, currentValues),
         });
         window.setTimeout(() => {
           isHydratingInvoiceRef.current = false;
@@ -1804,9 +1822,7 @@ const CreateInvoicePage = () => {
           terms: readText(invoice?.terms) || currentValues.terms || "",
           discount: toNumber(invoice?.discountAmount),
           discountType: "fixed",
-          sendReminder: currentValues.sendReminder ?? true,
-          isRecurring: false,
-          recurringFrequency: currentValues.recurringFrequency || "monthly",
+          ...readInvoiceScheduleSettings(invoice, currentValues),
         });
         window.setTimeout(() => {
           isHydratingInvoiceRef.current = false;
@@ -1901,7 +1917,7 @@ const CreateInvoicePage = () => {
   useEffect(() => {
     const fetchClients = async () => {
       try {
-        const data = await getClients();
+        const data = await getAllClients();
         const mapped: Client[] = (data || []).map((c: any) => {
           const parsedAddress = parseCompanyAddress(c.streetAddress || c.address || "");
           const province = getProvinceCode(c.province || parsedAddress.province);
@@ -2078,6 +2094,14 @@ const CreateInvoicePage = () => {
       })),
       notes: data.notes || null,
       terms: data.terms || null,
+      // The deal-review screen hides these controls, so it leaves the saved settings untouched.
+      ...(isProjectReviewMode
+        ? {}
+        : {
+            sendReminder: data.sendReminder ?? true,
+            isRecurring: data.isRecurring === true,
+            recurringFrequency: data.isRecurring ? toRecurringFrequency(data.recurringFrequency) : null,
+          }),
     };
   };
 
@@ -2973,15 +2997,20 @@ const CreateInvoicePage = () => {
                               </div>
                               <div>
                                 <p className="font-medium text-foreground text-sm">Payment Reminders</p>
-                                <p className="text-xs text-muted-foreground">Sent automatically before the due date for every invoice</p>
+                                <p className="text-xs text-muted-foreground">Email the client before the due date and when it is overdue</p>
                               </div>
                             </div>
-                            {/* The server reminds every unpaid invoice; there is no per-invoice switch to save yet. */}
-                            <Checkbox
-                              checked
-                              disabled
-                              aria-label="Payment reminders are always on"
-                              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                            <Controller
+                              name="sendReminder"
+                              control={control}
+                              render={({ field }) => (
+                                <Checkbox
+                                  checked={field.value ?? true}
+                                  onCheckedChange={(checked) => field.onChange(checked === true)}
+                                  aria-label="Send payment reminders"
+                                  className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                                />
+                              )}
                             />
                           </div>
 
@@ -2994,15 +3023,20 @@ const CreateInvoicePage = () => {
                                 </div>
                                 <div>
                                   <p className="font-medium text-foreground text-sm">Recurring Invoice</p>
-                                  <p className="text-xs text-muted-foreground">Coming soon: automatically generate this invoice on a schedule</p>
+                                  <p className="text-xs text-muted-foreground">Create a new draft copy of this invoice on a schedule</p>
                                 </div>
                               </div>
-                              {/* Recurring invoices are not stored by the server yet, so the switch stays off. */}
-                              <Checkbox
-                                checked={false}
-                                disabled
-                                aria-label="Recurring invoices are coming soon"
-                                className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                              <Controller
+                                name="isRecurring"
+                                control={control}
+                                render={({ field }) => (
+                                  <Checkbox
+                                    checked={field.value === true}
+                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                    aria-label="Make this a recurring invoice"
+                                    className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                                  />
+                                )}
                               />
                             </div>
 

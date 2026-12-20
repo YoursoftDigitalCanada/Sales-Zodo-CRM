@@ -40,6 +40,7 @@ class InvoiceReminderService {
 
     const invoices = await prisma.invoice.findMany({
       where: {
+        sendReminder: true,
         sentAt: { not: null },
         dueDate: {
           gte: todayStart,

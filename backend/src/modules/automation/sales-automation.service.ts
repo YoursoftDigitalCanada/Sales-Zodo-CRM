@@ -2288,13 +2288,15 @@ class SalesAutomationService {
   }
 
   private invoiceCanReceiveReminders(invoice: any) {
-    return ['SENT', 'VIEWED', 'PARTIALLY_PAID', 'OVERDUE'].includes(cleanStatus(invoice.status))
+    // sendReminder=false is the invoice's own "Payment reminders" switch.
+    return invoice.sendReminder !== false
+      && ['SENT', 'VIEWED', 'PARTIALLY_PAID', 'OVERDUE'].includes(cleanStatus(invoice.status))
       && Number(invoice.amountDue) > 0;
   }
 
   private async reminderSourceIsActive(tenantId: string, entityType: string, entityId: string, payload: Record<string, any> = {}) {
     if (entityType === 'Invoice') {
-      const invoice = await db.invoice.findFirst({ where: { id: entityId, tenantId }, select: { status: true, amountDue: true, dueDate: true } });
+      const invoice = await db.invoice.findFirst({ where: { id: entityId, tenantId }, select: { status: true, amountDue: true, dueDate: true, sendReminder: true } });
       if (!invoice || !this.invoiceCanReceiveReminders(invoice)) return false;
       if (payload.dueDate && invoice.dueDate && new Date(payload.dueDate).getTime() !== new Date(invoice.dueDate).getTime()) return false;
       return true;

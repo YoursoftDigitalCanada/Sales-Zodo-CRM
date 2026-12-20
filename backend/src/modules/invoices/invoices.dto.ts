@@ -76,6 +76,11 @@ export interface InvoiceResponseDto {
     amountDue: number;
     notes: string | null;
     terms: string | null;
+    sendReminder: boolean;
+    isRecurring: boolean;
+    recurringFrequency: string | null;
+    nextRecurringAt: Date | null;
+    recurringParentId: string | null;
     items: InvoiceItemDto[];
     payments: Array<{
         id: string;
@@ -197,6 +202,11 @@ export function toInvoiceResponseDto(inv: InvoiceWithRelations): InvoiceResponse
         amountDue: Number(inv.amountDue),
         notes: inv.notes,
         terms: inv.terms,
+        sendReminder: inv.sendReminder ?? true,
+        isRecurring: Boolean(inv.isRecurring),
+        recurringFrequency: inv.recurringFrequency ?? null,
+        nextRecurringAt: inv.nextRecurringAt ?? null,
+        recurringParentId: inv.recurringParentId ?? null,
         items: (inv.items || []).map((i) => ({
             itemName: (i as any).itemName || i.description,
             description: i.description,

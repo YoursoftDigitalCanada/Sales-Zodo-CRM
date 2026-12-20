@@ -25,18 +25,17 @@ Limits of this audit:
 
 ---
 
-## Fix status for the P1 rows (1–28)
+## Fix status for the P1 rows (1–28, X1 and the File Manager upload P1)
 
-All 28 P1 rows were worked on in this branch. They pass the frontend typecheck and the full test suite (92 files, 867 tests). These were also checked locally in the browser: rows 1–4, 5, 7, 23 and 24.
+All P1s are fixed on this branch: rows 1–28 and 30 unique P1s in total. The commits are 6e0ad4dc (rows 1–28 first pass), a19a138e (finishing rows 14, 18, 26 and 27, plus X1 and record-linked uploads) and 3785ee5e (row 7). `docs/UI_UX_Bug_Tracker.xlsx` tracks every finding, with its status and commit.
 
-Fixed in full: 1–6, 8–13, 15–17, 19–25 and 28.
-
-Fixed in part, with what is still left:
-- **7 (invoice Reminders / Recurring):** the API and database have no fields for these, so nothing could be saved. The switches are now honest: reminders show as always on, which matches the server sending them for every invoice, and Recurring is disabled with "Coming soon". Making them real needs a backend change: Prisma columns, contract fields and a recurring scheduler.
-- **14 (contract creator leaving without saving):** closing the browser tab and the "Contracts" back link now warn. Leaving through the sidebar or the browser Back button does not, because the app uses `BrowserRouter`, which has no route blocker.
-- **18 (load more than 100):** Accounts and Contacts now load every page, up to 5,000 records, and show a notice when they hit that cap. Other pages that use `getClients` still get only the first 100. A shared "load all" helper in `clients-service.ts` would fix those.
-- **26 (File Manager share):** link sharing and turning a link off work. Sharing with specific people, and Comment or Edit access, are disabled as "Coming soon" because there is no API for them yet.
-- **27 (Mail forward):** the full message body is now forwarded. Attachments are listed but not attached, because the send API can't reference existing attachments.
+Notes on the finished rows:
+- **7:** reminders, recurring and frequency are saved. This needs `prisma migrate deploy` for `20261220204259_add_invoice_reminder_recurring`. An hourly job in the existing background-jobs process creates draft copies of recurring invoices. Recurring has no end date yet.
+- **14:** the `useUnsavedChangesGuard` hook catches in-app links and a single browser Back. Jumping several steps through the browser's history menu can't be blocked with `BrowserRouter`.
+- **18:** the shared `loadAllClients` helper loads every page, capped at 5,000 with a notice.
+- **26:** the P1 part is fixed: confirmations, rename, and share links. Sharing with specific people and Comment/Edit access stay "Coming soon", because the backend has no per-user file permissions. That is a P2 feature follow-up.
+- **27:** Forward includes the original attachments, after checking they belong to the sender's tenant and mailbox.
+- **X1:** without `VITE_API_URL`, dev servers and tests use `http://localhost:3000`. Production builds set the variable explicitly.
 
 ## Part 1: Fix first (worst first)
 

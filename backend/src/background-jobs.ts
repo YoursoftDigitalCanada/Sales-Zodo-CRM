@@ -2,6 +2,7 @@ import { logger } from './common/utils/logger';
 import { imapPoller } from './common/services/imap-poller.service';
 import { emailScheduler } from './common/services/email-scheduler.service';
 import { invoiceReminderService } from './modules/invoices/invoice-reminder.service';
+import { invoiceRecurringService } from './modules/invoices/invoice-recurring.service';
 import { automationService } from './modules/automation/automation.service';
 import { leadSourceSyncScheduler } from './modules/lead-sources/lead-source-sync.scheduler';
 import { billingService } from './modules/billing/billing.service';
@@ -54,6 +55,8 @@ export function startBackgroundJobs(): void {
     emailScheduler.start(60 * 1000);
     briefingNotifier.start();
     aiRepWorker.start();
+    // Recurring invoices: hourly timer in this process, no queue.
+    invoiceRecurringService.start();
     // SalesAutomation owns invoice reminder scheduling and atomic delivery.
     // Keep the legacy polling engine opt-in for older deployments only.
     if (process.env.ENABLE_LEGACY_INVOICE_REMINDERS === 'true') {
@@ -67,6 +70,7 @@ export function stopBackgroundJobs(): void {
     briefingNotifier.stop();
     aiRepWorker.stop();
     invoiceReminderService.stop();
+    invoiceRecurringService.stop();
     lifecycleCronService.stop();
     leadSourceSyncScheduler.stop();
     automationService.stop();

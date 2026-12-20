@@ -98,12 +98,12 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
             className="rounded-[2rem] bg-section-dark p-5 text-section-dark-foreground shadow-[0_24px_60px_rgba(15,23,42,0.18)] md:p-7"
           >
             <div className="grid gap-4 md:grid-cols-[0.9fr_1.1fr]">
-              <div className="rounded-[1.6rem] border border-card/10 bg-white/6 p-5">
+              <div className="rounded-[1.6rem] border border-card/10 bg-white/[0.06] p-5">
                 <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10">
                   <Icon className={cn("h-6 w-6", tone.accent)} />
                 </div>
                 <h2 className="mt-5 text-2xl font-semibold tracking-tight text-white">{content.title}</h2>
-                <p className="mt-3 text-sm leading-7 text-section-dark-foreground/72">{content.summary}</p>
+                <p className="mt-3 text-sm leading-7 text-section-dark-foreground/[0.72]">{content.summary}</p>
               </div>
 
               <div className="rounded-[1.6rem] bg-card p-5 text-foreground">
@@ -165,7 +165,7 @@ export function TrustPageTemplate({ content }: { content: TrustPageContent }) {
             <h2 className="mt-4 text-4xl font-bold tracking-tight text-white">
               Questions about trust, platform use, or data handling?
             </h2>
-            <p className="mt-5 text-base leading-8 text-section-dark-foreground/72">
+            <p className="mt-5 text-base leading-8 text-section-dark-foreground/[0.72]">
               If you need clarification around these materials, the fastest path is to contact the ZODO team directly so we can route your question to the right person.
             </p>
           </div>

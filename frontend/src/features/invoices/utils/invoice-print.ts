@@ -39,6 +39,8 @@ export interface PrintableInvoiceDocument {
   items: PrintableInvoiceItem[];
   summaryLines: PrintableInvoiceSummaryLine[];
   total: number;
+  /** Lines printed under the Total row, e.g. Paid and Balance Due. */
+  afterTotalLines?: PrintableInvoiceSummaryLine[];
   notes?: string;
   terms?: string;
 }
@@ -59,9 +61,22 @@ const formatCurrency = (amount: number, currency = "CAD") =>
     maximumFractionDigits: 2,
   }).format(amount || 0);
 
+// Date-only and UTC-midnight values ("2026-12-21", "2026-12-21T00:00:00Z") are calendar dates:
+// read the Y-M-D part as a local date so they don't print a day early west of UTC.
+export const parseCalendarDate = (value?: string | null) => {
+  if (!value) return null;
+  const calendarMatch = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (calendarMatch) {
+    const [, year, month, day] = calendarMatch;
+    return new Date(Number(year), Number(month) - 1, Number(day), 12);
+  }
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
 const formatDate = (value?: string) => {
   if (!value) return "-";
-  const date = new Date(value);
+  const date = parseCalendarDate(value) ?? new Date(value);
   if (Number.isNaN(date.getTime())) return escapeHtml(value);
   return new Intl.DateTimeFormat("en-CA", {
     year: "numeric",
@@ -120,6 +135,16 @@ const renderInvoiceHtml = (invoice: PrintableInvoiceDocument) => {
     <meta charset="utf-8" />
     <title>${escapeHtml(invoice.invoiceNumber || "Invoice")}</title>
     <style>
+      /* The print iframe doesn't load the app stylesheet, so define the theme tokens used below
+         (light Planora values) or every hsl(var(--x)) colour would be invalid. */
+      :root {
+        --foreground: 237 43% 16%;
+        --muted-foreground: 236 17% 46%;
+        --body-text: 235 23% 29%;
+        --primary: 244 82% 66%;
+        --subtle: 240 60% 97%;
+        --success: 159 45% 38%;
+      }
       * { box-sizing: border-box; }
       html, body { margin: 0; padding: 0; background: #ffffff; color: hsl(var(--foreground)); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       body { padding: 24px; }
@@ -252,6 +277,7 @@ const renderInvoiceHtml = (invoice: PrintableInvoiceDocument) => {
               <span class="label">Total</span>
               <span class="amount">${escapeHtml(formatCurrency(invoice.total, currency))}</span>
             </div>
+            ${(invoice.afterTotalLines || []).map((line) => renderSummaryLine(line, currency)).join("")}
           </div>
         </div>
 

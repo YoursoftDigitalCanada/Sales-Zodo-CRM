@@ -102,6 +102,7 @@ import { cn } from "@/lib/utils";
 import { useCanPerformAction, useHasPermission } from "@/hooks/usePermissionAccess";
 import { useInvoiceCreateShortcut } from "@/features/invoices/hooks/useInvoiceCreateShortcut";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 
 // ============================================
 // TYPES
@@ -160,6 +161,7 @@ interface InvoiceActivityItem {
   action: string;
   invoice: string;
   amount: number;
+  currency: string;
   timestamp: string;
   type: "payment" | "sent" | "created";
 }
@@ -248,13 +250,17 @@ const paymentMethodMap: Record<string, "CASH" | "CREDIT_CARD" | "DEBIT_CARD" | "
 // ============================================
 
 const formatCurrency = (amount?: number, currency = "CAD") => {
-  if (amount === undefined || amount === null) return "$0";
-  return new Intl.NumberFormat("en-CA", {
-    style: "currency",
-    currency: currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
+  const value = typeof amount === "number" && Number.isFinite(amount) ? amount : 0;
+  try {
+    return new Intl.NumberFormat("en-CA", {
+      style: "currency",
+      currency: currency || "CAD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${currency || "CAD"} ${value.toFixed(2)}`;
+  }
 };
 
 const parseInvoiceCalendarDate = (value?: string) => {
@@ -272,7 +278,7 @@ const formatDate = (dateString: string) => {
   if (!dateString) return "-";
   const date = parseInvoiceCalendarDate(dateString);
   if (!date) return "-";
-  return date.toLocaleDateString("en-IN", {
+  return date.toLocaleDateString("en-CA", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -445,6 +451,29 @@ const getInvoiceOutstandingAmount = (invoice: Invoice) => {
   return Math.max((invoice.total || 0) - (invoice.amountPaid || 0), 0);
 };
 
+// Mirror the backend rules so actions the API would reject are never offered.
+// DELETE /invoices/:id: only drafts that were never sent, viewed or paid and have no payments.
+const canDeleteInvoiceRecord = (invoice: Invoice) =>
+  invoice.status === "Draft" &&
+  !invoice.sentAt &&
+  !invoice.paidAt &&
+  !(invoice.amountPaid && invoice.amountPaid > 0) &&
+  !(invoice.payments && invoice.payments.length > 0);
+
+// POST /invoices/:id/send: no payments and not Paid/Partial/Cancelled/Refunded.
+const canSendInvoiceRecord = (invoice: Invoice) =>
+  !["Paid", "Partial", "Cancelled", "Refunded"].includes(invoice.status) &&
+  !(invoice.amountPaid && invoice.amountPaid > 0) &&
+  !(invoice.payments && invoice.payments.length > 0);
+
+// POST /invoices/:id/payments: not cancelled and the payment can't exceed the open balance.
+const canRecordInvoicePayment = (invoice: Invoice) =>
+  !["Paid", "Cancelled", "Refunded"].includes(invoice.status) && getInvoiceOutstandingAmount(invoice) > 0;
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const invoiceCurrency = (invoice: Invoice) => (invoice.currency || "CAD").toUpperCase();
+
 const apiErrorMessage = (error: unknown, fallback: string) => {
   const message = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
   return typeof message === "string" && message.trim() ? message : fallback;
@@ -456,7 +485,7 @@ const readText = (value: unknown) => {
   return "";
 };
 
-const mapInvoiceToPrintableDocument = (invoice: any) => {
+const mapInvoiceToPrintableDocument = (invoice: any, brandLogoUrl?: string | null) => {
   const businessAddress =
     invoice?.businessAddress && typeof invoice.businessAddress === "object" ? invoice.businessAddress : {};
   const clientAddress =
@@ -471,7 +500,7 @@ const mapInvoiceToPrintableDocument = (invoice: any) => {
   const discountAmount = Number(invoice?.discountAmount) || 0;
   const total = Number(invoice?.total) || 0;
   const amountPaid = Number(invoice?.amountPaid) || 0;
-  const amountDue = Number(invoice?.amountDue ?? total - amountPaid) || 0;
+  const amountDue = Math.max(Number(invoice?.amountDue ?? total - amountPaid) || 0, 0);
 
   return {
     invoiceNumber: readText(invoice?.invoiceNumber),
@@ -481,6 +510,7 @@ const mapInvoiceToPrintableDocument = (invoice: any) => {
     amountDue,
     amountDueLabel: "Amount Due",
     brandName: readText(invoice?.businessName) || "Your Business",
+    brandLogoUrl: brandLogoUrl || null,
     billedBy: {
       businessName: readText(invoice?.businessName),
       email: readText(invoice?.businessEmail),
@@ -525,6 +555,12 @@ const mapInvoiceToPrintableDocument = (invoice: any) => {
         : []),
     ],
     total,
+    afterTotalLines: amountPaid > 0
+      ? [
+          { label: "Paid", amount: -amountPaid, tone: "positive" as const },
+          { label: "Balance Due", amount: amountDue },
+        ]
+      : [],
     notes: readText(invoice?.notes),
     terms: readText(invoice?.terms),
   };
@@ -557,8 +593,10 @@ const InvoiceRow = ({
   canSend,
   canMarkPaid,
   canCreate,
+  pendingAction,
 }: {
   invoice: Invoice;
+  pendingAction?: string;
   isSelected: boolean;
   onSelect: (checked: boolean) => void;
   onView: () => void;
@@ -581,6 +619,10 @@ const InvoiceRow = ({
   const daysUntilDue = getDaysUntilDue(invoice.dueDate);
   const amountDue = getInvoiceOutstandingAmount(invoice);
   const overdueOpen = overdue && invoice.status !== "Paid";
+  const showSend = canSend && canSendInvoiceRecord(invoice);
+  const showPayment = canMarkPaid && canRecordInvoicePayment(invoice);
+  const showDelete = canDelete && canDeleteInvoiceRecord(invoice);
+  const isBusy = (action: string) => pendingAction === action;
 
   return (
     <motion.tr
@@ -590,6 +632,15 @@ const InvoiceRow = ({
       data-state={isSelected ? "selected" : undefined}
       className="fin-click"
       onClick={onView}
+      tabIndex={0}
+      aria-label={`Open invoice ${invoice.invoiceNumber}`}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onView();
+        }
+      }}
     >
       <td onClick={(e) => e.stopPropagation()}>
         <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${invoice.invoiceNumber}`} />
@@ -634,25 +685,25 @@ const InvoiceRow = ({
       <td className="num">
         <div className="person-text">
           <strong>{formatCurrency(invoice.total, invoice.currency)}</strong>
-          {invoice.amountPaid && invoice.amountPaid > 0 && invoice.amountPaid < invoice.total && (
+          {(invoice.amountPaid ?? 0) > 0 && (invoice.amountPaid ?? 0) < invoice.total && (
             <small className="fin-text-amber">Due: {formatCurrency(amountDue, invoice.currency)}</small>
           )}
         </div>
       </td>
       <td className="td-menu" onClick={(e) => e.stopPropagation()}>
         <div className="fin-row-actions">
-          {canSend && invoice.status === "Draft" && (
+          {showSend && invoice.status === "Draft" && (
             <Button variant="ghost" size="icon" onClick={onSend} title="Send Invoice" aria-label={`Send ${invoice.invoiceNumber}`}>
               <Icon name="send" size={16} />
             </Button>
           )}
-          {canMarkPaid && (invoice.status === "Sent" || invoice.status === "Partial" || invoice.status === "Overdue") && (
+          {showPayment && (invoice.status === "Sent" || invoice.status === "Partial" || invoice.status === "Overdue") && (
             <Button variant="ghost" size="icon" onClick={onRecordPayment} title="Record Payment" aria-label={`Record payment for ${invoice.invoiceNumber}`}>
               <Icon name="dollar" size={16} />
             </Button>
           )}
-          <Button variant="ghost" size="icon" onClick={onDownload} title="Download PDF" aria-label={`Download ${invoice.invoiceNumber} PDF`}>
-            <Icon name="download" size={16} />
+          <Button variant="ghost" size="icon" onClick={onDownload} disabled={isBusy("download")} title="Download PDF" aria-label={`Download ${invoice.invoiceNumber} PDF`}>
+            <Icon name={isBusy("download") ? "refresh" : "download"} size={16} className={isBusy("download") ? "fin-spin" : undefined} />
           </Button>
 
           <DropdownMenu>
@@ -673,42 +724,42 @@ const InvoiceRow = ({
                 </DropdownMenuItem>
               ) : null}
               {canCreate ? (
-                <DropdownMenuItem onClick={onDuplicate} className="rounded-md">
-                  <Copy size={14} className="mr-2" />
-                  Duplicate
+                <DropdownMenuItem onClick={onDuplicate} disabled={isBusy("duplicate")} className="rounded-md">
+                  {isBusy("duplicate") ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Copy size={14} className="mr-2" />}
+                  {isBusy("duplicate") ? "Duplicating..." : "Duplicate"}
                 </DropdownMenuItem>
               ) : null}
               {(canUpdate || canCreate) ? <DropdownMenuSeparator /> : null}
-              {canSend ? (
+              {showSend ? (
                 <DropdownMenuItem onClick={onSend} className="rounded-md">
                   <Send size={14} className="mr-2" />
                   Send Invoice
                 </DropdownMenuItem>
               ) : null}
-              {canMarkPaid ? (
+              {showPayment ? (
                 <DropdownMenuItem onClick={onRecordPayment} className="rounded-md">
                   <CreditCard size={14} className="mr-2" />
                   Record Payment
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onClick={onDownload} className="rounded-md">
-                <FileDown size={14} className="mr-2" />
+              <DropdownMenuItem onClick={onDownload} disabled={isBusy("download")} className="rounded-md">
+                {isBusy("download") ? <Loader2 size={14} className="mr-2 animate-spin" /> : <FileDown size={14} className="mr-2" />}
                 Download PDF
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onSaveDocument} className="rounded-md">
-                <FileText size={14} className="mr-2" />
-                Save PDF to Documents
+              <DropdownMenuItem onClick={onSaveDocument} disabled={isBusy("save-document")} className="rounded-md">
+                {isBusy("save-document") ? <Loader2 size={14} className="mr-2 animate-spin" /> : <FileText size={14} className="mr-2" />}
+                {isBusy("save-document") ? "Saving to Documents..." : "Save PDF to Documents"}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onPrint} className="rounded-md">
-                <Printer size={14} className="mr-2" />
-                Print
+              <DropdownMenuItem onClick={onPrint} disabled={isBusy("print")} className="rounded-md">
+                {isBusy("print") ? <Loader2 size={14} className="mr-2 animate-spin" /> : <Printer size={14} className="mr-2" />}
+                {isBusy("print") ? "Preparing print..." : "Print"}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={onHistory} className="rounded-md">
                 <History size={14} className="mr-2" />
                 View History
               </DropdownMenuItem>
-              {canDelete ? (
+              {showDelete ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -745,8 +796,10 @@ const InvoiceCard = ({
   canUpdate,
   canDelete,
   canSend,
+  pendingAction,
 }: {
   invoice: Invoice;
+  pendingAction?: string;
   isSelected: boolean;
   onSelect: (checked: boolean) => void;
   onView: () => void;
@@ -763,6 +816,8 @@ const InvoiceCard = ({
   const overdueOpen = overdue && invoice.status !== "Paid";
   const tone = overdueOpen ? "red" : statusTone(invoice.status);
   const toneVar = tone === "neutral" ? "var(--muted)" : `var(--${tone})`;
+  const showSend = canSend && canSendInvoiceRecord(invoice);
+  const showDelete = canDelete && canDeleteInvoiceRecord(invoice);
 
   return (
     <Card
@@ -771,6 +826,16 @@ const InvoiceCard = ({
       d={240}
       style={{ "--lc": toneVar } as CSSProperties}
       onClick={onView}
+      role="button"
+      tabIndex={0}
+      aria-label={`Open invoice ${invoice.invoiceNumber}`}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onView();
+        }
+      }}
     >
       <span className="co-band" aria-hidden="true" />
       <div className="co-top rv" style={{ "--i": 0 } as CSSProperties}>
@@ -799,21 +864,21 @@ const InvoiceCard = ({
                   Edit
                 </DropdownMenuItem>
               ) : null}
-              {canSend ? (
+              {showSend ? (
                 <DropdownMenuItem onClick={onSend} className="rounded-md">
                   <Send size={14} className="mr-2" />
                   Send
                 </DropdownMenuItem>
               ) : null}
-              <DropdownMenuItem onClick={onDownload} className="rounded-md">
+              <DropdownMenuItem onClick={onDownload} disabled={pendingAction === "download"} className="rounded-md">
                 <FileDown size={14} className="mr-2" />
                 Download
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={onPrint} className="rounded-md">
+              <DropdownMenuItem onClick={onPrint} disabled={pendingAction === "print"} className="rounded-md">
                 <Printer size={14} className="mr-2" />
-                Print
+                {pendingAction === "print" ? "Preparing print..." : "Print"}
               </DropdownMenuItem>
-              {canDelete ? (
+              {showDelete ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
@@ -854,18 +919,25 @@ const InvoiceCard = ({
         <span className="co-owner">
           <Checkbox checked={isSelected} onCheckedChange={onSelect} aria-label={`Select ${invoice.invoiceNumber}`} />
         </span>
-        {canSend ? (
+        {showSend ? (
           <Button size="sm" onClick={onSend}>
             <Icon name="send" size={14} />Send
           </Button>
         ) : null}
-        <Button size="sm" variant="outline" onClick={onDownload}>
-          <Icon name="download" size={14} />PDF
+        <Button size="sm" variant="outline" onClick={onDownload} disabled={pendingAction === "download"}>
+          <Icon name={pendingAction === "download" ? "refresh" : "download"} size={14} className={pendingAction === "download" ? "fin-spin" : undefined} />PDF
         </Button>
       </div>
     </Card>
   );
 };
+
+const getMobileQuickActionLabel = (invoice: Invoice, canSend: boolean, canMarkPaid: boolean) =>
+  invoice.status === "Draft" && canSend && canSendInvoiceRecord(invoice)
+    ? "Send"
+    : ["Sent", "Partial", "Overdue", "Viewed"].includes(invoice.status) && canMarkPaid && canRecordInvoicePayment(invoice)
+      ? "Record Payment"
+      : "View";
 
 const MobileInvoiceCard = ({
   invoice,
@@ -884,12 +956,7 @@ const MobileInvoiceCard = ({
 }) => {
   const overdue = isOverdue(invoice.dueDate, invoice.status);
   const amountDue = getInvoiceOutstandingAmount(invoice);
-  const quickActionLabel =
-    invoice.status === "Draft" && canSend
-      ? "Send"
-      : ["Sent", "Partial", "Overdue"].includes(invoice.status) && canMarkPaid
-        ? "Record Payment"
-        : "View";
+  const quickActionLabel = getMobileQuickActionLabel(invoice, canSend, canMarkPaid);
 
   return (
     <Card
@@ -974,7 +1041,7 @@ const RecordPaymentDialog = ({
   const [selectedInvoiceId, setSelectedInvoiceId] = useState("");
 
   const availableInvoices = useMemo(
-    () => invoices.filter((entry) => entry.status !== "Paid" && entry.status !== "Cancelled"),
+    () => invoices.filter(canRecordInvoicePayment),
     [invoices],
   );
 
@@ -998,14 +1065,29 @@ const RecordPaymentDialog = ({
     }
   }, [availableInvoices, invoice]);
 
+  // Prefill the full balance only when the dialog opens or a different invoice is picked. The
+  // invoice object is rebuilt on every list refresh, so keying on it would overwrite what the
+  // user is typing.
+  const amountDueRef = useRef(amountDue);
+  amountDueRef.current = amountDue;
+  const prefillKey = isOpen && selectedInvoice ? selectedInvoice.id : "";
   useEffect(() => {
-    if (selectedInvoice) {
-      setAmount(String(amountDue));
+    if (prefillKey) {
+      setAmount(String(amountDueRef.current));
     }
-  }, [selectedInvoice, amountDue]);
+  }, [prefillKey]);
+
+  // Start every opening with a clean method and notes so nothing carries over to another invoice.
+  useEffect(() => {
+    if (isOpen) {
+      setMethod("bank_transfer");
+      setNotes("");
+    }
+  }, [isOpen]);
 
   const parsedAmount = parseFloat(amount);
-  const exceedsBalance = Number.isFinite(parsedAmount) && amountDue > 0 && parsedAmount > amountDue + 0.005;
+  // With nothing outstanding any amount is an over-payment, which the backend rejects.
+  const exceedsBalance = Number.isFinite(parsedAmount) && parsedAmount > amountDue + 0.005;
 
   const handleSubmit = async () => {
     if (!selectedInvoice || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || exceedsBalance) return;
@@ -1035,7 +1117,7 @@ const RecordPaymentDialog = ({
   ];
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open && !isSubmitting) onClose(); }}>
       <DialogContent className="sm:max-w-[450px] p-0 rounded-md overflow-hidden">
         <div className="p-6 border-b border-border from-success/10 to-transparent">
           <DialogHeader>
@@ -1053,11 +1135,11 @@ const RecordPaymentDialog = ({
         <div className="p-6 space-y-5">
           {!invoice && (
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">
+              <label htmlFor="invoice-payment-invoice" className="text-sm font-medium text-muted-foreground">
                 Select Invoice <span className="text-destructive">*</span>
               </label>
               <Select value={selectedInvoiceId} onValueChange={setSelectedInvoiceId}>
-                <SelectTrigger className="h-12 rounded-md border-border">
+                <SelectTrigger id="invoice-payment-invoice" className="h-12 rounded-md border-border">
                   <SelectValue placeholder="Choose an invoice" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1089,7 +1171,7 @@ const RecordPaymentDialog = ({
               </span>
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-border">
-              <span className="text-sm font-medium text-border">Amount Due</span>
+              <span className="text-sm font-medium text-foreground">Amount Due</span>
               <span className="font-bold text-primary">
                 {formatCurrency(amountDue, selectedInvoice?.currency)}
               </span>
@@ -1098,12 +1180,14 @@ const RecordPaymentDialog = ({
 
           {/* Amount */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">
+            <label htmlFor="invoice-payment-amount" className="text-sm font-medium text-muted-foreground">
               Payment Amount <span className="text-destructive">*</span>
             </label>
             <div className="relative">
               <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                id="invoice-payment-amount"
+                aria-invalid={exceedsBalance || undefined}
                 type="number"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -1127,8 +1211,8 @@ const RecordPaymentDialog = ({
 
           {/* Payment Method */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">Payment Method</label>
-            <div className="grid grid-cols-2 gap-2">
+            <span id="invoice-payment-method-label" className="text-sm font-medium text-muted-foreground">Payment Method</span>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby="invoice-payment-method-label">
               {paymentMethods.map((pm) => (
                 <motion.button
                   key={pm.value}
@@ -1136,6 +1220,7 @@ const RecordPaymentDialog = ({
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => setMethod(pm.value)}
+                  aria-pressed={method === pm.value}
                   className={cn(
                     "flex items-center gap-2 p-3 rounded-md border transition-all text-left",
                     method === pm.value
@@ -1157,8 +1242,9 @@ const RecordPaymentDialog = ({
 
           {/* Notes */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">Notes (optional)</label>
+            <label htmlFor="invoice-payment-notes" className="text-sm font-medium text-muted-foreground">Notes (optional)</label>
             <Input
+              id="invoice-payment-notes"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Transaction ID, reference number, etc."
@@ -1168,7 +1254,7 @@ const RecordPaymentDialog = ({
         </div>
 
         <DialogFooter className="p-6 pt-0 gap-3">
-          <Button variant="outline" onClick={onClose} className="rounded-md">
+          <Button variant="outline" onClick={onClose} disabled={isSubmitting} className="rounded-md">
             Cancel
           </Button>
           <Button
@@ -1214,8 +1300,11 @@ const SendInvoiceDialog = ({
     setMessage("");
   }, [invoice]);
 
+  const trimmedEmail = email.trim();
+  const emailInvalid = Boolean(trimmedEmail) && !EMAIL_PATTERN.test(trimmedEmail);
+
   const handleSend = async () => {
-    if (!invoice || !email.trim()) return;
+    if (!invoice || !trimmedEmail || emailInvalid) return;
     setIsSending(true);
     let sent = false;
     try {
@@ -1258,25 +1347,34 @@ const SendInvoiceDialog = ({
 
           {/* Email */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">
+            <label htmlFor="invoice-send-email" className="text-sm font-medium text-muted-foreground">
               Recipient Email <span className="text-destructive">*</span>
             </label>
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
+                id="invoice-send-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="client@example.com"
+                aria-invalid={emailInvalid || undefined}
+                aria-describedby={emailInvalid ? "invoice-send-email-error" : undefined}
                 className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
+            {emailInvalid ? (
+              <p id="invoice-send-email-error" className="text-xs text-destructive">
+                Enter a valid email address, like client@example.com.
+              </p>
+            ) : null}
           </div>
 
           {/* Custom Message */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-muted-foreground">Personal Message (optional)</label>
+            <label htmlFor="invoice-send-message" className="text-sm font-medium text-muted-foreground">Personal Message (optional)</label>
             <textarea
+              id="invoice-send-message"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Add a personal note to include in the email..."
@@ -1300,7 +1398,7 @@ const SendInvoiceDialog = ({
           </Button>
           <Button
             onClick={handleSend}
-            disabled={isSending || !email.trim()}
+            disabled={isSending || !trimmedEmail || emailInvalid}
             className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md "
           >
             {isSending ? (
@@ -1320,7 +1418,29 @@ const SendInvoiceDialog = ({
 // EMPTY STATE COMPONENT
 // ============================================
 
-const EmptyState = ({ onAdd, canCreate }: { onAdd: () => void; canCreate: boolean }) => (
+const EmptyState = ({
+  onAdd,
+  canCreate,
+  hasFilters = false,
+  onClearFilters,
+}: {
+  onAdd: () => void;
+  canCreate: boolean;
+  hasFilters?: boolean;
+  onClearFilters?: () => void;
+}) => hasFilters ? (
+  <FinEmpty
+    icon="search"
+    title="No invoices match your filters"
+    body="Try a different search, status or period, or clear the filters to see every invoice."
+    action={onClearFilters ? (
+      <Button variant="outline" onClick={onClearFilters}>
+        <Icon name="close" size={14} stroke={2.4} />
+        Clear filters
+      </Button>
+    ) : null}
+  />
+) : (
   <FinEmpty
     icon="receipt"
     title="No invoices found"
@@ -1348,6 +1468,10 @@ function InvoiceImportDialog({
   const [pdfFiles, setPdfFiles] = useState<File[]>([]);
   const [isImporting, setIsImporting] = useState(false);
   const [importIssues, setImportIssues] = useState<Array<{ row?: number; rows?: number[]; reason: string }>>([]);
+  // Bumped to remount the file inputs so they never show a file the dialog no longer holds.
+  const [csvInputKey, setCsvInputKey] = useState(0);
+  const [pdfInputKey, setPdfInputKey] = useState(0);
+  const MAX_PDF_FILES = 10;
 
   const handleImport = async () => {
     if (!csvFile && pdfFiles.length === 0) {
@@ -1360,37 +1484,61 @@ function InvoiceImportDialog({
     }
 
     setIsImporting(true);
+    const summaries: string[] = [];
+    let hasSkippedRows = false;
+    let importedSomething = false;
+    let failure: { step: string; message: string } | null = null;
     try {
-      const summaries: string[] = [];
+      // CSV and PDF imports are separate requests: each one that succeeds is cleared straight away
+      // so a retry after a later failure never creates the same invoices twice.
       if (csvFile) {
-        const result: any = await importInvoicesCsv(csvFile);
-        summaries.push(`${result.importedCount || 0} invoices created`);
-        if (result.aiImportedCount) summaries.push(`${result.aiImportedCount} created with AI mapping`);
-        if (result.skippedCount) summaries.push(`${result.skippedCount} CSV rows skipped`);
-        setImportIssues(Array.isArray(result.skipped) ? result.skipped : []);
+        try {
+          const result: any = await importInvoicesCsv(csvFile);
+          importedSomething = true;
+          summaries.push(`${result.importedCount || 0} invoices created`);
+          if (result.aiImportedCount) summaries.push(`${result.aiImportedCount} created with AI mapping`);
+          if (result.skippedCount) {
+            hasSkippedRows = true;
+            summaries.push(`${result.skippedCount} CSV rows skipped`);
+          }
+          setImportIssues(Array.isArray(result.skipped) ? result.skipped : []);
+          setCsvFile(null);
+          setCsvInputKey((key) => key + 1);
+        } catch (error: any) {
+          failure = { step: "CSV", message: error?.response?.data?.message || "Could not import the CSV file." };
+        }
       }
-      if (pdfFiles.length) {
-        const result: any = await importInvoicePdfs(pdfFiles);
-        summaries.push(`${result.convertedCount || result.importedCount || 0} PDFs converted with AI/CRM extraction`);
-        if (result.reviewNeededCount) summaries.push(`${result.reviewNeededCount} drafts need review`);
-        if (result.skippedCount) summaries.push(`${result.skippedCount} PDFs skipped`);
+      if (pdfFiles.length && !failure) {
+        try {
+          const result: any = await importInvoicePdfs(pdfFiles);
+          importedSomething = true;
+          summaries.push(`${result.convertedCount || result.importedCount || 0} PDFs converted with AI/CRM extraction`);
+          if (result.reviewNeededCount) summaries.push(`${result.reviewNeededCount} drafts need review`);
+          if (result.skippedCount) summaries.push(`${result.skippedCount} PDFs skipped`);
+          setPdfFiles([]);
+          setPdfInputKey((key) => key + 1);
+        } catch (error: any) {
+          failure = { step: "PDF", message: error?.response?.data?.message || "Could not import the PDF files." };
+        }
       }
-      toast({
-        title: "Import complete",
-        description: summaries.join(" · "),
-      });
-      setCsvFile(null);
-      setPdfFiles([]);
-      if (!summaries.some((summary) => summary.includes("CSV rows skipped"))) {
-        onOpenChange(false);
+      if (failure) {
+        toast({
+          title: importedSomething ? `Partly imported: ${failure.step} import failed` : "Import failed",
+          description: importedSomething
+            ? `${summaries.join(" · ")}. ${failure.message} Only the files still selected will be imported on retry.`
+            : failure.message,
+          variant: "destructive",
+        });
+      } else {
+        toast({
+          title: "Import complete",
+          description: summaries.join(" · "),
+        });
+        if (!hasSkippedRows) {
+          onOpenChange(false);
+        }
       }
-      onImported();
-    } catch (error: any) {
-      toast({
-        title: "Import failed",
-        description: error?.response?.data?.message || "Could not import invoice files.",
-        variant: "destructive",
-      });
+      if (importedSomething) onImported();
     } finally {
       setIsImporting(false);
     }
@@ -1413,11 +1561,14 @@ function InvoiceImportDialog({
               Accepted columns include invoiceNumber, company, clientEmail, clientPhone, issueDate, dueDate, currency, description, quantity, unitPrice, lineTotal, total, taxRate, discount, status, amountPaid, notes, and terms. Use the same invoiceNumber on multiple rows to import multiple line items.
             </p>
             <Input
+              key={`csv-${csvInputKey}`}
               type="file"
               accept=".csv,text/csv"
               className="mt-3"
+              aria-label="Invoice CSV file"
               onChange={(event) => setCsvFile(event.target.files?.[0] || null)}
             />
+            {csvFile ? <p className="mt-2 text-xs text-muted-foreground">Selected: {csvFile.name}</p> : null}
           </div>
 
           <div className="rounded-card border border-border bg-card p-4">
@@ -1426,12 +1577,32 @@ function InvoiceImportDialog({
               Upload up to 10 PDFs. We extract details from text and page images where possible, create or match invoice drafts, save the original PDF, and generate a clean CRM-format invoice PDF.
             </p>
             <Input
+              key={`pdf-${pdfInputKey}`}
               type="file"
               accept="application/pdf,.pdf"
               multiple
               className="mt-3"
-              onChange={(event) => setPdfFiles(Array.from(event.target.files || []))}
+              aria-label="Invoice PDF files"
+              onChange={(event) => {
+                const files = Array.from(event.target.files || []);
+                if (files.length > MAX_PDF_FILES) {
+                  toast({
+                    title: "Too many PDFs",
+                    description: `Choose up to ${MAX_PDF_FILES} PDFs at a time. You selected ${files.length}.`,
+                    variant: "destructive",
+                  });
+                  setPdfFiles([]);
+                  setPdfInputKey((key) => key + 1);
+                  return;
+                }
+                setPdfFiles(files);
+              }}
             />
+            {pdfFiles.length ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Selected: {pdfFiles.length} PDF{pdfFiles.length === 1 ? "" : "s"}
+              </p>
+            ) : null}
           </div>
 
           {importIssues.length ? (
@@ -1491,8 +1662,13 @@ const InvoicePage = () => {
   }, [toast]);
 
   // State
+  const { branding: workspaceBranding } = useWorkspaceBranding();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Per-invoice action in flight (`${invoiceId}:${action}`) so double clicks can't duplicate work.
+  const [pendingActions, setPendingActions] = useState<Record<string, string>>({});
+  const pendingActionsRef = useRef<Set<string>>(new Set());
   const [searchTerm, setSearchTerm] = useState("");
   const [viewMode, setViewMode] = useState<"table" | "grid">("table");
   const [selectedInvoices, setSelectedInvoices] = useState<string[]>([]);
@@ -1501,7 +1677,7 @@ const InvoicePage = () => {
   const [filterStatus, setFilterStatus] = useState("all");
   const [filterDate, setFilterDate] = useState("all");
   const [sortBy, setSortBy] = useState<InvoiceSort>("date-desc");
-  const [mobileStatusTab, setMobileStatusTab] = useState<(typeof mobileStatusTabs)[number]["value"]>("all");
+  const [mobileStatusTab, setMobileStatusTab] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
@@ -1528,6 +1704,7 @@ const InvoicePage = () => {
 
   const loadInvoices = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const allInvoices: any[] = [];
       let page = 1;
@@ -1540,6 +1717,7 @@ const InvoicePage = () => {
       setInvoices(allInvoices.map(normalizeInvoice));
     } catch (err) {
       console.error("Failed to load invoices:", err);
+      setLoadError(apiErrorMessage(err, "We couldn't load your invoices. Check your connection and try again."));
       toast({
         title: "Error",
         description: "Failed to load invoices",
@@ -1572,7 +1750,30 @@ const InvoicePage = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [filterDate, filterStatus, mobileStatusTab, searchTerm, sortBy]);
+    // Bulk actions must only touch invoices the user can see.
+    setSelectedInvoices([]);
+  }, [filterDate, filterStatus, mobileStatusTab, searchTerm, sortBy, pageSize]);
+
+  useEffect(() => {
+    setSelectedInvoices([]);
+  }, [currentPage]);
+
+  const runInvoiceAction = useCallback(async (invoiceId: string, action: string, task: () => Promise<void>) => {
+    const key = `${invoiceId}:${action}`;
+    if (pendingActionsRef.current.has(key)) return;
+    pendingActionsRef.current.add(key);
+    setPendingActions((prev) => ({ ...prev, [invoiceId]: action }));
+    try {
+      await task();
+    } finally {
+      pendingActionsRef.current.delete(key);
+      setPendingActions((prev) => {
+        const next = { ...prev };
+        if (next[invoiceId] === action) delete next[invoiceId];
+        return next;
+      });
+    }
+  }, []);
 
   const handleDeleteInvoice = async () => {
     if (!canDeleteInvoices) {
@@ -1656,7 +1857,7 @@ const InvoicePage = () => {
     }
   };
 
-  const handleDownloadPDF = async (invoice: Invoice) => {
+  const handleDownloadPDF = (invoice: Invoice) => runInvoiceAction(invoice.id, "download", async () => {
     try {
       await downloadInvoicePdf(invoice.id, `${invoice.invoiceNumber}.pdf`);
       toast({
@@ -1670,9 +1871,9 @@ const InvoicePage = () => {
         variant: "destructive",
       });
     }
-  };
+  });
 
-  const handleSavePdfToDocuments = async (invoice: Invoice) => {
+  const handleSavePdfToDocuments = (invoice: Invoice) => runInvoiceAction(invoice.id, "save-document", async () => {
     try {
       await saveInvoicePdfToDocuments(invoice.id);
       toast({
@@ -1686,12 +1887,12 @@ const InvoicePage = () => {
         variant: "destructive",
       });
     }
-  };
+  });
 
-  const handlePrintInvoice = async (invoice: Invoice) => {
+  const handlePrintInvoice = (invoice: Invoice) => runInvoiceAction(invoice.id, "print", async () => {
     try {
       const detailedInvoice = await getInvoiceById(invoice.id);
-      await printInvoiceDocument(mapInvoiceToPrintableDocument(detailedInvoice));
+      await printInvoiceDocument(mapInvoiceToPrintableDocument(detailedInvoice, workspaceBranding?.logoUrl));
     } catch (error) {
       toast({
         title: "Error",
@@ -1699,9 +1900,9 @@ const InvoicePage = () => {
         variant: "destructive",
       });
     }
-  };
+  });
 
-  const handleDuplicate = async (invoice: Invoice) => {
+  const handleDuplicate = (invoice: Invoice) => runInvoiceAction(invoice.id, "duplicate", async () => {
     if (!canCreateInvoices) {
       showPermissionDenied("You no longer have permission to create invoices.");
       return;
@@ -1738,7 +1939,7 @@ const InvoicePage = () => {
         variant: "destructive",
       });
     }
-  };
+  });
 
   // ============================================
   // FILTERING & SORTING
@@ -1800,14 +2001,44 @@ const InvoicePage = () => {
 
   // Pagination
   const totalPages = Math.ceil(filteredInvoices.length / pageSize);
+  useEffect(() => {
+    // After deletes the current page can be past the end; move back to the last real page.
+    const lastPage = Math.max(1, totalPages);
+    if (currentPage > lastPage) setCurrentPage(lastPage);
+  }, [currentPage, totalPages]);
   const paginatedInvoices = filteredInvoices.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
 
+  // Totals can only be added up within one currency: use the tenant's most common invoice currency
+  // and leave other-currency invoices out of the sums (they're counted in the tile note).
+  const summaryCurrency = useMemo(() => {
+    const counts = new Map<string, number>();
+    invoices.forEach((invoice) => {
+      const code = invoiceCurrency(invoice);
+      counts.set(code, (counts.get(code) || 0) + 1);
+    });
+    let best = "CAD";
+    let bestCount = 0;
+    counts.forEach((count, code) => {
+      if (count > bestCount) {
+        best = code;
+        bestCount = count;
+      }
+    });
+    return best;
+  }, [invoices]);
+  const formatSummary = useCallback((amount: number) => formatCurrency(amount, summaryCurrency), [summaryCurrency]);
+
   // Stats
   const stats = useMemo(() => {
-    const activeInvoices = filteredInvoices.filter((invoice) => invoice.status !== "Cancelled");
+    const otherCurrencyCount = filteredInvoices.filter(
+      (invoice) => invoice.status !== "Cancelled" && invoiceCurrency(invoice) !== summaryCurrency,
+    ).length;
+    const activeInvoices = filteredInvoices.filter(
+      (invoice) => invoice.status !== "Cancelled" && invoiceCurrency(invoice) === summaryCurrency,
+    );
     const total = activeInvoices.reduce((acc, invoice) => acc + Math.max(invoice.total || 0, 0), 0);
     const paid = activeInvoices.reduce((acc, invoice) => {
       const recordedPaid = Math.max(invoice.amountPaid || 0, 0);
@@ -1820,8 +2051,8 @@ const InvoicePage = () => {
       .reduce((acc, inv) => acc + getInvoiceOutstandingAmount(inv), 0);
     const overdueCount = activeInvoices.filter((inv) => isOverdue(inv.dueDate, inv.status)).length;
 
-    return { total, paid, pending, overdue, overdueCount, count: activeInvoices.length };
-  }, [filteredInvoices]);
+    return { total, paid, pending, overdue, overdueCount, count: activeInvoices.length, otherCurrencyCount };
+  }, [filteredInvoices, summaryCurrency]);
 
   const invoiceAnalytics = useMemo(() => {
     const isCurrentMonth = revenueMonth === new Date().getMonth() && revenueYear === new Date().getFullYear();
@@ -1837,7 +2068,11 @@ const InvoicePage = () => {
     const weeklyCollected = Array.from({ length: 7 }, (_, index) => {
       const day = new Date(weekStart);
       day.setDate(weekStart.getDate() + index);
-      return { label: day.toLocaleDateString("en-CA", { weekday: "narrow" }), total: 0 };
+      return {
+        label: day.toLocaleDateString("en-CA", { weekday: "narrow" }),
+        dayName: day.toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric" }),
+        total: 0,
+      };
     });
 
     const taxTotals = { GST: 0, PST: 0, QST: 0, HST: 0, Other: 0 };
@@ -1846,6 +2081,7 @@ const InvoicePage = () => {
     let previousMonthCollected = 0;
 
     invoices.forEach((invoice) => {
+      if (invoiceCurrency(invoice) !== summaryCurrency) return;
       const invoiceTax = Math.max(Number(invoice.tax || 0), 0);
       if (invoiceTax > 0) {
         const rows = Array.isArray(invoice.taxRates) ? invoice.taxRates.filter((row) => Number(row?.rate) > 0) : [];
@@ -1951,7 +2187,7 @@ const InvoicePage = () => {
       taxTotals,
       paymentMethods,
     };
-  }, [invoices, revenueMonth, revenueYear]);
+  }, [invoices, revenueMonth, revenueYear, summaryCurrency]);
 
   const recentInvoiceActivities = useMemo<InvoiceActivityItem[]>(() => {
     const activities: InvoiceActivityItem[] = [];
@@ -1965,6 +2201,7 @@ const InvoicePage = () => {
           action: Number(payment.refundAmount || 0) > 0 ? "Payment updated" : "Payment received",
           invoice: invoice.invoiceNumber,
           amount: Math.max(Number(payment.amount || 0) - Number(payment.refundAmount || 0), 0),
+          currency: invoiceCurrency(invoice),
           timestamp: payment.paymentDate,
           type: "payment",
         });
@@ -1976,6 +2213,7 @@ const InvoicePage = () => {
           action: "Invoice sent",
           invoice: invoice.invoiceNumber,
           amount: invoice.total,
+          currency: invoiceCurrency(invoice),
           timestamp: invoice.sentAt,
           type: "sent",
         });
@@ -1987,6 +2225,7 @@ const InvoicePage = () => {
           action: "Invoice created",
           invoice: invoice.invoiceNumber,
           amount: invoice.total,
+          currency: invoiceCurrency(invoice),
           timestamp: invoice.createdAt,
           type: "created",
         });
@@ -2003,11 +2242,52 @@ const InvoicePage = () => {
   // HANDLERS
   // ============================================
 
+  const selectedInvoiceRecords = useMemo(
+    () => invoices.filter((invoice) => selectedInvoices.includes(invoice.id)),
+    [invoices, selectedInvoices],
+  );
+
+  // Bulk send only targets invoices the backend accepts (no payments, not Paid/Partial/Cancelled/
+  // Refunded) whose client has a valid email; the rest are skipped and reported to the user.
+  const bulkSendPlan = useMemo(() => {
+    const sendable: Invoice[] = [];
+    let closed = 0;
+    let noEmail = 0;
+    selectedInvoiceRecords.forEach((invoice) => {
+      if (!canSendInvoiceRecord(invoice)) {
+        closed += 1;
+      } else if (!EMAIL_PATTERN.test((invoice.clientEmail || "").trim())) {
+        noEmail += 1;
+      } else {
+        sendable.push(invoice);
+      }
+    });
+    const parts: string[] = [];
+    if (closed) parts.push(`${closed} paid, part-paid or cancelled`);
+    if (noEmail) parts.push(`${noEmail} with no client email`);
+    const skipped = closed + noEmail;
+    return {
+      sendable,
+      skippedSummary: skipped
+        ? `${skipped} selected invoice${skipped === 1 ? " will be" : "s will be"} skipped (${parts.join(", ")}).`
+        : "",
+    };
+  }, [selectedInvoiceRecords]);
+
+  const bulkDeletable = useMemo(
+    () => selectedInvoiceRecords.filter(canDeleteInvoiceRecord),
+    [selectedInvoiceRecords],
+  );
+
+  const allOnPageSelected =
+    paginatedInvoices.length > 0 && paginatedInvoices.every((inv) => selectedInvoices.includes(inv.id));
+
   const handleSelectAll = (checked: boolean) => {
+    const pageIds = paginatedInvoices.map((inv) => inv.id);
     if (checked) {
-      setSelectedInvoices(paginatedInvoices.map((inv) => inv.id));
+      setSelectedInvoices((prev) => Array.from(new Set([...prev, ...pageIds])));
     } else {
-      setSelectedInvoices([]);
+      setSelectedInvoices((prev) => prev.filter((id) => !pageIds.includes(id)));
     }
   };
 
@@ -2026,19 +2306,31 @@ const InvoicePage = () => {
     }
 
     if (selectedInvoices.length === 0) return;
-    const ids = [...selectedInvoices];
-    if (!await confirmDialog(`Delete ${ids.length} selected invoice${ids.length === 1 ? "" : "s"}? This cannot be undone.`)) return;
+    const ids = bulkDeletable.map((invoice) => invoice.id);
+    const skipped = selectedInvoices.length - ids.length;
+    const skippedNote = skipped
+      ? ` ${skipped} selected invoice${skipped === 1 ? " is" : "s are"} not a draft without payments and will be skipped.`
+      : "";
+    if (ids.length === 0) {
+      toast({
+        title: "Nothing to delete",
+        description: "Only draft invoices that were never sent or paid can be deleted.",
+        variant: "destructive",
+      });
+      return;
+    }
+    if (!await confirmDialog(`Delete ${ids.length} invoice${ids.length === 1 ? "" : "s"}? This cannot be undone.${skippedNote}`)) return;
     const results = await Promise.allSettled(ids.map((id) => deleteInvoice(id)));
     const deletedIds = ids.filter((_, index) => results[index].status === "fulfilled");
     const failed = ids.length - deletedIds.length;
     if (deletedIds.length) {
       setInvoices((prev) => prev.filter((inv) => !deletedIds.includes(inv.id)));
     }
-    setSelectedInvoices(ids.filter((id) => !deletedIds.includes(id)));
+    setSelectedInvoices((prev) => prev.filter((id) => !deletedIds.includes(id)));
     if (failed === 0) {
       toast({
         title: "Deleted",
-        description: `${deletedIds.length} invoice${deletedIds.length === 1 ? " has" : "s have"} been deleted.`,
+        description: `${deletedIds.length} invoice${deletedIds.length === 1 ? " has" : "s have"} been deleted.${skippedNote}`,
       });
     } else {
       const firstError = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
@@ -2057,16 +2349,24 @@ const InvoicePage = () => {
     }
 
     if (selectedInvoices.length === 0 || bulkSendInFlightRef.current) return;
+    const plan = bulkSendPlan;
+    if (plan.sendable.length === 0) {
+      setBulkSendDialogOpen(false);
+      toast({
+        title: "Nothing to send",
+        description: plan.skippedSummary || "None of the selected invoices can be sent.",
+        variant: "destructive",
+      });
+      return;
+    }
     bulkSendInFlightRef.current = true;
     setIsBulkSending(true);
-    const ids = [...selectedInvoices];
+    const targets = plan.sendable;
+    const ids = targets.map((invoice) => invoice.id);
     let results: PromiseSettledResult<unknown>[];
     try {
       results = await Promise.allSettled(
-        ids.map((id) => {
-          const invoice = invoices.find((entry) => entry.id === id);
-          return sendInvoice(id, invoice?.clientEmail || undefined);
-        }),
+        targets.map((invoice) => sendInvoice(invoice.id, invoice.clientEmail?.trim() || undefined)),
       );
     } finally {
       bulkSendInFlightRef.current = false;
@@ -2076,17 +2376,18 @@ const InvoicePage = () => {
     const sentIds = ids.filter((_, index) => results[index].status === "fulfilled");
     const failed = ids.length - sentIds.length;
     await loadInvoices();
-    setSelectedInvoices(ids.filter((id) => !sentIds.includes(id)));
+    setSelectedInvoices((prev) => prev.filter((id) => !sentIds.includes(id)));
+    const skippedNote = plan.skippedSummary ? ` ${plan.skippedSummary}` : "";
     if (failed === 0) {
       toast({
         title: "Invoices Sent",
-        description: `${sentIds.length} invoice${sentIds.length === 1 ? " was" : "s were"} emailed to the client.`,
+        description: `${sentIds.length} invoice${sentIds.length === 1 ? " was" : "s were"} emailed to the client.${skippedNote}`,
       });
     } else {
       const firstError = results.find((result): result is PromiseRejectedResult => result.status === "rejected")?.reason;
       toast({
         title: sentIds.length ? "Some invoices were not sent" : "Failed to send selected invoices",
-        description: `${sentIds.length} sent, ${failed} failed. ${apiErrorMessage(firstError, "")}`.trim(),
+        description: `${sentIds.length} sent, ${failed} failed. ${apiErrorMessage(firstError, "")}${skippedNote}`.trim(),
         variant: "destructive",
       });
     }
@@ -2155,11 +2456,12 @@ const InvoicePage = () => {
   };
 
   const handleMobileQuickAction = (invoice: Invoice) => {
-    if (invoice.status === "Draft" && canSendInvoices) {
+    const label = getMobileQuickActionLabel(invoice, canSendInvoices, canMarkInvoicesPaid);
+    if (label === "Send") {
       openSendDialog(invoice);
       return;
     }
-    if (["Sent", "Partial", "Overdue"].includes(invoice.status) && canMarkInvoicesPaid) {
+    if (label === "Record Payment") {
       openPaymentDialog(invoice);
       return;
     }
@@ -2171,6 +2473,35 @@ const InvoicePage = () => {
   // ============================================
 
   const hasInvoiceFilters = filterStatus !== "all" || filterDate !== "all" || sortBy !== "date-desc" || Boolean(searchTerm);
+  const activeStatusFilterValue = isMobile ? mobileStatusTab : filterStatus;
+  const hasNarrowingFilters = activeStatusFilterValue !== "all" || filterDate !== "all" || Boolean(searchTerm.trim());
+  const clearAllFilters = () => {
+    setSearchTerm("");
+    setFilterStatus("all");
+    setMobileStatusTab("all");
+    setFilterDate("all");
+    setSortBy("date-desc");
+  };
+  const listEmptyState = loadError ? (
+    <FinEmpty
+      icon="info"
+      title="Could not load invoices"
+      body={loadError}
+      action={
+        <Button variant="outline" onClick={() => void loadInvoices()}>
+          <Icon name="refresh" size={15} />
+          Retry
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      onAdd={() => navigate("/invoice/create")}
+      canCreate={canCreateInvoices}
+      hasFilters={hasNarrowingFilters && invoices.length > 0}
+      onClearFilters={clearAllFilters}
+    />
+  );
   const paymentMethodTones = ["var(--accent)", "var(--amber)", "var(--teal)", "var(--green)", "var(--muted)", "var(--blue)"];
   const showingFrom = filteredInvoices.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
   const showingTo = Math.min(currentPage * pageSize, filteredInvoices.length);
@@ -2292,20 +2623,40 @@ const InvoicePage = () => {
           {/* KPI strip (template Contacts `.ct-kpis`) */}
           <FinKpis
             tiles={[
-              { id: "total", label: "Total Invoiced", value: stats.total, format: (n) => formatCurrency(n), icon: "receipt", tone: "var(--accent)", note: `${stats.count} invoices` },
+              {
+                id: "total",
+                label: `Total Invoiced (${summaryCurrency})`,
+                value: stats.total,
+                format: formatSummary,
+                icon: "receipt",
+                tone: "var(--accent)",
+                note: stats.otherCurrencyCount
+                  ? `${stats.count} invoices · ${stats.otherCurrencyCount} in other currencies not included`
+                  : `${stats.count} invoices`,
+              },
               {
                 id: "paid",
                 label: "Paid",
                 value: stats.paid,
-                format: (n) => formatCurrency(n),
+                format: formatSummary,
                 icon: "checkCircle",
                 tone: "var(--green)",
                 note: invoiceAnalytics.monthTrend !== 0
                   ? `${invoiceAnalytics.monthTrend >= 0 ? "▲" : "▼"} ${Math.round(Math.abs(invoiceAnalytics.monthTrend))}% vs last month`
                   : "Received payments",
               },
-              { id: "pending", label: "Pending", value: stats.pending, format: (n) => formatCurrency(n), icon: "clock", tone: "var(--amber)", note: "Awaiting payment" },
-              { id: "overdue", label: "Overdue", value: stats.overdue, format: (n) => formatCurrency(n), icon: "info", tone: "var(--red)", note: `${stats.overdueCount} invoices overdue`, onClick: () => setFilterStatus("overdue") },
+              { id: "pending", label: "Pending", value: stats.pending, format: formatSummary, icon: "clock", tone: "var(--amber)", note: "Awaiting payment" },
+              {
+                id: "overdue",
+                label: "Overdue",
+                value: stats.overdue,
+                format: formatSummary,
+                icon: "info",
+                tone: "var(--red)",
+                note: `${stats.overdueCount} invoices overdue`,
+                // Mobile filters by the status tabs, desktop by the status select.
+                onClick: () => (isMobile ? setMobileStatusTab("overdue") : setFilterStatus("overdue")),
+              },
               {
                 id: "collection",
                 label: "Collection Rate",
@@ -2328,7 +2679,7 @@ const InvoicePage = () => {
                   </Button>
                 </FinToolbar>
                 <div className="fin-filters">
-                  <Tabs value={mobileStatusTab} onValueChange={(value) => setMobileStatusTab(value as (typeof mobileStatusTabs)[number]["value"])}>
+                  <Tabs value={mobileStatusTab} onValueChange={setMobileStatusTab}>
                     <TabsList className="fin-tabs">
                       {mobileStatusTabs.map((tab) => (
                         <TabsTrigger key={tab.value} value={tab.value}>
@@ -2338,7 +2689,7 @@ const InvoicePage = () => {
                     </TabsList>
                   </Tabs>
                   <p className="muted fin-hint">
-                    Swipe right to view, swipe left to delete, and long press any invoice to start multi-select.
+                    Swipe right to view, swipe left to delete a draft (or run its quick action), and long press any invoice to start multi-select.
                   </p>
                 </div>
 
@@ -2363,7 +2714,7 @@ const InvoicePage = () => {
                 {isLoading ? (
                   <FinLoading label="Loading invoices..." />
                 ) : filteredInvoices.length === 0 ? (
-                  <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
+                  listEmptyState
                 ) : (
                   <div className="fin-m-list">
                     {paginatedInvoices.map((invoice) => {
@@ -2379,14 +2730,19 @@ const InvoicePage = () => {
                         />
                       );
 
+                      // Swipe-left deletes only drafts the backend can delete; for other invoices it
+                      // runs the card's quick action instead.
+                      const deletable = canDeleteInvoiceRecord(invoice);
+                      const quickLabel = getMobileQuickActionLabel(invoice, canSendInvoices, canMarkInvoicesPaid);
                       return canDeleteInvoices ? (
                         <SwipeActionCard
                           key={invoice.id}
                           onView={() => navigate(`/invoice/${invoice.id}`)}
-                          onDelete={() => openDeleteDialog(invoice)}
+                          onDelete={() => (deletable ? openDeleteDialog(invoice) : handleMobileQuickAction(invoice))}
                           onLongPress={() => handleSelectInvoice(invoice.id, !isSelected)}
                           primaryLabel="View"
-                          secondaryLabel="Delete"
+                          secondaryLabel={deletable ? "Delete" : quickLabel}
+                          secondaryIcon={deletable ? Trash2 : quickLabel === "Send" ? Send : quickLabel === "Record Payment" ? CreditCard : Eye}
                         >
                           {card}
                         </SwipeActionCard>
@@ -2510,7 +2866,7 @@ const InvoicePage = () => {
               {isLoading ? (
                 <FinLoading label="Loading invoices..." />
               ) : filteredInvoices.length === 0 ? (
-                <EmptyState onAdd={() => navigate("/invoice/create")} canCreate={canCreateInvoices} />
+                listEmptyState
               ) : viewMode === "table" ? (
                 <>
                   <div className="table-wrap">
@@ -2519,10 +2875,7 @@ const InvoicePage = () => {
                         <tr>
                           <th className="td-menu">
                             <Checkbox
-                              checked={
-                                selectedInvoices.length === paginatedInvoices.length &&
-                                paginatedInvoices.length > 0
-                              }
+                              checked={allOnPageSelected}
                               onCheckedChange={handleSelectAll}
                               aria-label="Select all invoices on this page"
                             />
@@ -2552,7 +2905,8 @@ const InvoicePage = () => {
                               onDuplicate={() => handleDuplicate(invoice)}
                               onRecordPayment={() => openPaymentDialog(invoice)}
                               onPrint={() => handlePrintInvoice(invoice)}
-                              onHistory={() => navigate(`/invoice/${invoice.id}`)}
+                              onHistory={() => navigate(`/invoice/${invoice.id}#activity`)}
+                              pendingAction={pendingActions[invoice.id]}
                               canUpdate={canUpdateInvoices}
                               canDelete={canDeleteInvoices}
                               canSend={canSendInvoices}
@@ -2581,6 +2935,7 @@ const InvoicePage = () => {
                         onSend={() => openSendDialog(invoice)}
                         onDownload={() => handleDownloadPDF(invoice)}
                         onPrint={() => handlePrintInvoice(invoice)}
+                        pendingAction={pendingActions[invoice.id]}
                         canUpdate={canUpdateInvoices}
                         canDelete={canDeleteInvoices}
                         canSend={canSendInvoices}
@@ -2624,7 +2979,7 @@ const InvoicePage = () => {
                 }
               >
                 <div className="fin-rev">
-                  <strong>{formatCurrency(invoiceAnalytics.currentMonthCollected)}</strong>
+                  <strong>{formatSummary(invoiceAnalytics.currentMonthCollected)}</strong>
                   <small>Collected</small>
                   <span className={cn("fin-rev-trend", invoiceAnalytics.monthTrend >= 0 ? "fin-text-green" : "fin-text-red")}>
                     <Icon name={invoiceAnalytics.monthTrend >= 0 ? "arrowUpRight" : "arrowDownRight"} size={14} />
@@ -2635,13 +2990,20 @@ const InvoicePage = () => {
                         : "No collections this month"}
                   </span>
                 </div>
-                <div className="fin-bars" aria-label="Collected this week">
+                <div className="fin-bars" role="list" aria-label="Collected this week">
                   {invoiceAnalytics.weeklyCollected.map((entry, index) => (
-                    <div key={index} className={cn("fin-bars-col", index === 6 && "hl")}>
-                      <span className="fin-bars-track">
-                        <i style={{ height: `${entry.height}%` }} title={formatCurrency(entry.total)} />
+                    <div
+                      key={index}
+                      role="listitem"
+                      tabIndex={0}
+                      aria-label={`${entry.dayName}: ${formatSummary(entry.total)} collected`}
+                      title={`${entry.dayName}: ${formatSummary(entry.total)}`}
+                      className={cn("fin-bars-col", index === 6 && "hl")}
+                    >
+                      <span className="fin-bars-track" aria-hidden="true">
+                        <i style={{ height: `${entry.height}%` }} />
                       </span>
-                      <small>{entry.label}</small>
+                      <small aria-hidden="true">{entry.label}</small>
                     </div>
                   ))}
                 </div>
@@ -2658,7 +3020,7 @@ const InvoicePage = () => {
                   ].map((taxItem) => (
                     <div key={taxItem.label} className="fin-inset">
                       <small>{taxItem.label}</small>
-                      <strong style={{ color: taxItem.tone }}>{formatCurrency(taxItem.amount)}</strong>
+                      <strong style={{ color: taxItem.tone }}>{formatSummary(taxItem.amount)}</strong>
                     </div>
                   ))}
                 </div>
@@ -2672,7 +3034,7 @@ const InvoicePage = () => {
                     <strong>Overdue Invoices</strong>
                     <span>
                       {stats.overdueCount} invoice{stats.overdueCount > 1 ? "s" : ""} overdue totaling{" "}
-                      <b>{formatCurrency(stats.overdue)}</b>
+                      <b>{formatSummary(stats.overdue)}</b>
                     </span>
                     <Button size="sm" variant="destructive" className="fin-alert-btn" onClick={() => setFilterStatus("overdue")}>
                       View Overdue
@@ -2743,7 +3105,7 @@ const InvoicePage = () => {
                         <div className="person-text grow">
                           <strong>{activity.action}</strong>
                           <small>
-                            <span className="fin-text-accent">{activity.invoice}</span> · {formatCurrency(activity.amount)}
+                            <span className="fin-text-accent">{activity.invoice}</span> · {formatCurrency(activity.amount, activity.currency)}
                           </small>
                         </div>
                         <small className="muted nowrap">{getRelativeTime(activity.timestamp)}</small>
@@ -2766,7 +3128,7 @@ const InvoicePage = () => {
                       <div className="fin-method-head">
                         <span className="muted">{item.method}</span>
                         <strong>
-                          {item.percentage}% · {formatCurrency(item.amount)}
+                          {item.percentage}% · {formatSummary(item.amount)}
                         </strong>
                       </div>
                       <Progress value={item.percentage} color={paymentMethodTones[index % paymentMethodTones.length]} />
@@ -2797,14 +3159,30 @@ const InvoicePage = () => {
             <DrawerHeader className="px-5 pb-2 text-left">
               <DrawerTitle className="text-foreground">Filter Invoices</DrawerTitle>
               <DrawerDescription>
-                Refine the invoice list by time period and sort order, or import and export invoices.
+                Refine the invoice list by status, time period and sort order, or import and export invoices.
               </DrawerDescription>
             </DrawerHeader>
             <div className="space-y-5 px-5 pb-6 pt-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-foreground">Date range</label>
+                <label htmlFor="invoice-mobile-status" className="text-sm font-medium text-muted-foreground">Status</label>
+                <Select value={mobileStatusTab} onValueChange={setMobileStatusTab}>
+                  <SelectTrigger id="invoice-mobile-status" className="h-11 rounded-xl border-border">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-xl">
+                    {statusOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="invoice-mobile-period" className="text-sm font-medium text-muted-foreground">Date range</label>
                 <Select value={filterDate} onValueChange={setFilterDate}>
-                  <SelectTrigger className="h-11 rounded-xl border-border">
+                  <SelectTrigger id="invoice-mobile-period" className="h-11 rounded-xl border-border">
                     <SelectValue placeholder="Period" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -2823,9 +3201,9 @@ const InvoicePage = () => {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-medium text-muted-foreground">Sort invoices</label>
+                <label htmlFor="invoice-mobile-sort" className="text-sm font-medium text-muted-foreground">Sort invoices</label>
                 <Select value={sortBy} onValueChange={(value) => setSortBy(value as InvoiceSort)}>
-                  <SelectTrigger className="h-11 rounded-xl border-border">
+                  <SelectTrigger id="invoice-mobile-sort" className="h-11 rounded-xl border-border">
                     <SelectValue placeholder="Sort invoices" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl">
@@ -2906,7 +3284,12 @@ const InvoicePage = () => {
         />
 
         {/* Delete Confirmation Dialog */}
-        <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialog
+          open={deleteDialogOpen}
+          onOpenChange={(open) => {
+            if (!isDeleting) setDeleteDialogOpen(open);
+          }}
+        >
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
               <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-4">
@@ -2924,9 +3307,13 @@ const InvoicePage = () => {
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="gap-3 sm:justify-center">
-              <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+              <AlertDialogCancel className="rounded-md" disabled={isDeleting}>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                onClick={handleDeleteInvoice}
+                onClick={(event) => {
+                  // Keep the dialog open (showing "Deleting...") until the request finishes.
+                  event.preventDefault();
+                  void handleDeleteInvoice();
+                }}
                 disabled={isDeleting}
                 className="bg-destructive hover:bg-destructive rounded-md"
               >
@@ -2956,12 +3343,21 @@ const InvoicePage = () => {
           <AlertDialogContent className="rounded-md">
             <AlertDialogHeader>
               <AlertDialogTitle className="text-center text-foreground">
-                Send {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? "" : "s"}?
+                {bulkSendPlan.sendable.length > 0
+                  ? `Send ${bulkSendPlan.sendable.length} invoice${bulkSendPlan.sendable.length === 1 ? "" : "s"}?`
+                  : "No invoices can be sent"}
               </AlertDialogTitle>
               <AlertDialogDescription className="text-center">
-                Send {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? "" : "s"} to{" "}
-                {selectedInvoices.length === 1 ? "its client" : "their clients"} by email? Each client will receive an
-                email immediately.
+                {bulkSendPlan.sendable.length > 0 ? (
+                  <>
+                    Send {bulkSendPlan.sendable.length} invoice{bulkSendPlan.sendable.length === 1 ? "" : "s"} to{" "}
+                    {bulkSendPlan.sendable.length === 1 ? "its client" : "their clients"} by email? Each client will receive an
+                    email immediately.
+                  </>
+                ) : null}
+                {bulkSendPlan.skippedSummary ? (
+                  <span className="mt-2 block font-medium text-foreground">{bulkSendPlan.skippedSummary}</span>
+                ) : null}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter className="gap-3 sm:justify-center">
@@ -2971,7 +3367,7 @@ const InvoicePage = () => {
                   event.preventDefault();
                   void handleBulkSend();
                 }}
-                disabled={isBulkSending}
+                disabled={isBulkSending || bulkSendPlan.sendable.length === 0}
                 className="rounded-md"
               >
                 {isBulkSending ? (
@@ -2982,7 +3378,7 @@ const InvoicePage = () => {
                 ) : (
                   <>
                     <Icon name="send" size={16} className="mr-2" />
-                    Send {selectedInvoices.length === 1 ? "Invoice" : "Invoices"}
+                    Send {bulkSendPlan.sendable.length === 1 ? "Invoice" : "Invoices"}
                   </>
                 )}
               </AlertDialogAction>

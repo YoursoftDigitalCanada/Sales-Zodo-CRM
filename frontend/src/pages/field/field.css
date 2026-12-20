@@ -186,9 +186,10 @@
   min-width: 0;
 }
 .pl-tpl .fw-fm > .file-manager-control-panel {
-  width: 290px;
+  /* Narrower on tablet-size screens so the file list keeps room for names. */
+  width: clamp(220px, 24vw, 290px);
   flex-shrink: 0;
-  padding: 22px;
+  padding: clamp(14px, 1.6vw, 22px);
   position: sticky;
   top: 18px;
 }

@@ -3,7 +3,7 @@
 import React, { useRef, useState, useCallback, useMemo, useEffect } from "react";
 import "./file-manager-reference.css";
 import { Icon, TplKpis, TplPage } from "@/pages/field/TplPage";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,9 @@ import {
   uploadFile as apiUploadFile,
   getFiles,
   getFolders,
+  getFolderTree,
+  moveFile as apiMoveFile,
+  moveFolder as apiMoveFolder,
   getRecentFiles,
   getStarredFiles,
   getTrashedFiles,
@@ -181,292 +184,65 @@ interface UploadingFile {
   progress: number;
   size: string;
   status: "uploading" | "completed" | "error";
-}
-
-interface StorageInfo {
-  used: number;
-  total: number;
-  breakdown: {
-    documents: number;
-    images: number;
-    videos: number;
-    audio: number;
-    other: number;
-  };
+  error?: string;
 }
 
 // ============================================
 // CONSTANTS & DATA
 // ============================================
 
-const folderColors = [
-  { id: "default", color: "hsl(var(--primary))", name: "Teal" },
-  { id: "gold", color: "hsl(var(--warning))", name: "Gold" },
-  { id: "blue", color: "hsl(var(--info))", name: "Blue" },
-  { id: "purple", color: "hsl(var(--primary))", name: "Purple" },
-  { id: "pink", color: "#EC4899", name: "Pink" },
-  { id: "orange", color: "hsl(var(--warning))", name: "Orange" },
-  { id: "green", color: "hsl(var(--success))", name: "Green" },
-  { id: "red", color: "hsl(var(--destructive))", name: "Red" },
+// Folder colours aren't offered: the Folder table has no colour column yet, so a
+// picked colour could not be saved. Every folder uses the primary colour.
+const DEFAULT_FOLDER_COLOR = "hsl(var(--primary))";
+
+/** Card controls: always visible on touch screens; on mouse devices they show on hover or keyboard focus. */
+const HOVER_REVEAL =
+  "opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100";
+
+type FileTypeFilter = "all" | "documents" | "images" | "videos" | "audio";
+
+const FILE_TYPE_FILTERS: { id: FileTypeFilter; label: string }[] = [
+  { id: "all", label: "All Files" },
+  { id: "documents", label: "Documents" },
+  { id: "images", label: "Images" },
+  { id: "videos", label: "Videos" },
+  { id: "audio", label: "Audio" },
 ];
 
-const tags = [
-  { id: "important", name: "Important", color: "hsl(var(--destructive))" },
-  { id: "work", name: "Work", color: "hsl(var(--info))" },
-  { id: "personal", name: "Personal", color: "hsl(var(--primary))" },
-  { id: "client", name: "Client", color: "hsl(var(--primary))" },
-  { id: "archive", name: "Archive", color: "hsl(var(--muted-foreground))" },
-];
+const matchesTypeFilter = (file: FileItem, filter: FileTypeFilter): boolean => {
+  if (filter === "all") return true;
+  const kind = getPreviewType({ extension: file.extension || file.fileType, mimeType: file.mimeType, fileType: file.fileType });
+  if (filter === "images") return kind === "image";
+  if (filter === "videos") return kind === "video";
+  if (filter === "audio") return kind === "audio";
+  return kind === "pdf" || kind === "office" || kind === "text";
+};
 
-// Dummy folders data
-const initialFolders: FileItem[] = [
-  {
-    id: "f1",
-    name: "Projects",
-    type: "folder",
-    size: 2252341248,
-    sizeFormatted: "2.1 GB",
-    modified: "2 hours ago",
-    modifiedDate: new Date(Date.now() - 7200000),
-    created: "Jan 15, 2024",
-    owner: "You",
-    shared: true,
-    starred: true,
-    tags: ["work"],
-    path: "/Projects",
-    color: "hsl(var(--primary))",
-    filesCount: 45,
-  },
-  {
-    id: "f2",
-    name: "Clients",
-    type: "folder",
-    size: 838860800,
-    sizeFormatted: "800 MB",
-    modified: "Yesterday",
-    modifiedDate: new Date(Date.now() - 86400000),
-    created: "Jan 10, 2024",
-    owner: "You",
-    shared: true,
-    starred: false,
-    tags: ["client", "important"],
-    path: "/Clients",
-    color: "hsl(var(--warning))",
-    filesCount: 12,
-  },
-  {
-    id: "f3",
-    name: "Invoices",
-    type: "folder",
-    size: 314572800,
-    sizeFormatted: "300 MB",
-    modified: "3 days ago",
-    modifiedDate: new Date(Date.now() - 259200000),
-    created: "Dec 20, 2023",
-    owner: "You",
-    shared: false,
-    starred: false,
-    tags: ["work"],
-    path: "/Invoices",
-    color: "hsl(var(--info))",
-    filesCount: 120,
-  },
-  {
-    id: "f4",
-    name: "Assets",
-    type: "folder",
-    size: 4831838208,
-    sizeFormatted: "4.5 GB",
-    modified: "1 week ago",
-    modifiedDate: new Date(Date.now() - 604800000),
-    created: "Nov 5, 2023",
-    owner: "You",
-    shared: true,
-    starred: true,
-    tags: ["work"],
-    path: "/Assets",
-    color: "hsl(var(--primary))",
-    filesCount: 8,
-  },
-  {
-    id: "f5",
-    name: "Marketing",
-    type: "folder",
-    size: 1073741824,
-    sizeFormatted: "1 GB",
-    modified: "2 weeks ago",
-    modifiedDate: new Date(Date.now() - 1209600000),
-    created: "Oct 15, 2023",
-    owner: "Sarah",
-    shared: true,
-    starred: false,
-    tags: ["work"],
-    path: "/Marketing",
-    color: "#EC4899",
-    filesCount: 32,
-  },
-  {
-    id: "f6",
-    name: "Archive",
-    type: "folder",
-    size: 5368709120,
-    sizeFormatted: "5 GB",
-    modified: "1 month ago",
-    modifiedDate: new Date(Date.now() - 2592000000),
-    created: "Sep 1, 2023",
-    owner: "You",
-    shared: false,
-    starred: false,
-    tags: ["archive"],
-    path: "/Archive",
-    color: "hsl(var(--muted-foreground))",
-    filesCount: 256,
-  },
-];
+/** A see-through version of a colour. Works for hex and for hsl(var(--token)), unlike appending "20" to the string. */
+const tint = (color: string | undefined, percent: number) =>
+  `color-mix(in srgb, ${color || DEFAULT_FOLDER_COLOR} ${percent}%, transparent)`;
 
-// Dummy files data
-const initialFiles: FileItem[] = [
-  {
-    id: "file1",
-    name: "dashboard_redesign.fig",
-    type: "file",
-    fileType: "figma",
-    size: 13107200,
-    sizeFormatted: "12.5 MB",
-    modified: "5 mins ago",
-    modifiedDate: new Date(Date.now() - 300000),
-    created: "Today",
-    owner: "You",
-    shared: true,
-    starred: true,
-    tags: ["work", "important"],
-    path: "/Projects/dashboard_redesign.fig",
-  },
-  {
-    id: "file2",
-    name: "client_contract.pdf",
-    type: "file",
-    fileType: "pdf",
-    size: 1258291,
-    sizeFormatted: "1.2 MB",
-    modified: "1 hour ago",
-    modifiedDate: new Date(Date.now() - 3600000),
-    created: "Today",
-    owner: "You",
-    shared: true,
-    starred: false,
-    tags: ["client", "important"],
-    path: "/Clients/client_contract.pdf",
-  },
-  {
-    id: "file3",
-    name: "project_timeline.xlsx",
-    type: "file",
-    fileType: "spreadsheet",
-    size: 819200,
-    sizeFormatted: "800 KB",
-    modified: "3 hours ago",
-    modifiedDate: new Date(Date.now() - 10800000),
-    created: "Yesterday",
-    owner: "Sarah",
-    shared: true,
-    starred: false,
-    tags: ["work"],
-    path: "/Projects/project_timeline.xlsx",
-  },
-  {
-    id: "file4",
-    name: "api_documentation.md",
-    type: "file",
-    fileType: "document",
-    size: 12288,
-    sizeFormatted: "12 KB",
-    modified: "Yesterday",
-    modifiedDate: new Date(Date.now() - 86400000),
-    created: "Yesterday",
-    owner: "You",
-    shared: false,
-    starred: false,
-    tags: ["work"],
-    path: "/Projects/api_documentation.md",
-  },
-  {
-    id: "file5",
-    name: "team_photo.jpg",
-    type: "file",
-    fileType: "image",
-    size: 3145728,
-    sizeFormatted: "3 MB",
-    modified: "2 days ago",
-    modifiedDate: new Date(Date.now() - 172800000),
-    created: "2 days ago",
-    owner: "Mike",
-    shared: true,
-    starred: true,
-    tags: ["personal"],
-    path: "/Assets/team_photo.jpg",
-    thumbnail: "https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=100",
-  },
-  {
-    id: "file6",
-    name: "presentation.pptx",
-    type: "file",
-    fileType: "presentation",
-    size: 5242880,
-    sizeFormatted: "5 MB",
-    modified: "3 days ago",
-    modifiedDate: new Date(Date.now() - 259200000),
-    created: "3 days ago",
-    owner: "You",
-    shared: true,
-    starred: false,
-    tags: ["client", "work"],
-    path: "/Marketing/presentation.pptx",
-  },
-  {
-    id: "file7",
-    name: "source_code.zip",
-    type: "file",
-    fileType: "archive",
-    size: 15728640,
-    sizeFormatted: "15 MB",
-    modified: "1 week ago",
-    modifiedDate: new Date(Date.now() - 604800000),
-    created: "1 week ago",
-    owner: "You",
-    shared: false,
-    starred: false,
-    tags: ["archive"],
-    path: "/Archive/source_code.zip",
-  },
-  {
-    id: "file8",
-    name: "product_demo.mp4",
-    type: "file",
-    fileType: "video",
-    size: 52428800,
-    sizeFormatted: "50 MB",
-    modified: "2 weeks ago",
-    modifiedDate: new Date(Date.now() - 1209600000),
-    created: "2 weeks ago",
-    owner: "Sarah",
-    shared: true,
-    starred: false,
-    tags: ["marketing"],
-    path: "/Marketing/product_demo.mp4",
-  },
-];
+/** The server's reason for a failed request, or the fallback text. */
+const errorMessage = (err: unknown, fallback: string): string => {
+  const e = err as { response?: { data?: { message?: unknown; error?: { message?: unknown } } } } | null;
+  const message = e?.response?.data?.message ?? e?.response?.data?.error?.message;
+  return typeof message === "string" && message.trim() ? message : fallback;
+};
 
-const storageInfo: StorageInfo = {
-  used: 69793218560,
-  total: 107374182400,
-  breakdown: {
-    documents: 15,
-    images: 25,
-    videos: 35,
-    audio: 5,
-    other: 20,
-  },
+const isAbortError = (err: unknown): boolean => {
+  const e = err as { name?: string; code?: string } | null;
+  return e?.name === "CanceledError" || e?.name === "AbortError" || e?.code === "ERR_CANCELED";
+};
+
+/** The signed-in user's id, used to show "You" as the uploader of a file. */
+const getMyUserId = (): string | null => {
+  try {
+    const raw = window.localStorage.getItem("user");
+    const parsed = raw ? (JSON.parse(raw) as { id?: unknown }) : null;
+    return typeof parsed?.id === "string" ? parsed.id : null;
+  } catch {
+    return null;
+  }
 };
 
 // ============================================
@@ -601,19 +377,21 @@ const getRelativeTime = (date: Date): string => {
 // ============================================
 
 const FolderArtwork = ({ name }: { name: string }) => {
+  // Each card needs its own gradient id; a shared id makes every card point at the first one.
+  const gradientId = `zodo-folder-artwork-${React.useId().replace(/:/g, "")}`;
   const lowerName = name.toLowerCase();
   const isProjectFolder = lowerName.includes("project") || lowerName.includes("design") || lowerName.includes("marketing");
 
   return (
     <svg viewBox="0 0 160 112" aria-hidden="true">
       <defs>
-        <linearGradient id="zodo-folder-artwork-gradient" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#c4b5fd" />
           <stop offset="100%" stopColor="#8b5cf6" />
         </linearGradient>
       </defs>
       <path d="M18 36c0-9 7-16 16-16h28l12 12h60c9 0 16 7 16 16v34c0 15-12 27-27 27H45c-15 0-27-12-27-27V36Z" fill="#e9e3ff" />
-      <path d="M18 42h128c10 0 18 8 18 18v28c0 14-11 25-25 25H38c-14 0-25-11-25-25V60c0-10 8-18 18-18Z" fill="url(#zodo-folder-artwork-gradient)" opacity="0.95" />
+      <path d="M18 42h128c10 0 18 8 18 18v28c0 14-11 25-25 25H38c-14 0-25-11-25-25V60c0-10 8-18 18-18Z" fill={`url(#${gradientId})`} opacity="0.95" />
       <rect x="48" y="56" width="58" height="32" rx="6" fill="rgba(255,255,255,0.92)" />
       <rect x="62" y="66" width="30" height="4" rx="2" fill="#ddd6fe" />
       <rect x="62" y="75" width="22" height="4" rx="2" fill="#e9d5ff" />
@@ -644,6 +422,7 @@ const FolderCard = ({
   onOpen,
   onStar,
   onRename,
+  onMove,
   onRestore,
   onDelete,
   viewMode,
@@ -656,6 +435,7 @@ const FolderCard = ({
   onOpen: () => void;
   onStar: () => void;
   onRename: () => void;
+  onMove: () => void;
   onRestore?: () => void;
   onDelete: () => void;
   viewMode: "grid" | "list";
@@ -680,13 +460,14 @@ const FolderCard = ({
           <Checkbox
             checked={isSelected}
             onCheckedChange={onSelect}
+            aria-label={`Select ${folder.name}`}
             className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
           />
         </div>
 
         <div
           className="w-12 h-12 rounded-md flex items-center justify-center"
-          style={{ backgroundColor: `${folder.color}20` }}
+          style={{ backgroundColor: tint(folder.color, 12) }}
         >
           <Folder size={24} style={{ color: folder.color }} />
         </div>
@@ -706,9 +487,16 @@ const FolderCard = ({
 
         <div className="text-sm text-muted-foreground">{folder.modified}</div>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+        <div className={cn("flex items-center gap-1", HOVER_REVEAL)} onClick={(e) => e.stopPropagation()}>
           {!inTrash ? (
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onStar}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-md"
+              onClick={onStar}
+              aria-label={`${folder.starred ? "Unstar" : "Star"} ${folder.name}`}
+              aria-pressed={folder.starred}
+            >
               {folder.starred ? (
                 <Star size={16} className="text-warning fill-warning" />
               ) : (
@@ -718,7 +506,7 @@ const FolderCard = ({
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`More actions for ${folder.name}`}>
                 <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
@@ -741,7 +529,7 @@ const FolderCard = ({
                   <DropdownMenuItem onClick={onRename} className="rounded-md">
                     <Pencil size={14} className="mr-2" /> Rename
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="rounded-md">
+                  <DropdownMenuItem onClick={onMove} className="rounded-md">
                     <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -773,24 +561,25 @@ const FolderCard = ({
     >
       {/* Selection Checkbox */}
       <div
-        className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity"
+        className={cn("absolute top-3 left-3", HOVER_REVEAL, isSelected && "!opacity-100")}
         onClick={(e) => e.stopPropagation()}
       >
         <Checkbox
           checked={isSelected}
           onCheckedChange={onSelect}
+          aria-label={`Select ${folder.name}`}
           className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
         />
       </div>
 
       {/* Actions Menu */}
       <div
-        className="absolute top-3 right-3 opacity-0 group-hover:opacity-100 transition-opacity"
+        className={cn("absolute top-3 right-3", HOVER_REVEAL)}
         onClick={(e) => e.stopPropagation()}
       >
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md bg-card backdrop-blur-sm">
+            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md bg-card backdrop-blur-sm" aria-label={`More actions for ${folder.name}`}>
               <MoreHorizontal size={16} className="text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -813,7 +602,7 @@ const FolderCard = ({
                 <DropdownMenuItem onClick={onRename} className="rounded-md">
                   <Pencil size={14} className="mr-2" /> Rename
                 </DropdownMenuItem>
-                <DropdownMenuItem className="rounded-md">
+                <DropdownMenuItem onClick={onMove} className="rounded-md">
                   <Move size={14} className="mr-2" /> Move to
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -864,18 +653,14 @@ const FolderCard = ({
       {/* Tags */}
       {folder.tags.length > 0 && (
         <div className="flex flex-wrap gap-1 mt-3">
-          {folder.tags.slice(0, 2).map((tagId) => {
-            const tag = tags.find((t) => t.id === tagId);
-            return tag ? (
-              <span
-                key={tag.id}
-                className="px-2 py-0.5 rounded-md text-xs font-medium"
-                style={{ backgroundColor: `${tag.color}15`, color: tag.color }}
-              >
-                {tag.name}
-              </span>
-            ) : null;
-          })}
+          {folder.tags.slice(0, 2).map((tagName) => (
+            <span
+              key={tagName}
+              className="px-2 py-0.5 rounded-md text-xs font-medium bg-subtle text-muted-foreground"
+            >
+              {tagName}
+            </span>
+          ))}
         </div>
       )}
     </motion.div>
@@ -895,6 +680,7 @@ const FileCard = ({
   onShare,
   onDownload,
   onRename,
+  onMove,
   onRestore,
   onDelete,
   viewMode,
@@ -909,6 +695,7 @@ const FileCard = ({
   onShare: () => void;
   onDownload: () => void;
   onRename: () => void;
+  onMove: () => void;
   onRestore?: () => void;
   onDelete: () => void;
   viewMode: "grid" | "list";
@@ -936,6 +723,7 @@ const FileCard = ({
           <Checkbox
             checked={isSelected}
             onCheckedChange={onSelect}
+            aria-label={`Select ${file.name}`}
             className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
           />
         </div>
@@ -949,7 +737,7 @@ const FileCard = ({
         ) : (
           <div
             className="w-12 h-12 rounded-md flex items-center justify-center"
-            style={{ backgroundColor: `${iconColor}15` }}
+            style={{ backgroundColor: tint(iconColor, 10) }}
           >
             <Icon size={24} style={{ color: iconColor }} />
           </div>
@@ -965,15 +753,22 @@ const FileCard = ({
           <p className="text-sm text-muted-foreground">{getFileTypeLabel(file)} • {file.sizeFormatted}</p>
         </div>
 
-        <div className="text-sm text-muted-foreground">{file.modified}</div>
-        <div className="text-sm text-muted-foreground">{file.owner}</div>
+        <div className="hidden sm:block text-sm text-muted-foreground whitespace-nowrap">{file.modified}</div>
+        <div className="hidden xl:block text-sm text-muted-foreground whitespace-nowrap" title="Uploaded by">{file.owner}</div>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onDownload}>
+        <div className={cn("flex items-center gap-1 flex-shrink-0", HOVER_REVEAL)} onClick={(e) => e.stopPropagation()}>
+          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onDownload} aria-label={`Download ${file.name}`}>
             <Download size={16} className="text-muted-foreground" />
           </Button>
           {!inTrash ? (
-            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onStar}>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-md"
+              onClick={onStar}
+              aria-label={`${file.starred ? "Unstar" : "Star"} ${file.name}`}
+              aria-pressed={file.starred}
+            >
               {file.starred ? (
                 <Star size={16} className="text-warning fill-warning" />
               ) : (
@@ -983,7 +778,7 @@ const FileCard = ({
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`More actions for ${file.name}`}>
                 <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
@@ -1012,7 +807,7 @@ const FileCard = ({
                   <DropdownMenuItem onClick={onRename} className="rounded-md">
                     <Pencil size={14} className="mr-2" /> Rename
                   </DropdownMenuItem>
-                  <DropdownMenuItem className="rounded-md">
+                  <DropdownMenuItem onClick={onMove} className="rounded-md">
                     <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -1056,19 +851,20 @@ const FileCard = ({
 
         {/* Selection Checkbox */}
         <div
-          className="absolute top-3 left-3 opacity-0 group-hover:opacity-100 transition-opacity"
+          className={cn("absolute top-3 left-3", HOVER_REVEAL, isSelected && "!opacity-100")}
           onClick={(e) => e.stopPropagation()}
         >
           <Checkbox
             checked={isSelected}
             onCheckedChange={onSelect}
+            aria-label={`Select ${file.name}`}
             className="data-[state=checked]:bg-primary data-[state=checked]:border-primary bg-card"
           />
         </div>
 
         {/* Quick Actions */}
         <div
-          className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"
+          className={cn("absolute top-3 right-3 flex items-center gap-1", HOVER_REVEAL)}
           onClick={(e) => e.stopPropagation()}
         >
           <Button
@@ -1076,6 +872,7 @@ const FileCard = ({
             size="icon"
             className="h-8 w-8 rounded-md bg-card/90 backdrop-blur-sm hover:bg-card"
             onClick={onDownload}
+            aria-label={`Download ${file.name}`}
           >
             <Download size={14} className="text-muted-foreground" />
           </Button>
@@ -1085,6 +882,7 @@ const FileCard = ({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 rounded-md bg-card/90 backdrop-blur-sm hover:bg-card"
+                aria-label={`More actions for ${file.name}`}
               >
                 <MoreHorizontal size={14} className="text-muted-foreground" />
               </Button>
@@ -1113,6 +911,9 @@ const FileCard = ({
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={onRename} className="rounded-md">
                     <Pencil size={14} className="mr-2" /> Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={onMove} className="rounded-md">
+                    <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
@@ -1148,6 +949,8 @@ const FileCard = ({
                 onStar();
               }}
               className="flex-shrink-0"
+              aria-label={`${file.starred ? "Unstar" : "Star"} ${file.name}`}
+              aria-pressed={file.starred}
             >
               {file.starred ? (
                 <Star size={16} className="text-warning fill-warning" />
@@ -1182,6 +985,8 @@ const UploadProgress = ({
   if (files.length === 0) return null;
 
   const allCompleted = files.every((f) => f.status === "completed");
+  const anyUploading = files.some((f) => f.status === "uploading");
+  const failedCount = files.filter((f) => f.status === "error").length;
 
   return (
     <motion.div
@@ -1198,12 +1003,19 @@ const UploadProgress = ({
           </div>
           <div>
             <h3 className="font-semibold text-foreground">
-              {allCompleted ? "Upload Complete" : "Uploading Files"}
+              {allCompleted ? "Upload Complete" : anyUploading ? "Uploading Files" : failedCount > 0 ? "Some uploads failed" : "Uploads"}
             </h3>
             <p className="text-xs text-muted-foreground">{files.length} file(s)</p>
           </div>
         </div>
-        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onClose}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8 rounded-md"
+          onClick={onClose}
+          aria-label={anyUploading ? "Cancel uploads and close" : "Close upload panel"}
+          title={anyUploading ? "Cancel uploads and close" : "Close"}
+        >
           <X size={16} />
         </Button>
       </div>
@@ -1231,9 +1043,9 @@ const UploadProgress = ({
                   </span>
                 )}
                 {file.status === "error" && (
-                  <span className="flex items-center gap-1 text-xs text-destructive">
-                    <AlertCircle size={12} />
-                    Failed
+                  <span className="flex items-start gap-1 text-xs text-destructive" title={file.error}>
+                    <AlertCircle size={12} className="mt-0.5 flex-shrink-0" />
+                    <span className="break-words">Failed{file.error ? `: ${file.error}` : ""}</span>
                   </span>
                 )}
               </div>
@@ -1244,6 +1056,7 @@ const UploadProgress = ({
                 size="icon"
                 className="h-8 w-8 rounded-md"
                 onClick={() => onCancel(file.id)}
+                aria-label={`Cancel upload of ${file.name}`}
               >
                 <X size={14} />
               </Button>
@@ -1266,23 +1079,26 @@ const CreateFolderDialog = ({
 }: {
   isOpen: boolean;
   onClose: () => void;
-  onCreate: (name: string, color: string) => void;
+  /** Resolves true when the folder was created; the dialog stays open (keeping the name) when it fails. */
+  onCreate: (name: string) => Promise<boolean>;
 }) => {
   const [name, setName] = useState("");
-  const [selectedColor, setSelectedColor] = useState(folderColors[0].color);
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (name.trim()) {
-      onCreate(name.trim(), selectedColor);
+    if (!name.trim() || saving) return;
+    setSaving(true);
+    const ok = await onCreate(name.trim());
+    setSaving(false);
+    if (ok) {
       setName("");
-      setSelectedColor(folderColors[0].color);
       onClose();
     }
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !saving && onClose()}>
       <DialogContent className="sm:max-w-[425px] p-0 rounded-md overflow-hidden">
         <div className="p-6 border-b border-border bg-success/10">
           <DialogHeader>
@@ -1295,10 +1111,11 @@ const CreateFolderDialog = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-5">
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Folder Name</Label>
+            <Label htmlFor="fm-new-folder-name" className="text-sm font-medium text-muted-foreground">Folder Name</Label>
             <div className="relative">
-              <Folder size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: selectedColor }} />
+              <Folder size={16} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: DEFAULT_FOLDER_COLOR }} />
               <Input
+                id="fm-new-folder-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter folder name..."
@@ -1308,42 +1125,17 @@ const CreateFolderDialog = ({
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Folder Color</Label>
-            <div className="flex flex-wrap gap-2">
-              {folderColors.map((color) => (
-                <button
-                  key={color.id}
-                  type="button"
-                  onClick={() => setSelectedColor(color.color)}
-                  className={cn(
-                    "w-10 h-10 rounded-md flex items-center justify-center transition-all",
-                    selectedColor === color.color
-                      ? "ring-2 ring-offset-2"
-                      : "hover:scale-110"
-                  )}
-                  style={{
-                    backgroundColor: `${color.color}20`,
-                    "--tw-ring-color": color.color,
-                  } as React.CSSProperties}
-                >
-                  <Folder size={20} style={{ color: color.color }} />
-                </button>
-              ))}
-            </div>
-          </div>
-
           <DialogFooter className="pt-4 gap-3">
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="rounded-md">
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={!name.trim()}
+              disabled={!name.trim() || saving}
               className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
               <FolderPlus size={16} className="mr-2" />
-              Create Folder
+              {saving ? "Creating..." : "Create Folder"}
             </Button>
           </DialogFooter>
         </form>
@@ -1457,20 +1249,32 @@ const ShareDialog = ({
       if (ok) onClose();
       return;
     }
-    await handleCopy();
-    onClose();
+    if (await handleCopy()) onClose();
   };
 
-  const handleCopy = async () => {
-    if (!item?.shareUrl) return;
+  /** Resolves true when the link reached the clipboard. */
+  const handleCopy = async (): Promise<boolean> => {
+    if (!item?.shareUrl) return false;
 
-    await navigator.clipboard.writeText(item.shareUrl);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard is not available");
+      await navigator.clipboard.writeText(item.shareUrl);
+    } catch (err) {
+      console.error("Failed to copy share link", err);
+      toast({
+        title: "Couldn't copy the link",
+        description: "Your browser blocked clipboard access. Select the link above and copy it manually.",
+        variant: "destructive",
+      });
+      return false;
+    }
     setCopied(true);
     toast({
       title: "Link Copied!",
       description: "The sharing link has been copied to your clipboard.",
     });
     setTimeout(() => setCopied(false), 2000);
+    return true;
   };
 
   if (!item) return null;
@@ -1490,19 +1294,22 @@ const ShareDialog = ({
         <div className="p-6 space-y-5">
           {/* Share Link */}
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Share Link</Label>
+            <Label htmlFor="fm-share-link" className="text-sm font-medium text-muted-foreground">Share Link</Label>
             <div className="flex gap-2">
               <div className="flex-1 relative">
                 <Link2 size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="fm-share-link"
                   value={item.shareUrl || ""}
                   readOnly
+                  onFocus={(e) => e.currentTarget.select()}
                   className="h-11 pl-10 rounded-md border-border bg-background"
                 />
               </div>
               <Button
-                onClick={handleCopy}
+                onClick={() => void handleCopy()}
                 disabled={!item.shareUrl}
+                aria-label={copied ? "Link copied" : "Copy share link"}
                 className={cn(
                   "rounded-md h-11 px-4",
                   copied
@@ -1620,6 +1427,124 @@ const ShareDialog = ({
 };
 
 // ============================================
+// MOVE DIALOG
+// ============================================
+
+const MOVE_ROOT = "__root__";
+
+const MoveDialog = ({
+  item,
+  onClose,
+  onMove,
+}: {
+  item: FileItem | null;
+  onClose: () => void;
+  /** Resolves true when the move succeeded. */
+  onMove: (item: FileItem, targetFolderId: string | null) => Promise<boolean>;
+}) => {
+  const [options, setOptions] = useState<{ id: string; label: string }[]>([]);
+  const [target, setTarget] = useState<string>(MOVE_ROOT);
+  const [loadingFolders, setLoadingFolders] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!item) return;
+    let cancelled = false;
+    setTarget(MOVE_ROOT);
+    setSaving(false);
+    setLoadError(null);
+    setLoadingFolders(true);
+    getFolderTree()
+      .then((all) => {
+        if (cancelled) return;
+        const byId = new Map(all.map((folder) => [folder.id, folder]));
+        const pathOf = (folder: FolderResponse) => {
+          const names: string[] = [];
+          const seen = new Set<string>();
+          let cursor: FolderResponse | undefined = folder;
+          while (cursor && !seen.has(cursor.id)) {
+            seen.add(cursor.id);
+            names.unshift(cursor.name);
+            cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+          }
+          return { names, ids: seen };
+        };
+        const next = all
+          .map((folder) => ({ folder, path: pathOf(folder) }))
+          // A folder can't go inside itself or one of its own sub-folders.
+          .filter(({ path }) => !(item.type === "folder" && path.ids.has(item.id)))
+          .map(({ folder, path }) => ({ id: folder.id, label: path.names.join(" / ") }))
+          .sort((a, b) => a.label.localeCompare(b.label));
+        setOptions(next);
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorMessage(err, "Folders could not be loaded."));
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingFolders(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [item]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!item || saving) return;
+    setSaving(true);
+    const ok = await onMove(item, target === MOVE_ROOT ? null : target);
+    setSaving(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <Dialog open={Boolean(item)} onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="sm:max-w-[425px] p-0 rounded-md overflow-hidden">
+        <div className="p-6 border-b border-border bg-success/10">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground">Move {item?.type}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Choose where to move "{item?.name}"
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="fm-move-target" className="text-sm font-medium text-muted-foreground">Destination</Label>
+            <Select value={target} onValueChange={setTarget} disabled={loadingFolders || saving}>
+              <SelectTrigger id="fm-move-target" className="h-11 rounded-md">
+                <SelectValue placeholder={loadingFolders ? "Loading folders..." : "Choose a folder"} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={MOVE_ROOT}>My Files (top level)</SelectItem>
+                {options.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>{option.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {loadError ? <p className="text-xs text-destructive" role="alert">{loadError}</p> : null}
+          </div>
+          <DialogFooter className="gap-3">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="rounded-md">
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving || loadingFolders}
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
+            >
+              <Move size={16} className="mr-2" />
+              {saving ? "Moving..." : "Move"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ============================================
 // FILE PREVIEW DIALOG
 // ============================================
 
@@ -1635,6 +1560,8 @@ const FilePreviewDialog = ({
   onDownload: () => void;
 }) => {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  // The current blob URL, so cleanup revokes the real one (state captured in an effect is stale).
+  const blobUrlRef = useRef<string | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -1651,6 +1578,7 @@ const FilePreviewDialog = ({
     if (!file || !isOpen) return;
 
     let cancelled = false;
+    let createdUrl: string | null = null;
     setPreviewLoading(true);
     setPreviewError(null);
     setImagePreviewError(false);
@@ -1664,7 +1592,13 @@ const FilePreviewDialog = ({
           if (!cancelled) setTextContent(content);
         } else {
           const url = await fetchFileBlob(file.id);
-          if (!cancelled) setBlobUrl(url);
+          if (cancelled) {
+            window.URL.revokeObjectURL(url);
+          } else {
+            createdUrl = url;
+            blobUrlRef.current = url;
+            setBlobUrl(url);
+          }
         }
       } catch (err) {
         if (!cancelled) setPreviewError('Failed to load preview. The file may not exist on the server.');
@@ -1677,16 +1611,18 @@ const FilePreviewDialog = ({
 
     return () => {
       cancelled = true;
-      if (blobUrl) {
-        window.URL.revokeObjectURL(blobUrl);
+      if (createdUrl) {
+        window.URL.revokeObjectURL(createdUrl);
+        if (blobUrlRef.current === createdUrl) blobUrlRef.current = null;
       }
     };
   }, [file?.id, isOpen]);
 
   // Cleanup blob on close
   useEffect(() => {
-    if (!isOpen && blobUrl) {
-      window.URL.revokeObjectURL(blobUrl);
+    if (!isOpen) {
+      if (blobUrlRef.current) window.URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
       setBlobUrl(null);
       setTextContent(null);
     }
@@ -1747,7 +1683,6 @@ const FilePreviewDialog = ({
             <video
               src={blobUrl}
               controls
-              autoPlay
               className="w-full max-h-[70vh]"
             >
               Your browser does not support video playback.
@@ -1760,7 +1695,7 @@ const FilePreviewDialog = ({
             <div className="w-24 h-24 rounded-full bg-gradient-to-br from-primary to-primary flex items-center justify-center shadow-pop">
               <Activity size={40} className="text-primary-foreground" />
             </div>
-            <audio src={blobUrl} controls autoPlay className="w-full max-w-md">
+            <audio src={blobUrl} controls className="w-full max-w-md">
               Your browser does not support audio playback.
             </audio>
           </div>
@@ -1792,7 +1727,7 @@ const FilePreviewDialog = ({
         );
       case 'text':
         return textContent !== null ? (
-          <div className="rounded-lg border border-border bg-foreground text-border overflow-auto" style={{ maxHeight: '75vh' }}>
+          <div className="rounded-lg border border-border bg-muted text-foreground overflow-auto" style={{ maxHeight: '75vh' }}>
             <pre className="p-4 text-sm font-mono whitespace-pre-wrap break-words">{textContent}</pre>
           </div>
         ) : null;
@@ -1924,6 +1859,22 @@ const FileManagerPage = () => {
   const [deleteItem, setDeleteItem] = useState<FileItem | null>(null);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [renameItem, setRenameItem] = useState<FileItem | null>(null);
+  const [moveItem, setMoveItem] = useState<FileItem | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [storageError, setStorageError] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<FileTypeFilter>("all");
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [availableTags, setAvailableTags] = useState<{ name: string; color: string | null }[]>([]);
+  const loadSeq = useRef(0);
+  const uploadControllers = useRef(new Map<string, AbortController>());
+  const cancelledUploads = useRef(new Set<string>());
+  const myUserId = useMemo(() => getMyUserId(), []);
+  const navigate = useNavigate();
+  // Folders have no client / lead / job link, so a folder made here could never show in this view.
+  const folderCreateBlockedReason = hasLinkedRecordFilters
+    ? "Folders can't be linked to a client, lead or job yet. Open My Files to create folders."
+    : null;
   const isTrashView = activeTab === "trash";
   const canNavigateBack = activeTab === "all" && breadcrumbs.length > 1;
 
@@ -1932,6 +1883,14 @@ const FileManagerPage = () => {
     setBreadcrumbs([{ id: null, name: linkedRecordLabel }]);
     setSelectedItems([]);
   }, [linkedRecordLabel]);
+
+  // Search the server only after typing pauses, not on every keystroke.
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => setDebouncedSearch(searchTerm.trim()), 300);
+    return () => window.clearTimeout(timeoutId);
+  }, [searchTerm]);
+  // Recent / Starred / Trash come from endpoints without search; those lists are filtered on screen instead.
+  const serverSearch = activeTab === "all" || activeTab === "shared" ? debouncedSearch : "";
 
   useEffect(() => {
     if (uploadingFiles.length === 0) {
@@ -1965,7 +1924,7 @@ const FileManagerPage = () => {
     modified: getRelativeTime(new Date(f.updatedAt)),
     modifiedDate: new Date(f.updatedAt),
     created: new Date(f.createdAt).toLocaleDateString(),
-    owner: "You",
+    owner: f.uploadedById ? (f.uploadedById === myUserId ? "You" : "Teammate") : "—",
     shared: f.isShared,
     starred: f.isStarred,
     tags: f.tags?.map(t => t.name) || [],
@@ -1982,18 +1941,22 @@ const FileManagerPage = () => {
     modified: getRelativeTime(new Date(f.updatedAt)),
     modifiedDate: new Date(f.updatedAt),
     created: new Date(f.createdAt).toLocaleDateString(),
-    owner: "You",
+    // Folders don't record who created them.
+    owner: "—",
     shared: f.isShared,
     starred: f.isStarred,
     tags: [],
     path: `/${f.name}`,
-    color: "hsl(var(--primary))",
+    color: DEFAULT_FOLDER_COLOR,
     filesCount: f.filesCount,
   });
 
   // ── Load data from API ──
   const loadData = useCallback(async () => {
+    // Only the newest request may update the screen; an older, slower one is ignored.
+    const seq = ++loadSeq.current;
     setLoading(true);
+    setLoadError(null);
     try {
       let apiFiles: FileResponse[] = [];
       let apiFolders: FolderResponse[] = [];
@@ -2009,39 +1972,59 @@ const FileManagerPage = () => {
         ]);
         apiFiles = trashedFiles;
         apiFolders = trashedFolders;
+      } else if (activeTab === "shared") {
+        // Files with a public share link. The client-side check also covers an older API that ignores `shared`.
+        const sharedFiles = await getFiles({
+          shared: true,
+          search: serverSearch || undefined,
+          limit: 100,
+          ...linkedRecordFilters,
+        });
+        apiFiles = sharedFiles.filter((file) => file.isShared);
       } else if (hasLinkedRecordFilters) {
         apiFiles = await getFiles({
           folderId: currentFolderId || undefined,
-          search: searchTerm || undefined,
+          search: serverSearch || undefined,
+          limit: 100,
           ...linkedRecordFilters,
         });
         apiFolders = [];
       } else {
         const [filesRes, foldersRes] = await Promise.all([
-          getFiles({ folderId: currentFolderId || undefined, search: searchTerm || undefined }),
-          getFolders({ parentId: currentFolderId || undefined, search: searchTerm || undefined }),
+          getFiles({ folderId: currentFolderId || undefined, search: serverSearch || undefined, limit: 100 }),
+          getFolders({ parentId: currentFolderId || undefined, search: serverSearch || undefined, limit: 100 }),
         ]);
         apiFiles = filesRes;
         apiFolders = foldersRes;
       }
 
+      if (seq !== loadSeq.current) return;
+      const tagColors = new Map<string, string | null>();
+      apiFiles.forEach((file) => file.tags?.forEach((tag) => {
+        if (!tagColors.has(tag.name)) tagColors.set(tag.name, tag.color);
+      }));
+      setAvailableTags(Array.from(tagColors, ([name, color]) => ({ name, color })).sort((a, b) => a.name.localeCompare(b.name)));
       setFiles(apiFiles.map(fileToItem));
       setFolders(apiFolders.map(folderToItem));
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       console.error("Failed to load files", err);
-      // Keep existing data on error
+      // Keep whatever was on screen, but say the list couldn't be refreshed.
+      setLoadError(errorMessage(err, "Files could not be loaded. Check your connection and try again."));
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
-  }, [activeTab, currentFolderId, hasLinkedRecordFilters, linkedRecordFilters, searchTerm]);
+  }, [activeTab, currentFolderId, hasLinkedRecordFilters, linkedRecordFilters, serverSearch]);
 
   // Load storage analytics
   const loadStorage = useCallback(async () => {
     try {
       const analytics = await getStorageAnalytics();
       setStorage(analytics);
+      setStorageError(false);
     } catch (err) {
       console.error("Failed to load storage analytics", err);
+      setStorageError(true);
     }
   }, []);
 
@@ -2054,29 +2037,36 @@ const FileManagerPage = () => {
   }, [loadStorage]);
 
   // Filtered and sorted items (client-side filtering on top of server-side)
+  const searchNeedle = searchTerm.trim().toLowerCase();
   const filteredFolders = useMemo(() => {
-    const result = [...folders];
+    // Type and tag filters apply to files; folders are hidden while one is active.
+    if (typeFilter !== "all" || tagFilter) return [];
+    const result = folders.filter((folder) => !searchNeedle || folder.name.toLowerCase().includes(searchNeedle));
     return result.sort((a, b) => {
       const modifier = sortOrder === "asc" ? 1 : -1;
       if (sortBy === "name") return a.name.localeCompare(b.name) * modifier;
       if (sortBy === "size") return (a.size - b.size) * modifier;
       return (a.modifiedDate.getTime() - b.modifiedDate.getTime()) * modifier;
     });
-  }, [folders, sortBy, sortOrder]);
+  }, [folders, sortBy, sortOrder, searchNeedle, typeFilter, tagFilter]);
 
   const filteredFiles = useMemo(() => {
-    const result = [...files];
+    const result = files.filter((file) =>
+      (!searchNeedle || file.name.toLowerCase().includes(searchNeedle))
+      && matchesTypeFilter(file, typeFilter)
+      && (!tagFilter || file.tags.includes(tagFilter)));
     return result.sort((a, b) => {
       const modifier = sortOrder === "asc" ? 1 : -1;
       if (sortBy === "name") return a.name.localeCompare(b.name) * modifier;
       if (sortBy === "size") return (a.size - b.size) * modifier;
       return (a.modifiedDate.getTime() - b.modifiedDate.getTime()) * modifier;
     });
-  }, [files, sortBy, sortOrder]);
+  }, [files, sortBy, sortOrder, searchNeedle, typeFilter, tagFilter]);
 
   // Stats
   const stats = useMemo(() => ({
-    totalFiles: files.length + folders.length,
+    // Company-wide file count from storage analytics; falls back to what is on screen.
+    totalFiles: storage?.fileCount ?? files.length + folders.length,
     totalSize: storage ? formatBytes(storage.totalUsed) : "—",
     sharedItems: folders.filter((f) => f.shared).length + files.filter((f) => f.shared).length,
     starredItems: folders.filter((f) => f.starred).length + files.filter((f) => f.starred).length,
@@ -2091,6 +2081,24 @@ const FileManagerPage = () => {
       handleUpload(Array.from(selectedFiles));
     }
     event.target.value = "";
+  };
+
+  const cancelUpload = (id: string) => {
+    cancelledUploads.current.add(id);
+    uploadControllers.current.get(id)?.abort();
+    setUploadingFiles((prev) => prev.filter((f) => f.id !== id));
+  };
+
+  const closeUploadPanel = () => {
+    const inProgress = uploadingFiles.filter((f) => f.status === "uploading");
+    inProgress.forEach((f) => {
+      cancelledUploads.current.add(f.id);
+      uploadControllers.current.get(f.id)?.abort();
+    });
+    if (inProgress.length > 0) {
+      toast({ title: "Uploads cancelled", description: `${inProgress.length} unfinished upload(s) were stopped.` });
+    }
+    setUploadingFiles([]);
   };
 
   const handleUpload = async (filesToUpload: File[]) => {
@@ -2113,6 +2121,13 @@ const FileManagerPage = () => {
     for (let i = 0; i < filesToUpload.length; i++) {
       const file = filesToUpload[i];
       const uploadId = newUploadingFiles[i].id;
+      // Cancelled while waiting for the earlier files.
+      if (cancelledUploads.current.has(uploadId)) {
+        cancelledUploads.current.delete(uploadId);
+        continue;
+      }
+      const controller = new AbortController();
+      uploadControllers.current.set(uploadId, controller);
       try {
         await apiUploadFile(
           file,
@@ -2123,16 +2138,26 @@ const FileManagerPage = () => {
             setUploadingFiles((prev) =>
               prev.map((f) => f.id === uploadId ? { ...f, progress: pct } : f)
             );
-          }
+          },
+          controller.signal,
         );
         setUploadingFiles((prev) =>
           prev.map((f) => f.id === uploadId ? { ...f, progress: 100, status: "completed" as const } : f)
         );
       } catch (err) {
-        console.error("Upload failed", err);
-        setUploadingFiles((prev) =>
-          prev.map((f) => f.id === uploadId ? { ...f, status: "error" as const } : f)
-        );
+        if (controller.signal.aborted || isAbortError(err)) {
+          // The user cancelled it; the row is already gone.
+        } else {
+          console.error("Upload failed", err);
+          const reason = errorMessage(err, "The upload could not be completed.");
+          setUploadingFiles((prev) =>
+            prev.map((f) => f.id === uploadId ? { ...f, status: "error" as const, error: reason } : f)
+          );
+          toast({ title: `Couldn't upload "${file.name}"`, description: reason, variant: "destructive" });
+        }
+      } finally {
+        uploadControllers.current.delete(uploadId);
+        cancelledUploads.current.delete(uploadId);
       }
     }
 
@@ -2154,15 +2179,18 @@ const FileManagerPage = () => {
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    setIsDragging(true);
+    if (Array.from(e.dataTransfer.types || []).includes("Files")) setIsDragging(true);
   }, []);
 
   const handleDragLeave = useCallback((e: React.DragEvent) => {
     e.preventDefault();
+    // Moving onto a child (including the overlay) also fires dragleave; only hide when the pointer leaves the area.
+    const next = e.relatedTarget as Node | null;
+    if (next && e.currentTarget.contains(next)) return;
     setIsDragging(false);
   }, []);
 
-  const handleCreateFolder = async (name: string, _color: string) => {
+  const handleCreateFolder = async (name: string): Promise<boolean> => {
     try {
       await apiCreateFolder(name, currentFolderId);
       toast({
@@ -2170,8 +2198,27 @@ const FileManagerPage = () => {
         description: `"${name}" has been created successfully.`,
       });
       loadData();
+      return true;
     } catch (err) {
-      toast({ title: "Error", description: "Failed to create folder.", variant: "destructive" });
+      toast({ title: "Couldn't create the folder", description: errorMessage(err, "Please try again."), variant: "destructive" });
+      return false;
+    }
+  };
+
+  const handleMove = async (item: FileItem, targetFolderId: string | null): Promise<boolean> => {
+    try {
+      if (item.type === "folder") {
+        await apiMoveFolder(item.id, targetFolderId);
+      } else {
+        await apiMoveFile(item.id, targetFolderId);
+      }
+      toast({ title: "Moved", description: `"${item.name}" was moved.` });
+      setSelectedItems((prev) => prev.filter((id) => id !== item.id));
+      loadData();
+      return true;
+    } catch (err) {
+      toast({ title: `Couldn't move the ${item.type}`, description: errorMessage(err, "Please try again."), variant: "destructive" });
+      return false;
     }
   };
 
@@ -2413,6 +2460,28 @@ const FileManagerPage = () => {
     }
   };
 
+  const selectedFiles = files.filter((file) => selectedItems.includes(file.id));
+
+  const handleBulkDownload = async () => {
+    if (selectedFiles.length === 0) return;
+    const skippedFolders = selectedItems.length - selectedFiles.length;
+    toast({
+      title: "Download Started",
+      description: `Downloading ${selectedFiles.length} file(s)${skippedFolders > 0 ? `; ${skippedFolders} folder(s) skipped (folders can't be downloaded)` : ""}.`,
+    });
+    let failed = 0;
+    for (const file of selectedFiles) {
+      try {
+        await apiDownloadFile(file.id, file.name);
+      } catch {
+        failed += 1;
+      }
+    }
+    if (failed > 0) {
+      toast({ title: "Some downloads failed", description: `${failed} of ${selectedFiles.length} file(s) could not be downloaded.`, variant: "destructive" });
+    }
+  };
+
   const handleDownload = async (file: FileItem) => {
     try {
       toast({
@@ -2464,8 +2533,16 @@ const FileManagerPage = () => {
   };
 
   const storageUsed = storage?.totalUsed || 0;
-  const storageTotal = storage?.totalLimit || 10737418240;
-  const storagePercentage = Math.round((storageUsed / storageTotal) * 100);
+  // No made-up limit: without one from the server, no percentage is shown.
+  const storageTotal = storage?.totalLimit && storage.totalLimit > 0 ? storage.totalLimit : null;
+  const storagePercentage = storageTotal ? Math.min(100, Math.round((storageUsed / storageTotal) * 100)) : 0;
+  const storageNote = storageError
+    ? "Storage info unavailable"
+    : !storage
+      ? "Loading..."
+      : storageTotal
+        ? `${storagePercentage}% of ${formatBytes(storageTotal)}`
+        : "No storage limit set";
   const activeTabLabel = activeTab === "all"
     ? breadcrumbs.length > 1
       ? breadcrumbs[breadcrumbs.length - 1].name
@@ -2507,15 +2584,15 @@ const FileManagerPage = () => {
         {canNavigateBack ? (
           <button type="button" className="btn outline" onClick={handleGoBack} aria-label="Back to parent folder"><Icon name="arrowLeft" size={17} /></button>
         ) : null}
-        <button type="button" className="btn outline" onClick={() => { loadData(); loadStorage(); }}><Icon name="refresh" size={17} /><span className="hidden sm:inline">Sync</span></button>
-        <button type="button" className="btn outline" onClick={() => setShowCreateFolder(true)}><Icon name="plus" size={17} />New Folder</button>
+        <button type="button" className="btn outline" onClick={() => { loadData(); loadStorage(); }} disabled={loading} aria-busy={loading}><Icon name="refresh" size={17} /><span className="hidden sm:inline">{loading ? "Syncing..." : "Sync"}</span></button>
+        <button type="button" className="btn outline" onClick={() => setShowCreateFolder(true)} disabled={Boolean(folderCreateBlockedReason)} title={folderCreateBlockedReason ?? undefined}><Icon name="plus" size={17} />New Folder</button>
         <button type="button" className="btn accent" onClick={handleUploadClick}><Icon name="upload" size={17} />Upload Files</button>
       </>}
     >
       <TplKpis tiles={[
-        { id: "files", label: "Total Files", value: stats.totalFiles, icon: "layers", note: "Files & Folders" },
-        { id: "storage", label: "Storage Used", value: stats.totalSize, icon: "upload", tone: "var(--amber)", ring: storagePercentage / 100, note: `${storagePercentage}% of ${formatBytes(storageTotal)}` },
-        { id: "shared", label: "Shared Files", value: stats.sharedItems, icon: "users", tone: "var(--blue)", note: "With team members" },
+        { id: "files", label: "Total Files", value: stats.totalFiles, icon: "layers", note: storage ? "Across all folders" : "In this view" },
+        { id: "storage", label: "Storage Used", value: stats.totalSize, icon: "upload", tone: "var(--amber)", ring: storageTotal ? storagePercentage / 100 : undefined, note: storageNote },
+        { id: "shared", label: "Shared Links", value: stats.sharedItems, icon: "users", tone: "var(--blue)", note: "Public links in this view" },
         { id: "starred", label: "Starred Items", value: stats.starredItems, icon: "star", tone: "var(--accent)", note: "Quick access" },
       ]} />
 
@@ -2576,6 +2653,8 @@ const FileManagerPage = () => {
             <Button
               variant="outline"
               onClick={() => setShowCreateFolder(true)}
+              disabled={Boolean(folderCreateBlockedReason)}
+              title={folderCreateBlockedReason ?? undefined}
               className="w-full h-10 rounded-md border-dashed border-border text-muted-foreground hover:border-primary hover:text-primary hover:bg-primary/5 mb-6"
             >
               <FolderPlus size={16} className="mr-2" />
@@ -2624,21 +2703,38 @@ const FileManagerPage = () => {
             <div className="py-4 border-t border-border">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Tags</h3>
-                <Button variant="ghost" size="icon" className="h-6 w-6 rounded-md">
+                {/* Tagging files has no API yet, so the add button is honest about it. */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-6 w-6 rounded-md"
+                  disabled
+                  title="Adding tags to files is coming soon"
+                  aria-label="Add tag (coming soon)"
+                >
                   <Plus size={14} className="text-muted-foreground" />
                 </Button>
               </div>
               <div className="space-y-1">
-                {tags.map((tag) => (
+                {availableTags.length === 0 ? (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">No tagged files in this view.</p>
+                ) : availableTags.map((tag) => (
                   <button
-                    key={tag.id}
-                    className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-muted-foreground hover:bg-background transition-colors"
+                    key={tag.name}
+                    type="button"
+                    onClick={() => setTagFilter((current) => (current === tag.name ? null : tag.name))}
+                    aria-pressed={tagFilter === tag.name}
+                    title={tagFilter === tag.name ? "Show all files" : `Show only files tagged ${tag.name}`}
+                    className={cn(
+                      "w-full flex items-center gap-3 px-3 py-2 rounded-md transition-colors",
+                      tagFilter === tag.name ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-background",
+                    )}
                   >
                     <span
                       className="w-3 h-3 rounded-full"
-                      style={{ backgroundColor: tag.color }}
+                      style={{ backgroundColor: tag.color || "hsl(var(--muted-foreground))" }}
                     />
-                    <span className="text-sm">{tag.name}</span>
+                    <span className="text-sm truncate">{tag.name}</span>
                   </button>
                 ))}
               </div>
@@ -2648,12 +2744,12 @@ const FileManagerPage = () => {
             <div className="pt-4 border-t border-border">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Storage</h3>
-                <span className="text-xs text-primary font-semibold">{storagePercentage}%</span>
+                {storageTotal ? <span className="text-xs text-primary font-semibold">{storagePercentage}%</span> : null}
               </div>
-              <Progress value={storagePercentage} className="h-2 mb-3" />
+              {storageTotal ? <Progress value={storagePercentage} className="h-2 mb-3" aria-label="Storage used" /> : null}
               <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">{formatBytes(storageUsed)} used</span>
-                <span className="text-muted-foreground">of {formatBytes(storageTotal)}</span>
+                <span className="text-muted-foreground">{storageError ? "Storage info unavailable" : `${formatBytes(storageUsed)} used`}</span>
+                {storageTotal ? <span className="text-muted-foreground">of {formatBytes(storageTotal)}</span> : null}
               </div>
 
               {/* Storage Breakdown */}
@@ -2674,6 +2770,7 @@ const FileManagerPage = () => {
 
               <Button
                 variant="outline"
+                onClick={() => navigate("/settings/billing")}
                 className="w-full mt-4 rounded-md border-warning/30 text-warning hover:bg-warning/10 hover:border-warning"
               >
                 <Zap size={14} className="mr-2" />
@@ -2698,6 +2795,8 @@ const FileManagerPage = () => {
                 variant="outline"
                 size="sm"
                 onClick={() => setShowCreateFolder(true)}
+                disabled={Boolean(folderCreateBlockedReason)}
+                title={folderCreateBlockedReason ?? undefined}
                 className="rounded-md border-dashed flex-shrink-0"
               >
                 <FolderPlus size={14} className="mr-1" />
@@ -2737,12 +2836,15 @@ const FileManagerPage = () => {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Search files and folders..."
+                    aria-label="Search files and folders"
                     className="h-11 pl-11 pr-4 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                   {searchTerm && (
                     <button
+                      type="button"
                       onClick={() => setSearchTerm("")}
                       className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-white/10"
+                      aria-label="Clear search"
                     >
                       <X size={14} className="text-muted-foreground" />
                     </button>
@@ -2764,11 +2866,25 @@ const FileManagerPage = () => {
                       <div className="h-4 w-px bg-primary/30" />
                       {!isTrashView ? (
                         <>
-                          <Button variant="ghost" size="sm" className="h-8 rounded-md text-primary">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-md text-primary"
+                            onClick={() => void handleBulkDownload()}
+                            disabled={selectedFiles.length === 0}
+                            title={selectedFiles.length === 0 ? "Folders can't be downloaded; select files" : undefined}
+                          >
                             <Download size={14} className="mr-1" />
                             Download
                           </Button>
-                          <Button variant="ghost" size="sm" className="h-8 rounded-md text-primary">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 rounded-md text-primary"
+                            onClick={() => { if (selectedFiles.length === 1) void handleShare(selectedFiles[0]); }}
+                            disabled={selectedFiles.length !== 1 || selectedItems.length !== 1}
+                            title={selectedFiles.length === 1 && selectedItems.length === 1 ? undefined : "Select one file to share its link"}
+                          >
                             <Share2 size={14} className="mr-1" />
                             Share
                           </Button>
@@ -2794,8 +2910,10 @@ const FileManagerPage = () => {
                         {isTrashView ? "Delete Permanently" : "Delete"}
                       </Button>
                       <button
+                        type="button"
                         onClick={() => setSelectedItems([])}
                         className="p-1 rounded-md hover:bg-primary/20"
+                        aria-label="Clear selection"
                       >
                         <X size={14} className="text-primary" />
                       </button>
@@ -2808,17 +2926,23 @@ const FileManagerPage = () => {
                   {/* Filter */}
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-9 sm:h-10 rounded-md border-border">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={cn("h-9 sm:h-10 rounded-md border-border", typeFilter !== "all" && "border-primary text-primary")}
+                        aria-label={`Filter by file type: ${FILE_TYPE_FILTERS.find((f) => f.id === typeFilter)?.label}`}
+                      >
                         <Filter size={16} className="sm:mr-2" />
-                        <span className="hidden sm:inline">Filter</span>
+                        <span className="hidden sm:inline">{typeFilter === "all" ? "Filter" : FILE_TYPE_FILTERS.find((f) => f.id === typeFilter)?.label}</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="w-56 rounded-md">
                       <div className="p-2">
                         <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">File Type</p>
-                        {["All Files", "Documents", "Images", "Videos", "Audio"].map((type) => (
-                          <DropdownMenuItem key={type} className="rounded-md">
-                            {type}
+                        {FILE_TYPE_FILTERS.map((type) => (
+                          <DropdownMenuItem key={type.id} onClick={() => setTypeFilter(type.id)} className="rounded-md justify-between">
+                            {type.label}
+                            {typeFilter === type.id && <Check size={14} className="text-primary" />}
                           </DropdownMenuItem>
                         ))}
                       </div>
@@ -2863,7 +2987,10 @@ const FileManagerPage = () => {
                   {/* View Toggle */}
                   <div className="flex items-center p-1 bg-subtle rounded-md">
                     <button
+                      type="button"
                       onClick={() => setViewMode("grid")}
+                      aria-label="Grid view"
+                      aria-pressed={viewMode === "grid"}
                       className={cn(
                         "p-2 rounded-md transition-all",
                         viewMode === "grid"
@@ -2874,7 +3001,10 @@ const FileManagerPage = () => {
                       <LayoutGrid size={18} />
                     </button>
                     <button
+                      type="button"
                       onClick={() => setViewMode("list")}
+                      aria-label="List view"
+                      aria-pressed={viewMode === "list"}
                       className={cn(
                         "p-2 rounded-md transition-all",
                         viewMode === "list"
@@ -2890,7 +3020,37 @@ const FileManagerPage = () => {
             </div>
 
             {/* File Content Area */}
-            <div className="file-manager-content flex-1 overflow-y-auto p-3 sm:p-6">
+            <div className="file-manager-content flex-1 overflow-y-auto p-3 sm:p-6" aria-busy={loading}>
+              {loadError ? (
+                <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/10 p-4">
+                  <AlertCircle size={18} className="text-destructive flex-shrink-0" />
+                  <p className="flex-1 min-w-0 text-sm text-foreground">{loadError}</p>
+                  <Button variant="outline" size="sm" className="rounded-md" onClick={() => void loadData()} disabled={loading}>
+                    <RefreshCw size={14} className={cn("mr-2", loading && "animate-spin")} />
+                    Retry
+                  </Button>
+                </div>
+              ) : null}
+
+              {(tagFilter || typeFilter !== "all") ? (
+                <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span>
+                    Showing {typeFilter !== "all" ? FILE_TYPE_FILTERS.find((f) => f.id === typeFilter)?.label.toLowerCase() : "files"}
+                    {tagFilter ? ` tagged "${tagFilter}"` : ""}
+                  </span>
+                  <Button variant="ghost" size="sm" className="h-7 rounded-md" onClick={() => { setTypeFilter("all"); setTagFilter(null); }}>
+                    <X size={12} className="mr-1" /> Clear filters
+                  </Button>
+                </div>
+              ) : null}
+
+              {loading && folders.length === 0 && files.length === 0 ? (
+                <div className="flex flex-col items-center justify-center py-20 gap-4" role="status">
+                  <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+                  <p className="text-muted-foreground text-sm">Loading files...</p>
+                </div>
+              ) : null}
+
               {/* Folders Section */}
               {filteredFolders.length > 0 && (
                 <div className="mb-8">
@@ -2910,6 +3070,7 @@ const FileManagerPage = () => {
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
                           onRename={() => setRenameItem(folder)}
+                          onMove={() => setMoveItem(folder)}
                           onRestore={() => handleRestore(folder)}
                           onDelete={() => handleDeleteConfirm(folder)}
                           viewMode={viewMode}
@@ -2929,6 +3090,7 @@ const FileManagerPage = () => {
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
                           onRename={() => setRenameItem(folder)}
+                          onMove={() => setMoveItem(folder)}
                           onRestore={() => handleRestore(folder)}
                           onDelete={() => handleDeleteConfirm(folder)}
                           viewMode={viewMode}
@@ -2962,6 +3124,7 @@ const FileManagerPage = () => {
                           onShare={() => handleShare(file)}
                           onDownload={() => handleDownload(file)}
                           onRename={() => setRenameItem(file)}
+                          onMove={() => setMoveItem(file)}
                           onRestore={() => handleRestore(file)}
                           onDelete={() => handleDeleteConfirm(file)}
                           viewMode={viewMode}
@@ -2983,6 +3146,7 @@ const FileManagerPage = () => {
                           onShare={() => handleShare(file)}
                           onDownload={() => handleDownload(file)}
                           onRename={() => setRenameItem(file)}
+                          onMove={() => setMoveItem(file)}
                           onRestore={() => handleRestore(file)}
                           onDelete={() => handleDeleteConfirm(file)}
                           viewMode={viewMode}
@@ -2996,7 +3160,7 @@ const FileManagerPage = () => {
               )}
 
               {/* Empty State */}
-              {filteredFolders.length === 0 && filteredFiles.length === 0 && (
+              {!loading && !(loadError && folders.length === 0 && files.length === 0) && filteredFolders.length === 0 && filteredFiles.length === 0 && (
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -3011,6 +3175,14 @@ const FileManagerPage = () => {
                       ? "Trash is empty. Permanently deleted items disappear from here."
                       : searchTerm
                       ? `No files match "${searchTerm}". Try a different search term.`
+                      : tagFilter || typeFilter !== "all"
+                      ? "No files match the current filters."
+                      : activeTab === "shared"
+                      ? "No files have a share link yet. Use Share on a file to create one."
+                      : activeTab === "starred"
+                      ? "Nothing is starred yet."
+                      : activeTab === "recent"
+                      ? "No recent files yet."
                       : "This folder is empty. Upload files or create a new folder to get started."}
                   </p>
                   {!isTrashView ? (
@@ -3025,6 +3197,8 @@ const FileManagerPage = () => {
                       <Button
                         variant="outline"
                         onClick={() => setShowCreateFolder(true)}
+                        disabled={Boolean(folderCreateBlockedReason)}
+                        title={folderCreateBlockedReason ?? undefined}
                         className="rounded-md"
                       >
                         <FolderPlus size={16} className="mr-2" />
@@ -3045,12 +3219,8 @@ const FileManagerPage = () => {
         {uploadingFiles.length > 0 && (
           <UploadProgress
             files={uploadingFiles}
-            onCancel={(id) => {
-              setUploadingFiles((prev) => prev.filter((f) => f.id !== id));
-            }}
-            onClose={() => {
-              setUploadingFiles([]);
-            }}
+            onCancel={cancelUpload}
+            onClose={closeUploadPanel}
           />
         )}
       </AnimatePresence>
@@ -3075,6 +3245,9 @@ const FileManagerPage = () => {
 
       {/* Rename Dialog */}
       <RenameDialog item={renameItem} onClose={() => setRenameItem(null)} onRename={handleRename} />
+
+      {/* Move Dialog */}
+      <MoveDialog item={moveItem} onClose={() => setMoveItem(null)} onMove={handleMove} />
 
       {/* File Preview Dialog */}
       <FilePreviewDialog
@@ -3111,7 +3284,7 @@ const FileManagerPage = () => {
                 setShowBulkDeleteConfirm(false);
                 void handleBulkDelete();
               }}
-              className="bg-destructive hover:bg-destructive text-foreground rounded-md"
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-md"
             >
               <Trash2 size={16} className="mr-2" />
               {isTrashView ? "Delete Permanently" : "Delete"}
@@ -3137,7 +3310,7 @@ const FileManagerPage = () => {
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-destructive hover:bg-destructive text-foreground rounded-md"
+              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-md"
             >
               <Trash2 size={16} className="mr-2" />
               {isTrashView ? "Delete Permanently" : "Delete"}

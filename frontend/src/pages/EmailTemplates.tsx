@@ -16,6 +16,17 @@ const categories = ["Cold Outreach", "Demo Follow-up", "Proposal Follow-up", "Re
 const variables = ["contactName", "companyName", "repName", "proposalLink", "planName"];
 const emptyTemplate = { templateName: "", subject: "", body: "", category: "Cold Outreach", isActive: true };
 
+const PREVIEW_LENGTH = 260;
+
+/** Card preview: cut at a word boundary with an ellipsis when the body is longer. */
+function excerpt(text: string) {
+  const body = String(text || "");
+  if (body.length <= PREVIEW_LENGTH) return body;
+  const cut = body.slice(0, PREVIEW_LENGTH);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > PREVIEW_LENGTH * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}…`;
+}
+
 function preview(text: string) {
   return variables.reduce((value, variable) => value.split(`{{${variable}}}`).join({
     contactName: "Alex",
@@ -55,7 +66,8 @@ export default function EmailTemplatesPage() {
     onError: (error: any) => toast({ title: "Status update failed", description: error?.response?.data?.message || error?.message, variant: "destructive" }),
   });
 
-  useEffect(() => { if (!open) setForm(emptyTemplate); }, [open]);
+  // The form is reset when the dialog opens (edit / New Template), not on close, so the title
+  // doesn't flip to "Create Template" during the closing animation.
 
   /* The top bar's "New Template" action. */
   useEffect(() => {
@@ -76,6 +88,15 @@ export default function EmailTemplatesPage() {
     setOpen(true);
   };
   const templates = templatesQuery.data || [];
+  const kpiLoading = templatesQuery.isLoading;
+  const categoryOptions = form.category && !categories.includes(form.category) ? [form.category, ...categories] : categories;
+  const missing = [
+    !String(form.templateName || "").trim() && "name",
+    !String(form.subject || "").trim() && "subject",
+    !String(form.body || "").trim() && "body",
+  ].filter(Boolean) as string[];
+  const insertVariable = (variable: string) =>
+    setForm((c: any) => ({ ...c, body: `${c.body || ""}${c.body && !/\s$/.test(c.body) ? " " : ""}{{${variable}}}` }));
 
   const copyDraft = async (template: any) => {
     try {
@@ -103,9 +124,9 @@ export default function EmailTemplatesPage() {
         ) : null}
         <TplKpis
           tiles={[
-            { id: "total", label: "Total Templates", value: templates.length, icon: "layers", tone: "accent", note: "reusable sales emails" },
-            { id: "active", label: "Active", value: templates.filter((item) => item.isActive).length, icon: "checkCircle", tone: "green", note: "available to reps" },
-            { id: "cats", label: "Categories", value: new Set(templates.map((item) => item.category)).size, icon: "tag", tone: "blue", note: "outreach stages covered" },
+            { id: "total", label: "Total Templates", value: kpiLoading ? "—" : templates.length, icon: "layers", tone: "accent", note: "reusable sales emails" },
+            { id: "active", label: "Active", value: kpiLoading ? "—" : templates.filter((item) => item.isActive).length, icon: "checkCircle", tone: "green", note: "available to reps" },
+            { id: "cats", label: "Categories", value: kpiLoading ? "—" : new Set(templates.map((item) => item.category)).size, icon: "tag", tone: "blue", note: "outreach stages covered" },
             { id: "vars", label: "Variables", value: variables.length, icon: "mail", tone: "amber", note: "merge fields per email" },
           ]}
         />
@@ -145,7 +166,7 @@ export default function EmailTemplatesPage() {
                   <Chip tone="accent">{template.category}</Chip>
                   <Chip tone={template.isActive ? "green" : "muted"} dot>{template.isActive ? "Active" : "Inactive"}</Chip>
                 </div>
-                <div className="wtp-box wtp-prose" style={{ marginTop: 14 }}>{String(template.body || "").slice(0, 260)}</div>
+                <div className="wtp-box wtp-prose" style={{ marginTop: 14 }}>{excerpt(template.body)}</div>
                 <div className="wtp-row" style={{ marginTop: 14 }}>
                   <button type="button" className="btn sm outline" onClick={() => copyDraft(template)}>
                     <Icon name="copy" size={15} /> Copy draft
@@ -170,14 +191,20 @@ export default function EmailTemplatesPage() {
             <DialogDescription>Create reusable, tenant-scoped email content for sales outreach and follow-up.</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2"><Label>Template Name</Label><Input value={form.templateName} onChange={(e) => setForm((c: any) => ({ ...c, templateName: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Category</Label><Select value={form.category} onValueChange={(value) => setForm((c: any) => ({ ...c, category: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{categories.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2 md:col-span-2"><Label>Subject</Label><Input value={form.subject} onChange={(e) => setForm((c: any) => ({ ...c, subject: e.target.value }))} /></div>
-            <div className="space-y-2 md:col-span-2"><Label>Body</Label><Textarea rows={10} value={form.body} onChange={(e) => setForm((c: any) => ({ ...c, body: e.target.value }))} placeholder="Hi {{contactName}}, ..." /></div>
+            <div className="space-y-2"><Label htmlFor="tpl-name">Template Name <span className="text-destructive">*</span></Label><Input id="tpl-name" required aria-required="true" value={form.templateName} onChange={(e) => setForm((c: any) => ({ ...c, templateName: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="tpl-category">Category</Label><Select value={form.category} onValueChange={(value) => setForm((c: any) => ({ ...c, category: value }))}><SelectTrigger id="tpl-category"><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent>{categoryOptions.map((category) => <SelectItem key={category} value={category}>{category}</SelectItem>)}</SelectContent></Select></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="tpl-subject">Subject <span className="text-destructive">*</span></Label><Input id="tpl-subject" required aria-required="true" value={form.subject} onChange={(e) => setForm((c: any) => ({ ...c, subject: e.target.value }))} /></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="tpl-body">Body <span className="text-destructive">*</span></Label><Textarea id="tpl-body" required aria-required="true" aria-describedby="tpl-vars" rows={10} value={form.body} onChange={(e) => setForm((c: any) => ({ ...c, body: e.target.value }))} placeholder="Hi {{contactName}}, ..." />
+              <div id="tpl-vars" className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>Merge fields (click to insert):</span>
+                {variables.map((variable) => (
+                  <button key={variable} type="button" className="btn ghost sm" onClick={() => insertVariable(variable)}>{`{{${variable}}}`}</button>
+                ))}
+              </div></div>
             <label className="md:col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={Boolean(form.isActive)} onChange={(event) => setForm((current: any) => ({ ...current, isActive: event.target.checked }))} />Active</label>
             <div className="md:col-span-2 rounded-lg bg-background p-3 text-sm text-muted-foreground"><p className="font-medium text-foreground">Sample preview</p><p className="mt-2 whitespace-pre-wrap">{preview(form.body)}</p></div>
           </div>
-          <DialogFooter><Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || !String(form.templateName || "").trim() || !String(form.subject || "").trim() || !String(form.body || "").trim()} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : "Save Template"}</Button></DialogFooter>
+          <DialogFooter className="items-center gap-2">{missing.length ? <p className="text-xs text-muted-foreground sm:mr-auto">* Required. Add a {missing.join(", ")} to save.</p> : null}<Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending || missing.length > 0} className="bg-primary hover:bg-brand-active">{saveMutation.isPending ? "Saving..." : "Save Template"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </>

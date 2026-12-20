@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type InputHTMLAttributes } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -52,7 +52,7 @@ import {
 import { cn } from "@/lib/utils";
 import { completeTenantOnboarding, getTenantOnboarding } from "@/features/onboarding/services/onboarding-service";
 import { logoutCurrentSession } from "@/features/auth/services/auth-service";
-import { detectUserLocalization } from "@/lib/user-localization";
+import { countryCodeFromValue, countryFlag, detectLocaleSettings, getSupportedTimezones, isValidTimezone } from "@/features/onboarding/onboarding-locale";
 
 type StepId = "workspace" | "modules" | "pipeline" | "team" | "finance" | "documents" | "intelligence" | "review" | "complete";
 type WizardStep = {
@@ -152,29 +152,35 @@ const DEFAULT_LEAD_STAGE_OPTIONS = ["New", "Contacted", "Qualified", "Nurture"];
 const DEFAULT_DEAL_STAGE_OPTIONS = ["Qualification", "Demo Scheduled", "Proposal Sent", "Negotiation", "Won", "Lost"];
 const DEFAULT_FOLDER_OPTIONS = ["Proposals", "Contracts", "Invoices", "Receipts", "Client Files", "Reports", "Templates"];
 
-function detectLocaleSettings(): OnboardingPayload["settings"] {
-  const detected = detectUserLocalization();
-  const country = detected.countryCode;
-  const currencyByCountry: Record<string, OnboardingPayload["settings"]["currency"]> = {
-    US: "USD",
-    CA: "CAD",
-    GB: "GBP",
-    AU: "AUD",
-    IN: "INR",
-    JP: "JPY",
-    CN: "CNY",
-    DE: "EUR",
-    FR: "EUR",
-    IT: "EUR",
-    ES: "EUR",
-    NL: "EUR",
-  };
+const INVOICE_PREFIX_MAX = 20;
+const PAYMENT_TERMS_MAX_DAYS = 365;
+const ONBOARDING_DRAFT_KEY = "zodo:onboarding-draft";
 
-  return {
-    currency: currencyByCountry[country] || "USD",
-    timezone: detected.timezone,
-    dateFormat: country === "US" ? "MM/DD/YYYY" : country === "JP" || country === "CN" ? "YYYY-MM-DD" : "DD/MM/YYYY",
-  };
+type OnboardingDraft = { tenantId?: string; stepIndex: number; payload: OnboardingPayload };
+
+function readDraft(tenantId?: string): OnboardingDraft | null {
+  try {
+    const raw = sessionStorage.getItem(ONBOARDING_DRAFT_KEY);
+    if (!raw) return null;
+    const draft = JSON.parse(raw) as OnboardingDraft;
+    return draft && draft.tenantId === tenantId && draft.payload ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeDraft(draft: OnboardingDraft | null): void {
+  try {
+    if (draft) sessionStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
+    else sessionStorage.removeItem(ONBOARDING_DRAFT_KEY);
+  } catch {
+    /* storage blocked: the wizard still works, it just won't resume */
+  }
+}
+
+function optionLabel(options: readonly { value: string; label: string }[], value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  return options.find((option) => option.value === value)?.label || value;
 }
 
 function buildSteps(): WizardStep[] {
@@ -193,16 +199,17 @@ function buildSteps(): WizardStep[] {
 
 function mergeIncomingPayload(plan: PlanKey, incoming?: OnboardingPayload, tenant?: TenantAccessPayload): OnboardingPayload {
   const defaults = getDefaultOnboardingPayload(plan);
-  const localeDefaults = detectLocaleSettings();
+  const { country: detectedCountry, ...localeDefaults } = detectLocaleSettings(tenant?.country);
   return {
     ...defaults,
     ...(incoming || {}),
     modules: incoming?.modules?.length ? incoming.modules : defaults.modules,
-    settings: { ...localeDefaults, ...defaults.settings, ...(incoming?.settings || {}) },
+    // Detected locale wins over the generic USD/UTC defaults; saved values win over both.
+    settings: { ...defaults.settings, ...localeDefaults, ...(incoming?.settings || {}) },
     companyProfile: {
       ...defaults.companyProfile,
       workspaceName: tenant?.name || "",
-      country: tenant?.country || "Canada",
+      country: detectedCountry,
       ...(incoming?.companyProfile || {}),
     },
     salesPreferences: { ...defaults.salesPreferences, ...(incoming?.salesPreferences || {}) },
@@ -233,7 +240,7 @@ function sanitizePayload(plan: PlanKey, payload: OnboardingPayload): OnboardingP
       industry: payload.companyProfile?.industry || "sales_crm",
       businessType: payload.companyProfile?.businessType || "b2b_saas",
       companySize: payload.companyProfile?.companySize || "1-10",
-      country: payload.companyProfile?.country?.trim() || "Canada",
+      country: payload.companyProfile?.country?.trim() || "",
     },
     salesPreferences: {
       leadStages: payload.salesPreferences?.leadStages?.length ? payload.salesPreferences.leadStages : DEFAULT_LEAD_STAGE_OPTIONS,
@@ -244,7 +251,7 @@ function sanitizePayload(plan: PlanKey, payload: OnboardingPayload): OnboardingP
     financePreferences: {
       proposalPrefix: payload.financePreferences?.proposalPrefix?.trim() || "PROP-",
       invoicePrefix: payload.financePreferences?.invoicePrefix?.trim() || "INV-",
-      paymentTermsDays: Number(payload.financePreferences?.paymentTermsDays ?? 14),
+      paymentTermsDays: Math.trunc(Number(payload.financePreferences?.paymentTermsDays ?? 14)),
       defaultBillingCycle: payload.financePreferences?.defaultBillingCycle || "monthly",
     },
     documentPreferences: {
@@ -262,6 +269,7 @@ function getStepError(stepId: StepId, payload: OnboardingPayload): string | null
   if (stepId === "workspace") {
     if (!payload.companyProfile?.workspaceName?.trim()) return "Workspace name is required.";
     if (!payload.settings.currency || !payload.settings.timezone || !payload.settings.dateFormat) return "Currency, timezone, and date format are required.";
+    if (!isValidTimezone(payload.settings.timezone)) return "Choose a valid timezone, for example America/Toronto.";
   }
   if (stepId === "modules" && payload.modules.length === 0) return "Select at least one module to continue.";
   if (stepId === "pipeline") {
@@ -271,6 +279,15 @@ function getStepError(stepId: StepId, payload: OnboardingPayload): string | null
   if (stepId === "team") {
     const invalidInvite = payload.teamInvites.some((invite) => invite.email.trim().length > 0 && !EMAIL_REGEX.test(invite.email.trim()));
     return invalidInvite ? "Please fix invalid teammate email addresses." : null;
+  }
+  if (stepId === "finance") {
+    const prefix = payload.financePreferences?.invoicePrefix?.trim() || "";
+    if (!prefix) return "Enter an invoice prefix, for example INV-.";
+    if (prefix.length > INVOICE_PREFIX_MAX) return `Keep the invoice prefix to ${INVOICE_PREFIX_MAX} characters or fewer.`;
+    const days = payload.financePreferences?.paymentTermsDays;
+    if (typeof days !== "number" || !Number.isInteger(days) || days < 0 || days > PAYMENT_TERMS_MAX_DAYS) {
+      return `Payment terms must be a whole number of days from 0 to ${PAYMENT_TERMS_MAX_DAYS}.`;
+    }
   }
   return null;
 }
@@ -318,10 +335,14 @@ export default function OnboardingPage() {
           return;
         }
         setTenant(data.tenant);
-        setPayload(mergeIncomingPayload(data.tenant.plan, data.onboarding, data.tenant));
+        // Resume where the user left off in this browser session (Back, reload, log out and in).
+        const draft = data.tenant.onboardingCompleted ? null : readDraft(data.tenant.id);
+        setPayload(draft?.payload || mergeIncomingPayload(data.tenant.plan, data.onboarding, data.tenant));
+        if (draft) setStepIndex(Math.min(Math.max(draft.stepIndex, 0), buildSteps().length - 2));
         setAvailableFeatures(normalizeEnabledFeatures(data.tenant.availableFeatures));
         setOnboardingCompleted(data.tenant.onboardingCompleted === true);
         if (data.tenant.onboardingCompleted) {
+          writeDraft(null);
           setEnabledFeatures(normalizeEnabledFeatures(data.tenant.enabledFeatures));
           updateStoredTenant(data.tenant);
           setStepIndex(buildSteps().length - 1);
@@ -342,6 +363,11 @@ export default function OnboardingPage() {
     void load();
     return () => { cancelled = true; };
   }, [navigate, toast, reloadKey]);
+
+  useEffect(() => {
+    if (!tenant || !payload || tenant.onboardingCompleted || currentStep.id === "complete") return;
+    writeDraft({ tenantId: tenant.id, stepIndex, payload });
+  }, [tenant, payload, stepIndex, currentStep.id]);
 
   const handleLogout = async () => {
     try { await logoutCurrentSession(); } catch { /* Local session is cleared even if the request fails. */ }
@@ -367,6 +393,7 @@ export default function OnboardingPage() {
         setAvailableFeatures(normalizeEnabledFeatures(data.tenant.availableFeatures));
         setEnabledFeatures(normalizeEnabledFeatures(data.tenant.enabledFeatures));
         clearOnboardingData();
+        writeDraft(null);
         setOnboardingCompleted(true);
         updateStoredTenant(data.tenant);
         setShowValidation(false);
@@ -424,15 +451,19 @@ export default function OnboardingPage() {
   }
 
   const stepCountLabel = currentStep.id === "complete" ? "Complete" : `Step ${Math.min(stepIndex + 1, steps.length - 1)} of ${steps.length - 1}`;
-  const countryLabel = payload.companyProfile?.country || tenant.country || "Canada";
-  const countryFlag = /canada/i.test(countryLabel) ? "🇨🇦" : "🌐";
+  const countryLabel = payload.companyProfile?.country || tenant.country || "";
+  const flag = countryFlag(countryCodeFromValue(countryLabel));
+  const setupStepCount = steps.length - 1;
+  const completedSteps = currentStep.id === "complete" ? setupStepCount : stepIndex;
+  const timezoneOptions = getSupportedTimezones();
+  const paymentTermsDays = payload.financePreferences?.paymentTermsDays;
 
   return (
     <TplPage rootClass="wtp-onboarding st-page">
       <TplHead
         page="/onboarding"
         title="Configure your workspace"
-        eyebrow={`${payload.companyProfile?.workspaceName || tenant.name} · ${countryFlag} ${countryLabel}`}
+        eyebrow={countryLabel ? `${payload.companyProfile?.workspaceName || tenant.name} · ${flag} ${countryLabel}` : payload.companyProfile?.workspaceName || tenant.name}
         sub={<><Chip tone="amber">{accent.badge}</Chip> <span className="wtp-muted">Upgrade anytime · {stepCountLabel}</span></>}
       >
         {/* While setup is still required the App onboarding lock sends every route back here, so Close would just bounce. */}
@@ -450,7 +481,7 @@ export default function OnboardingPage() {
       <TplKpis
         tiles={[
           { id: "progress", label: "Progress", value: Math.round(progress), unit: "%", ring: progress / 100, ringLabel: `${Math.round(progress)}%`, tone: "accent", note: stepCountLabel },
-          { id: "ready", label: "Sales Automation Ready", value: steps.length - 1, icon: "sparkle", tone: "green", note: "Lead, deal, task, proposal, subscription, document, AI, and analytics defaults are prepared when you finish." },
+          { id: "ready", label: "Steps completed", value: completedSteps, icon: "sparkle", tone: "green", note: `of ${setupStepCount} setup steps` },
           { id: "modules", label: "Modules selected", value: payload.modules.length, icon: "layers", tone: "blue", note: `${allowedModules.length} available on your plan` },
           { id: "features", label: "Features enabled", value: selectedFeatures.length, icon: "checkCircle", tone: "teal", note: "turned on when you finish" },
         ]}
@@ -459,7 +490,8 @@ export default function OnboardingPage() {
       <div className="st-layout">
         <Card as="nav" className="st-nav" d={60} aria-label="Setup steps">
           <div className="st-tabs">
-            {steps.map((step, index) => {
+            {/* The final "Workspace Ready" screen is not a setup step, so the list matches "Step x of 8". */}
+            {steps.slice(0, setupStepCount).map((step, index) => {
               const StepIcon = step.icon;
               const isActive = index === stepIndex;
               const isPast = index < stepIndex;
@@ -490,11 +522,20 @@ export default function OnboardingPage() {
                 <SelectInput label="Industry" value={payload.companyProfile?.industry || "sales_crm"} options={INDUSTRY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, industry: value } }))} />
                 <SelectInput label="Business Type" value={payload.companyProfile?.businessType || "b2b_saas"} options={BUSINESS_TYPE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, businessType: value } }))} />
                 <SelectInput label="Company Size" value={payload.companyProfile?.companySize || "1-10"} options={COMPANY_SIZE_OPTIONS.map((value) => ({ value, label: value }))} onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, companySize: value } }))} />
-                <TextInput label="Country" value={payload.companyProfile?.country || ""} placeholder="Canada" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, country: value } }))} />
+                <TextInput label="Country" value={payload.companyProfile?.country || ""} placeholder="e.g. Canada" onChange={(value) => updatePayload((current) => ({ ...current, companyProfile: { ...current.companyProfile, country: value } }))} />
                 <SelectInput label="Currency" value={payload.settings.currency} options={CURRENCY_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, currency: value as OnboardingPayload["settings"]["currency"] } }))} />
                 <SelectInput label="Date Format" value={payload.settings.dateFormat} options={DATE_FORMAT_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, dateFormat: value as OnboardingPayload["settings"]["dateFormat"] } }))} />
                 <div className="full">
-                  <TextInput label="Timezone" value={payload.settings.timezone} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, timezone: value } }))} />
+                  {timezoneOptions.length ? (
+                    <SelectInput
+                      label="Timezone"
+                      value={payload.settings.timezone}
+                      options={(timezoneOptions.includes(payload.settings.timezone) ? timezoneOptions : [payload.settings.timezone, ...timezoneOptions]).map((zone) => ({ value: zone, label: zone.replace(/_/g, " ") }))}
+                      onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, timezone: value } }))}
+                    />
+                  ) : (
+                    <TextInput label="Timezone" value={payload.settings.timezone} placeholder="America/Toronto" invalid={showValidation && !isValidTimezone(payload.settings.timezone)} onChange={(value) => updatePayload((current) => ({ ...current, settings: { ...current.settings, timezone: value } }))} />
+                  )}
                 </div>
               </div>
             ) : null}
@@ -542,11 +583,20 @@ export default function OnboardingPage() {
                 {payload.teamInvites.map((invite, index) => {
                   const showInviteError = showValidation && invite.email.trim().length > 0 && !EMAIL_REGEX.test(invite.email.trim());
                   return (
-                    <div key={`${index}-${invite.role}`} className="wtp-form wtp-box">
+                    <div key={`${index}-${invite.role}`} className="wtp-form wtp-box wtp-invite-row">
                       <Field label="Teammate Email" hint={showInviteError ? "Enter a valid email address." : undefined} className={cn(showInviteError && "invalid")}>
                         <input className="input" value={invite.email} onChange={(event) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, email: event.target.value } : item) }))} placeholder="name@zodo.ca" aria-invalid={showInviteError || undefined} />
                       </Field>
                       <SelectInput label="Role" value={invite.role} options={TEAM_ROLE_OPTIONS} onChange={(value) => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.map((item, rowIndex) => rowIndex === index ? { ...item, role: value as typeof invite.role } : item) }))} />
+                      <button
+                        type="button"
+                        className="btn ghost sm wtp-invite-remove"
+                        onClick={() => updatePayload((current) => ({ ...current, teamInvites: current.teamInvites.filter((_, rowIndex) => rowIndex !== index) }))}
+                        aria-label={invite.email.trim() ? `Remove teammate ${invite.email.trim()}` : `Remove teammate row ${index + 1}`}
+                        title="Remove teammate"
+                      >
+                        <X size={16} />
+                      </button>
                     </div>
                   );
                 })}
@@ -560,8 +610,9 @@ export default function OnboardingPage() {
 
             {currentStep.id === "finance" ? (
               <div className="wtp-form">
-                <TextInput label="Invoice Prefix" value={payload.financePreferences?.invoicePrefix || ""} placeholder="INV-" onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, invoicePrefix: value } }))} />
-                <TextInput label="Payment Terms Days" type="number" value={String(payload.financePreferences?.paymentTermsDays ?? 14)} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: value === "" ? 14 : Number(value) } }))} />
+                <TextInput label="Invoice Prefix *" value={payload.financePreferences?.invoicePrefix || ""} placeholder="INV-" maxLength={INVOICE_PREFIX_MAX} invalid={showValidation && !payload.financePreferences?.invoicePrefix?.trim()} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, invoicePrefix: value } }))} />
+                {/* Empty stays empty while typing (NaN), and Continue explains the 0-365 rule. */}
+                <TextInput label="Payment Terms (days) *" type="number" min={0} max={PAYMENT_TERMS_MAX_DAYS} step={1} inputMode="numeric" value={typeof paymentTermsDays === "number" && Number.isFinite(paymentTermsDays) ? String(paymentTermsDays) : ""} invalid={showValidation && currentStepError !== null && currentStepError.startsWith("Payment terms")} onChange={(value) => updatePayload((current) => ({ ...current, financePreferences: { ...current.financePreferences, paymentTermsDays: value === "" ? Number.NaN : Number(value) } }))} />
               </div>
             ) : null}
 
@@ -621,10 +672,25 @@ function toggleValue<T extends string>(values: T[], value: T): T[] {
   return values.includes(value) ? values.filter((item) => item !== value) : [...values, value];
 }
 
-function TextInput({ label, value, placeholder, type = "text", onChange }: { label: string; value: string; placeholder?: string; type?: string; onChange: (value: string) => void }) {
+function TextInput({
+  label,
+  value,
+  placeholder,
+  type = "text",
+  invalid,
+  onChange,
+  ...inputProps
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  type?: string;
+  invalid?: boolean;
+  onChange: (value: string) => void;
+} & Pick<InputHTMLAttributes<HTMLInputElement>, "min" | "max" | "step" | "maxLength" | "inputMode">) {
   return (
-    <Field label={label}>
-      <input className="input" type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+    <Field label={label} className={cn(invalid && "invalid")}>
+      <input className="input" type={type} value={value} placeholder={placeholder} aria-invalid={invalid || undefined} onChange={(event) => onChange(event.target.value)} {...inputProps} />
     </Field>
   );
 }
@@ -670,14 +736,17 @@ function TogglePanel({ label, checked, onChange }: { label: string; checked: boo
 function ReviewPanel({ payload, selectedFeatures }: { payload: OnboardingPayload; selectedFeatures: number }) {
   const rows = [
     ["Workspace", payload.companyProfile?.workspaceName || "Sales CRM"],
-    ["Industry", payload.companyProfile?.industry || "Sales CRM"],
+    ["Industry", optionLabel(INDUSTRY_OPTIONS, payload.companyProfile?.industry, "Sales CRM")],
+    ["Business Type", optionLabel(BUSINESS_TYPE_OPTIONS, payload.companyProfile?.businessType, "B2B SaaS")],
+    ["Country", payload.companyProfile?.country || "Not set"],
+    ["Currency", optionLabel(CURRENCY_OPTIONS, payload.settings.currency, "USD")],
     ["Company Size", payload.companyProfile?.companySize || "1-10"],
     ["Modules", `${payload.modules.length} selected`],
     ["Enabled Features", `${selectedFeatures} features`],
     ["Pipeline", payload.salesPreferences?.defaultPipeline || "Sales CRM Pipeline"],
     ["Deal Stages", `${payload.salesPreferences?.dealStages?.length || 0} stages`],
     ["Teammates", `${payload.teamInvites.filter((invite) => invite.email.trim()).length} saved, invitations not sent`],
-    ["Billing", `${payload.financePreferences?.paymentTermsDays ?? 14} day terms`],
+    ["Billing", `${payload.financePreferences?.invoicePrefix?.trim() || "INV-"} · ${payload.financePreferences?.paymentTermsDays ?? 14} day terms`],
     ["Documents", `${payload.documentPreferences?.defaultFolders?.length || 0} folders`],
   ];
   return (

@@ -24,7 +24,7 @@ export function FinderTable({ search, onImported, conversationId, imported: impo
   const importable = useMemo(() => search.candidates.filter((c) => !c.duplicateLeadIds.length && !imported.has(c.id)), [search, imported]);
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const [assignToMe, setAssignToMe] = useState(true);
-  const [result, setResult] = useState<string>("");
+  const [result, setResult] = useState<{ text: string; error: boolean } | null>(null);
   const ids = Object.keys(picked).filter((id) => picked[id]);
   const mutation = useMutation({
     mutationFn: () => agentApi.importFound({ searchId: search.id, ids, assignToMe, conversationId }),
@@ -32,11 +32,11 @@ export function FinderTable({ search, onImported, conversationId, imported: impo
       const createdNames = new Set(data.created.map((c) => c.name));
       setImported((prev) => new Set([...prev, ...ids.filter((id) => createdNames.has(search.candidates.find((c) => c.id === id)?.name || ""))]));
       const text = `Imported ${data.created.length} lead${data.created.length === 1 ? "" : "s"}${data.skipped.length ? `; skipped ${data.skipped.length} (${data.skipped.slice(0, 3).map((s) => `${s.name}: ${s.reason}`).join("; ")})` : ""}.`;
-      setResult(text);
+      setResult({ text, error: false });
       setPicked({});
       onImported(text);
     },
-    onError: (error: any) => setResult(error?.response?.data?.message || error?.message || "Import failed."),
+    onError: (error: any) => setResult({ text: `Import failed: ${error?.response?.data?.message || error?.message || "please try again."}`, error: true }),
   });
 
   return (
@@ -100,7 +100,11 @@ export function FinderTable({ search, onImported, conversationId, imported: impo
         <label className="agx-inline">
           <input type="checkbox" checked={assignToMe} onChange={(e) => setAssignToMe(e.target.checked)} /> Assign to me
         </label>
-        {result ? <span className="agx-result">{result}</span> : null}
+        {result ? (
+          <span className={result.error ? "agx-result agx-result-error" : "agx-result"} role={result.error ? "alert" : "status"}>
+            {result.error ? <Icon name="info" size={13} /> : null} {result.text}
+          </span>
+        ) : null}
       </div>
     </div>
   );

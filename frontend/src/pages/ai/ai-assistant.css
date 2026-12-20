@@ -1,0 +1,13 @@
+/* Sales AI assistant page: small fixes on top of workspace-tpl.css. */
+
+/* The open conversation always shows its row menu, so Rename, Pin and Delete can be found without hovering. */
+.pl-tpl .agx-conv-li.is-active .agx-conv-menu { opacity: 1; }
+.pl-tpl .agx-conv-li.is-active .ms-conv-top time { visibility: hidden; }
+
+/* Lead-finder import errors look like errors, not like a success line. */
+.pl-tpl .agx-result.agx-result-error { color: var(--red); display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+
+/* On narrow screens the chat fits the screen instead of forcing a 520px minimum, so the page and the chat body don't both scroll. */
+@media (max-width: 860px) {
+  .pl-tpl .wtp-ai-chat .ms.agx-layout.agx-layout { height: max(320px, calc(100dvh - 190px)); min-height: 0; }
+}

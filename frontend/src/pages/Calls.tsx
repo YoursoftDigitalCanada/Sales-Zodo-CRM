@@ -12,8 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { deleteCall, getCalls, logCall, updateCall } from "@/features/engagement/services/engagement-service";
-import { getLeadById, getLeads } from "@/features/leads/services/leads-service";
-import { getDealById, getDeals } from "@/features/projects/services/projects-service";
+import { getLeadById } from "@/features/leads/services/leads-service";
+import { getDealById } from "@/features/projects/services/projects-service";
+import { loadAllPages } from "@/features/clients/services/clients-service";
 import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
@@ -30,13 +31,26 @@ const outcomeTone = (outcome?: string) =>
     : outcome === "Callback Requested" ? "amber" : "";
 const outcomes = ["Connected", "No Answer", "Voicemail", "Wrong Number", "Interested", "Not Interested", "Callback Requested"];
 const emptyCall = { direction: "Outbound", outcome: "Connected", duration: "", callNotes: "", nextAction: "", followUpDate: "", leadId: "", contactId: "", clientId: "", projectId: "" };
-const dateLabel = (value?: string) => value ? new Date(value).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "-";
+const dateLabel = (value?: string) => value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "-";
 const toDateTimeLocal = (value?: string) => {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
+
+/** Picker options shown at once; the search box narrows longer lists. */
+const PICKER_LIMIT = 100;
+
+/** Filters picker records by label, keeps the selected one, and caps the list so the dropdown stays fast. */
+function pickerRecords<T extends Record<string, unknown>>(records: T[], term: string, label: (record: T) => string, selectedId: string) {
+  const q = term.trim().toLowerCase();
+  const matches = q ? records.filter((record) => label(record).toLowerCase().includes(q)) : records;
+  const shown = matches.slice(0, PICKER_LIMIT);
+  const selected = selectedId ? records.find((record) => String(record.id) === selectedId) : undefined;
+  if (selected && !shown.includes(selected)) shown.unshift(selected);
+  return { shown, total: matches.length, selectedMissing: Boolean(selectedId) && !selected };
+}
 
 function textValue(record: Record<string, unknown>, key: string) {
   const value = record[key];
@@ -82,19 +96,29 @@ export default function CallsPage() {
   // Calls placed by the AI Sales Rep: matched to their call-log rows so they get an "AI" chip and a transcript.
   const aiRepOn = useAiRepEnabled();
   // Every page of AI calls (newest first), so an older call still gets its chip and transcript button.
-  const allAiCalls = async () => {
+  // The newest page loads first so recent calls get their chip at once; older pages follow in the background.
+  const aiFirstPageQuery = useQuery({ queryKey: ["ai-rep", "calls", "first"], queryFn: () => aiRepApi.calls({ limit: 100 }), enabled: aiRepOn, retry: false, staleTime: 30_000 });
+  const olderAiCalls = async () => {
     const items: AiRepCall[] = [];
-    let cursor: string | undefined;
-    for (let page = 0; page < MAX_AI_CALL_PAGES; page++) {
-      const result = await aiRepApi.calls({ limit: 100, ...(cursor ? { cursor } : {}) });
+    let cursor = aiFirstPageQuery.data?.nextCursor || undefined;
+    for (let page = 1; cursor && page < MAX_AI_CALL_PAGES; page++) {
+      const result = await aiRepApi.calls({ limit: 100, cursor });
       items.push(...result.items);
-      if (!result.nextCursor) break;
-      cursor = result.nextCursor;
+      cursor = result.nextCursor || undefined;
     }
     return { items, nextCursor: null };
   };
-  const aiCallsQuery = useQuery({ queryKey: ["ai-rep", "calls", "all"], queryFn: allAiCalls, enabled: aiRepOn, retry: false, staleTime: 30_000 });
-  const aiCallBySalesCall = useMemo(() => new Map((aiCallsQuery.data?.items ?? []).filter((c) => c.salesCallId).map((c) => [c.salesCallId as string, c.id])), [aiCallsQuery.data]);
+  const aiOlderQuery = useQuery({
+    queryKey: ["ai-rep", "calls", "older", aiFirstPageQuery.data?.nextCursor ?? null],
+    queryFn: olderAiCalls,
+    enabled: aiRepOn && Boolean(aiFirstPageQuery.data?.nextCursor),
+    retry: false,
+    staleTime: 30_000,
+  });
+  const aiCallBySalesCall = useMemo(
+    () => new Map([...(aiFirstPageQuery.data?.items ?? []), ...(aiOlderQuery.data?.items ?? [])].filter((c) => c.salesCallId).map((c) => [c.salesCallId as string, c.id])),
+    [aiFirstPageQuery.data, aiOlderQuery.data],
+  );
   const [aiCallId, setAiCallId] = useState<string | null>(null);
   const canCreateCalls = useCanPerformAction("calls", "create");
   const canUpdateCalls = useCanPerformAction("calls", "update");
@@ -103,6 +127,10 @@ export default function CallsPage() {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(emptyCall);
   const [editingCall, setEditingCall] = useState<any>(null);
+  const [initialForm, setInitialForm] = useState<any>(emptyCall);
+  const [leadSearch, setLeadSearch] = useState("");
+  const [dealSearch, setDealSearch] = useState("");
+  const [contactSearch, setContactSearch] = useState("");
   const handledContextRef = useRef("");
   const targetType = normalizeTargetType(searchParams.get("targetType"));
   const targetId = searchParams.get("targetId")?.trim() || "";
@@ -113,12 +141,12 @@ export default function CallsPage() {
   const callsQuery = useQuery({ queryKey: ["sales-calls"], queryFn: () => getCalls() });
   const leadsQuery = useQuery({
     queryKey: ["sales-calls", "lead-options"],
-    queryFn: () => getLeads({ limit: 100 }),
+    queryFn: async () => (await loadAllPages<Record<string, unknown>>("/leads")).items,
     enabled: canManageCalls && (open || Boolean(contextualLeadId)),
   });
   const dealsQuery = useQuery({
     queryKey: ["sales-calls", "deal-options"],
-    queryFn: () => getDeals({ limit: 100 }),
+    queryFn: async () => (await loadAllPages<Record<string, unknown>>("/projects/pipeline/deals")).items,
     enabled: canManageCalls && (open || Boolean(contextualDealId)),
   });
   const contactsQuery = useQuery({
@@ -144,10 +172,15 @@ export default function CallsPage() {
     queryFn: () => getLeadById(contextualLeadId),
     enabled: canCreateCalls && Boolean(contextualLeadId),
   });
+  const formChanged = JSON.stringify(form) !== JSON.stringify(initialForm);
   const closeCallDialog = () => {
     setOpen(false);
     setEditingCall(null);
     setForm(emptyCall);
+    setInitialForm(emptyCall);
+    setLeadSearch("");
+    setDealSearch("");
+    setContactSearch("");
     if (contextKey) {
       const next = new URLSearchParams(searchParams);
       ["dealId", "contactId", "targetType", "targetId"].forEach((key) => next.delete(key));
@@ -159,6 +192,10 @@ export default function CallsPage() {
       const duration = form.duration === "" ? null : Number(form.duration);
       if (duration !== null && (!Number.isInteger(duration) || duration < 0)) throw new Error("Duration must be a whole number of minutes.");
       if (form.outcome === "Callback Requested" && !form.followUpDate) throw new Error("Choose a follow-up date for a callback.");
+      // A follow-up the user just set must be in the future; an old date that was not touched can stay.
+      if (form.followUpDate && form.followUpDate !== initialForm.followUpDate && new Date(form.followUpDate).getTime() < Date.now()) {
+        throw new Error("The follow-up date is in the past. Choose a future date and time.");
+      }
       const payload = { ...form, duration, followUpDate: form.followUpDate ? new Date(form.followUpDate).toISOString() : null };
       return editingCall ? updateCall(String(editingCall.id), payload) : logCall(payload);
     },
@@ -181,12 +218,20 @@ export default function CallsPage() {
   const openCreate = () => {
     setEditingCall(null);
     setForm(emptyCall);
+    setInitialForm(emptyCall);
     setOpen(true);
+  };
+
+  /* Escape, an outside click or the X ask before throwing away edits. */
+  const requestCloseCallDialog = async () => {
+    if (saveMutation.isPending) return;
+    if (formChanged && !(await confirmDialog("Discard your unsaved changes to this call?", { title: "Discard changes?", confirmLabel: "Discard", cancelLabel: "Keep editing" }))) return;
+    closeCallDialog();
   };
 
   const openEdit = (call: any) => {
     setEditingCall(call);
-    setForm({
+    const next = {
       direction: call.direction || "Outbound",
       outcome: call.outcome || "Connected",
       duration: call.duration == null ? "" : String(call.duration),
@@ -197,7 +242,9 @@ export default function CallsPage() {
       contactId: call.contactId || "",
       clientId: call.clientId || "",
       projectId: call.projectId || "",
-    });
+    };
+    setForm(next);
+    setInitialForm(next);
     setOpen(true);
   };
 
@@ -223,7 +270,12 @@ export default function CallsPage() {
   const leadOptions = useMemo(() => [...(leadsQuery.data || []), ...(linkedLeadQuery.data && !(leadsQuery.data || []).some((lead) => String(lead.id) === contextualLeadId) ? [linkedLeadQuery.data] : [])], [contextualLeadId, leadsQuery.data, linkedLeadQuery.data]);
   const dealOptions = useMemo(() => [...(dealsQuery.data || []), ...(linkedDealQuery.data && !(dealsQuery.data || []).some((deal) => String(deal.id) === contextualDealId) ? [linkedDealQuery.data] : [])], [contextualDealId, dealsQuery.data, linkedDealQuery.data]);
   const contactOptions = useMemo(() => [...(contactsQuery.data || []), ...(linkedContactQuery.data && !(contactsQuery.data || []).some((contact) => String(contact.id) === contextualContactId) ? [linkedContactQuery.data] : [])], [contextualContactId, contactsQuery.data, linkedContactQuery.data]);
+  const leadPicker = pickerRecords(leadOptions as Record<string, unknown>[], leadSearch, leadOptionLabel, form.leadId || "");
+  const dealPicker = pickerRecords(dealOptions as Record<string, unknown>[], dealSearch, dealOptionLabel, form.projectId || "");
+  const contactPicker = pickerRecords(contactOptions as Record<string, unknown>[], contactSearch, contactOptionLabel, form.contactId || "");
   const followUps = calls.filter((call) => call.followUpDate).length;
+  const callsReady = callsQuery.isSuccess;
+  const kpi = (value: number) => (callsReady ? value : "—");
   const [callQuery, setCallQuery] = useState("");
   const [directionFilter, setDirectionFilter] = useState("all");
   const visibleCalls = useMemo(() => {
@@ -263,12 +315,14 @@ export default function CallsPage() {
     }
 
     setEditingCall(null);
-    setForm({
+    const prefilled = {
       ...emptyCall,
       projectId: contextualDealId,
       contactId: contextualContactId,
       leadId: contextualLeadId,
-    });
+    };
+    setForm(prefilled);
+    setInitialForm(prefilled);
     setOpen(true);
   }, [
     canCreateCalls,
@@ -294,10 +348,10 @@ export default function CallsPage() {
         actions={canCreateCalls ? <button type="button" className="btn accent" onClick={openCreate}><Icon name="plus" size={17} />Log Call</button> : undefined}
       >
         <TplKpis tiles={[
-          { id: "total", label: "Total Calls", value: calls.length, icon: "phone", note: "logged in the CRM" },
-          { id: "out", label: "Outbound", value: calls.filter((call) => call.direction === "Outbound").length, icon: "arrowUpRight", tone: "var(--blue)", note: "calls you made" },
-          { id: "in", label: "Inbound", value: calls.filter((call) => call.direction === "Inbound").length, icon: "arrowDownRight", tone: "var(--green)", note: "calls you received" },
-          { id: "follow", label: "Follow-ups", value: followUps, icon: "calendar", tone: "var(--amber)", note: "with a follow-up date" },
+          { id: "total", label: "Total Calls", value: kpi(calls.length), icon: "phone", note: callsQuery.isError ? "could not load" : "logged in the CRM" },
+          { id: "out", label: "Outbound", value: kpi(calls.filter((call) => call.direction === "Outbound").length), icon: "arrowUpRight", tone: "var(--blue)", note: "calls you made" },
+          { id: "in", label: "Inbound", value: kpi(calls.filter((call) => call.direction === "Inbound").length), icon: "arrowDownRight", tone: "var(--green)", note: "calls you received" },
+          { id: "follow", label: "Follow-ups", value: kpi(followUps), icon: "calendar", tone: "var(--amber)", note: "with a follow-up date" },
         ]} />
         <TplCard className="ct-table-card">
           <div className="toolbar">
@@ -323,7 +377,7 @@ export default function CallsPage() {
                   <tbody>
                     {visibleCalls.map((call, i) => (
                       <tr key={call.id} style={{ "--i": i } as CSSProperties}>
-                        <td><div className="person"><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div><strong>{call.nextAction || "Sales call"}</strong><small>{call.callNotes || "No notes"}</small></div></div></td>
+                        <td style={{ maxWidth: 360 }}><div className="person"><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div style={{ minWidth: 0, overflow: "hidden" }}><strong title={call.nextAction || undefined}>{call.nextAction || "Sales call"}</strong><small title={call.callNotes || undefined}>{call.callNotes || "No notes"}</small></div></div></td>
                         <td><span className={cx("chip sm", call.direction === "Inbound" ? "green" : "accent")}>{call.direction}</span>{aiCallBySalesCall.has(String(call.id)) ? <span className="chip sm muted" style={{ marginLeft: 6 }} title="Placed by the AI Sales Rep">AI</span> : null}</td>
                         <td><span className={cx("chip sm", outcomeTone(call.outcome))}>{call.outcome}</span></td>
                         <td className="muted">{dateLabel(call.followUpDate)}</td>
@@ -342,56 +396,68 @@ export default function CallsPage() {
         </TplCard>
       </TplPage>
       <CallDetailDrawer callId={aiCallId} onClose={() => setAiCallId(null)} />
-      <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) closeCallDialog(); }}>
+      <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) void requestCloseCallDialog(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingCall ? "Edit Call" : "Log Call"}</DialogTitle>
             <DialogDescription>{editingCall ? "Update the call outcome, follow-up, and linked CRM records." : "Record the call outcome and optionally connect it to a lead or deal."}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2"><Label>Direction</Label><Select value={form.direction} onValueChange={(value) => setForm((c: any) => ({ ...c, direction: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{["Outbound", "Inbound"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Outcome</Label><Select value={form.outcome} onValueChange={(value) => setForm((c: any) => ({ ...c, outcome: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{outcomes.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
-            <div className="space-y-2"><Label>Duration (minutes)</Label><Input type="number" min="0" step="1" value={form.duration} onChange={(e) => setForm((c: any) => ({ ...c, duration: e.target.value }))} /></div>
-            <div className="space-y-2"><Label>Follow-up Date</Label><Input type="datetime-local" value={form.followUpDate} onChange={(e) => setForm((c: any) => ({ ...c, followUpDate: e.target.value }))} /></div>
-            <div className="space-y-2 md:col-span-2"><Label>Next Action</Label><Input value={form.nextAction} onChange={(e) => setForm((c: any) => ({ ...c, nextAction: e.target.value }))} /></div>
-            <div className="space-y-2 md:col-span-2"><Label>Call Notes</Label><Textarea rows={4} value={form.callNotes} onChange={(e) => setForm((c: any) => ({ ...c, callNotes: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="call-direction">Direction</Label><Select value={form.direction} onValueChange={(value) => setForm((c: any) => ({ ...c, direction: value }))}><SelectTrigger id="call-direction"><SelectValue /></SelectTrigger><SelectContent>{["Outbound", "Inbound"].map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
+            <div className="space-y-2"><Label htmlFor="call-outcome">Outcome</Label><Select value={form.outcome} onValueChange={(value) => setForm((c: any) => ({ ...c, outcome: value }))}><SelectTrigger id="call-outcome"><SelectValue /></SelectTrigger><SelectContent>{outcomes.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div>
+            <div className="space-y-2"><Label htmlFor="call-duration">Duration (minutes)</Label><Input id="call-duration" type="number" min="0" step="1" value={form.duration} onChange={(e) => setForm((c: any) => ({ ...c, duration: e.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="call-follow-up">Follow-up Date</Label><Input id="call-follow-up" type="datetime-local" min={form.followUpDate && form.followUpDate === initialForm.followUpDate ? undefined : toDateTimeLocal(new Date().toISOString())} value={form.followUpDate} onChange={(e) => setForm((c: any) => ({ ...c, followUpDate: e.target.value }))} /></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="call-next-action">Next Action</Label><Input id="call-next-action" value={form.nextAction} onChange={(e) => setForm((c: any) => ({ ...c, nextAction: e.target.value }))} /></div>
+            <div className="space-y-2 md:col-span-2"><Label htmlFor="call-notes">Call Notes</Label><Textarea id="call-notes" rows={4} value={form.callNotes} onChange={(e) => setForm((c: any) => ({ ...c, callNotes: e.target.value }))} /></div>
             <div className="space-y-2">
-              <Label>Lead</Label>
+              <Label htmlFor="call-lead">Lead</Label>
+              <Input value={leadSearch} onChange={(e) => setLeadSearch(e.target.value)} placeholder="Search leads..." aria-label="Search leads" className="h-9" />
               <Select value={form.leadId || undefined} onValueChange={(value) => setForm((current: any) => ({ ...current, leadId: value === "none" ? "" : value }))} disabled={leadsQuery.isLoading}>
-                <SelectTrigger>
+                <SelectTrigger id="call-lead">
                   <SelectValue placeholder={leadsQuery.isLoading ? "Loading leads..." : leadsQuery.isError ? "Lead records unavailable" : "Select a lead (optional)"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No lead</SelectItem>
-                  {leadOptions.map((lead) => <SelectItem key={String(lead.id)} value={String(lead.id)}>{leadOptionLabel(lead)}</SelectItem>)}
+                  {leadPicker.selectedMissing && <SelectItem value={form.leadId}>Linked lead ({form.leadId})</SelectItem>}
+                  {leadPicker.shown.map((lead) => <SelectItem key={String(lead.id)} value={String(lead.id)}>{leadOptionLabel(lead)}</SelectItem>)}
+                  {leadPicker.total > leadPicker.shown.length && <SelectItem value="more-leads" disabled>{leadPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {!leadsQuery.isLoading && !leadsQuery.isError && leadOptions.length > 0 && !leadPicker.total && <SelectItem value="no-lead-match" disabled>No leads match</SelectItem>}
                   {!leadsQuery.isLoading && !leadsQuery.isError && !leadOptions.length && <SelectItem value="no-leads" disabled>No leads available</SelectItem>}
                   {leadsQuery.isError && <SelectItem value="lead-error" disabled>Unable to load leads</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2">
-              <Label>Deal</Label>
+              <Label htmlFor="call-deal">Deal</Label>
+              <Input value={dealSearch} onChange={(e) => setDealSearch(e.target.value)} placeholder="Search deals..." aria-label="Search deals" className="h-9" />
               <Select value={form.projectId || undefined} onValueChange={(value) => setForm((current: any) => ({ ...current, projectId: value === "none" ? "" : value }))} disabled={dealsQuery.isLoading}>
-                <SelectTrigger>
+                <SelectTrigger id="call-deal">
                   <SelectValue placeholder={dealsQuery.isLoading ? "Loading deals..." : dealsQuery.isError ? "Deal records unavailable" : "Select a deal (optional)"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No deal</SelectItem>
-                  {dealOptions.map((deal) => <SelectItem key={String(deal.id)} value={String(deal.id)}>{dealOptionLabel(deal)}</SelectItem>)}
+                  {dealPicker.selectedMissing && <SelectItem value={form.projectId}>Linked deal ({form.projectId})</SelectItem>}
+                  {dealPicker.shown.map((deal) => <SelectItem key={String(deal.id)} value={String(deal.id)}>{dealOptionLabel(deal)}</SelectItem>)}
+                  {dealPicker.total > dealPicker.shown.length && <SelectItem value="more-deals" disabled>{dealPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {!dealsQuery.isLoading && !dealsQuery.isError && dealOptions.length > 0 && !dealPicker.total && <SelectItem value="no-deal-match" disabled>No deals match</SelectItem>}
                   {!dealsQuery.isLoading && !dealsQuery.isError && !dealOptions.length && <SelectItem value="no-deals" disabled>No deals available</SelectItem>}
                   {dealsQuery.isError && <SelectItem value="deal-error" disabled>Unable to load deals</SelectItem>}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-2 md:col-span-2">
-              <Label>Contact</Label>
+              <Label htmlFor="call-contact">Contact</Label>
+              <Input value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} placeholder="Search contacts..." aria-label="Search contacts" className="h-9" />
               <Select value={form.contactId || undefined} onValueChange={(value) => setForm((current: any) => ({ ...current, contactId: value === "none" ? "" : value }))} disabled={contactsQuery.isLoading}>
-                <SelectTrigger>
+                <SelectTrigger id="call-contact">
                   <SelectValue placeholder={contactsQuery.isLoading ? "Loading contacts..." : contactsQuery.isError ? "Contact records unavailable" : "Select a contact (optional)"} />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">No contact</SelectItem>
-                  {contactOptions.map((contact) => <SelectItem key={String(contact.id)} value={String(contact.id)}>{contactOptionLabel(contact)}</SelectItem>)}
+                  {contactPicker.selectedMissing && <SelectItem value={form.contactId}>Linked contact ({form.contactId})</SelectItem>}
+                  {contactPicker.shown.map((contact) => <SelectItem key={String(contact.id)} value={String(contact.id)}>{contactOptionLabel(contact)}</SelectItem>)}
+                  {contactPicker.total > contactPicker.shown.length && <SelectItem value="more-contacts" disabled>{contactPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {!contactsQuery.isLoading && !contactsQuery.isError && contactOptions.length > 0 && !contactPicker.total && <SelectItem value="no-contact-match" disabled>No contacts match</SelectItem>}
                   {!contactsQuery.isLoading && !contactsQuery.isError && !contactOptions.length && <SelectItem value="no-contacts" disabled>No contacts available</SelectItem>}
                   {contactsQuery.isError && <SelectItem value="contact-error" disabled>Unable to load contacts</SelectItem>}
                 </SelectContent>

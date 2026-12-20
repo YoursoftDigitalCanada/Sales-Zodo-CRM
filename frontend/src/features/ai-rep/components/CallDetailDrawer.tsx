@@ -43,18 +43,23 @@ function RecordingPlayer({ callId }: { callId: string }) {
 
 /** Summary, transcript and recording of one call. Used on the lead page and on the Calls page. */
 export function CallDetailDrawer({ callId, onClose }: { callId: string | null; onClose: () => void }) {
+  // Keep showing the last call while the drawer plays its closing animation, instead of
+  // flashing "Could not load this call." when callId turns null.
+  const [shownId, setShownId] = useState<string | null>(callId);
+  useEffect(() => { if (callId) setShownId(callId); }, [callId]);
+  const activeId = callId ?? shownId;
   const query = useQuery({
-    queryKey: ["ai-rep", "call", callId],
-    queryFn: () => aiRepApi.call(callId as string),
-    enabled: Boolean(callId),
+    queryKey: ["ai-rep", "call", activeId],
+    queryFn: () => aiRepApi.call(activeId as string),
+    enabled: Boolean(activeId),
     retry: false,
-    refetchInterval: (q) => (q.state.data && isCallOpen(q.state.data) ? 15_000 : false),
+    refetchInterval: (q) => (callId && q.state.data && isCallOpen(q.state.data) ? 15_000 : false),
   });
   const call = query.data;
 
   return (
     <Drawer open={Boolean(callId)} onClose={onClose} title="AI call" width={520}>
-      {query.isLoading ? (
+      {!activeId ? null : query.isLoading ? (
         <TplLoading label="Loading the call…" />
       ) : query.isError || !call ? (
         <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void query.refetch()}>Try again</button>}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
 import type { CSSProperties } from "react";
@@ -16,8 +16,15 @@ import { getClients } from "@/features/clients/services/clients-service";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { AlertCircle, Loader2 } from "lucide-react";
 
-const money = (value: unknown, currency = "CAD") =>
-  new Intl.NumberFormat("en-CA", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value || 0));
+// Financial amounts keep their cents (a $49.99 plan must not show as $50).
+const money = (value: unknown, currency: unknown = "CAD") => {
+  const code = typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency) ? currency.toUpperCase() : "CAD";
+  return new Intl.NumberFormat("en-CA", { style: "currency", currency: code, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(value || 0));
+};
+
+/** yyyy-mm-dd for the user's local day. */
+const localDateInput = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 const dateLabel = (value?: string | null) => {
   if (!value) return "-";
@@ -59,15 +66,29 @@ export default function SubscriptionsPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
   const [accountSearch, setAccountSearch] = useState("");
-  const [draft, setDraft] = useState({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" });
+  // Wait for a pause in typing before searching accounts, instead of one request per keystroke.
+  const [debouncedAccountSearch, setDebouncedAccountSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedAccountSearch(accountSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [accountSearch]);
+  // Remember the chosen account so it stays visible when a new search no longer returns it.
+  const [selectedAccount, setSelectedAccount] = useState<{ id: string; label: string } | null>(null);
+  const [draft, setDraft] = useState({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: localDateInput(), renewalDate: "", paymentTerms: "", notes: "" });
+
+  const renewalRangeInvalid = Boolean(filters.renewalFrom && filters.renewalTo && filters.renewalFrom > filters.renewalTo);
+  // An inverted renewal range can only return nothing, so keep querying with the last valid filters.
+  const lastValidFilters = useRef(filters);
+  if (!renewalRangeInvalid) lastValidFilters.current = filters;
+  const queryFilters = renewalRangeInvalid ? lastValidFilters.current : filters;
 
   useEffect(() => { setPage(1); }, [filters]);
   // keepPreviousData: keep the current list mounted while a new filter/search/page loads, so the
   // search box is not unmounted (and does not lose focus) on every keystroke.
-  const subscriptionsQuery = useQuery({ queryKey: ["subscriptions", filters, page], queryFn: () => getSubscriptions({ ...filters, page, limit: 50 }), placeholderData: keepPreviousData });
+  const subscriptionsQuery = useQuery({ queryKey: ["subscriptions", queryFilters, page], queryFn: () => getSubscriptions({ ...queryFilters, page, limit: 50 }), placeholderData: keepPreviousData });
   const plansQuery = useQuery({ queryKey: ["pricing-plans"], queryFn: () => getPricingPlans(), enabled: canViewPlans });
   const detailQuery = useQuery({ queryKey: ["subscription-detail", selectedId], queryFn: () => getSubscription(selectedId!), enabled: Boolean(selectedId) });
-  const accountsQuery = useQuery({ queryKey: ["subscription-accounts", accountSearch], queryFn: () => getClients({ search: accountSearch, limit: 100 }), enabled: createOpen && canViewAccounts });
+  const accountsQuery = useQuery({ queryKey: ["subscription-accounts", debouncedAccountSearch], queryFn: () => getClients({ search: debouncedAccountSearch, limit: 100 }), enabled: createOpen && canViewAccounts });
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["subscriptions"] });
@@ -86,6 +107,7 @@ export default function SubscriptionsPage() {
     mutationFn: () => {
       if (editingId) {
         if (!Number.isInteger(Number(draft.seats)) || Number(draft.seats) < 1 || !draft.renewalDate) throw new Error("Enter a valid seat count and renewal date.");
+        if (draft.startDate && draft.renewalDate < draft.startDate) throw new Error("The renewal date can't be before the start date.");
         return updateSubscription(editingId, { seats: Number(draft.seats), renewalDate: draft.renewalDate, paymentTerms: draft.paymentTerms.trim(), notes: draft.notes.trim() });
       }
       const plan = (plansQuery.data || []).find((item) => item.id === draft.pricingPlanId);
@@ -141,7 +163,7 @@ export default function SubscriptionsPage() {
         return;
       }
       setEditingId(null);
-      setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" });
+      setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: localDateInput(), renewalDate: "", paymentTerms: "", notes: "" }); setSelectedAccount(null); setAccountSearch("");
       setCreateOpen(true);
     };
     window.addEventListener("zodo:subscriptions-create", onCreate);
@@ -152,7 +174,7 @@ export default function SubscriptionsPage() {
     <>
     <FinPage>
       <FinHead page="/subscriptions">
-        {canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" }); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Icon name="plus" size={17} />New Subscription</Button> : null}
+        {canCreate && canViewPlans && canViewAccounts ? <Button onClick={() => { setEditingId(null); setDraft({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: localDateInput(), renewalDate: "", paymentTerms: "", notes: "" }); setSelectedAccount(null); setAccountSearch(""); setCreateOpen(true); }} className="gap-2 bg-brand-active hover:bg-success"><Icon name="plus" size={17} />New Subscription</Button> : null}
         {canUpdate ? (
           <Button onClick={prepareRenewals} disabled={renewalMutation.isPending}>
             <Icon name="refresh" size={17} className={renewalMutation.isPending ? "fin-spin" : ""} />Prepare Renewals
@@ -188,8 +210,9 @@ export default function SubscriptionsPage() {
             {subscriptionsQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Updating subscriptions" role="status" /> : null}
             <Select value={filters.status} onValueChange={(value) => setFilters((current) => ({ ...current, status: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{["TRIAL", "ACTIVE", "PAST_DUE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <SelectItem key={status} value={status}>{status.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
             {canViewPlans ? <Select value={filters.plan} onValueChange={(value) => setFilters((current) => ({ ...current, plan: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "All plans"} /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{(plansQuery.data || []).map((plan) => <SelectItem key={plan.id} value={plan.planName}>{plan.planName}</SelectItem>)}</SelectContent></Select> : null}
-            <div className="fin-dates"><Input type="date" aria-label="Renewal from" value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>
+            <div className="fin-dates"><Input type="date" aria-label="Renewal from" max={filters.renewalTo || undefined} aria-invalid={renewalRangeInvalid || undefined} aria-describedby={renewalRangeInvalid ? "renewal-range-error" : undefined} value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" min={filters.renewalFrom || undefined} aria-invalid={renewalRangeInvalid || undefined} aria-describedby={renewalRangeInvalid ? "renewal-range-error" : undefined} value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>
           </FinToolbar>
+          {renewalRangeInvalid ? <p id="renewal-range-error" role="alert" className="px-4 pb-2 text-sm text-destructive">"Renewal from" is after "Renewal to". Pick a range that runs forward to update the list.</p> : null}
 
           {filtered.length ? (
             <div className="table-wrap rv" style={{ "--i": 2 } as CSSProperties}>
@@ -252,8 +275,8 @@ export default function SubscriptionsPage() {
           ) : <Tabs defaultValue="overview">
             <TabsList className="flex w-full justify-start overflow-x-auto">{["Overview", "Invoices", "Account Payments", "Renewal Tasks", "Activity Timeline"].map((tab) => <TabsTrigger key={tab} value={tab.toLowerCase().replace(/\s+/g, "-")}>{tab}</TabsTrigger>)}</TabsList>
             <TabsContent value="overview" className="grid grid-cols-2 gap-3 pt-4 md:grid-cols-3">{OVERVIEW_FIELDS.map(({ key, label, kind }) => <div key={key} className="rounded-lg border border-border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="font-medium text-foreground">{overviewValue(detail?.[key], kind)}</p></div>)}</TabsContent>
-            <TabsContent value="invoices" className="pt-4">{detail?.invoice ? <div className="rounded-lg border border-border p-4"><p className="font-medium">{detail.invoice.invoiceNumber}</p><p className="text-sm text-muted-foreground">{detail.invoice.status} · {money(detail.invoice.total)}</p></div> : <p className="text-sm text-muted-foreground">No invoice linked.</p>}</TabsContent>
-            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-muted-foreground">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).length === 0 ? <p className="text-sm text-muted-foreground">No payments recorded for this account.</p> : null}{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-border p-4"><p className="font-medium">{money(payment.amount)} · {payment.paymentMethod}</p><p className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
+            <TabsContent value="invoices" className="pt-4">{detail?.invoice ? <div className="rounded-lg border border-border p-4"><p className="font-medium">{detail.invoice.invoiceNumber}</p><p className="text-sm text-muted-foreground">{detail.invoice.status} · {money(detail.invoice.total, detail.invoice.currency)}</p></div> : <p className="text-sm text-muted-foreground">No invoice linked.</p>}</TabsContent>
+            <TabsContent value="account-payments" className="space-y-3 pt-4"><p className="text-xs text-muted-foreground">Recent payments for this account, including other invoices.</p>{(detail?.payments || []).length === 0 ? <p className="text-sm text-muted-foreground">No payments recorded for this account.</p> : null}{(detail?.payments || []).map((payment: any) => <div key={payment.id} className="rounded-lg border border-border p-4"><p className="font-medium">{money(payment.amount, payment.currency)} · {payment.paymentMethod}</p><p className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)} · {payment.reference || "No reference"}</p></div>)}</TabsContent>
             <TabsContent value="renewal-tasks" className="space-y-3 pt-4">{(detail?.renewalTasks || []).length === 0 ? <p className="text-sm text-muted-foreground">No renewal tasks yet. Use Prepare Renewals to create follow-ups for upcoming renewals.</p> : null}{(detail?.renewalTasks || []).map((task: any) => <div key={task.id} className="rounded-lg border border-border p-4"><p className="font-medium">{task.title}</p><p className="text-sm text-muted-foreground">{task.status} · Due {dateLabel(task.dueDate)}</p></div>)}</TabsContent>
             <TabsContent value="activity-timeline" className="pt-4">{selectedId ? <ActivityTimeline entityType="CustomerSubscription" entityId={selectedId} includeRelated /> : null}</TabsContent>
           </Tabs>}
@@ -261,10 +284,14 @@ export default function SubscriptionsPage() {
       </Dialog>
       <Dialog open={createOpen} onOpenChange={(open) => { if (!createMutation.isPending) setCreateOpen(open); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{editingId ? "Edit Subscription" : "New Subscription"}</DialogTitle><DialogDescription>{editingId ? "Update renewal details and account notes." : "Creating a subscription also creates its first draft invoice and an onboarding task."}</DialogDescription></DialogHeader>
-          <div className="space-y-4">{!editingId ? <><div className="space-y-2"><Label>Find account</Label><Input value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search by name or email" /><Select value={draft.clientId} onValueChange={(value) => setDraft((current) => ({ ...current, clientId: value }))}><SelectTrigger><SelectValue placeholder={accountsQuery.isLoading ? "Loading accounts..." : "Select account"} /></SelectTrigger><SelectContent>{(accountsQuery.data || []).map((account) => <SelectItem key={String(account.id)} value={String(account.id)}>{account.clientName || account.name || account.primaryEmail || account.id}</SelectItem>)}</SelectContent></Select>{accountsQuery.isError && <p className="text-sm text-destructive">Could not load accounts.</p>}</div>
-            <div className="space-y-2"><Label>Pricing plan</Label><Select value={draft.pricingPlanId} onValueChange={(value) => setDraft((current) => ({ ...current, pricingPlanId: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "Select plan"} /></SelectTrigger><SelectContent>{(plansQuery.data || []).filter((plan) => plan.isActive).map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.planName} · {money(plan.monthlyPrice)}/month</SelectItem>)}</SelectContent></Select>{plansQuery.isError && <p className="text-sm text-destructive">Could not load pricing plans.</p>}</div></> : null}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{!editingId ? <div className="space-y-2"><Label>Billing cycle</Label><Select value={draft.billingCycle} onValueChange={(value) => setDraft((current) => ({ ...current, billingCycle: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MONTHLY">Monthly</SelectItem><SelectItem value="ANNUAL">Annual</SelectItem></SelectContent></Select></div> : null}<div className="space-y-2"><Label>Seats</Label><Input type="number" min={1} step={1} value={draft.seats} onChange={(event) => setDraft((current) => ({ ...current, seats: event.target.value }))} /></div>{editingId ? <div className="space-y-2"><Label>Renewal date</Label><Input type="date" value={draft.renewalDate} onChange={(event) => setDraft((current) => ({ ...current, renewalDate: event.target.value }))} /></div> : <div className="space-y-2"><Label>Start date</Label><Input type="date" value={draft.startDate} onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))} /></div>}</div>
-            <div className="space-y-2"><Label>Payment terms</Label><Input value={draft.paymentTerms} onChange={(event) => setDraft((current) => ({ ...current, paymentTerms: event.target.value }))} placeholder="Due on receipt" /></div><div className="space-y-2"><Label>Notes</Label><Textarea value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} /></div>
+          <div className="space-y-4">{!editingId ? <><div className="space-y-2"><Label htmlFor="subscription-account-search">Find account</Label><Input id="subscription-account-search" value={accountSearch} onChange={(event) => setAccountSearch(event.target.value)} placeholder="Search by name or email" /><Label id="subscription-account-label" className="sr-only">Account</Label><Select value={draft.clientId} onValueChange={(value) => {
+              const account = (accountsQuery.data || []).find((item) => String(item.id) === value);
+              setSelectedAccount(account ? { id: value, label: String(account.clientName || account.name || account.primaryEmail || account.id) } : null);
+              setDraft((current) => ({ ...current, clientId: value }));
+            }}><SelectTrigger aria-labelledby="subscription-account-label"><SelectValue placeholder={accountsQuery.isLoading ? "Loading accounts..." : "Select account"} /></SelectTrigger><SelectContent>{selectedAccount && selectedAccount.id === draft.clientId && !(accountsQuery.data || []).some((account) => String(account.id) === selectedAccount.id) ? <SelectItem value={selectedAccount.id}>{selectedAccount.label}</SelectItem> : null}{(accountsQuery.data || []).map((account) => <SelectItem key={String(account.id)} value={String(account.id)}>{account.clientName || account.name || account.primaryEmail || account.id}</SelectItem>)}</SelectContent></Select>{accountsQuery.isError && <p className="text-sm text-destructive">Could not load accounts.</p>}</div>
+            <div className="space-y-2"><Label id="subscription-plan-label">Pricing plan</Label><Select value={draft.pricingPlanId} onValueChange={(value) => setDraft((current) => ({ ...current, pricingPlanId: value }))}><SelectTrigger aria-labelledby="subscription-plan-label"><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "Select plan"} /></SelectTrigger><SelectContent>{(plansQuery.data || []).filter((plan) => plan.isActive).map((plan) => <SelectItem key={plan.id} value={plan.id}>{plan.planName} · {money(plan.monthlyPrice, plan.currency)}/month</SelectItem>)}</SelectContent></Select>{plansQuery.isError && <p className="text-sm text-destructive">Could not load pricing plans.</p>}</div></> : null}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{!editingId ? <div className="space-y-2"><Label id="subscription-cycle-label">Billing cycle</Label><Select value={draft.billingCycle} onValueChange={(value) => setDraft((current) => ({ ...current, billingCycle: value }))}><SelectTrigger aria-labelledby="subscription-cycle-label"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="MONTHLY">Monthly</SelectItem><SelectItem value="ANNUAL">Annual</SelectItem></SelectContent></Select></div> : null}<div className="space-y-2"><Label htmlFor="subscription-seats">Seats</Label><Input id="subscription-seats" type="number" min={1} step={1} value={draft.seats} onChange={(event) => setDraft((current) => ({ ...current, seats: event.target.value }))} /></div>{editingId ? <div className="space-y-2"><Label htmlFor="subscription-renewal-date">Renewal date</Label><Input id="subscription-renewal-date" type="date" min={draft.startDate || undefined} value={draft.renewalDate} onChange={(event) => setDraft((current) => ({ ...current, renewalDate: event.target.value }))} /></div> : <div className="space-y-2"><Label htmlFor="subscription-start-date">Start date</Label><Input id="subscription-start-date" type="date" value={draft.startDate} onChange={(event) => setDraft((current) => ({ ...current, startDate: event.target.value }))} /></div>}</div>
+            <div className="space-y-2"><Label htmlFor="subscription-payment-terms">Payment terms</Label><Input id="subscription-payment-terms" value={draft.paymentTerms} onChange={(event) => setDraft((current) => ({ ...current, paymentTerms: event.target.value }))} placeholder="Due on receipt" /></div><div className="space-y-2"><Label htmlFor="subscription-notes">Notes</Label><Textarea id="subscription-notes" value={draft.notes} onChange={(event) => setDraft((current) => ({ ...current, notes: event.target.value }))} /></div>
           </div><DialogFooter><Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button><Button disabled={(!editingId && (!draft.clientId || !draft.pricingPlanId)) || createMutation.isPending} onClick={() => createMutation.mutate()}>{createMutation.isPending ? "Saving..." : editingId ? "Save changes" : "Create subscription"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>

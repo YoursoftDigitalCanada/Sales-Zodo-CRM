@@ -87,6 +87,21 @@
   }
 }
 
+/* Notifications: keep rows inside the panel on narrow screens (long titles
+   or links used to stretch each row past the grid and scroll the page). */
+.pl-tpl .notes-card .nt-list {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pl-tpl .notes-card .nt,
+.pl-tpl .notes-card .nt-card,
+.pl-tpl .notes-card .nt-top,
+.pl-tpl .notes-card .nt-top > * {
+  min-width: 0;
+}
+.pl-tpl .notes-card .nt-card {
+  overflow-wrap: anywhere;
+}
+
 /* Notifications: an open card makes room for the action tray instead of
    sliding past the panel's left edge. */
 .pl-tpl .notes-card .nt.open .nt-card {

@@ -118,9 +118,10 @@ export const employeeIdSchema = z.object({
 const departmentBodySchema = z.object({
     name: z.string().trim().min(2).max(100),
     code: z.string().trim().min(2).max(5).transform((value) => value.toUpperCase()),
-    description: z.string().trim().min(10).max(500),
+    // Description and budget are optional: a "Sales" department with no budget or a short description is valid.
+    description: z.string().trim().max(500).optional().default(''),
     headId: z.string().optional().nullable(),
-    budget: z.coerce.number().min(0),
+    budget: z.coerce.number().min(0).optional().default(0),
     color: z.string().trim().min(1).max(20),
     isActive: z.boolean().optional(),
 });

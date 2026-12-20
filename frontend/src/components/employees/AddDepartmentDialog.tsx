@@ -30,13 +30,15 @@ import {
 } from '@/components/ui/select';
 import { useIsMobile } from '@/hooks/useIsMobile';
 import { Employee, Department } from './types';
+import { DEPARTMENT_COLOR_OPTIONS } from './department-colors';
 
 const departmentFormSchema = z.object({
   name: z.string().min(2, 'Department name must be at least 2 characters'),
   code: z.string().min(2, 'Code must be at least 2 characters').max(5, 'Code must be at most 5 characters'),
-  description: z.string().min(10, 'Description must be at least 10 characters'),
+  // Description and budget are optional, so a department with neither (or an older short description) can be saved.
+  description: z.string().trim().max(500, 'Description must be at most 500 characters'),
   headId: z.string().optional(),
-  budget: z.string().min(1, 'Budget is required'),
+  budget: z.string().trim().refine((value) => !value || (Number.isFinite(Number(value)) && Number(value) >= 0), 'Enter a budget of 0 or more, or leave it blank'),
   color: z.string().min(1, 'Color is required'),
 });
 
@@ -51,17 +53,7 @@ interface AddDepartmentDialogProps {
   editingDepartment?: Department;
 }
 
-const colorOptions = [
-  { value: 'hsl(var(--primary))', label: 'Teal' },
-  { value: 'hsl(var(--primary))', label: 'Purple' },
-  { value: 'hsl(var(--warning))', label: 'Amber' },
-  { value: '#EC4899', label: 'Pink' },
-  { value: 'hsl(var(--success))', label: 'Emerald' },
-  { value: 'hsl(var(--info))', label: 'Blue' },
-  { value: 'hsl(var(--destructive))', label: 'Red' },
-  { value: 'hsl(var(--primary))', label: 'Indigo' },
-  { value: 'hsl(var(--warning))', label: 'Gold' },
-];
+const colorOptions = DEPARTMENT_COLOR_OPTIONS;
 const NO_HEAD_VALUE = '__none__';
 
 export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
@@ -117,11 +109,12 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
     onOpenChange(false);
   };
 
-  const managers = employees.filter(emp => 
-    emp.position.toLowerCase().includes('manager') || 
-    emp.position.toLowerCase().includes('lead') ||
-    emp.position.toLowerCase().includes('head')
-  );
+  // Anyone can head a department. People with leadership titles are listed first.
+  const isLeadershipTitle = (position: string) => /manager|lead|head|supervisor|director/i.test(position || '');
+  const managers = [...employees].sort((left, right) => {
+    const rank = Number(isLeadershipTitle(right.position)) - Number(isLeadershipTitle(left.position));
+    return rank || `${left.firstName} ${left.lastName}`.localeCompare(`${right.firstName} ${right.lastName}`);
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -146,7 +139,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                 name="name"
                 render={({ field }) => (
                   <FormItem className="col-span-2">
-                    <FormLabel>Department Name</FormLabel>
+                    <FormLabel>Department Name <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <FormControl>
                       <div className="relative">
                         <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -163,7 +156,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                 name="code"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Code</FormLabel>
+                    <FormLabel>Code <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <FormControl>
                       <Input 
                         {...field} 
@@ -184,7 +177,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Description</FormLabel>
+                  <FormLabel>Description <span className="text-xs font-normal text-muted-foreground">(optional)</span></FormLabel>
                   <FormControl>
                     <Textarea 
                       {...field} 
@@ -211,20 +204,20 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
                     <FormControl>
                       <SelectTrigger>
                         <User className="w-4 h-4 text-muted-foreground mr-2" />
-                        <SelectValue placeholder="Select operations manager or crew lead" />
+                        <SelectValue placeholder="Select a department head" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       <SelectItem value={NO_HEAD_VALUE}>No Head Assigned</SelectItem>
                       {managers.map((manager) => (
                         <SelectItem key={manager.id} value={manager.id}>
-                          {manager.firstName} {manager.lastName} - {manager.position}
+                          {manager.firstName} {manager.lastName}{manager.position ? ` - ${manager.position}` : ''}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <FormDescription>
-                    Only managers, supervisors, crew leads, and department heads are shown
+                    Any employee can be the head. Managers, leads and supervisors are listed first.
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -236,11 +229,11 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               name="budget"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Annual Budget</FormLabel>
+                  <FormLabel>Annual Budget <span className="text-xs font-normal text-muted-foreground">(optional, CAD)</span></FormLabel>
                   <FormControl>
                     <div className="relative">
                       <DollarSign className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                      <Input {...field} type="number" className="pl-10" placeholder="1200000" />
+                      <Input {...field} type="number" min={0} inputMode="decimal" className="pl-10" placeholder="1200000" />
                     </div>
                   </FormControl>
                   <FormMessage />
@@ -253,13 +246,15 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
               name="color"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Department Color</FormLabel>
+                  <FormLabel id="department-color-label">Department Color</FormLabel>
                   <FormControl>
-                    <div className="flex gap-2 flex-wrap">
+                    <div className="flex gap-2 flex-wrap" role="group" aria-labelledby="department-color-label">
                       {colorOptions.map((color) => (
                         <button
-                          key={color.value}
+                          key={color.label}
                           type="button"
+                          aria-label={color.label}
+                          aria-pressed={field.value === color.value}
                           onClick={() => field.onChange(color.value)}
                           className={`w-10 h-10 rounded-md border-2 transition-all ${
                             field.value === color.value 

@@ -1,0 +1,243 @@
+ID,page,what you changed,commit,date,notes
+UX-029,Whole app,"Route guards (FeatureGuard, AccessGuard) now show a toast saying the module is off for the workspace or the role lacks access, then redirect; the reason is passed in the route state",7cd23bd8,2026-12-21,
+UX-031,Every page,"Page entrance is short (0.3s) and starts cards mostly visible, delays capped; stage settles after 450ms; cards below the fold no longer wait for a scroll",54a730bb,2026-12-21,
+UX-032,Whole app ≥981 px,"Desktop scale raised from 0.82 to 0.9 (0.95 from 1920px): body text about 12-13px and a much smaller jump at 981px, keeping the template's denser desktop look",54a730bb,2026-12-21,"Kept a scale on purpose: removing it entirely would resize every Planora page, including Developer A's"
+UX-033,Top module tab strip,Tab strip fades the edge that has more tabs out of view (mask updated on scroll/resize); active tab still scrolls into view,a0f977a0,2026-12-21,
+UX-034,Onboarding,Billing step now requires an invoice prefix (max 20 chars) and whole-number payment terms 0-365 (matches backend); inline error and invalid styling,29f29651,2026-12-21,
+UX-035,Onboarding,"Nav step descriptions wrap inside the card (no spill), page gets its own gutter, nav lists the 8 setup steps to match ""Step x of 8"", review shows labels, currency follows tenant country/locale (CAD for Canada; locale defaults were being overwritten by USD), wizard resumes step and answers from sessionStorage after reload or log out/in",29f29651,2026-12-21,Close already hidden while onboarding is required (shows Log out instead); resume fixes the restart-at-step-1 part
+UX-038,Dark mode,Login pins its own light palette with color-scheme: light so the headline and built-in controls stay readable in dark mode (8cfe1825); error toasts get a red edge so they read as errors on the dark UI (113f29d0); signup and reset already use theme colours; checked /security public page in dark: stays light and readable,8cfe1825,2026-12-21,also 113f29d0
+UX-039,Low contrast (many pages),"Light-mode muted text token darkened from #9395b3 (2.9:1) to #6e7194 (4.7:1); text that used the faint token (calendar day labels, dashboard, shell) now uses muted; status chips mix their colour with ink so green/red/blue/pink/teal text is readable on its pale fill in both themes",e9412d34,2026-12-21,"Page-specific low-contrast items (Not scored badges, Enter to send hints, deal chips) are fixed in their page rows"
+UX-040,Mobile (≤560 px),Hidden top-bar controls reachable from the phone More menu (a0f977a0); bell panel kept on screen (1021a6d9); page + buttons lifted above the AI button so they no longer stack; shell bottom padding clears the dock and home bar,113f29d0,2026-12-21,also a0f977a0 and 1021a6d9
+UX-043,Signup,"Covered by UX-084/085/086/087: new code on email change, honest status, resend cooldown (client + server), shared password rule",f66f817a,2026-12-21,
+UX-044,/login,"Remember me unticked by default (remembers last choice), drives token storage; EN and social buttons disabled with Coming soon; submit always clickable with inline validation; sign-in failure shown inline instead of a toast over the security note",8cfe1825,2026-12-21,
+UX-045,Top-bar search,"Command palette searches real leads, accounts, deals and invoices (debounced, stale answers dropped) and links to each record; modules the user can't open are hidden",f2027d0c,2026-12-21,
+UX-047,/bookings,"Route redirects to /calendar (and /bookings/:id to /calendar?bookingId=id), done by the lead in App.tsx",98223f37,2026-12-21,needs shared change: handled by lead in App.tsx
+UX-049,Many pages,Same fix as UX-029 (silent module redirects now explain themselves),7cd23bd8,2026-12-21,
+UX-050,Many pages,Same fix as UX-031,54a730bb,2026-12-21,
+UX-051,Many pages,Same fix as UX-032,54a730bb,2026-12-21,
+UX-052,Many pages,"Dialog and drawer bodies are size containers: form rows stack when the dialog itself is narrow (not only the window), field cells and selects can shrink and ellipsize instead of clipping",113f29d0,2026-12-21,Settings layout itself was fixed by the P1 commit 6e0ad4dc
+UX-053,Many pages,Same fix as UX-033,a0f977a0,2026-12-21,
+UX-054,Many pages,Same as UX-038 for login/public pages and toasts; page-specific hard-coded light colours fixed in their page rows (e.g. website analytics 7727f812),8cfe1825,2026-12-21,also 113f29d0
+UX-055,Many pages,Same fix as UX-039,e9412d34,2026-12-21,
+UX-056,Many pages,"Umbrella row. Confirmations added on Developer B's pages: notifications single/bulk delete (0b4beb07), tasks archive (6bdedaae), automation retry/cancel/delete (4adb09a8), roles suspend/role change (0c042343), departments (b4eba73d), log out (454687bf), plus mail, chats, documents and file manager in their page rows",0b4beb07,2026-12-21,Remaining screens on Developer A's pages (sales/finance) are in Developer A's log
+UX-057,Many pages,"Umbrella row. Forms keep their input and show a saving state until the save succeeds on Developer B's pages: tasks (6bdedaae), calls (cfee3b9d), employees (98b56523), roles (0c042343), settings cards and others in their page rows",6bdedaae,2026-12-21,Client groups and the pipeline task dialog are Developer A's pages
+UX-058,Many pages,"Umbrella row. Load failures show an error with Try again instead of an empty state on Developer B's pages: calendar (1b709fbe), tasks (6bdedaae), employees/departments/leave (98b56523, b4eba73d, 50b7ee94), AI deal list (f1263b24), profile (220cab9a), mail, files and settings in their page rows",1b709fbe,2026-12-21,"Dashboard, Kanban and Contacts are Developer A's pages"
+UX-059,Many pages,"Umbrella row. Capped lists load every page (up to 5,000 with a notice) on Developer B's pages: calendar events (1b709fbe), users (a1adf257), call pickers (cfee3b9d), AI record pickers (456731c2), mail list and documents in their page rows",1b709fbe,2026-12-21,Dashboard tasks and invoices are Developer A's pages
+UX-060,Many pages,"Umbrella row. Shared dirty guards on Planora Modal/Drawer (60304ca2) and shadcn Dialog (8c2d891a); used on Developer B's editors (calendar, calls, tasks, profile, AI rename, automation rules); settings tabs warn in their page rows",8c2d891a,2026-12-21,"Add Lead, Create Deal and ContractCreator are Developer A's pages"
+UX-061,Many pages,"While any dialog is open, both toast stacks (Radix and Sonner) move to the top right so they never cover the dialog's Save/Cancel buttons; error toasts get a red edge",113f29d0,2026-12-21,
+UX-062,App shell,"Phones get a More (…) menu in the top bar with Settings, the page's secondary action (Invite Users, Export, Refresh) and the filter options, which the 560px CSS hides",a0f977a0,2026-12-21,
+UX-063,App shell,Notification panel measures itself on open and shifts back inside the viewport when it would run off the left edge,1021a6d9,2026-12-21,
+UX-064,App shell,"Bell has aria-haspopup/aria-expanded/aria-controls and a label with the unread count; panel is role=dialog, takes focus on open, Escape closes it and returns focus to the bell",1021a6d9,2026-12-21,
+UX-065,App shell,Opening the bell keeps the current list on screen while it refreshes; Loading… shows only when there is nothing yet,1021a6d9,2026-12-21,
+UX-066,App shell,"Palette now does the record search its placeholder promises (leads, accounts, deals, invoices); placeholder lists what it really searches",f2027d0c,2026-12-21,
+UX-067,App shell,"Palette hides Go to … items and the AI/Help actions the user can't open (new canOpenRoute helper, same rules as the default-route picker); any remaining guard bounce explains itself",f2027d0c,2026-12-21,also 7cd23bd8
+UX-068,App shell,Dashboard filter is labelled Deal health filter / All health; leads say Temperature filter; option lists built from one table,a0f977a0,2026-12-21,
+UX-069,/calendar (page side),Filters popover priority changes dispatch zodo:topbar-priority-sync so the top bar select shows the same value; top-bar changes do not echo back,42a190d1,2026-12-21,
+UX-070,App shell,Top bar no longer renders the search bar on routes with hideSearch (notifications, support,invoice editor),a0f977a0
+UX-071,App shell,"Shortcut hints follow the platform: ⌘ on Mac, Ctrl/Shift/Alt spelled out elsewhere (lib/shortcuts.ts), in the top bar, palette and Help page",f2027d0c,2026-12-21,also a0f977a0 and d5f88559
+UX-072,App shell,"Global shortcuts (Ctrl/Cmd+N, S, Shift+E, Shift+I, Shift+A, /) are ignored while typing in an input, textarea, select or contenteditable; Ctrl+Shift+I is no longer taken on Windows/Linux (DevTools)",98223f37,2026-12-21,
+UX-073,App shell,Account menu hides Help & support when /help can't be opened; the Ctrl+/ shortcut shows a toast explaining why instead of bouncing,454687bf,2026-12-21,also 98223f37
+UX-074,App shell,Log out asks for confirmation (Stay signed in / Log out) with a pending state,454687bf,2026-12-21,
+UX-075,App shell,Deleted the unused SettingsDropdown component (fake John Smith data and dead items); nothing imported it,e4a5b462,2026-12-21,
+UX-076,NotFound,Signed in: Planora page card inside the shell with a router Link to /dashboard; signed out: standalone page with Link to /; console.error removed,3fa3d266,2026-12-21,No App.tsx change needed (page adapts to signed-in/out)
+UX-077,"/login, /signin",EN button is now disabled with a title explaining English is the only language for now,8cfe1825,2026-12-21,placeholder made honest; no i18n added
+UX-078,"/login, /signin","Google/Microsoft/Apple buttons disabled with ""Soon"" tag, title and a note to use email/password; divider says Single sign-on (coming soon)",8cfe1825,2026-12-21,no OAuth added
+UX-079,"/login, /signin","rememberMe passed to setAuthSession({persist}); unticked keeps tokens in sessionStorage (ends when browser closes), ticked in localStorage; getAccessToken/getRefreshToken read both; logout clears both; tests added",8cfe1825,2026-12-21,"With Remember me off, a new browser tab will also need sign-in (sessionStorage is per tab)"
+UX-080,"/login, /signin","Client-side email format/required checks with inline messages, aria-invalid and aria-describedby; server failure shown inline (role=alert)",8cfe1825,2026-12-21,
+UX-081,"/login, /signin",Desktop page uses min-height instead of fixed 100vh + overflow hidden; login panel no longer has its own scroller,8cfe1825,2026-12-21,
+UX-082,/signup,"Wizard card wrapped in a real form (Enter advances / verifies), labels tied with htmlFor/id, autocomplete name/email/new-password/organization/country/tel-national, aria-invalid + described-by errors",f66f817a,2026-12-21,
+UX-083,/signup,Phone input type=tel inputMode=tel,f66f817a,2026-12-21,
+UX-084,/signup,"Badge shows Sending / Code sent / Code not sent / No code sent yet, error text shown, Expires line only when a code was sent and says when it has expired",f66f817a,2026-12-21,
+UX-085,/signup,Resend disabled while sending and for a 30s cooldown (Resend in Ns); backend signup OTP service also refuses a resend within 30s with a clear message (unit tests),f66f817a,2026-12-21,
+UX-086,/signup,Sent-code state is tied to the email it was sent to; changing the email triggers a fresh code on step 5 and clears the old code/timer; masked line shows the server's destination,f66f817a,2026-12-21,
+UX-087,/signup,"Shared validator features/auth/lib/password-policy.ts (8+ chars, upper, lower, number, special from the server's set) used by signup and reset; backend signupSchema now uses the same strongPasswordSchema as reset/change/register",f66f817a,2026-12-21,"Backend now rejects 6-char signup passwords (was 6, reset was 8+complex)"
+UX-088,/signup,"aria-pressed on company-type and plan cards, groups labelled",f66f817a,2026-12-21,
+UX-089,/reset-password,"Fields in a form with a submit button, Enter submits",f66f817a,2026-12-21,
+UX-090,/reset-password,"Labels htmlFor/id, autocomplete=new-password on both fields, hidden username when the link includes the email",f66f817a,2026-12-21,
+UX-091,/reset-password,Password rule validated client-side with the shared validator; inline errors for the rule and for mismatch (no toast),f66f817a,2026-12-21,
+UX-094,/onboarding,Each teammate row has a remove (X) button with an accessible name,29f29651,2026-12-21,
+UX-095,/onboarding,"Payment terms can be cleared while typing, min 0/max 365/step 1, validated on Continue",29f29651,2026-12-21,
+UX-096,/onboarding,"Country defaults to the tenant country, else the browser locale country name; flag derived from the country code (globe when unknown); no more forced Canada",29f29651,2026-12-21,
+UX-097,/onboarding,Timezone is a select of Intl-supported zones (free text with validation on older browsers); invalid zones blocked on Continue,29f29651,2026-12-21,
+UX-098,/onboarding,"Review shows labels for industry and business type, plus country, currency and invoice prefix",29f29651,2026-12-21,
+UX-099,/onboarding,"Placeholder ""Sales Automation Ready = 8"" tile replaced by a real ""Steps completed x of 8"" tile",29f29651,2026-12-21,
+UX-112,/calendar,"Lead picker now loads every lead (loadAllPages) and customers via getAllClients; records without email are kept (labelled ""no email""); each picker has a search box and shows up to 50 matches with a count",1b709fbe,2026-12-21,
+UX-113,/calendar,"Events are loaded page by page (getAllCalendarEvents, up to 5000) instead of one 200-event call; a notice shows if the cap is hit",1b709fbe,2026-12-21,
+UX-114,/calendar,Shared Modal/Drawer Escape/focus fix by lead; event form now passes dirty so backdrop/Escape/X ask before discarding edits,60304ca2,2026-12-21,needs shared change: handled by lead in ui.tsx Modal (60304ca2); page part (dirty prop on the event form) in 1b709fbe
+UX-115,/calendar,Same as UX-243,1b709fbe,2026-12-21,
+UX-116,/calendar,"Toasts say Meeting/Event per page (""Meeting created"" etc.); delete success uses the normal style",1b709fbe,2026-12-21,
+UX-117,/calendar,Delete confirm button is disabled with Deleting… while the request runs and the handler ignores repeat clicks,1b709fbe,2026-12-21,
+UX-118,/calendar,"Field renamed ""Reference record"" with a hint (ID from the page address or name) and pointing to the lead/customer pickers; disabled until a type is chosen",1b709fbe,2026-12-21,
+UX-119,/tasks,Create/Update Task has a saving state: button disabled with Saving… and repeat submits ignored,6bdedaae,2026-12-21,
+UX-120,/tasks,Label now says Assignee with a note that picking someone replaces the current one (single-select made honest),6bdedaae,2026-12-21,API and schema store one assignedToId; real multi-assignee needs schema change
+UX-121,/tasks,Switch text now says it only marks the task as recurring and that automatic repeat schedules are not available yet,6bdedaae,2026-12-21,A real repeat schedule needs schema/backend support (recurring is only a tag today)
+UX-122,/tasks,"Load errors say what happened (session ended / no permission / could not load), keep tasks already on screen, and show an inline Try again banner",6bdedaae,2026-12-21,
+UX-123,/tasks,Two-column form rows are one column on phones (grid-cols-1 sm:grid-cols-2),6bdedaae,2026-12-21,
+UX-124,/tasks,"aria-labels on remove assignee, subtask done toggle (with aria-pressed), remove subtask and add subtask buttons",6bdedaae,2026-12-21,
+UX-125,/tasks,High priority uses the destructive colour so it differs from Medium in the form and details,6bdedaae,2026-12-21,"Board chips use the shared tpl Priority component, not changed"
+UX-126,/tasks,"Focus target is a named constant shown as a target (""/ 10h target"") with a note that it is left after estimated time on tasks due this week; percent computed from the target",6bdedaae,2026-12-21,
+UX-127,/tasks,Archive asks first (confirmDialog) and says the task can be found under the Canceled status filter,6bdedaae,2026-12-21,
+UX-128,/notifications,Bulk delete asks via the shared confirmDialog with the count; cancel keeps everything,0b4beb07,2026-12-21,
+UX-129,/notifications,Per-item delete asks via confirmDialog naming the notification,0b4beb07,2026-12-21,
+UX-130,/notifications,"Clickable timeline items get tabIndex, Enter/Space handler and a label; Inbox-status rows are role=button with tabIndex and key handler; focus ring",0b4beb07,2026-12-21,
+UX-131,/notifications,Top-bar Refresh removed on /notifications; the page header keeps its own Refresh with a spinner,16611ff6,2026-12-21,shared route-actions change by lead
+UX-132,/notifications,Select-all checkbox (with mixed state) for the shown notifications above the timeline,0b4beb07,2026-12-21,
+UX-133,/profile,"Profile, leave, attendance and departments load with allSettled; only a failed profile request shows Profile unavailable; a note with Try again explains missing attendance/leave",220cab9a,2026-12-21,
+UX-134,/profile,"Replaced the admin AddEmployeeDialog with a self-service dialog (planora Modal with dirty guard): editable names, phone, skills, address, emergency contact and photo upload; email, position, department, employment type, join date and salary listed read-only as admin-managed",220cab9a,2026-12-21,Photo upload uses the same /employees/:id/avatar call the old dialog used
+UX-135,/help,"Card renamed to Team Chat (""Ask a teammate or your workspace admin"", ""Open Team Chat"") so it no longer claims to be live support; still opens /chats",d5f88559,2026-12-21,
+UX-136,/help,Removed the unhandled Cmd/Ctrl+B Toggle sidebar row from the shortcut list; keys shown with formatShortcut (Ctrl+Shift+E on Windows/Linux); Mac-only import shortcut hidden elsewhere,d5f88559,2026-12-21,"App.tsx side done by the lead in 98223f37; if App ever handles Cmd/Ctrl+B, re-add the row in HelpCenter keyboardShortcuts"
+UX-137,/help,"Feedback textarea has a visible label, id, maxLength 2000 and a character counter",d5f88559,2026-12-21,
+UX-138,/help,Top-bar Contact Support removed on /help; the page header keeps its Contact Support button,16611ff6,2026-12-21,shared route-actions change by lead
+UX-226,Cross-cutting,Shared SearchInput gives its input an aria-label (from a new label prop or the placeholder),60304ca2,2026-12-21,
+UX-227,Cross-cutting,"Shared Planora Modal/Drawer (60304ca2) and shadcn DialogContent (8c2d891a) take a dirty prop that asks before Escape, outside click or X discard input; pages on Developer B's side pass it (calendar, calls, tasks, profile, AI rename and rule editor)",8c2d891a,2026-12-21,"The dialogs named in the audit (Organizations, Notes, Contact, Lead form) are Developer A's pages; told Dev A in the shared notes. Reopened by QA (Tasks), fixed"
+UX-237,/meetings,Same as UX-113: all pages of events are loaded using meta.hasNextPage,1b709fbe,2026-12-21,
+UX-238,/meetings,byDay puts an event on every day it covers; in week/day view later days of a timed multi-day event show in the all-day strip,1b709fbe,2026-12-21,
+UX-239,/meetings,"Load failure shows an inline error with Try again; day panel and insights say the data did not load instead of ""free day""/""balanced""",1b709fbe,2026-12-21,
+UX-240,/meetings,Escape closes only the top layer (shared Modal fix),60304ca2,2026-12-21,needs shared change: handled by lead in ui.tsx Modal
+UX-241,/meetings,"Duplicate opens a prefilled New form (title ""(copy)"") so time/attendees can be changed; nothing is saved or emailed until Create",1b709fbe,2026-12-21,
+UX-242,/meetings,"Same as UX-112; a linked record that is not in the list still shows as selected (""Linked lead (id)"") so edits never look unlinked",1b709fbe,2026-12-21,
+UX-243,/meetings,Meeting link is validated; missing https:// is added on blur and on save; invalid values block save with a hint; Join call/Join meeting also normalise old saved links,1b709fbe,2026-12-21,
+UX-244,/meetings,"Empty start date shows ""Pick a start date"" under Start date; the Ends error only shows for a real range problem",1b709fbe,2026-12-21,
+UX-245,/meetings,Same as UX-117,1b709fbe,2026-12-21,
+UX-246,/meetings,Same as UX-116,1b709fbe,2026-12-21,
+UX-247,/meetings,"Title label has a * marker, aria-required, and an ""Add a title"" hint after a submit attempt",1b709fbe,2026-12-21,
+UX-248,/meetings,Focus trap and focus return (shared Modal fix),60304ca2,2026-12-21,needs shared change: handled by lead in ui.tsx Modal
+UX-252,/time-tracking,"Loads both the week and month ranges and merges them, so Sunday-based weeks that start last month are counted",ff088cce,2026-12-21,
+UX-253,/time-tracking,Negative or invalid hourly rate shows an inline error and blocks save,ff088cce,2026-12-21,
+UX-254,/time-tracking,"An end time before the start is treated as ending the next day (shown as ""ends next day""); overnight entries can be added and edited",ff088cce,2026-12-21,
+UX-255,/time-tracking,"Start/Pause/Resume and Stop buttons have type, aria-label and title; billable switch has an aria-label",ff088cce,2026-12-21,
+UX-256,/time-tracking,Deal Breakdown menu button is visible on touch (hidden only on hover-capable devices until hover) and on keyboard focus/open,ff088cce,2026-12-21,
+UX-257,/time-tracking,Deal chip uses neutral theme text on bg-sunken with the deal colour dot (projectDotColor); teal fallback uses theme tokens,ff088cce,2026-12-21,
+UX-258,/time-tracking,Entries row menu button becomes visible on focus-visible and while open,ff088cce,2026-12-21,
+UX-259,/time-tracking,"All days in one table with a column header row; each day is a heading row; ""1 entry"" pluralised",ff088cce,2026-12-21,
+UX-260,/time-tracking,Money uses the workspace currency from Settings General (falls back to USD) and the browser locale; rate label shows the currency code,ff088cce,2026-12-21,
+UX-261,/time-tracking,"""Show all N deals"" toggle in the breakdown; long deal names truncate with min-w-0",ff088cce,2026-12-21,
+UX-263,/calls,"First cell has a max width and the inner text block has min-width 0/overflow hidden, so notes ellipsize; full text in title",cfee3b9d,2026-12-21,
+UX-264,/calls,Leads and deals load every page (loadAllPages); each picker has a search box (up to 100 shown with a count); a linked record not in the list still shows,cfee3b9d,2026-12-21,
+UX-265,/calls,"KPI tiles show — until calls load (and ""could not load"" on error)",cfee3b9d,2026-12-21,
+UX-266,/calls,Every dialog label has htmlFor matched to an id on its input or Select trigger; picker search boxes have aria-labels,cfee3b9d,2026-12-21,
+UX-267,/calls,Escape/outside click/X ask before discarding changed fields (confirmDialog); untouched forms close at once,cfee3b9d,2026-12-21,"Dialog here is the shadcn Dialog, so the page guards it itself"
+UX-268,/calls,A newly set follow-up date in the past is rejected with a message; input has a min; an untouched old date can still be saved,cfee3b9d,2026-12-21,
+UX-269,/calls,"CallDetailDrawer keeps the last call id during the closing animation, so no error flash",cfee3b9d,2026-12-21,
+UX-270,/calls,The newest AI-call page loads first so chips show quickly; older pages load in a background query,cfee3b9d,2026-12-21,Still sequential by cursor for older pages (API has no bulk lookup)
+UX-271,/calls,Dates use the browser locale instead of en-CA,cfee3b9d,2026-12-21,
+UX-286,/booking-pages,"AvailabilityForm stays mounted (hidden) on other tabs, so unsaved edits survive tab switches",2cd2b0c3,2026-12-21,
+UX-287,/booking-pages,Number fields can be emptied while retyping (empty blocks Save instead of snapping back),2cd2b0c3,2026-12-21,test added
+UX-288,/booking-pages,Meeting length longer than the From–Until window is invalid with a hint,2cd2b0c3,2026-12-21,test added
+UX-289,/booking-pages,"useBookingAction takes errorToast:false; Move dialog uses it, so errors show once (inline)",2cd2b0c3,2026-12-21,
+UX-290,/booking-pages,Cancel meeting confirm button uses btn danger,2cd2b0c3,2026-12-21,
+UX-464,Routing,"/bookings and /bookings/:id redirect to /calendar (with ?bookingId=), matching where notification links already go",98223f37,2026-12-21,
+UX-465,Routing,"Copilot labels /pipeline and /kanban as Task Pipeline, matching the route; old stored notification links to /kanban (former deals board) still open Deals, documented in notification-navigation.ts",98223f37,2026-12-21,
+UX-466,Routing,"/proposal-view/:id without ?token shows ""This proposal link is incomplete"" instead of calling the API with ""invalid""",98223f37,2026-12-21,
+UX-484,/book/manage/:token,"Manage view loads move slots only after Pick another time, and not again on time zone change",5248c9b3,2026-12-21,
+UX-485,/book/manage/:token,Move button says the full date and time,5248c9b3,2026-12-21,
+UX-486,/book/:token,Day tabs have ids and aria-controls; slot grid is a tabpanel labelled by the active tab,5248c9b3,2026-12-21,
+UX-487,/book/manage/:token,Toggling the move panel clears the pick; opening move or cancel clears old notices and errors,5248c9b3,2026-12-21,
+UX-500,/settings/channels,"Top-bar Save Changes hidden on Channels, which saves through its own buttons",16611ff6,2026-12-21,shared route-actions change by lead
+UX-594,/ai/sales-assistant,"While the agent status loads, the chat shows 'Starting the assistant' and the composer is disabled; if the check fails an amber alert says only the read-only assistant is shown, with Try again",a826d105,2026-12-21,
+UX-595,/ai/sales-assistant,Replaced the GOOGLE_PLACES_API_KEY text (hello and info panel) with plain wording that the lead finder is not turned on for this workspace,a826d105,2026-12-21,
+UX-596,/ai/sales-assistant,Clear chat (read-only mode) now asks for confirmation in a Modal and uses the trash icon,a826d105,2026-12-21,
+UX-597,/ai/sales-assistant,"Message meta row is a div; only the sender and time sit in a <time dateTime>, Retry and Copy buttons are outside it",a826d105,2026-12-21,
+UX-598,/ai/sales-assistant,Shared Modal focus trap and focus restore done by the lead in components/planora/tpl/ui.tsx; Rename dialog now passes dirty so typed names are not lost on Escape/backdrop,60304ca2,2026-12-21,Shared fix by the lead; page-side dirty prop added in a826d105
+UX-599,/ai/sales-assistant,The open conversation's row menu is always visible (others still show on hover/focus; the chat header menu has the same actions),a826d105,2026-12-21,CSS in new pages/ai/ai-assistant.css; workspace-tpl.css left untouched
+UX-600,/ai/sales-assistant,"At <=860px the layout height is max(320px, 100dvh-190px) with no 520px minimum, so the page and chat body don't both scroll",a826d105,2026-12-21,Not checked on a real short viewport
+UX-601,/ai/sales-assistant,Approval card checkbox has aria-label 'Include: <action title>',a826d105,2026-12-21,
+UX-602,/ai/sales-assistant,"Speech recognition errors show a toast (blocked mic, no mic, no speech, network); dictated text is appended to what was already typed instead of replacing it",a826d105,2026-12-21,Added useVoice.test.ts
+UX-603,/ai/sales-assistant,Lead-finder import errors show 'Import failed: ...' in red with an icon and role=alert; success uses role=status,a826d105,2026-12-21,
+UX-604,/ai/email-generator,"When the response has aiAvailable:false, the draft card shows an amber note that this is a standard template, not AI writing",456731c2,2026-12-21,
+UX-605,/ai/email-generator,Added a Copy email button; when no draft was saved (no record with an email) an amber note explains why; card subtitle no longer implies sending,456731c2,2026-12-21,No Send button added: sending lives in Mail
+UX-606,/ai/email-generator,The page button uses the same goal check as the top-bar action (focus + toast); Goal has a required marker and aria-required,456731c2,2026-12-21,
+UX-607,/ai/email-generator,"Body is disabled until a draft exists, like Subject",456731c2,2026-12-21,
+UX-608,/ai/email-generator,"Lead and deal pickers load all pages through loadAllPages (5,000 cap) instead of the first 200; a hint shows when a list is cut off",456731c2,2026-12-21,Lead scoring and deal insights pickers still load 200 (deep links with a record id still work there)
+UX-609,/ai/lead-scoring,Score label reads 'Lead score (rule-based)' when scoringMethod is rules; card text says fixed rules instead of 'AI weighs',f1263b24,2026-12-21,
+UX-610,/ai/lead-scoring,Temperature chip shows Hot/Warm/Cold in red/amber/accent,f1263b24,2026-12-21,
+UX-611,/ai/lead-scoring,"Primary button says 'Score Lead' until a result exists, then 'Re-score Lead'; Apply shows 'Applying...' and 'Score applied'",f1263b24,2026-12-21,
+UX-612,/ai/deal-insights,Card renamed 'Deal Insights' and says risk/next step come from fixed rules; Assessment marked rule-based; Suggested Email says it is a standard template when aiAvailable is not true,f1263b24,2026-12-21,
+UX-613,/ai/deal-insights,A failed deal list shows a red alert with Try again,f1263b24,2026-12-21,
+UX-614,/ai/deal-insights,The linked-deal message is cleared when the user picks a deal,f1263b24,2026-12-21,
+UX-615,/ai/deal-insights,Copy button on the Suggested Email card; textarea has an accessible name,f1263b24,2026-12-21,
+UX-616,/ai/sales-rep,"If the overview query fails (and the user is on another tab) an amber alert says the approvals count is not shown, with Try again",f8061b4a,2026-12-21,Overview tab keeps its own error handling
+UX-620,/users,splitFullName no longer pads with 'Team'/'Member' (moved to features/users/lib with tests); backend users validators accept an empty last name on create/update (unit test added),a1adf257,2026-12-21,
+UX-621,/users,"Each section that fails to load (roles, permissions, departments, employees, activity) is named in one toast; Role marked required on create with an inline message when no roles loaded; editing a user without a role no longer blocks Update",a1adf257,2026-12-21,
+UX-622,/users,"Users list pages through /users 100 at a time via loadAllPages (also the 30s refresh), so stats count everyone; notice shown if the 5,000 cap is hit",a1adf257,2026-12-21,
+UX-623,/users,Department card menu wrapped so menu clicks stop propagating to the card; Edit/Delete no longer switch to the Users tab; trigger has a name,a1adf257,2026-12-21,
+UX-624,/users,Metrics relabelled Task events / Project events / Logins (Deal Logs actually counted projects) with a note that they come from the 200 most recent workspace activity events,a1adf257,2026-12-21,real per-user totals would need a backend aggregate endpoint
+UX-625,/users,Removed the extra unlabelled X in the profile dialog; DialogContent's own close button remains,a1adf257,2026-12-21,
+UX-626,/users,Row actions only hide on hover-capable pointers and show on focus-within; Eye/Pencil/More buttons have aria-labels,a1adf257,2026-12-21,
+UX-627,/users,"aria-labels on select-all and row checkboxes, clear selection, grid/list toggles (with aria-pressed), refresh, search and filter selects",a1adf257,2026-12-21,
+UX-628,/users,Removed the fake Permission Count field (count now in the badge); Role Name required marker; permission search plus Select all/Clear all per module,a1adf257,2026-12-21,
+UX-629,/users,Removed the decorative camera badge from the user form avatar (no photo upload exists there),a1adf257,2026-12-21,
+UX-630,/users,"htmlFor/id on user, role and invite form fields; invite role picker is a labelled group with aria-pressed",a1adf257,2026-12-21,
+UX-631,/users,"Separate empty states for load failure (Try again), filters with no match (Clear filters) and truly no users",a1adf257,2026-12-21,
+UX-632,/users,Department grid is one column on phones; budget shown with the CAD formatter,a1adf257,2026-12-21,
+UX-633,/users,Invite Users button no longer hidden on small screens,a1adf257,2026-12-21,
+UX-634,/roles,Row actions reload data in the background (no full-page spinner); background failure toasts and keeps the current data,0c042343,2026-12-21,
+UX-635,/roles,Role change and Suspend/Activate open a confirm dialog; the row's controls are disabled with 'Saving…' while in flight; selects have aria-labels (UI test added),0c042343,2026-12-21,
+UX-636,/roles,Create and Duplicate have in-flight flags; buttons disabled while saving (UI test added),0c042343,2026-12-21,
+UX-637,/roles,"Create Role is a form with htmlFor labels, required name, Enter to submit, and Create disabled until a name is entered",0c042343,2026-12-21,
+UX-638,/roles,Users with no role show a disabled 'No role assigned' option instead of the first role,0c042343,2026-12-21,
+UX-639,/roles,"User assignment table/cards use text-xs instead of text-[10px] for emails, selects, chips and buttons",0c042343,2026-12-21,
+UX-640,/roles,"roles/data.ts trimmed to rolesTabs and its types (the only imports, grep-checked); mock roles/users/audit and permissionModules removed",0c042343,2026-12-21,
+UX-641,/employees,Failed load shows 'Employees could not be loaded' with Try again instead of the add-first-employee state,98b56523,2026-12-21,
+UX-642,/employees,"Bulk delete uses allSettled, reports deleted and failed counts, always refreshes, and keeps only failed rows selected",98b56523,2026-12-21,
+UX-643,/employees,Add/Update submit disabled with spinner while saving; double submit ignored,98b56523,2026-12-21,
+UX-644,/employees,Salary and phone optional (phone still validated when entered); an unchanged legacy phone passes validation and is not resent; required fields marked,98b56523,2026-12-21,backend still rejects a newly entered non-NANP phone; widening that is a product decision
+UX-645,/employees,Tabs scroll horizontally on phones (grid from sm up); field rows are one column below sm,98b56523,2026-12-21,
+UX-646,/employees,"Close/Edit/Delete/Download have aria-labels; panel has role=dialog, aria-modal and aria-labelledby",98b56523,2026-12-21,
+UX-647,/employees,Email input type=email with email keyboard; phone type=tel,98b56523,2026-12-21,
+UX-648,/employees,Default join date uses the local calendar date,98b56523,2026-12-21,
+UX-649,/employees,Avatar upload button has an aria-label; SVG removed from accept and rejected in the handler,98b56523,2026-12-21,
+UX-650,/employees,"Cyan #23D3EE badges (Full Time, Annual Leave) now use the info token pair",98b56523,2026-12-21,
+UX-651,/employees,Card email dd has white-space:nowrap and min-width:0 so the ellipsis works; full email in title,98b56523,2026-12-21,
+UX-652,/employees,Import button no longer hidden on small screens,98b56523,2026-12-21,
+UX-653,/employees/attendance,Attendance row actions trigger named with employee and date,98b56523,2026-12-21,
+UX-654,/employees,"Deleted components/employees/data.ts (no imports anywhere in the repo, grep-checked) and dropped it from the barrel",98b56523,2026-12-21,
+UX-655,/employees/departments,Every swatch has its own value (fixes multi-select look and duplicate keys); aria-label and aria-pressed; Red changed to hex because hsl(var(--destructive)) is over the backend's 20-char limit and failed on save (test added),b4eba73d,2026-12-21,
+UX-656,/employees/departments,"Description and budget optional in the form and in the backend department validator (settings JSON, no schema change; unit test added); required/optional markers",b4eba73d,2026-12-21,
+UX-657,/employees/departments,Failed load shows an error state with Try again,b4eba73d,2026-12-21,
+UX-658,/employees/departments,"Card budget uses compact CAD ($400, $12K) with full amount in title; formatCurrency now CAD",b4eba73d,2026-12-21,formatCurrency CAD change is in 98b56523
+UX-659,/employees/departments,"List view renders only when there are results, so the empty card no longer sits under an empty table",b4eba73d,2026-12-21,
+UX-660,/employees/departments,Delete confirm has a pending state; buttons disabled and double clicks ignored,b4eba73d,2026-12-21,
+UX-661,/employees/departments,Any employee can be chosen as head; leadership titles are sorted first,b4eba73d,2026-12-21,
+UX-662,/employees/leave-requests,Fake drop zone replaced by a note that attachments aren't supported yet,50b7ee94,2026-12-21,leave requests have no attachment field; a real upload needs a schema change
+UX-663,/employees/leave-requests,Sick leave has no min date and defaults to today; other types still start from today (backend already allows past dates),50b7ee94,2026-12-21,
+UX-664,/employees/leave-requests,Total Duration label uses text-muted-foreground,50b7ee94,2026-12-21,
+UX-665,/employees/leave-requests,Loading spinner in the list card; failed load shows an error state with Try again,50b7ee94,2026-12-21,
+UX-666,/employees/leave-requests,Days counted with local-date parsing and an inclusive weekday count; weekend-only ranges show 0 with a message and block submit,50b7ee94,2026-12-21,
+UX-667,/employees/leave-requests,Dialog gets all balances and shows this year's approved/pending days per type; the allowance check only runs when an allowance exists,50b7ee94,2026-12-21,there is no allowance policy in the backend
+UX-668,/employees/leave-requests,Status filter and tabs share one state so they can't conflict; all tabs show counts,50b7ee94,2026-12-21,
+UX-669,/employees/leave-requests,Actions column stays; approve/reject buttons are disabled during a review instead,50b7ee94,2026-12-21,
+UX-670,/employees/leave-requests,Dialog catches the re-thrown submit error (page already toasts) and stays open; no unhandled rejection,50b7ee94,2026-12-21,
+UX-671,/employees/attendance,"Save blocks a check-out at or before check-in, with a hint for overnight shifts",58d0928d,2026-12-21,
+UX-672,/employees/attendance,Status filter includes Absent,58d0928d,2026-12-21,
+UX-673,/employees/attendance,Employee filter fills its grid cell; calendar employee select is full width on phones; filters have aria-labels,58d0928d,2026-12-21,
+UX-674,D4 dead code,Deleted pages/integrations/data.ts (nothing imported it); pages/reports/data.ts and pages/analytics/data.ts left for Developer A (their pages),496622c3,2026-12-21,reports/data.ts and analytics/data.ts: left for Developer A (their pages)
+UX-692,/website-analytics,Session and recording sheets show 'Could not load ...' with Retry when the detail query fails,7727f812,2026-12-21,
+UX-693,/website-analytics,Events field parses comma/line lists and JSON arrays (no stray brackets/quotes); placeholder and hint show the real comma format and default event names,7727f812,2026-12-21,parseWebhookEvents in features/website-analytics/utils/webhook-form.ts with tests
+UX-694,/website-analytics,Signing secret is type=password (autocomplete off); Save needs a valid http(s) webhook URL with an inline error; name is labelled optional (server falls back to the provider name),7727f812,2026-12-21,
+UX-695,/website-analytics,"Non-webhook providers are marked '(coming soon)', explain that they cannot be saved yet, and Save is disabled for them",7727f812,2026-12-21,Existing saved integrations are untouched
+UX-696,/website-analytics,"Filters reach the queries 400 ms after typing stops (debouncedFilters), so typing doesn't fire a request per keystroke",7727f812,2026-12-21,
+UX-697,/website-analytics,"Heatmap canvas uses card/background theme colours and border tokens; height is min(520px,70vh) with a 320px floor; the placeholder text explains the layout was not captured",7727f812,2026-12-21,Dark mode not checked visually
+UX-698,/website-analytics,"Privacy checkboxes fall back to the server's own defaults (PRIVACY_DEFAULTS, matching defaultPrivacySettings) instead of treating missing values as on",7727f812,2026-12-21,
+UX-699,/website-analytics,The last funnel step can't be removed; Save Funnel needs at least two steps with values (hint shown); remove buttons have aria-labels,7727f812,2026-12-21,
+UX-700,/website-analytics,Favourite star (aria-label + aria-pressed) and session tag remove button (aria-label) have accessible names,7727f812,2026-12-21,
+UX-701,/website-analytics,"43 labels now have htmlFor tied to ids (advanced filters, add website, privacy fields, live filters, heatmap, behaviour, funnels, AI); webhook form has real labels; Visitor ID, External user ID, tag and label inputs have aria-labels",7727f812,2026-12-21,
+UX-702,/website-analytics,Disable Website uses confirmDialog like the other destructive actions,7727f812,2026-12-21,
+UX-703,/website-analytics,"Tracking status text has dark variants; red text/hover use destructive tokens; sheet borders, timeline line and dot use border/background tokens",7727f812,2026-12-21,Dark mode not checked visually
+UX-704,/website-analytics,Session sheet Entry/Exit/Visitor values truncate (min-w-0) with the full URL in a tooltip,7727f812,2026-12-21,
+UX-705,/website-analytics,Ingestion health and retention preview render as labelled rows (KeyValueList) instead of JSON; recording storage uses formatBytes (KB/MB/GB),7727f812,2026-12-21,
+UX-706,/website-analytics,"Session rows are focusable (tabIndex 0) and open with Enter or Space, with a focus outline",7727f812,2026-12-21,
+UX-708,/integrations,Website analytics and Lead capture sources count as set up when sites/sources exist (chip 'Website added'/'Source added'); WhatsApp is left out of the 'N set up' count because this page can't check it,74a58f0a,2026-12-21,
+UX-709,/integrations,"Billing note only shows to roles that can connect WhatsApp, reworded to 'If you connect WhatsApp ...'",74a58f0a,2026-12-21,The WhatsApp card no longer says 'not available' (it links to Settings > Channels)
+UX-710,/integrations,The ?focus= highlight and the Connect App highlight clear after 4 seconds; the focus parameter is removed from the URL,74a58f0a,2026-12-21,
+UX-711,/integrations,"When a status check fails, the card offers 'Try again' (re-checks status) instead of an active Set up button",74a58f0a,2026-12-21,
+UX-712,/automation,Retry on a failed run opens a confirmation that warns emails/SMS may be sent again,4adb09a8,2026-12-21,Test added
+UX-713,/automation,Cancel reminder opens a confirmation that says it cannot be undone,4adb09a8,2026-12-21,Test added
+UX-714,/automation,Rule toggle is disabled while its request runs and the action comes from the clicked state; local state updates on success,4adb09a8,2026-12-21,Test added (double click sends one call)
+UX-715,/automation,All three Seed defaults buttons are disabled and say 'Seeding...' while the request runs,4adb09a8,2026-12-21,
+UX-716,/automation,"Each rule card has Edit (name, description, priority via PUT /automation/rules/:id) and Delete with confirmation (DELETE /automation/rules/:id), behind the update/delete permissions",4adb09a8,2026-12-21,"Creating a rule from scratch not added: the backend has no catalogue of valid trigger/action pairs, so new rules still come from Seed defaults. Test added for delete confirm"
+UX-717,/automation,"Entity column shows 'Lead #3f2a1b' (type + short id) with the full id in a tooltip, in runs and reminders",4adb09a8,2026-12-21,
+UX-718,/automation,"Reloads after an action are quiet, so the KPI tiles keep their numbers instead of flashing '...'",4adb09a8,2026-12-21,
+UX-719,/automation,Shared Modal focus management fixed by the lead in components/planora/tpl/ui.tsx; the new rule editor passes dirty,60304ca2,2026-12-21,Handled by the lead
+UX-725,/security,"bg-white/6 -> bg-white/[0.06] and text-section-dark-foreground/72 -> /[0.72] in TrustPageTemplate (also used by Privacy and Terms, same visual intent)",3efaf243,2026-12-21,
+UX-726,/security,"""roofing teams"" -> ""sales teams"" in data/trustContent.ts security summary",3efaf243,2026-12-21,trustContent.ts is only used by the three trust pages

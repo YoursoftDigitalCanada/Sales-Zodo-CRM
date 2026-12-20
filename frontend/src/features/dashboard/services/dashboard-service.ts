@@ -210,11 +210,20 @@ function normalizeDashboardPayload(payload: unknown): DashboardPayload {
 }
 
 // ── Helper: safe request that returns [] on failure ─────────────────────
-async function safeGet<T>(url: string, params?: Record<string, unknown>): Promise<T[]> {
+// `tracker` counts requests and failures so the caller can tell "no data" from "API down".
+type RequestTracker = { requested: number; failed: number };
+
+async function safeGet<T>(
+  url: string,
+  params?: Record<string, unknown>,
+  tracker?: RequestTracker,
+): Promise<T[]> {
+  if (tracker) tracker.requested += 1;
   try {
     const res = await api.get(url, params ? { params } : undefined);
     return extractDashboardArray<T>(res.data);
   } catch (err) {
+    if (tracker) tracker.failed += 1;
     console.warn(`Dashboard: failed to fetch ${url}`, err);
     return [];
   }
@@ -223,29 +232,35 @@ async function safeGet<T>(url: string, params?: Record<string, unknown>): Promis
 async function fetchDashboardDataLegacy(
   access: DashboardAccessOptions = {},
 ): Promise<DashboardPayload> {
+  const tracker: RequestTracker = { requested: 0, failed: 0 };
   const [leads, invoices, projects, clients, tasks, quotes, inspections] = await Promise.all([
     access.canViewLeads === false
       ? Promise.resolve([])
-      : safeGet<DashboardLead>("/leads", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }),
+      : safeGet<DashboardLead>("/leads", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker),
     access.canViewInvoices === false
       ? Promise.resolve([])
-      : safeGet<DashboardInvoice>("/invoices", { limit: 20, sortBy: "issueDate", sortOrder: "desc" }),
+      : safeGet<DashboardInvoice>("/invoices", { limit: 20, sortBy: "issueDate", sortOrder: "desc" }, tracker),
     access.canViewProjects === false
       ? Promise.resolve([])
-      : safeGet<DashboardProject>("/projects", { limit: 20 }),
+      : safeGet<DashboardProject>("/projects", { limit: 20 }, tracker),
     access.canViewClients === false
       ? Promise.resolve([])
-      : safeGet<unknown>("/clients"),
+      : safeGet<unknown>("/clients", undefined, tracker),
     access.canViewTasks === false
       ? Promise.resolve([])
-      : safeGet<DashboardTask>("/tasks"),
+      : safeGet<DashboardTask>("/tasks", undefined, tracker),
     access.canViewQuotes === false
       ? Promise.resolve([])
-      : safeGet<DashboardQuote>("/quotes", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }),
+      : safeGet<DashboardQuote>("/quotes", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker),
     access.canViewInspections === false
       ? Promise.resolve([])
-      : safeGet<DashboardInspection>("/leads/inspections/all"),
+      : safeGet<DashboardInspection>("/leads/inspections/all", undefined, tracker),
   ]);
+
+  // Every request failed: the API is unreachable, so report an error instead of showing zeros as real.
+  if (tracker.requested > 0 && tracker.failed === tracker.requested) {
+    throw new Error("The dashboard data could not be loaded. Check your connection and try again.");
+  }
 
   const pendingTasks = tasks.filter(
     (t) => t.status === "TODO" || t.status === "IN_PROGRESS"

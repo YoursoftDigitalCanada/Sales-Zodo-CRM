@@ -559,6 +559,13 @@ const getStatusInfo = (statusId: string) => {
   return leadStatuses.find((s) => s.id === statusId) || leadStatuses[0];
 };
 
+/** yyyy-mm-dd in the user's local time zone (toISOString() is UTC and can be a day off). */
+const toLocalDateInputValue = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+/** Most leads the header "Export CSV" downloads in one file. */
+const EXPORT_LEAD_CAP = 5000;
+
 const getSourceInfo = (sourceSlug: string) => {
   const mapping = sourceIconMap[sourceSlug] || sourceIconMap["other"];
   return { id: sourceSlug, name: sourceSlug.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), icon: mapping.icon, color: mapping.color };
@@ -643,7 +650,20 @@ const LeadRow = (p: LeadActionProps & { index: number }) => {
   const sourceInfo = getSourceInfo(lead.leadSourceName);
   const name = leadName(lead);
   return (
-    <tr className={cn("click", p.isSelected && "sel")} style={{ "--i": p.index } as React.CSSProperties} onClick={p.onView}>
+    <tr
+      className={cn("click", p.isSelected && "sel")}
+      style={{ "--i": p.index } as React.CSSProperties}
+      onClick={p.onView}
+      tabIndex={0}
+      onKeyDown={(event) => {
+        // Only when the row itself has focus, so Enter/Space inside its controls keep working.
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          p.onView();
+        }
+      }}
+    >
       <td className="th-check" onClick={(event) => event.stopPropagation()}>
         <TCheckbox checked={p.isSelected} onChange={p.onSelect} label={`Select ${name}`} />
       </td>
@@ -1039,6 +1059,8 @@ export const LeadFormDialog = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
   const [leadSourceOptions, setLeadSourceOptions] = useState<{ id: string; name: string }[]>([]);
+  // What the form held right after opening; closing with different values asks first.
+  const initialFormSnapshotRef = useRef<string | null>(null);
 
   const tabOrder = useMemo<LeadFormTab[]>(
     () => ["basic", "property", "service", "qualification", "assessment", "details"],
@@ -1213,19 +1235,25 @@ export const LeadFormDialog = ({
           nextErrors.lastName = lastNameError;
         }
 
-        const phoneError = formData.phone.trim()
-          ? getCanadianPhoneError(formData.phone, "Phone number")
-          : "Phone number is required.";
+        // Leads that came in without phone/email/company (import, public forms) can still be
+        // edited and saved; the fields stay required for new leads. Mobile counts as the phone.
+        const phoneValue = formData.phone.trim() || formData.mobileNo.trim();
+        const phoneOptional = Boolean(lead) && !lead?.phone?.trim() && !lead?.mobileNo?.trim();
+        const phoneError = phoneValue
+          ? getCanadianPhoneError(phoneValue, "Phone number")
+          : phoneOptional ? null : "Phone number is required.";
         if (phoneError) {
           nextErrors.phone = phoneError;
         }
-        if (!formData.companyName.trim()) {
+        const companyOptional = Boolean(lead) && !lead?.companyName?.trim() && !lead?.organization?.trim();
+        if (!formData.companyName.trim() && !formData.organization.trim() && !companyOptional) {
           nextErrors.companyName = "Company is required.";
         }
 
+        const emailOptional = Boolean(lead) && !lead?.email?.trim();
         const emailError = formData.email.trim()
           ? getEmailAddressError(formData.email, "Email")
-          : "Email is required.";
+          : emailOptional ? null : "Email is required.";
         if (emailError) {
           nextErrors.email = emailError;
         }
@@ -1294,7 +1322,7 @@ export const LeadFormDialog = ({
     }
 
     return nextErrors;
-  }, [formData]);
+  }, [formData, lead]);
 
   const validateAndSetTabErrors = useCallback((tab: LeadFormTab) => {
     const tabErrors = validateTab(tab);
@@ -1380,7 +1408,11 @@ export const LeadFormDialog = ({
   }, [canAssignLeads, isOpen]);
 
   useEffect(() => {
+    // Only (re)fill the form when it opens: resetting on close made the fields visibly
+    // clear (and flash errors) during the closing animation.
+    if (!isOpen) return;
     setLeadScoreEdited(false);
+    initialFormSnapshotRef.current = null;
     if (lead) {
       setFormData({
         salutation: lead.salutation || "",
@@ -1505,6 +1537,23 @@ export const LeadFormDialog = ({
     setErrors({});
   }, [lead, isOpen]);
 
+  useEffect(() => {
+    if (isOpen && initialFormSnapshotRef.current === null) initialFormSnapshotRef.current = JSON.stringify(formData);
+  }, [formData, isOpen]);
+
+  const requestClose = useCallback(async () => {
+    if (saving) return;
+    const dirty = initialFormSnapshotRef.current !== null && initialFormSnapshotRef.current !== JSON.stringify(formData);
+    if (dirty) {
+      const discard = await confirmDialog(
+        lead ? "Close without saving? Your changes to this lead will be lost." : "Close without saving? The details you entered for this lead will be lost.",
+        { title: "Discard unsaved changes?", confirmLabel: "Discard changes", cancelLabel: "Keep editing" },
+      );
+      if (!discard) return;
+    }
+    onClose();
+  }, [formData, lead, onClose, saving]);
+
   const submitLeadForm = useCallback(async () => {
     const combinedErrors: Record<string, string> = {};
     let firstInvalidTab: LeadFormTab | null = null;
@@ -1566,12 +1615,14 @@ export const LeadFormDialog = ({
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Enter on an earlier tab moves to the next tab (after validating it), like "Continue".
     if (!isLastTab) {
+      handleNext();
       return;
     }
 
     await submitLeadForm();
-  }, [isLastTab, submitLeadForm]);
+  }, [handleNext, isLastTab, submitLeadForm]);
 
   // Helper for toggling multi-select values (knownDamageType)
   const toggleDamageType = (val: string) => {
@@ -1584,7 +1635,7 @@ export const LeadFormDialog = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) void requestClose(); }}>
       <DialogContent
         className={cn(
           "overflow-hidden p-0",
@@ -1599,7 +1650,7 @@ export const LeadFormDialog = ({
               {lead ? "Edit Lead" : "Add New Lead"}
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {lead ? "Update sales lead information" : "Capture a new software sales opportunity"}
+              {lead ? "Update this lead's details" : "Add a new lead and how to reach them"}
             </DialogDescription>
           </DialogHeader>
         </div>
@@ -1635,7 +1686,7 @@ export const LeadFormDialog = ({
 
             {/* ── TAB: Basic Info (existing) ─────────────────────────────── */}
             <TabsContent value="basic" className="space-y-4 mt-0">
-              <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Salutation</Label>
                   <Input
@@ -1671,7 +1722,7 @@ export const LeadFormDialog = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">
                     First Name <span className="text-destructive">*</span>
@@ -1718,7 +1769,7 @@ export const LeadFormDialog = ({
                 {renderFieldError("email")}
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Mobile No.</Label>
                   <div className="relative">
@@ -1839,7 +1890,7 @@ export const LeadFormDialog = ({
                 {renderFieldError("location")}
               </div>
 
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">City</Label>
                   <Input
@@ -2058,7 +2109,7 @@ export const LeadFormDialog = ({
                 </Select>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Preferred Contact Method</Label>
                   <Select
@@ -2244,7 +2295,7 @@ export const LeadFormDialog = ({
               {/* Buying Authority */}
               <div>
                 <h4 className="text-sm font-semibold text-foreground mb-3">Buying Authority</h4>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-muted-foreground">Contact Role</Label>
                     <Select value={formData.isHomeowner} onValueChange={(val) => setFormData({ ...formData, isHomeowner: val })}>
@@ -2273,7 +2324,7 @@ export const LeadFormDialog = ({
               {/* Budget & Timeline */}
               <div>
                 <h4 className="text-sm font-semibold text-foreground mb-3">Budget & Timeline</h4>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Budget Range</Label>
                     <Select value={formData.budgetRange} onValueChange={(val) => setFormData({ ...formData, budgetRange: val })}>
@@ -2298,7 +2349,7 @@ export const LeadFormDialog = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 mt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
                   <div className="space-y-2">
                     <Label className="text-sm font-medium text-muted-foreground">Subscription Approved?</Label>
                     <Select value={formData.financingNeeded} onValueChange={(val) => setFormData({ ...formData, financingNeeded: val })}>
@@ -2381,7 +2432,7 @@ export const LeadFormDialog = ({
 
             {/* ── TAB: Sales Assessment ───────────────────────────────────── */}
             <TabsContent value="assessment" className="space-y-4 mt-0">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Lead Score (0-100)</Label>
                   <Input
@@ -2496,7 +2547,7 @@ export const LeadFormDialog = ({
 
             {/* ── TAB: Additional Details (existing — status/temp/value/assignee) ── */}
             <TabsContent value="details" className="space-y-4 mt-0">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Status</Label>
                   <Select
@@ -2740,7 +2791,7 @@ export const LeadFormDialog = ({
           </Tabs>
 
           <DialogFooter className={cn("gap-3 pt-6 sm:justify-between", isMobile && "sticky bottom-0 -mx-6 -mb-6 border-t bg-card px-6 py-4")}>
-            <Button type="button" variant="outline" onClick={onClose} className="rounded-md">
+            <Button type="button" variant="outline" onClick={() => void requestClose()} className="rounded-md">
               Cancel
             </Button>
             {activeTabIndex > 0 && (
@@ -2748,9 +2799,18 @@ export const LeadFormDialog = ({
                 Previous
               </Button>
             )}
-            <Button type="button" variant="outline" onClick={() => void submitLeadForm()} disabled={saving} className="rounded-md">
-              Save Draft
-            </Button>
+            {!isLastTab && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void submitLeadForm()}
+                disabled={saving}
+                className="rounded-md"
+                title="Save the lead now and skip the remaining tabs (they are optional)"
+              >
+                {lead ? "Save now" : "Save lead now"}
+              </Button>
+            )}
             <Button
               type="button"
               onClick={isLastTab ? () => void submitLeadForm() : handleNext}
@@ -2764,13 +2824,13 @@ export const LeadFormDialog = ({
                 </>
               ) : !isLastTab ? (
                 <>
-                  Save & Continue
+                  Continue
                   <ArrowRight size={16} className="ml-2" />
                 </>
               ) : (
                 <>
                   {lead ? <Check size={16} className="mr-2" /> : <Plus size={16} className="mr-2" />}
-                  {lead ? "Submit Lead" : "Submit Lead"}
+                  {lead ? "Save Changes" : "Create Lead"}
                 </>
               )}
             </Button>
@@ -2856,7 +2916,7 @@ const LeadDetailsDialog = ({
 
         <div className="page-shell">
           {/* Score & Value */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-4 bg-background rounded-md">
               <p className="text-xs text-muted-foreground mb-2">Lead Score</p>
               <div className="flex items-center gap-3">
@@ -2984,7 +3044,7 @@ const LeadDetailsDialog = ({
           )}
 
           {/* Lead Details */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-4 bg-background rounded-md">
               <p className="text-xs text-muted-foreground mb-1">Lead Source</p>
               <div className="flex items-center gap-2">
@@ -3011,7 +3071,7 @@ const LeadDetailsDialog = ({
 
           {/* Follow-up Dates */}
           {(lead.lastContact || lead.nextFollowUp) && (
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {lead.lastContact && (
                 <div className="p-4 bg-background rounded-md">
                   <p className="text-xs text-muted-foreground mb-1">Last Contact</p>
@@ -3195,7 +3255,7 @@ const ScheduleMeetingDialog = ({
       while (tomorrow.getDay() === 0 || tomorrow.getDay() === 6) {
         tomorrow.setDate(tomorrow.getDate() + 1);
       }
-      setMeetingDate(tomorrow.toISOString().split("T")[0]);
+      setMeetingDate(toLocalDateInputValue(tomorrow));
       setMeetingTitle(`${isFollowUpMode ? "Follow-up" : "Meeting"} with ${lead.firstName} ${lead.lastName}`);
       setMeetingType("online");
       setMeetingTime("10:00");
@@ -3222,7 +3282,7 @@ const ScheduleMeetingDialog = ({
         eventType: "MEETING",
         category: "client",
         location: meetingType === "offline" ? meetingLocation : undefined,
-        meetingLink: meetingType === "online" ? (meetingLink || "https://meet.google.com/new") : undefined,
+        meetingLink: meetingType === "online" ? (meetingLink.trim() || undefined) : undefined,
         leadId: lead.id,
         priority: "HIGH",
       });
@@ -3235,7 +3295,7 @@ const ScheduleMeetingDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[520px] rounded-xl p-0 overflow-hidden">
+      <DialogContent className="sm:max-w-[520px] rounded-xl p-0 max-h-[92dvh] overflow-y-auto">
         <div className="bg-gradient-to-r from-primary to-info p-6 text-primary-foreground">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-primary-foreground flex items-center gap-2">
@@ -3322,7 +3382,7 @@ const ScheduleMeetingDialog = ({
           </div>
 
           {/* Date & Time Row */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <Label htmlFor="meetingDate" className="text-sm font-medium text-muted-foreground">Date</Label>
               <Input
@@ -3373,7 +3433,7 @@ const ScheduleMeetingDialog = ({
                   id="meetingLink"
                   value={meetingLink}
                   onChange={(e) => setMeetingLink(e.target.value)}
-                  placeholder="https://meet.google.com/... (auto-generated if empty)"
+                  placeholder="Paste your meeting link (optional)"
                   className="pl-9 rounded-lg"
                 />
               </div>
@@ -3661,14 +3721,22 @@ const AllLeads = () => {
     }
   }, [canAssignLeads]);
 
-  const loadLeads = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [ownerType, ownerEmployeeId] = selectedLeadOwner.startsWith("employee:")
-        ? ["EMPLOYEE", selectedLeadOwner.slice("employee:".length)]
-        : selectedLeadOwner === "all" ? [undefined, undefined] : [selectedLeadOwner, undefined];
-      const response = await getLeadPage({
-        page, limit: 50,
+  /* After a local add/delete, keep the KPI tiles and the total in step without a full reload. */
+  const refreshLeadTotals = useCallback((delta: number) => {
+    if (delta) setPageMeta((current) => ({ ...current, total: Math.max(0, current.total + delta) }));
+    void getLeadStatistics().then(setStatistics).catch(() => undefined);
+  }, []);
+
+  // Where to go after the edit form closes when it was opened from a lead's detail page.
+  const editReturnToRef = useRef<string | null>(null);
+  // Each list request gets an id; a slower, older response must not overwrite a newer one.
+  const leadsRequestIdRef = useRef(0);
+  /* Server query for the current tab, filters, search and sort (without page/limit). */
+  const buildLeadQuery = useCallback(() => {
+    const [ownerType, ownerEmployeeId] = selectedLeadOwner.startsWith("employee:")
+      ? ["EMPLOYEE", selectedLeadOwner.slice("employee:".length)]
+      : selectedLeadOwner === "all" ? [undefined, undefined] : [selectedLeadOwner, undefined];
+    return {
         ...(searchQuery.trim() ? { search: searchQuery.trim() } : {}),
         ...(selectedSource !== "all" ? { leadSourceId: selectedSource } : {}),
         ...(ownerType ? { leadOwnerType: ownerType } : {}),
@@ -3682,20 +3750,29 @@ const AllLeads = () => {
         sortBy: sortBy === "date" ? "createdAt" : sortBy === "score" ? "leadScore" :
           sortBy === "value" ? "potentialValue" : "firstName",
         sortOrder,
-      });
+    };
+  }, [activeTab, searchQuery, selectedAssignee, selectedCreator, selectedLeadOwner,
+    selectedSource, selectedStatus, selectedTemperature, sortBy, sortOrder]);
+
+  const loadLeads = useCallback(async () => {
+    const requestId = ++leadsRequestIdRef.current;
+    try {
+      setLoading(true);
+      const response = await getLeadPage({ page, limit: 50, ...buildLeadQuery() });
+      if (requestId !== leadsRequestIdRef.current) return;
       setLeads(response.data.map(mapApiLead));
       setPageMeta({ total: response.meta.total, totalPages: response.meta.totalPages });
       void getLeadStatistics().then(setStatistics).catch(() => setStatistics(null));
       setLoadError(null);
     } catch (error) {
+      if (requestId !== leadsRequestIdRef.current) return;
       console.error("Failed to fetch leads:", error);
       setLoadError("Failed to load leads.");
       toast({ title: "Error", description: "Failed to load leads.", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (requestId === leadsRequestIdRef.current) setLoading(false);
     }
-  }, [activeTab, page, searchQuery, selectedAssignee, selectedCreator, selectedLeadOwner,
-    selectedSource, selectedStatus, selectedTemperature, sortBy, sortOrder, toast]);
+  }, [buildLeadQuery, page, toast]);
 
   const loadLookupData = useCallback(async () => {
     try {
@@ -3738,10 +3815,12 @@ const AllLeads = () => {
   }, [loadLeads, searchQuery]);
 
   useEffect(() => {
-    const editLeadId = (location.state as { editLeadId?: string } | null)?.editLeadId;
+    const editState = location.state as { editLeadId?: string; returnTo?: string } | null;
+    const editLeadId = editState?.editLeadId;
     if (!editLeadId || loading) {
       return;
     }
+    editReturnToRef.current = editState?.returnTo?.startsWith("/leads/") ? editState.returnTo : null;
 
     // Clear the router state so the form does not reopen every time the lead list refreshes.
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
@@ -3760,6 +3839,7 @@ const AllLeads = () => {
         setIsFormOpen(true);
       })
       .catch((error: any) => {
+        editReturnToRef.current = null;
         toast({
           title: "Lead not found",
           description: error?.response?.data?.message || "The lead is unavailable or you do not have access.",
@@ -3911,7 +3991,8 @@ const AllLeads = () => {
       lastName: normalizeWhitespace(data.lastName),
       email: data.email ? normalizeEmailAddress(data.email) : undefined,
       phone: data.phone?.trim() || undefined,
-      companyName: data.companyName?.trim() || "",
+      // Omitted (not "") when blank, so editing a lead that never had a company still saves.
+      companyName: data.companyName?.trim() || undefined,
       jobTitle: data.jobTitle?.trim() || undefined,
       website: data.website && data.website.trim() ? data.website.trim() : undefined,
       industry: data.industry?.trim() || undefined,
@@ -4159,6 +4240,7 @@ const AllLeads = () => {
 
       const newLead = mapApiLead(responseData);
       setLeads((prev) => [newLead, ...prev]);
+      refreshLeadTotals(1);
       toast({
         title: assignmentFailed ? "Lead Added, Assignment Failed" : "Lead Added",
         description: assignmentFailed
@@ -4208,6 +4290,7 @@ const AllLeads = () => {
 
       const newLead = mapApiLead(responseData);
       setLeads((prev) => [newLead, ...prev]);
+      refreshLeadTotals(1);
       setIsDuplicateWarningOpen(false);
       setIsFormOpen(false);
       setCurrentLead(null);
@@ -4337,6 +4420,7 @@ const AllLeads = () => {
     try {
       await deleteLead(leadToDelete.id);
       setLeads((prev) => prev.filter((l) => l.id !== leadToDelete.id));
+      refreshLeadTotals(-1);
       setSelectedLeads((prev) => {
         const newSet = new Set(prev);
         newSet.delete(leadToDelete.id);
@@ -4377,6 +4461,7 @@ const AllLeads = () => {
       const responseData = await createLead({ ...apiData, skipDuplicateCheck: true });
       const duplicatedLead = mapApiLead(responseData);
       setLeads((prev) => [duplicatedLead, ...prev]);
+      refreshLeadTotals(1);
       toast({
         title: "Lead Duplicated",
         description: `${lead.firstName} ${lead.lastName} was duplicated successfully.`,
@@ -4796,6 +4881,34 @@ const AllLeads = () => {
     }
   }, [bulkTagsInput, canUpdateLeads, ensureTagOptionsLoaded, leads, parseTagNames, resolveTagIdsByNames, selectedLeads, showPermissionDenied, toast]);
 
+  /* Header "Export CSV": every lead matching the current filters, not just the visible page. */
+  const handleExportAll = useCallback(async () => {
+    setBulkActionLoading("export");
+    try {
+      const query = buildLeadQuery();
+      const records: Lead[] = [];
+      let total = 0;
+      for (let exportPage = 1; ; exportPage += 1) {
+        const response = await getLeadPage({ page: exportPage, limit: 200, ...query });
+        total = response.meta.total;
+        records.push(...response.data.map(mapApiLead));
+        if (response.data.length === 0 || exportPage >= response.meta.totalPages || records.length >= EXPORT_LEAD_CAP) break;
+      }
+      const exported = records.slice(0, EXPORT_LEAD_CAP);
+      exportLeadRecords(exported, "leads");
+      if (total > exported.length) {
+        toast({
+          title: "Export capped",
+          description: `Exported the first ${exported.length.toLocaleString()} of ${total.toLocaleString()} matching leads. Narrow the filters to export the rest.`,
+        });
+      }
+    } catch (error: any) {
+      toast({ title: "Export failed", description: getLeadErrorMessage(error, "Could not load the leads to export."), variant: "destructive" });
+    } finally {
+      setBulkActionLoading(null);
+    }
+  }, [buildLeadQuery, exportLeadRecords, toast]);
+
   const handleBulkExport = useCallback(() => {
     const selectedLeadRecords = leads.filter((lead) => selectedLeads.has(lead.id));
     exportLeadRecords(selectedLeadRecords, "selected-leads");
@@ -4823,6 +4936,7 @@ const AllLeads = () => {
 
       if (successfulLeadIds.length > 0) {
         setLeads((prev) => prev.filter((lead) => !successfulLeadIds.includes(lead.id)));
+        refreshLeadTotals(-successfulLeadIds.length);
         setSelectedLeads(new Set());
       }
 
@@ -4844,7 +4958,7 @@ const AllLeads = () => {
     } finally {
       setBulkActionLoading(null);
     }
-  }, [canDeleteLeads, selectedLeads, showPermissionDenied, toast]);
+  }, [canDeleteLeads, refreshLeadTotals, selectedLeads, showPermissionDenied, toast]);
 
 
   // Stats calculations
@@ -4862,6 +4976,16 @@ const AllLeads = () => {
     }, {})
   ).sort(([, left], [, right]) => right - left);
   const leadSourceSummary = leadSourceCounts.slice(0, 4);
+  // The summary is grouped by source name, but the list filter takes a lead source id.
+  const sourceIdByName = new Map<string, string>();
+  leads.forEach((lead) => {
+    if (lead.leadSourceName && lead.leadSourceId && !sourceIdByName.has(lead.leadSourceName)) sourceIdByName.set(lead.leadSourceName, lead.leadSourceId);
+  });
+  const sourceIdForName = (name: string) => sourceIdByName.get(name) || leadSources.find((source) => source.name === name)?.id;
+  const filterBySourceName = (name: string) => {
+    const sourceId = sourceIdForName(name);
+    if (sourceId) setSelectedSource(sourceId);
+  };
   const sourceChart = leadSourceSummary.map(([source, count]) => ({
     label: getSourceInfo(source).name,
     count,
@@ -5105,7 +5229,7 @@ const AllLeads = () => {
             <TplIcon name="upload" size={17} /> Import
           </button>
         ) : null}
-        <button type="button" className="btn outline" onClick={() => exportLeadRecords(filteredLeads, "leads")} disabled={bulkActionLoading === "export"}>
+        <button type="button" className="btn outline" onClick={() => void handleExportAll()} disabled={bulkActionLoading === "export"} title="Export every lead that matches the current filters">
           <TplIcon name="download" size={17} /> Export CSV
         </button>
         {canCreateLeads ? (
@@ -5162,7 +5286,7 @@ const AllLeads = () => {
                     const percentage = leads.length ? Math.round((count / leads.length) * 100) : 0;
                     return (
                       <li key={source}>
-                        <button type="button" className="lp-row" onClick={() => setSelectedSource(source)}>
+                        <button type="button" className="lp-row" onClick={() => filterBySourceName(source)} disabled={!sourceIdForName(source)} title={sourceIdForName(source) ? `Show only ${getSourceInfo(source).name} leads` : "These leads have no lead source to filter by"}>
                           <i className="lp-dot" style={{ background: SRC_COLORS[index % SRC_COLORS.length] }} />
                           <span>{getSourceInfo(source).name}</span>
                           <b>{count}</b>
@@ -5397,7 +5521,7 @@ const AllLeads = () => {
                 const percentage = leads.length ? Math.round((count / leads.length) * 100) : 0;
                 return (
                   <li key={source}>
-                    <button type="button" className="lp-row" onClick={() => setSelectedSource(source)} style={{ "--kc": SRC_COLORS[index % SRC_COLORS.length] } as React.CSSProperties}>
+                    <button type="button" className="lp-row" onClick={() => filterBySourceName(source)} disabled={!sourceIdForName(source)} title={sourceIdForName(source) ? `Show only ${getSourceInfo(source).name} leads` : "These leads have no lead source to filter by"} style={{ "--kc": SRC_COLORS[index % SRC_COLORS.length] } as React.CSSProperties}>
                       <span className="lp-ic">
                         <TplIcon name="globe" size={16} />
                       </span>
@@ -5460,7 +5584,7 @@ const AllLeads = () => {
               <button type="button" className="btn sm outline" onClick={handleBulkEmail}>
                 <TplIcon name="mail" size={15} /> Email
               </button>
-              {canUpdateLeads ? (
+              {canAssignLeads ? (
                 <button type="button" className="btn sm outline" onClick={() => setIsBulkAssignOpen(true)}>
                   <TplIcon name="userPlus" size={15} /> Assign
                 </button>
@@ -5504,6 +5628,10 @@ const AllLeads = () => {
         onClose={() => {
           setIsFormOpen(false);
           setCurrentLead(null);
+          // Opened from a lead's detail page ("Edit lead"): go back there after save or cancel.
+          const returnTo = editReturnToRef.current;
+          editReturnToRef.current = null;
+          if (returnTo) navigate(returnTo);
         }}
         lead={currentLead}
         onSubmit={currentLead ? handleEditLead : handleAddLead}

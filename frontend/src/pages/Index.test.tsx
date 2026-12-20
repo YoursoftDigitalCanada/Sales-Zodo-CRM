@@ -117,7 +117,8 @@ describe("Sales dashboard deal KPIs", () => {
     expect(kpiSection).not.toBeNull();
     const kpi = (label: string) => [...kpiSection!.querySelectorAll("button")].find((button) => button.textContent?.includes(label));
     expect(kpi("New leads")?.textContent).toContain("1");
-    expect(kpi("Deals won")?.textContent).toContain("3");
+    // Deals won counts wins in the last 7 days, the same window as its delta.
+    expect(kpi("Deals won")?.textContent).toContain("2");
     expect(kpi("Deals won")?.textContent).toContain("100%");
     expect(kpi("Win rate")?.textContent).toContain("75.0%");
     expect(kpi("Tasks Due")).toBeUndefined();
@@ -177,5 +178,41 @@ describe("Sales dashboard deal KPIs", () => {
     expect(container.textContent).not.toContain("Lead sources");
     expect(container.textContent).not.toContain("Let AI work for you");
     expect([...container.querySelectorAll("button")].some((button) => button.textContent === "Ask AI")).toBe(false);
+  });
+
+  it("shows an error card with retry instead of zeros when the dashboard summary fails", async () => {
+    fetchDashboardData.mockRejectedValueOnce(new Error("Network down"));
+    loadAllDeals.mockResolvedValue([]);
+
+    await act(async () => root.render(<Index />));
+
+    expect(container.textContent).toContain("Couldn’t load the dashboard");
+    const kpiSection = container.querySelector('section[aria-label="Key metrics"]');
+    expect(kpiSection?.textContent).toContain("Couldn’t load");
+    expect(kpiSection?.textContent).not.toContain("$0");
+    expect(container.textContent).toContain("Pipeline unavailable");
+
+    fetchDashboardData.mockResolvedValueOnce({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: true, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+    });
+    const retry = [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry");
+    await act(async () => retry?.click());
+    expect(fetchDashboardData).toHaveBeenCalledTimes(2);
+    expect(container.textContent).not.toContain("Couldn’t load the dashboard");
+  });
+
+  it("asks for at most 100 invoices, the API's page limit", async () => {
+    fetchDashboardData.mockResolvedValue({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: true, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+    });
+    loadAllDeals.mockResolvedValue([]);
+
+    await act(async () => root.render(<Index />));
+
+    expect(getInvoices).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
   });
 });

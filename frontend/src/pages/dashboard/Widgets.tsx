@@ -33,6 +33,20 @@ import { EVENT_KIND, type DashEvent, type DashNote, type DashTask, type Person }
 function NoteItem({ n, open, onOpen, i, onRemove, onOpenTarget, onRead }: any) {
   const drag = useRef<any>(null);
   const card = useRef<HTMLDivElement>(null);
+  // Delete is permanent, so the tray asks for a second click before removing.
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return undefined;
+    const t = window.setTimeout(() => setConfirming(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirming]);
+  useEffect(() => {
+    if (!open) setConfirming(false);
+  }, [open]);
+  const askDelete = () => {
+    onOpen(n.id);
+    setConfirming(true);
+  };
 
   /* pointer swipe: drag left to reveal the action tray */
   const down = (e: any) => {
@@ -60,11 +74,18 @@ function NoteItem({ n, open, onOpen, i, onRemove, onOpenTarget, onRead }: any) {
   return (
     <li className={cx("nt", open && "open")} style={{ "--i": i }}>
       <div className="nt-tray" aria-hidden={!open}>
-        <button type="button" onClick={() => onRemove(n)} aria-label="Delete notification" tabIndex={open ? 0 : -1}>
-          <Icon name="trash" size={17} />
+        <button
+          type="button"
+          className={cx(confirming && "nt-confirm")}
+          onClick={() => (confirming ? onRemove(n) : setConfirming(true))}
+          aria-label={confirming ? "Confirm delete notification" : "Delete notification"}
+          title={confirming ? "Click again to delete" : "Delete"}
+          tabIndex={open ? 0 : -1}
+        >
+          <Icon name={confirming ? "check" : "trash"} size={17} />
         </button>
-        <button type="button" onClick={() => onOpenTarget(n)} aria-label="Open" tabIndex={open ? 0 : -1}>
-          <Icon name="pencil" size={16} />
+        <button type="button" onClick={() => onOpenTarget(n)} aria-label="Open" title="Open" tabIndex={open ? 0 : -1}>
+          <Icon name="external" size={16} />
         </button>
       </div>
       <div className="nt-card" ref={card} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
@@ -79,7 +100,7 @@ function NoteItem({ n, open, onOpen, i, onRemove, onOpenTarget, onRead }: any) {
               { label: "Open", icon: "external", run: () => onOpenTarget(n) },
               ...(n.unread ? [{ label: "Mark as read", icon: "check", run: () => onRead(n) }] : []),
               "divider",
-              { label: "Delete", icon: "trash", tone: "danger", run: () => onRemove(n) },
+              { label: "Delete…", icon: "trash", tone: "danger", run: askDelete },
             ]}
           />
         </div>
@@ -94,33 +115,26 @@ function NoteItem({ n, open, onOpen, i, onRemove, onOpenTarget, onRead }: any) {
   );
 }
 
-export function NotificationsCard({ d, notes, onClear, onRemove, onOpenTarget, onRead }: any) {
+export function NotificationsCard({ d, notes, onClear, onRemove, onOpenTarget, onRead, onMore }: any) {
   const [open, setOpen] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const list = notes.slice(0, 3);
-  const first = list[0]?.id;
-  const demoed = useRef(false);
 
-  /* demo the swipe once the card has landed (once per visit) */
-  useEffect(() => {
-    if (!first || demoed.current) return undefined;
-    demoed.current = true;
-    const t = window.setTimeout(() => setOpen((o) => o ?? first), 2600);
-    return () => window.clearTimeout(t);
-  }, [first]);
-
+  // The action tray opens only when the user swipes or picks "Show actions";
+  // it no longer slides open on its own after load.
   const clear = () => {
+    const shown = list;
     setClearing(true);
     window.setTimeout(() => {
       setClearing(false);
-      onClear();
+      onClear(shown);
     }, 380);
   };
 
   return (
     <Card className="notes-card" d={d}>
       <CardHead title="Notifications">
-        <button type="button" className="link-btn" onClick={clear} disabled={!notes.length}>
+        <button type="button" className="link-btn" onClick={clear} disabled={!notes.length} title="Mark the notifications shown here as read">
           <Icon name="check" size={15} /> Clear
         </button>
       </CardHead>
@@ -133,7 +147,17 @@ export function NotificationsCard({ d, notes, onClear, onRemove, onOpenTarget, o
       ) : (
         <Empty icon="checkCircle" title="You’re all caught up" body="New mentions, messages and reminders will show up here." />
       )}
-      {notes.length > 3 ? <p className="nt-more rv">+{notes.length - 3} more in Notifications</p> : null}
+      {notes.length > 3 ? (
+        <p className="nt-more rv">
+          {onMore ? (
+            <button type="button" className="link-btn" onClick={onMore}>
+              +{notes.length - 3} more in Notifications
+            </button>
+          ) : (
+            <>+{notes.length - 3} more in Notifications</>
+          )}
+        </p>
+      ) : null}
     </Card>
   );
 }
@@ -471,7 +495,7 @@ export function TodayTasks({ d, tasks, team, openCount, onToggle, onOpen, onGo, 
                   {label} <em>{col.length}</em>
                 </h5>
                 {col.map((t) => (
-                  <button key={t.id} type="button" className="tk-mini" onClick={() => onToggle(t)}>
+                  <button key={t.id} type="button" className="tk-mini" onClick={() => onOpen(t)} aria-label={`Open ${t.title}`}>
                     <strong>{t.title}</strong>
                     <Progress value={t.progress} thin />
                   </button>
@@ -483,7 +507,26 @@ export function TodayTasks({ d, tasks, team, openCount, onToggle, onOpen, onGo, 
       ) : (
         <ul key={view} className={cx("tk-list", view === "grid" && "grid", editing && "editing")}>
           {list.map((t, i) => (
-            <li key={t.id} className={cx("tk", t.status === "done" && "done")} style={{ "--i": i }} onClick={() => (editing ? onToggle(t) : onOpen(t))}>
+            <li
+              key={t.id}
+              className={cx("tk", t.status === "done" && "done")}
+              style={{ "--i": i }}
+              onClick={() => (editing ? onToggle(t) : onOpen(t))}
+              {...(editing
+                ? {}
+                : {
+                    role: "button",
+                    tabIndex: 0,
+                    "aria-label": `Open ${t.title}`,
+                    onKeyDown: (e: any) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpen(t);
+                      }
+                    },
+                  })}
+            >
               {editing ? (
                 <button
                   type="button"

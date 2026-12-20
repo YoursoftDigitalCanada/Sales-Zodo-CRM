@@ -8,7 +8,7 @@ import { MiniBars, Sparkline } from "@/components/planora/tpl/Charts";
 import { DAYS_LONG, MONTHS_LONG, cx } from "@/components/planora/tpl/format";
 
 /* ---------------- Hero greeting ---------------- */
-export function Hero({ firstName, companyName, teamCount, live }: any) {
+export function Hero({ firstName, companyName, teamCount, live, syncLabel }: any) {
   const now = new Date();
   const lines = [[`Hi, ${firstName}!`], ["What", "are", "your"], ["plans", "for", "today?"]];
   let w = 0;
@@ -35,7 +35,7 @@ export function Hero({ firstName, companyName, teamCount, live }: any) {
                     <Icon name="users" size={17} stroke={2} />
                   </span>
                 ) : null}
-                <span className="hero-bubble orbit" data-tip="Synced just now">
+                <span className="hero-bubble orbit" data-tip={syncLabel || "Sync status unknown"}>
                   <i />
                 </span>
               </span>

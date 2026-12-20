@@ -451,4 +451,27 @@ describe("Automation card", () => {
     await click(button("Save daily limits"));
     expect(api.updateSettings).toHaveBeenCalledWith({ maxPerTenantPerDay: 100, maxMessagesPerDay: 200, maxCallsPerDay: 40 });
   });
+  it("a cleared limit stays empty while retyping and blocks Save (UX-503)", async () => {
+    await mount();
+    const calls = field("Calls per day");
+    await type(calls, "");
+    expect(calls!.value).toBe("");
+    expect(button("Save daily limits")!.disabled).toBe(true);
+    await type(calls, "12");
+    expect(calls!.value).toBe("12");
+    expect(button("Save daily limits")!.disabled).toBe(false);
+  });
+});
+
+describe("Meta verify token (UX-502)", () => {
+  it("New token asks first and does nothing when cancelled", async () => {
+    api.metaStatus.mockResolvedValue(metaOn());
+    await mount();
+    confirmDialog.mockResolvedValueOnce(false);
+    await click(button("New token"));
+    expect(confirmDialog).toHaveBeenCalledWith(expect.stringMatching(/old one stops working/), expect.anything());
+    expect(api.rotateMetaVerifyToken).not.toHaveBeenCalled();
+    await click(button("New token"));
+    expect(api.rotateMetaVerifyToken).toHaveBeenCalled();
+  });
 });

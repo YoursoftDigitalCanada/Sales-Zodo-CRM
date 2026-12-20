@@ -17,6 +17,11 @@ import { pauseSentence, STATE_LABEL, STATE_TONE, type ChannelLine } from "./chan
 const E164 = (n: string) => /^\+\d{7,15}$/.test(n.trim().replace(/[\s()-]/g, ""));
 const SID_OK = (s: string) => /^AC[0-9a-fA-F]{32}$/.test(s.trim());
 const NOT_ADMIN = "Only an owner or admin can change this.";
+/* Number boxes keep an empty value while the user retypes (NaN fails the range checks) instead of snapping to 0. */
+const numValue = (text: string) => (text.trim() === "" ? Number.NaN : Number(text));
+const numText = (n: number) => (Number.isNaN(n) ? "" : n);
+/* Long URLs and tokens wrap inside the card instead of running past its edge. */
+const CODE_WRAP = { overflowWrap: "anywhere", minWidth: 0, flex: "1 1 220px" } as const;
 
 function Head({ title, sub, line }: { title: string; sub: string; line?: ChannelLine }) {
   return (
@@ -41,7 +46,7 @@ function Copy({ label, value, hint }: { label: string; value: string | null; hin
   return (
     <Field label={label} hint={hint}>
       <div className="ai-rep-plan-actions">
-        <code>{value ?? "Not available: the server has no public address set"}</code>
+        <code style={CODE_WRAP}>{value ?? "Not available: the server has no public address set"}</code>
         {value ? (
           <button type="button" className="btn outline sm" aria-label={`Copy ${label}`} onClick={() => void navigator.clipboard?.writeText(value).then(() => toast({ title: "Copied" }), () => toast({ title: "Could not copy", variant: "destructive" }))}>Copy</button>
         ) : null}
@@ -192,8 +197,8 @@ export function SmsCard({ admin, settings, twilio, line, templates }: { admin: b
           <Field label="Messaging ends" hint={hoursOk ? "Lead's local time" : "Must be later than the start"}><input type="time" value={end} onChange={(e) => setEnd(e.target.value)} disabled={!admin} aria-invalid={!hoursOk} /></Field>
         </div>
         <div className="ai-rep-grid">
-          <Field label="Most per lead per day" hint={capsOk ? "1 to 10" : "Whole numbers: 1 to 10 per lead, 1 to 5000 a day"}><input type="number" min={1} max={10} value={perLead} onChange={(e) => setPerLead(Number(e.target.value))} disabled={!admin} /></Field>
-          <Field label="Most per day, all leads" hint="1 to 5000"><input type="number" min={1} max={5000} value={perDay} onChange={(e) => setPerDay(Number(e.target.value))} disabled={!admin} /></Field>
+          <Field label="Most per lead per day" hint={capsOk ? "1 to 10" : "Whole numbers: 1 to 10 per lead, 1 to 5000 a day"}><input type="number" min={1} max={10} value={numText(perLead)} onChange={(e) => setPerLead(numValue(e.target.value))} disabled={!admin} /></Field>
+          <Field label="Most per day, all leads" hint="1 to 5000"><input type="number" min={1} max={5000} value={numText(perDay)} onChange={(e) => setPerDay(numValue(e.target.value))} disabled={!admin} /></Field>
         </div>
         <div className="ai-rep-plan-actions">
           <button type="button" className="btn accent sm" disabled={!admin || !hoursOk || !capsOk || patch.isPending} onClick={() => patch.mutate({ messageStart: start, messageEnd: end, maxMessagesPerLeadPerDay: perLead, maxMessagesPerDay: perDay })}>{patch.isPending ? "Saving…" : "Save hours and limits"}</button>
@@ -244,6 +249,9 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
   };
   const saveMeta = useAiRepAction(() => aiRepApi.saveMeta({ wabaId: waba.trim(), phoneNumberId: phoneId.trim(), ...(token.trim() ? { accessToken: token.trim() } : {}), ...(secret.trim() ? { appSecret: secret.trim() } : {}) }), "Meta details saved");
   const rotate = useAiRepAction(() => aiRepApi.rotateMetaVerifyToken(), "New verify token created");
+  const rotateToken = async () => {
+    if (await confirmDialog("Create a new verify token? The old one stops working, so paste the new token into Meta's Verify token box before Meta checks the webhook again.", { title: "New verify token", confirmLabel: "Create new token" })) rotate.mutate(undefined);
+  };
   const [metaSaves, setMetaSaves] = useState(0);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [offNote, setOffNote] = useState(false);
@@ -332,9 +340,9 @@ export function WhatsAppCard({ admin, settings, twilio, meta, templates, line }:
             {m ? (
               <Field label="Verify token" hint="Paste this in Meta's Verify token box">
                 <div className="ai-rep-plan-actions">
-                  <code>{m.verifyToken}</code>
-                  <button type="button" className="btn outline sm" aria-label="Copy Verify token" onClick={() => void navigator.clipboard?.writeText(m.verifyToken).then(() => toast({ title: "Copied" }), () => undefined)}>Copy</button>
-                  <button type="button" className="btn ghost sm" disabled={!admin || rotate.isPending} onClick={() => rotate.mutate(undefined)}>New token</button>
+                  <code style={CODE_WRAP}>{m.verifyToken}</code>
+                  <button type="button" className="btn outline sm" aria-label="Copy Verify token" onClick={() => void navigator.clipboard?.writeText(m.verifyToken).then(() => toast({ title: "Copied" }), () => toast({ title: "Could not copy", variant: "destructive" }))}>Copy</button>
+                  <button type="button" className="btn ghost sm" disabled={!admin || rotate.isPending} onClick={() => void rotateToken()}>New token</button>
                 </div>
               </Field>
             ) : null}
@@ -533,9 +541,9 @@ export function AutomationCard({ admin, settings, line }: { admin: boolean; sett
         {chan(settings.callsEnabled, "Allow phone calls", "callsEnabled", "Off. Needs the AI calling card above to be ready.")}
         {chan(settings.autoAssignNewLeads, "Assign new leads automatically", "autoAssignNewLeads", "Off. You choose which leads the AI works on.")}
         <div className="ai-rep-grid">
-          <Field label="Emails per day"><input type="number" min={1} max={5000} value={perEmails} onChange={(e) => setPerEmails(Number(e.target.value))} disabled={!admin} /></Field>
-          <Field label="Messages per day" hint="SMS and WhatsApp together"><input type="number" min={1} max={5000} value={perMsgs} onChange={(e) => setPerMsgs(Number(e.target.value))} disabled={!admin} /></Field>
-          <Field label="Calls per day" hint={limitsOk ? undefined : "Whole numbers, at least 1"}><input type="number" min={1} max={1000} value={perCalls} onChange={(e) => setPerCalls(Number(e.target.value))} disabled={!admin} aria-invalid={!limitsOk} /></Field>
+          <Field label="Emails per day"><input type="number" min={1} max={5000} value={numText(perEmails)} onChange={(e) => setPerEmails(numValue(e.target.value))} disabled={!admin} /></Field>
+          <Field label="Messages per day" hint="SMS and WhatsApp together"><input type="number" min={1} max={5000} value={numText(perMsgs)} onChange={(e) => setPerMsgs(numValue(e.target.value))} disabled={!admin} /></Field>
+          <Field label="Calls per day" hint={limitsOk ? undefined : "Whole numbers, at least 1"}><input type="number" min={1} max={1000} value={numText(perCalls)} onChange={(e) => setPerCalls(numValue(e.target.value))} disabled={!admin} aria-invalid={!limitsOk} /></Field>
         </div>
         <div className="ai-rep-plan-actions">
           <button type="button" className="btn accent sm" disabled={!admin || !limitsOk || save.isPending} onClick={() => save.mutate({ maxPerTenantPerDay: perEmails, maxMessagesPerDay: perMsgs, maxCallsPerDay: perCalls })}>{save.isPending ? "Saving…" : "Save daily limits"}</button>

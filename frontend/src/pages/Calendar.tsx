@@ -1118,7 +1118,12 @@ const CalendarPage = () => {
   const [dir, setDir] = useState(0);
   const [hidden, setHidden] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [priorityFilter, setPriorityFilterState] = useState("all");
+  /** Changes made on the page are echoed to the top bar's priority select so both show the same value. */
+  const setPriorityFilter = useCallback((value: string) => {
+    setPriorityFilterState(value);
+    window.dispatchEvent(new CustomEvent("zodo:topbar-priority-sync", { detail: value }));
+  }, []);
   const [showPast, setShowPast] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const filterAnchor = useRef<HTMLButtonElement>(null);
@@ -1189,7 +1194,8 @@ const CalendarPage = () => {
       }
       openNewEvent((action as CustomEvent<string>).detail || "work");
     };
-    const onPriority = (action: Event) => setPriorityFilter((action as CustomEvent<string>).detail || "all");
+    // From the top bar itself: no echo back.
+    const onPriority = (action: Event) => setPriorityFilterState((action as CustomEvent<string>).detail || "all");
     window.addEventListener("zodo:calendar-create", onCreate);
     window.addEventListener("zodo:calendar-priority", onPriority);
     return () => {

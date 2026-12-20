@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { useToast } from "@/components/ui/use-toast";
 import { login, setAuthSession } from "@/features/auth";
 import { getAuthLocation } from "@/features/auth/lib/auth-location";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
@@ -22,10 +21,12 @@ export const loginPageCss = `
   }
 
   .zodo-signin-page {
-    height: 100vh;
+    /* The sign-in page has its own fixed light palette; keep native controls
+       (checkbox, autofill, scrollbars) light too when the app is in dark mode. */
+    color-scheme: light;
     min-height: 100vh;
     width: 100%;
-    overflow: hidden;
+    overflow-x: hidden;
     background: #F5F7FB;
     color: #111827;
     display: flex;
@@ -87,8 +88,41 @@ export const loginPageCss = `
     padding: 0;
   }
 
-  .zodo-util-link:hover {
+  .zodo-util-link:hover:not(:disabled) {
     color: #1D4ED8;
+  }
+
+  .zodo-util-link:disabled {
+    cursor: default;
+  }
+
+  .zodo-field-input[aria-invalid="true"] {
+    border-color: #DC2626;
+    background: #ffffff;
+  }
+
+  .zodo-field-error {
+    margin: -8px 0 12px;
+    font-size: 12px;
+    color: #B91C1C;
+  }
+
+  .zodo-form-error {
+    margin: 0 0 12px;
+    padding: 9px 12px;
+    border: 1px solid #FECACA;
+    border-radius: 8px;
+    background: #FEF2F2;
+    color: #991B1B;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .zodo-soon-tag {
+    margin-left: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748B;
   }
 
   .zodo-util-link svg {
@@ -389,7 +423,6 @@ export const loginPageCss = `
     padding: 24px 48px;
     background: #ffffff;
     height: 100%;
-    overflow-y: auto;
   }
 
   .zodo-login-card {
@@ -633,7 +666,7 @@ export const loginPageCss = `
     transition: background 0.2s, border-color 0.2s, transform 0.15s;
   }
 
-  .zodo-btn-social:hover {
+  .zodo-btn-social:hover:not(:disabled) {
     background: #F8FAFC;
     border-color: #CBD5E1;
     transform: translateY(-1px);
@@ -903,15 +936,46 @@ export const loginPageCss = `
 `;
 
 const STATIC_LOGIN_LOGO = "/landing/zodofavicon512by512.svg";
+const REMEMBER_ME_PREFERENCE_KEY = "zodo:rememberMe";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function readRememberMePreference(): boolean {
+  try {
+    return localStorage.getItem(REMEMBER_ME_PREFERENCE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveRememberMePreference(value: boolean): void {
+  try {
+    localStorage.setItem(REMEMBER_ME_PREFERENCE_KEY, value ? "true" : "false");
+  } catch {
+    // Storage can be blocked (private mode); the choice still applies to this sign-in.
+  }
+}
+
+type LoginFieldErrors = { email?: string; password?: string };
+
+function validateLoginFields(email: string, password: string): LoginFieldErrors {
+  const errors: LoginFieldErrors = {};
+  const trimmed = email.trim();
+  if (!trimmed) errors.email = "Enter your email address.";
+  else if (!EMAIL_PATTERN.test(trimmed)) errors.email = "Enter a valid email address, like name@company.com.";
+  if (!password) errors.password = "Enter your password.";
+  return errors;
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { toast } = useToast();
   const { branding } = useWorkspaceBranding();
   const [email, setEmail] = useState(() => (searchParams.get("email") || "").trim().toLowerCase());
   const [password, setPassword] = useState("");
-  const [rememberMe, setRememberMe] = useState(true);
+  // Unticked unless the user chose "Remember me" last time on this device.
+  const [rememberMe, setRememberMe] = useState(readRememberMePreference);
+  const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -919,12 +983,11 @@ export default function LoginPage() {
   const logoAlt = branding?.companyName || "ZODO Sales";
 
   const handleSignIn = async () => {
-    if (!email.trim() || !password) {
-      toast({
-        title: "Missing details",
-        description: "Enter your email and password to continue.",
-        variant: "destructive",
-      });
+    const errors = validateLoginFields(email, password);
+    setFieldErrors(errors);
+    setFormError(null);
+    if (errors.email || errors.password) {
+      document.getElementById(errors.email ? "signin-email" : "signin-password")?.focus();
       return;
     }
 
@@ -943,7 +1006,9 @@ export default function LoginPage() {
         throw new Error(response?.message || "Invalid credentials.");
       }
 
+      saveRememberMePreference(rememberMe);
       setAuthSession({
+        persist: rememberMe,
         accessToken,
         refreshToken: data?.tokens?.refreshToken,
         user: data?.user,
@@ -960,22 +1025,13 @@ export default function LoginPage() {
 
       navigate(isOnboardingRequired() ? "/onboarding" : "/dashboard", { replace: true });
     } catch (error: any) {
-      toast({
-        title: "Login failed",
-        description: error?.response?.data?.message || error?.message || "Unable to sign in right now.",
-        variant: "destructive",
-      });
+      // Shown inline above the button (not as a toast, which covered the security note).
+      setFormError(error?.response?.data?.message || error?.message || "Unable to sign in right now.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const notifySocialUnavailable = (provider: string) => {
-    toast({
-      title: `${provider} sign-in`,
-      description: "Social sign-in is not configured for this workspace. Use your email and password.",
-    });
-  };
 
   return (
     <div className="zodo-signin-page">
@@ -986,7 +1042,13 @@ export default function LoginPage() {
           <img src={logoUrl} alt={logoAlt} className="zodo-util-logo" />
         </Link>
         <div className="zodo-util-right">
-          <button type="button" className="zodo-util-link">
+          <button
+            type="button"
+            className="zodo-util-link"
+            disabled
+            title="English is the only language available right now. More languages are coming soon."
+            aria-label="Language: English. More languages are coming soon."
+          >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <circle cx="12" cy="12" r="10" />
               <path d="M2 12h20" />
@@ -1188,10 +1250,16 @@ export default function LoginPage() {
                   placeholder="Enter your email address"
                   autoComplete="email"
                   value={email}
-                  onChange={(event) => setEmail(event.target.value)}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: undefined }));
+                  }}
+                  aria-invalid={fieldErrors.email ? true : undefined}
+                  aria-describedby={fieldErrors.email ? "signin-email-error" : undefined}
                   required
                 />
               </div>
+              {fieldErrors.email ? <p id="signin-email-error" className="zodo-field-error">{fieldErrors.email}</p> : null}
 
               <label className="zodo-field-label" htmlFor="signin-password">Password</label>
               <div className="zodo-field-wrap">
@@ -1211,7 +1279,12 @@ export default function LoginPage() {
                   placeholder="Enter your password"
                   autoComplete="current-password"
                   value={password}
-                  onChange={(event) => setPassword(event.target.value)}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    if (fieldErrors.password) setFieldErrors((current) => ({ ...current, password: undefined }));
+                  }}
+                  aria-invalid={fieldErrors.password ? true : undefined}
+                  aria-describedby={fieldErrors.password ? "signin-password-error" : undefined}
                   required
                 />
                 <button
@@ -1236,6 +1309,8 @@ export default function LoginPage() {
                 </button>
               </div>
 
+              {fieldErrors.password ? <p id="signin-password-error" className="zodo-field-error">{fieldErrors.password}</p> : null}
+
               <div className="zodo-options-row">
                 <label className="zodo-remember-label" htmlFor="rememberMe">
                   <input
@@ -1246,12 +1321,14 @@ export default function LoginPage() {
                     checked={rememberMe}
                     onChange={(event) => setRememberMe(event.target.checked)}
                   />
-                  Remember me
+                  <span title="Keep me signed in on this device after the browser is closed">Remember me</span>
                 </label>
                 <Link to="/forgot-password" className="zodo-forgot-link">Forgot password?</Link>
               </div>
 
-              <button type="submit" className="zodo-btn-login" disabled={isSubmitting || !email.trim() || !password}>
+              {formError ? <p className="zodo-form-error" role="alert">{formError}</p> : null}
+
+              <button type="submit" className="zodo-btn-login" disabled={isSubmitting} aria-busy={isSubmitting || undefined}>
                 {isSubmitting ? "Logging in..." : "Log in"}
               </button>
             </form>
@@ -1261,11 +1338,11 @@ export default function LoginPage() {
             </p>
 
             <div className="zodo-or-divider">
-              <span className="zodo-or-text">or continue with</span>
+              <span className="zodo-or-text">Single sign-on (coming soon)</span>
             </div>
 
             <div className="zodo-social-col">
-              <button className="zodo-btn-social" type="button" onClick={() => notifySocialUnavailable("Google")} title="Continue with Google">
+              <button className="zodo-btn-social" type="button" disabled aria-disabled="true" title="Google sign-in is coming soon. Use your email and password for now.">
                 <svg className="zodo-google-icon" viewBox="0 0 48 48">
                   <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                   <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
@@ -1273,9 +1350,10 @@ export default function LoginPage() {
                   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
                 </svg>
                 Continue with Google
+                <span className="zodo-soon-tag">Soon</span>
               </button>
 
-              <button className="zodo-btn-social" type="button" onClick={() => notifySocialUnavailable("Microsoft")} title="Continue with Microsoft">
+              <button className="zodo-btn-social" type="button" disabled aria-disabled="true" title="Microsoft sign-in is coming soon. Use your email and password for now.">
                 <svg className="zodo-ms-icon" viewBox="0 0 23 23">
                   <rect x="1" y="1" width="10" height="10" fill="#F25022" />
                   <rect x="12" y="1" width="10" height="10" fill="#7FBA00" />
@@ -1283,15 +1361,19 @@ export default function LoginPage() {
                   <rect x="12" y="12" width="10" height="10" fill="#FFB900" />
                 </svg>
                 Continue with Microsoft
+                <span className="zodo-soon-tag">Soon</span>
               </button>
 
-              <button className="zodo-btn-social" type="button" onClick={() => notifySocialUnavailable("Apple")} title="Continue with Apple">
+              <button className="zodo-btn-social" type="button" disabled aria-disabled="true" title="Apple sign-in is coming soon. Use your email and password for now.">
                 <svg className="zodo-apple-icon" viewBox="0 0 814 1000" fill="currentColor">
                   <path d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76 0-103.7 40.8-165.9 40.8s-105-43.9-150.3-108.8c-52.4-73.5-96.9-187.8-96.9-296.4 0-196.9 128.4-301.5 254.1-301.5 66.9 0 122.6 44.2 164.4 44.2 40 0 103.2-46.6 175.1-46.6 28.1 0 128.5 2.5 193.8 101.8zm-234.2-186.3c28.1-33.1 48.2-79.1 48.2-125.1 0-5.8-.6-12.2-1.9-17.3-46.2 1.9-101 30.8-133.8 67.3-25.7 28.8-49.2 74.8-49.2 121.4 0 6.4 1.3 12.8 1.9 14.7 2.5.3 6.5 1 10.4 1 40.6 0 87.4-27.2 124.4-62z" />
                 </svg>
                 Continue with Apple
+                <span className="zodo-soon-tag">Soon</span>
               </button>
             </div>
+
+            <p className="zodo-social-note">Social sign-in isn&apos;t available yet. Sign in with your email and password.</p>
 
             <div className="zodo-secure-card">
               <div className="zodo-secure-icon">

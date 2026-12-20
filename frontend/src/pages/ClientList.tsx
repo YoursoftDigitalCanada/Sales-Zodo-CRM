@@ -318,6 +318,34 @@ const mapClientFromApi = (client: any): Client => ({
 // ============================================
 
 const CLIENT_STATUS_TONE: Record<string, string> = { Active: "green", Pending: "amber", Inactive: "muted" };
+// Favourites have no server field yet, so they are kept per user in this browser.
+const FAVORITES_KEY_PREFIX = "clientFavorites:";
+const favoritesStorageKey = () => {
+  try {
+    const raw = localStorage.getItem("user");
+    const parsed = raw ? JSON.parse(raw) : null;
+    return `${FAVORITES_KEY_PREFIX}${parsed?.id ?? parsed?.email ?? "anon"}`;
+  } catch {
+    return `${FAVORITES_KEY_PREFIX}anon`;
+  }
+};
+const readFavoriteIds = (): Set<string> => {
+  try {
+    const raw = localStorage.getItem(favoritesStorageKey());
+    const ids = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(ids) ? ids.map(String) : []);
+  } catch {
+    return new Set();
+  }
+};
+const writeFavoriteIds = (ids: Set<string>) => {
+  try {
+    localStorage.setItem(favoritesStorageKey(), JSON.stringify([...ids]));
+  } catch {
+    /* storage full or blocked: favourites stay for this session only */
+  }
+};
+
 const CLIENT_LOAD_CAP = 5000; // clients-service pages through 100 per request (backend max)
 
 const EXPORT_COLUMNS: { label: string; get: (c: Client) => unknown }[] = [
@@ -744,12 +772,13 @@ const ClientListPage = () => {
       const { items: clientsData, capped } = await loadAllClients({ cap: CLIENT_LOAD_CAP });
       setLoadCapped(capped);
 
+      const favoriteIds = readFavoriteIds();
       const enrichedData = clientsData.map((client: any) => {
         const mappedClient = mapClientFromApi(client);
         return {
           ...mappedClient,
           totalRevenue: mappedClient.totalRevenue || 0,
-          isFavorite: false,
+          isFavorite: favoriteIds.has(String(mappedClient.id)),
         };
       });
       setClients(enrichedData);
@@ -804,22 +833,28 @@ const ClientListPage = () => {
 
     setIsDeleting(true);
     try {
-      await Promise.all(
-        selectedClients.map((id) => deleteClient(id))
-      );
+      const ids = [...selectedClients];
+      const results = await Promise.allSettled(ids.map((id) => deleteClient(id)));
+      const deletedIds = ids.filter((_, i) => results[i].status === "fulfilled");
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
 
-      setClients((prev) => prev.filter((c) => !selectedClients.includes(c.id)));
-      setSelectedClients([]);
-      toast({
-        title: "Deleted",
-        description: `${selectedClients.length} accounts have been deleted.`,
-      });
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.response?.data?.message || "Failed to delete some clients",
-        variant: "destructive",
-      });
+      // Remove what the server actually deleted; keep only the failed ones selected for a retry.
+      setClients((prev) => prev.filter((c) => !deletedIds.includes(c.id)));
+      setSelectedClients(ids.filter((id) => !deletedIds.includes(id)));
+
+      if (failed.length === 0) {
+        toast({
+          title: "Deleted",
+          description: `${deletedIds.length} accounts have been deleted.`,
+        });
+      } else {
+        const reason = (failed[0].reason as any)?.response?.data?.message;
+        toast({
+          title: deletedIds.length ? "Some accounts were not deleted" : "Error",
+          description: `${deletedIds.length} deleted, ${failed.length} failed${reason ? `: ${reason}` : "."} The failed accounts are still selected.`,
+          variant: "destructive",
+        });
+      }
     } finally {
       setIsDeleting(false);
       setBulkDeleteDialogOpen(false);
@@ -958,9 +993,14 @@ const ClientListPage = () => {
   };
 
   const handleToggleFavorite = (id: Client["id"]) => {
+    const ids = readFavoriteIds();
+    const key = String(id);
+    if (ids.has(key)) ids.delete(key);
+    else ids.add(key);
+    writeFavoriteIds(ids);
     setClients((prev) =>
       prev.map((c) =>
-        c.id === id ? { ...c, isFavorite: !c.isFavorite } : c
+        c.id === id ? { ...c, isFavorite: ids.has(key) } : c
       )
     );
   };
@@ -1660,11 +1700,11 @@ const ClientListPage = () => {
                       {quickViewClient.primaryContactName || "-"}
                     </p>
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <p className="text-xs text-muted-foreground uppercase tracking-wider">
                       Email
                     </p>
-                    <p className="font-medium text-foreground">
+                    <p className="font-medium text-foreground min-w-0 break-all">
                       {quickViewClient.primaryEmail}
                     </p>
                   </div>
@@ -1701,8 +1741,8 @@ const ClientListPage = () => {
                     className={cn(
                       "p-4 rounded-md",
                       (quickViewClient.outstandingBalance || 0) > 0
-                        ? "bg-destructive"
-                        : "bg-success"
+                        ? "bg-destructive/10"
+                        : "bg-success/10"
                     )}
                   >
                     <p
@@ -1759,17 +1799,19 @@ const ClientListPage = () => {
                     <Eye size={16} className="mr-2" />
                     View Full Profile
                   </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setQuickViewClient(null);
-                      navigate(`/client-list/${quickViewClient.id}/edit`);
-                    }}
-                    className="flex-1 rounded-md border-border"
-                  >
-                    <Pencil size={16} className="mr-2" />
-                    Edit Client
-                  </Button>
+                  {canUpdateClients && (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setQuickViewClient(null);
+                        navigate(`/client-list/${quickViewClient.id}/edit`);
+                      }}
+                      className="flex-1 rounded-md border-border"
+                    >
+                      <Pencil size={16} className="mr-2" />
+                      Edit Client
+                    </Button>
+                  )}
                 </div>
               </div>
             </>

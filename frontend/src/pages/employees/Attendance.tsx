@@ -1099,13 +1099,20 @@ const AttendancePage: React.FC = () => {
       return;
     }
 
+    const startIso = buildIsoDateTime(editForm.startDate, editForm.startTime);
+    const endIso = editForm.endTime
+      ? buildIsoDateTime(editForm.endDate || editForm.startDate, editForm.endTime)
+      : null;
+    if (endIso && new Date(endIso).getTime() <= new Date(startIso).getTime()) {
+      toast.error('Check-out must be after check-in. For an overnight shift, set the check-out date to the next day.');
+      return;
+    }
+
     setIsActionLoading(true);
     try {
       await updateAttendanceRecord(editingRecord.id, {
-        startTime: buildIsoDateTime(editForm.startDate, editForm.startTime),
-        endTime: editForm.endTime
-          ? buildIsoDateTime(editForm.endDate || editForm.startDate, editForm.endTime)
-          : null,
+        startTime: startIso,
+        endTime: endIso,
         notes: editForm.notes.trim() || null,
         isRemote: editForm.location === 'remote',
       });
@@ -1388,6 +1395,7 @@ const AttendancePage: React.FC = () => {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
                 placeholder="Search by employee name..."
+                aria-label="Search by employee name"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="rounded-md border-border pl-10 bg-card"
@@ -1395,7 +1403,7 @@ const AttendancePage: React.FC = () => {
             </div>
 
             <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-              <SelectTrigger className="w-[200px] rounded-md border-border bg-card">
+              <SelectTrigger aria-label="Filter by employee" className="w-full rounded-md border-border bg-card">
                 <Users className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="All Employees" />
               </SelectTrigger>
@@ -1410,7 +1418,7 @@ const AttendancePage: React.FC = () => {
             </Select>
 
             <Select value={dateRange} onValueChange={setDateRange}>
-              <SelectTrigger className="rounded-md border-border bg-card">
+              <SelectTrigger aria-label="Date range" className="rounded-md border-border bg-card">
                 <CalendarIcon className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Date Range" />
               </SelectTrigger>
@@ -1423,7 +1431,7 @@ const AttendancePage: React.FC = () => {
             </Select>
 
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="rounded-md border-border bg-card">
+              <SelectTrigger aria-label="Filter by status" className="rounded-md border-border bg-card">
                 <Clock className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
@@ -1432,12 +1440,13 @@ const AttendancePage: React.FC = () => {
                 <SelectItem value="present">Present</SelectItem>
                 <SelectItem value="late">Late</SelectItem>
                 <SelectItem value="half-day">Half Day</SelectItem>
+                <SelectItem value="absent">Absent</SelectItem>
                 <SelectItem value="on-leave">On Leave</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={locationFilter} onValueChange={setLocationFilter}>
-              <SelectTrigger className="rounded-md border-border bg-card">
+              <SelectTrigger aria-label="Filter by location" className="rounded-md border-border bg-card">
                 <MapPin className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Location Filter" />
               </SelectTrigger>
@@ -1484,7 +1493,7 @@ const AttendancePage: React.FC = () => {
           <div className="card wtp-card-sm">
             <div className="flex flex-col gap-4 sm:flex-row">
             <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-              <SelectTrigger className="w-[250px] rounded-md border-border bg-card">
+              <SelectTrigger aria-label="Select employee" className="w-full rounded-md border-border bg-card sm:w-[250px]">
                 <Users className="w-4 h-4 mr-2 text-muted-foreground" />
                 <SelectValue placeholder="Select Employee" />
               </SelectTrigger>

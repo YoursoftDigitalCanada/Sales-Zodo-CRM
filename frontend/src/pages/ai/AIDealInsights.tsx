@@ -9,6 +9,7 @@ import { getProjects } from "@/features/projects/services/projects-service";
 import { getDealInsights } from "@/features/sales-ai";
 import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { copyText } from "@/components/planora/tpl/files";
 
 export default function AIDealInsightsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -50,7 +51,7 @@ export default function AIDealInsightsPage() {
   useEffect(() => {
     const onRun = () => {
       if (!canUseInsights) {
-        toast({ title: "Access denied", description: "You do not have permission to use AI deal insights.", variant: "destructive" });
+        toast({ title: "Access denied", description: "You do not have permission to use deal insights.", variant: "destructive" });
         return;
       }
       if (mutation.isPending) return;
@@ -69,18 +70,30 @@ export default function AIDealInsightsPage() {
   }, [canUseInsights, dealId, mutation, toast]);
 
   const risk = String(result?.riskLevel || "").toLowerCase();
+  const templateEmail = Boolean(result) && result.aiAvailable !== true;
+  const copyEmail = async () => {
+    const ok = await copyText(result?.suggestedEmail || "");
+    toast({ title: ok ? "Email copied" : "Copy blocked by the browser" });
+  };
   const riskTone = risk.includes("high") ? "red" : risk.includes("medium") ? "amber" : risk ? "green" : "muted";
   return (
     <TplPage rootClass="wtp-ai-tool">
       <TplHead page="/ai/deal-insights" />
       <Card d={120}>
-        <CardHead title="Deal Intelligence" sub="Risk signals, next-best actions and a drafted follow-up email per deal." />
+        <CardHead title="Deal Insights" sub="Risk level, likely blocker and next step are worked out with fixed rules from the deal's stage, activity and open tasks, plus a follow-up email draft." />
         <div className="wtp-ai-pick" ref={pickerRef}>
-          <AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={(value) => { setDealId(value); setResult(null); mutation.reset(); }} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} />
+          <AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={(value) => { setDealId(value); setResult(null); setContextMessage(""); mutation.reset(); }} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} />
           <button type="button" className="btn accent" onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>
             <Icon name="sparkle" size={17} /> {mutation.isPending ? "Analyzing…" : "Analyze Deal"}
           </button>
         </div>
+        {dealsQuery.isError ? (
+          <div style={{ marginTop: 14 }}>
+            <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void dealsQuery.refetch()} disabled={dealsQuery.isFetching}>{dealsQuery.isFetching ? "Loading…" : "Try again"}</button>}>
+              Could not load your deals, so there is nothing to pick yet.
+            </TplAlert>
+          </div>
+        ) : null}
         {mutation.isError ? <div style={{ marginTop: 14 }}><TplAlert>Unable to analyze this deal. Please try again.</TplAlert></div> : null}
         {contextMessage ? (
           <div style={{ marginTop: 14 }}>
@@ -91,7 +104,7 @@ export default function AIDealInsightsPage() {
       {result ? (
         <div className="wtp-grid">
           <Card d={200}>
-            <CardHead title="Assessment" />
+            <CardHead title="Assessment" sub="Rule-based: from stage, last activity, open tasks and proposal status." />
             <ul className="wtp-list">
               <li className="wtp-item">
                 <div>
@@ -115,8 +128,15 @@ export default function AIDealInsightsPage() {
             </ul>
           </Card>
           <Card d={260}>
-            <CardHead title="Suggested Email" />
-            <Textarea className="min-h-[260px]" value={result.suggestedEmail || ""} readOnly />
+            <CardHead
+              title="Suggested Email"
+              sub={templateEmail ? "Standard template: AI writing is not set up for this workspace. Edit it before sending." : "Drafted by AI. Review it before sending."}
+            >
+              <button type="button" className="btn outline sm" onClick={copyEmail} disabled={!result.suggestedEmail}>
+                <Icon name="copy" size={15} /> Copy
+              </button>
+            </CardHead>
+            <Textarea className="min-h-[260px]" value={result.suggestedEmail || ""} readOnly aria-label="Suggested email" />
           </Card>
         </div>
       ) : null}

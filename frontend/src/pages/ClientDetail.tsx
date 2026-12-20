@@ -238,6 +238,7 @@ const ClientDetailPage = () => {
   const canUploadDocuments = useCanPerformAction("files", "create");
   const [client, setClient] = useState<ClientData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [clientLoadError, setClientLoadError] = useState<string | null>(null);
   const [relatedLeadId, setRelatedLeadId] = useState<string | null>(null);
   const [relatedLeadConvertedAt, setRelatedLeadConvertedAt] = useState<string | null>(null);
   const [relatedLeadSummary, setRelatedLeadSummary] = useState<RelatedLeadSummary | null>(null);
@@ -280,9 +281,18 @@ const ClientDetailPage = () => {
   const fetchClient = useCallback(async () => {
     try {
       setIsLoading(true);
+      setClientLoadError(null);
       const data = await getClientById(id!) as any;
       if (data) { setClient(data); setInternalNotes(data.internalNotes || ""); }
-    } catch (error) { console.error("Error fetching client:", error); }
+      else setClientLoadError("This organization could not be found.");
+    } catch (error: any) {
+      console.error("Error fetching client:", error);
+      setClientLoadError(
+        error?.response?.status === 404
+          ? "This organization could not be found. It may have been deleted."
+          : error?.response?.data?.message || "Check your connection and try again.",
+      );
+    }
     finally { setIsLoading(false); }
   }, [id]);
 
@@ -459,7 +469,22 @@ const ClientDetailPage = () => {
       </Card>
     </TplPage>
   );
-  if (!client) return null;
+  if (!client) return (
+    <TplPage root="lp-page client-detail-page" testId="client-detail-page">
+      <div>
+        <button type="button" className="link-btn" onClick={() => navigate('/client-list')}>
+          <TplIcon name="arrowLeft" size={14} /> Organizations
+        </button>
+      </div>
+      <Card>
+        <TplError
+          title="Organization could not be loaded."
+          body={clientLoadError || "Check your connection and try again."}
+          onRetry={() => void fetchClient()}
+        />
+      </Card>
+    </TplPage>
+  );
 
   const address = buildAddress(client);
   const tags = normalizeTags(client.tags);

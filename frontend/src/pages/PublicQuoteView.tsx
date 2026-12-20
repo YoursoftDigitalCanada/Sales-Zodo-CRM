@@ -2,6 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Eye, FileStack, Loader2, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -202,6 +212,7 @@ export default function PublicQuoteView() {
   const [typedSignature, setTypedSignature] = useState("");
   const [agreeToTerms, setAgreeToTerms] = useState(false);
   const [responseStatus, setResponseStatus] = useState<string | null>(null);
+  const [rejectConfirmOpen, setRejectConfirmOpen] = useState(false);
   const [hasDrawnSignature, setHasDrawnSignature] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
@@ -290,8 +301,10 @@ export default function PublicQuoteView() {
 
   const isClosed = useMemo(() => {
     if (!quote) return false;
+    // Once the visitor has signed or rejected in this session the form is final.
+    if (responseStatus) return true;
     return !quote.canSign && !quote.canReject;
-  }, [quote]);
+  }, [quote, responseStatus]);
 
   const isExpired = useMemo(() => {
     if (!quote) return false;
@@ -432,6 +445,8 @@ export default function PublicQuoteView() {
         signedBy: ["SIGNED", "ACCEPTED"].includes(result.status) ? name : current.signedBy,
         signatureType: ["SIGNED", "ACCEPTED"].includes(result.status) ? normalizedSignatureType : current.signatureType,
         isContract: result.status === "SIGNED" ? true : current.isContract,
+        canSign: false,
+        canReject: false,
       } : current);
     } catch (err: any) {
       setError(err.message || "Unable to complete this action.");
@@ -879,11 +894,35 @@ export default function PublicQuoteView() {
                       variant="outline"
                       className="rounded-md text-red-600 border-red-200 hover:bg-red-50 hover:text-red-600"
                       disabled={responding || !quote.canReject}
-                      onClick={() => handleRespond("reject")}
+                      onClick={() => setRejectConfirmOpen(true)}
                     >
                       Reject Proposal
                     </Button>
                   </div>
+
+                  <AlertDialog open={rejectConfirmOpen} onOpenChange={setRejectConfirmOpen}>
+                    <AlertDialogContent className="rounded-md">
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Reject this proposal?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Rejecting is final. You will not be able to sign this proposal afterwards unless the sender issues a new one.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel className="rounded-md">Keep Reviewing</AlertDialogCancel>
+                        <AlertDialogAction
+                          className="rounded-md bg-red-600 hover:bg-red-700 text-white"
+                          disabled={responding}
+                          onClick={() => {
+                            setRejectConfirmOpen(false);
+                            void handleRespond("reject");
+                          }}
+                        >
+                          Reject Proposal
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </div>
               )}
 

@@ -395,7 +395,7 @@ function EventFormModal({
   event: CalendarEvent | null;
   date: Date;
   defaultCategory: string;
-  onSubmit: (data: Partial<CalendarEvent>) => void;
+  onSubmit: (data: Partial<CalendarEvent>) => Promise<boolean>;
   meetingOnly?: boolean;
 }) {
   const noun = meetingOnly ? "Meeting" : "Event";
@@ -406,6 +406,8 @@ function EventFormModal({
     return { ...blank, category: defaultCategory, color: categoryOf(defaultCategory).color };
   });
   const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>(event?.attendees ?? []);
   const [teamMembers, setTeamMembers] = useState<Attendee[]>([]);
   const [linkedLeads, setLinkedLeads] = useState<{ id: string; name: string; email: string }[]>([]);
@@ -463,14 +465,19 @@ function EventFormModal({
       { duration: 360, easing: "ease-out" },
     );
 
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (saving) return;
     if (!form.title.trim() || badRange) {
       setTried(true);
       shake(e.currentTarget);
       return;
     }
-    onSubmit({
+    setSaving(true);
+    setSaveError(null);
+    let ok = false;
+    try {
+      ok = await onSubmit({
       title: form.title.trim(),
       description: form.description,
       start,
@@ -491,8 +498,15 @@ function EventFormModal({
       clientId: form.clientId,
       type: meetingOnly || form.category === "meeting" ? "meeting" : "event",
       status: "scheduled",
-    });
-    onClose();
+      });
+    } catch {
+      ok = false;
+    } finally {
+      setSaving(false);
+    }
+    // Close only after the save succeeds; on failure keep the form (and the user's input) open.
+    if (ok) onClose();
+    else setSaveError(`The ${noun.toLowerCase()} could not be saved. Your changes are still here — try again.`);
   };
 
   const toggleAttendee = (attendee: Attendee) =>
@@ -690,12 +704,17 @@ function EventFormModal({
           <textarea className="input" rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Add any additional notes…" />
         </Field>
       </form>
+      {saveError ? (
+        <p role="alert" style={{ color: "var(--red, #dc2626)", fontSize: 13, margin: "8px 0 0" }}>
+          {saveError}
+        </p>
+      ) : null}
       <footer className="modal-foot flush">
         <button type="button" className="btn ghost" onClick={onClose}>
           Cancel
         </button>
-        <button type="submit" form="cl-event-form" className="btn accent">
-          <Icon name={event ? "check" : "calendar"} size={17} stroke={event ? 2.4 : 1.8} /> {event ? `Update ${noun.toLowerCase()}` : `Create ${noun.toLowerCase()}`}
+        <button type="submit" form="cl-event-form" className="btn accent" disabled={saving} aria-busy={saving}>
+          <Icon name={event ? "check" : "calendar"} size={17} stroke={event ? 2.4 : 1.8} /> {saving ? "Saving…" : event ? `Update ${noun.toLowerCase()}` : `Create ${noun.toLowerCase()}`}
         </button>
       </footer>
     </Modal>
@@ -708,14 +727,32 @@ function EventFormModal({
 
 const SLOTS = ["09:00", "10:30", "13:00", "14:30", "16:00", "17:30"];
 
-function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onClose: () => void; event: CalendarEvent; onSave: (start: Date, end: Date) => void }) {
+function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onClose: () => void; event: CalendarEvent; onSave: (start: Date, end: Date) => Promise<boolean> }) {
   const [date, setDate] = useState(isoDay(event.start));
   const [start, setStart] = useState(hhmm(event.start));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const len = event.end.getTime() - event.start.getTime();
-  const save = () => {
-    const s = new Date(`${date}T${event.allDay ? "00:00" : start}`);
-    onSave(s, new Date(s.getTime() + len));
-    onClose();
+  const candidate = new Date(`${date}T${event.allDay ? "00:00" : start || "invalid"}`);
+  const invalid = !date || (!event.allDay && !start) || Number.isNaN(candidate.getTime());
+  const save = async () => {
+    if (saving) return;
+    if (invalid) {
+      setError(event.allDay ? "Pick a valid date." : "Pick a valid date and time.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    let ok = false;
+    try {
+      ok = await onSave(candidate, new Date(candidate.getTime() + len));
+    } catch {
+      ok = false;
+    } finally {
+      setSaving(false);
+    }
+    if (ok) onClose();
+    else setError("The new time could not be saved. Try again.");
   };
   return (
     <Modal
@@ -730,8 +767,8 @@ function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onCl
           <button type="button" className="btn ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="button" className="btn accent" onClick={save}>
-            <Icon name="check" size={17} stroke={2.4} /> Save new time
+          <button type="button" className="btn accent" onClick={save} disabled={saving || invalid} aria-busy={saving}>
+            <Icon name="check" size={17} stroke={2.4} /> {saving ? "Saving…" : "Save new time"}
           </button>
         </>
       }
@@ -755,6 +792,11 @@ function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onCl
               <input className="input" type="time" value={start} onChange={(e) => setStart(e.target.value)} />
             </Field>
           </>
+        ) : null}
+        {error || invalid ? (
+          <p role="alert" style={{ color: "var(--red, #dc2626)", fontSize: 13, margin: 0 }}>
+            {invalid ? (event.allDay ? "Pick a valid date." : "Pick a valid date and time.") : error}
+          </p>
         ) : null}
       </div>
     </Modal>
@@ -1172,8 +1214,8 @@ const CalendarPage = () => {
   }, [canCreate, canDelete, canUpdate, formEvent, isDeleteAlertOpen, isFormOpen, isRescheduleOpen]);
 
   // ---------- create / update / delete ----------
-  const handleAddEvent = async (data: Partial<CalendarEvent>) => {
-    if (!canCreate) return;
+  const handleAddEvent = async (data: Partial<CalendarEvent>): Promise<boolean> => {
+    if (!canCreate) return false;
     try {
       const payload = {
         title: data.title!,
@@ -1209,14 +1251,16 @@ const CalendarPage = () => {
             : `${data.title} was saved and ${delivery?.sent || 0} invitation${delivery?.sent === 1 ? "" : "s"} sent.`,
         variant: delivery?.failed ? "destructive" : "default",
       });
+      return true;
     } catch (error: any) {
       console.error("Failed to create event:", error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to create event.", variant: "destructive" });
+      return false;
     }
   };
 
-  const handleEditEvent = async (data: Partial<CalendarEvent>, target: CalendarEvent | null = currentEvent) => {
-    if (!target || !canUpdate) return;
+  const handleEditEvent = async (data: Partial<CalendarEvent>, target: CalendarEvent | null = currentEvent): Promise<boolean> => {
+    if (!target || !canUpdate) return false;
     try {
       const payload: any = {};
       if (data.title !== undefined) payload.title = data.title;
@@ -1257,9 +1301,11 @@ const CalendarPage = () => {
             : "The event has been updated.",
         variant: delivery?.failed ? "destructive" : "default",
       });
+      return true;
     } catch (error: any) {
       console.error("Failed to update event:", error);
       toast({ title: "Error", description: error?.response?.data?.message || "Failed to update event.", variant: "destructive" });
+      return false;
     }
   };
 

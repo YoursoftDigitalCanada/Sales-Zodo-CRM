@@ -43,6 +43,44 @@ function errorMessage(error: unknown, fallback: string) {
   return candidate.response?.data?.message || candidate.message || fallback;
 }
 
+/* Pause state lives only in the browser (the API stores start/end, not pauses), so persist it per
+   active entry; otherwise a reload while paused, or pausing then reloading, would count paused time as worked. */
+const PAUSE_STORAGE_PREFIX = "zodo:time-tracking:pause:";
+type StoredPause = { pausedTime: number; pauseStartedAt: number | null };
+
+function readStoredPause(entryId: string): StoredPause | null {
+  try {
+    const raw = window.localStorage.getItem(PAUSE_STORAGE_PREFIX + entryId);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredPause>;
+    return {
+      pausedTime: Math.max(0, Number(parsed.pausedTime) || 0),
+      pauseStartedAt: typeof parsed.pauseStartedAt === "number" ? parsed.pauseStartedAt : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPause(entryId: string | null, pause: StoredPause) {
+  if (!entryId) return;
+  try {
+    window.localStorage.setItem(PAUSE_STORAGE_PREFIX + entryId, JSON.stringify(pause));
+  } catch {
+    /* storage unavailable: pause still works for this page session */
+  }
+}
+
+function clearStoredPauses() {
+  try {
+    Object.keys(window.localStorage)
+      .filter((key) => key.startsWith(PAUSE_STORAGE_PREFIX))
+      .forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    /* ignore */
+  }
+}
+
 function mapEntry(entry: ApiTimeEntry): TimeEntry {
   const startTime = new Date(entry.startTime);
   const endTime = entry.endTime ? new Date(entry.endTime) : undefined;
@@ -137,6 +175,7 @@ export default function TimeTrackingPage() {
   const { toast } = useToast();
   const [timerState, setTimerState] = useState<TimerState>(defaultTimerState);
   const [pauseStartedAt, setPauseStartedAt] = useState<number | null>(null);
+  const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
   const [apiEntries, setApiEntries] = useState<ApiTimeEntry[]>([]);
   const [projectRecords, setProjectRecords] = useState<ProjectEntity[]>([]);
   const [taskRecords, setTaskRecords] = useState<TaskEntity[]>([]);
@@ -168,17 +207,20 @@ export default function TimeTrackingPage() {
       const entries = await getTimeEntries("month");
       setApiEntries(entries);
       const active = entries.find((entry) => entry.status === "CLOCKED_IN");
+      const storedPause = active ? readStoredPause(active.id) : null;
+      if (!active) clearStoredPauses();
+      setActiveEntryId(active?.id ?? null);
       setTimerState(active ? {
         isRunning: true,
-        isPaused: false,
+        isPaused: Boolean(storedPause?.pauseStartedAt),
         startTime: new Date(active.startTime),
-        pausedTime: 0,
+        pausedTime: storedPause?.pausedTime ?? 0,
         projectId: active.projectId,
         taskId: active.taskId,
         description: active.description || "",
         isBillable: active.billable,
       } : defaultTimerState);
-      setPauseStartedAt(null);
+      setPauseStartedAt(storedPause?.pauseStartedAt ?? null);
     } catch (error) {
       setLoadError(errorMessage(error, "Time tracking data could not be loaded."));
     } finally {
@@ -268,6 +310,9 @@ export default function TimeTrackingPage() {
         hourlyRate: undefined,
       });
       setApiEntries((entries) => [active, ...entries.filter((entry) => entry.id !== active.id)]);
+      setActiveEntryId(active.id);
+      setPauseStartedAt(null);
+      writeStoredPause(active.id, { pausedTime: 0, pauseStartedAt: null });
       setTimerState((state) => ({ ...state, isRunning: true, isPaused: false, startTime: new Date(active.startTime), pausedTime: 0 }));
       toast({ title: "Timer started", description: "Your time is now being recorded." });
     } catch (error) {
@@ -284,6 +329,8 @@ export default function TimeTrackingPage() {
         ? Math.max(0, Math.floor((Date.now() - pauseStartedAt) / 1000))
         : 0;
       await clockOut(timerState.pausedTime + activePauseSeconds);
+      clearStoredPauses();
+      setActiveEntryId(null);
       setTimerState(defaultTimerState);
       setPauseStartedAt(null);
       await loadData();
@@ -296,20 +343,24 @@ export default function TimeTrackingPage() {
   };
 
   const handlePauseTimer = () => {
-    setPauseStartedAt(Date.now());
+    const startedAt = Date.now();
+    setPauseStartedAt(startedAt);
     setTimerState((state) => ({ ...state, isPaused: true }));
+    writeStoredPause(activeEntryId, { pausedTime: timerState.pausedTime, pauseStartedAt: startedAt });
   };
 
   const handleResumeTimer = () => {
     const addedPauseSeconds = pauseStartedAt
       ? Math.max(0, Math.floor((Date.now() - pauseStartedAt) / 1000))
       : 0;
+    const pausedTime = timerState.pausedTime + addedPauseSeconds;
     setTimerState((state) => ({
       ...state,
       isPaused: false,
-      pausedTime: state.pausedTime + addedPauseSeconds,
+      pausedTime,
     }));
     setPauseStartedAt(null);
+    writeStoredPause(activeEntryId, { pausedTime, pauseStartedAt: null });
   };
 
   const toMutationInput = (entry: Partial<TimeEntry>) => ({
@@ -322,12 +373,13 @@ export default function TimeTrackingPage() {
     hourlyRate: entry.isBillable === false ? undefined : entry.hourlyRate,
   });
 
-  const handleSaveEntry = async (entry: Partial<TimeEntry>) => {
+  /* `target` is the entry being edited; pass null to always create (e.g. Duplicate). */
+  const saveEntry = async (entry: Partial<TimeEntry>, target: TimeEntry | null) => {
     setIsMutating(true);
     try {
-      if (editingEntry) await updateTimeEntry(editingEntry.id, toMutationInput(entry));
+      if (target) await updateTimeEntry(target.id, toMutationInput(entry));
       else await createTimeEntry(toMutationInput(entry));
-      const wasEditing = Boolean(editingEntry);
+      const wasEditing = Boolean(target);
       setEditingEntry(null);
       await loadData();
       toast({ title: wasEditing ? "Entry updated" : "Entry added", description: "Your timesheet has been updated." });
@@ -337,6 +389,13 @@ export default function TimeTrackingPage() {
     } finally {
       setIsMutating(false);
     }
+  };
+
+  const handleSaveEntry = (entry: Partial<TimeEntry>) => saveEntry(entry, editingEntry);
+
+  const handleDialogOpenChange = (open: boolean) => {
+    setShowAddDialog(open);
+    if (!open) setEditingEntry(null);
   };
 
   const handleDeleteEntry = async (entryId: string) => {
@@ -353,10 +412,18 @@ export default function TimeTrackingPage() {
   const handleDuplicateEntry = async (entry: TimeEntry) => {
     const startTime = new Date();
     const endTime = new Date(startTime.getTime() + entry.duration * 1000);
-    await handleSaveEntry({ ...entry, id: undefined, startTime, endTime, createdAt: undefined, updatedAt: undefined });
+    try {
+      await saveEntry({ ...entry, id: undefined, startTime, endTime, createdAt: undefined, updatedAt: undefined }, null);
+    } catch {
+      /* saveEntry already showed the error toast */
+    }
   };
 
   const handleContinueEntry = (entry: TimeEntry) => {
+    if (timerState.isRunning) {
+      toast({ title: "A timer is already running", description: "Stop the current timer before continuing another entry.", variant: "destructive" });
+      return;
+    }
     setTimerState({ ...defaultTimerState, projectId: entry.projectId, taskId: entry.taskId || null, description: entry.description, isBillable: entry.isBillable });
   };
 
@@ -426,7 +493,7 @@ export default function TimeTrackingPage() {
         </>}
       </TplPage>
 
-      <AddTimeEntryDialog open={showAddDialog} onOpenChange={setShowAddDialog} projects={projects} tasks={tasks} editingEntry={editingEntry} onSave={handleSaveEntry} />
+      <AddTimeEntryDialog open={showAddDialog} onOpenChange={handleDialogOpenChange} projects={projects} tasks={tasks} editingEntry={editingEntry} onSave={handleSaveEntry} />
     </>
   );
 }

@@ -7,6 +7,7 @@ import { Avatar as TAvatar, Card, CardHead, Checkbox as TCheckbox, Chip, Empty, 
 import { Donut } from "@/components/planora/tpl/Charts";
 import { hueOf } from "@/components/planora/tpl/format";
 import { KpiRow, TONE_COLOR, TplError, TplLoading, TplNotice, TplPage, TplPager } from "./Leads/tpl-kit";
+import { downloadCsv, toCsv, saveFile } from "@/components/planora/tpl/files";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { AiInsightBadge, getClientInsights } from "@/components/ai/AiInsightBadge";
 import { Button } from "@/components/ui/button";
@@ -316,6 +317,30 @@ const mapClientFromApi = (client: any): Client => ({
 // ============================================
 
 const CLIENT_STATUS_TONE: Record<string, string> = { Active: "green", Pending: "amber", Inactive: "muted" };
+const CLIENT_PAGE_SIZE = 100; // backend max per request
+const CLIENT_LOAD_CAP = 5000;
+
+const EXPORT_COLUMNS: { label: string; get: (c: Client) => unknown }[] = [
+  { label: "ID", get: (c) => c.id },
+  { label: "Account", get: (c) => c.clientName },
+  { label: "Company", get: (c) => c.companyName || "" },
+  { label: "Type", get: (c) => c.clientType },
+  { label: "Primary contact", get: (c) => c.primaryContactName },
+  { label: "Email", get: (c) => c.primaryEmail },
+  { label: "Phone", get: (c) => c.phone },
+  { label: "City", get: (c) => c.city },
+  { label: "State", get: (c) => c.state || "" },
+  { label: "Status", get: (c) => c.status },
+  { label: "Owner", get: (c) => c.assignedOwner || "" },
+  { label: "Category", get: (c) => c.clientCategory || "" },
+  { label: "Lead source", get: (c) => c.leadSource || "" },
+  { label: "Total revenue", get: (c) => c.totalRevenue ?? 0 },
+  { label: "Outstanding balance", get: (c) => c.outstandingBalance ?? 0 },
+  { label: "Last interaction", get: (c) => (c.lastInteractionDate || "").slice(0, 10) },
+  { label: "Created", get: (c) => (c.createdAt || "").slice(0, 10) },
+  { label: "Tags", get: (c) => c.tags || "" },
+];
+
 const CATEGORY_TONE: Record<string, string> = { VIP: "amber", New: "accent", Regular: "muted" };
 
 const ClientAvatar = ({ client, size }: { client: Client; size: number }) =>
@@ -650,6 +675,8 @@ const ClientListPage = () => {
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [isHeroCollapsed, setIsHeroCollapsed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // True when the account list hit CLIENT_LOAD_CAP and more records exist on the server.
+  const [loadCapped, setLoadCapped] = useState(false);
   const [isOffline, setIsOffline] = useState(
     typeof window !== "undefined" ? !window.navigator.onLine : false
   );
@@ -713,7 +740,19 @@ const ClientListPage = () => {
   const fetchClients = async () => {
     setIsLoading(true);
     try {
-      const clientsData = await getClients() as any[];
+      // Search, filters and paging run client-side, so load every page (API max is 100/page).
+      const clientsData: any[] = [];
+      let capped = false;
+      for (let page = 1; ; page += 1) {
+        const batch = (await getClients({ page, limit: CLIENT_PAGE_SIZE })) as any[];
+        clientsData.push(...batch);
+        if (batch.length < CLIENT_PAGE_SIZE) break;
+        if (clientsData.length >= CLIENT_LOAD_CAP) {
+          capped = true;
+          break;
+        }
+      }
+      setLoadCapped(capped);
 
       const enrichedData = clientsData.map((client: any) => {
         const mappedClient = mapClientFromApi(client);
@@ -936,12 +975,41 @@ const ClientListPage = () => {
     );
   };
 
-  const handleExport = (format: "csv" | "excel" | "pdf") => {
-    toast({
-      title: "Exporting...",
-      description: `Exporting ${filteredClients.length} accounts to ${format.toUpperCase()}`,
-    });
-    // Implement actual export logic here
+  const handleExport = async (format: "csv" | "excel" | "pdf") => {
+    const rows = filteredClients;
+    if (rows.length === 0) {
+      toast({ title: "Nothing to export", description: "No accounts match the current filters." });
+      return;
+    }
+    const name = `accounts-${new Date().toISOString().slice(0, 10)}`;
+    try {
+      if (format === "pdf") {
+        const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+        const doc = new jsPDF({ orientation: "landscape" });
+        doc.setFontSize(14);
+        doc.text(`Accounts (${rows.length})`, 14, 14);
+        autoTable(doc, {
+          startY: 20,
+          head: [EXPORT_COLUMNS.map((c) => c.label)],
+          body: rows.map((r) => EXPORT_COLUMNS.map((c) => String(c.get(r) ?? ""))),
+          styles: { fontSize: 7 },
+          headStyles: { fillColor: [40, 40, 40] },
+        });
+        doc.save(`${name}.pdf`);
+      } else if (format === "excel") {
+        // No spreadsheet library in the app: Excel opens this UTF-8 (BOM) CSV directly.
+        saveFile(`${name}-excel.csv`, toCsv(rows, EXPORT_COLUMNS), "text/csv");
+      } else {
+        downloadCsv(name, rows, EXPORT_COLUMNS);
+      }
+      toast({
+        title: "Accounts exported",
+        description: `${rows.length} account${rows.length === 1 ? "" : "s"} saved as ${format === "pdf" ? "PDF" : "CSV"}`,
+      });
+    } catch (error) {
+      console.error("Account export failed", error);
+      toast({ title: "Export failed", description: "Could not create the export file.", variant: "destructive" });
+    }
   };
 
   const clearFilters = () => {
@@ -989,9 +1057,9 @@ const ClientListPage = () => {
             size={18}
             label="Export accounts"
             items={[
-              { label: "Export as CSV", icon: "file", run: () => handleExport("csv") },
-              { label: "Export as Excel", icon: "layers", run: () => handleExport("excel") },
-              { label: "Export as PDF", icon: "download", run: () => handleExport("pdf") },
+              { label: "Export as CSV", icon: "file", run: () => void handleExport("csv") },
+              { label: "Export for Excel (CSV)", icon: "layers", run: () => void handleExport("excel") },
+              { label: "Export as PDF", icon: "download", run: () => void handleExport("pdf") },
             ]}
           />
           <button type="button" className="btn outline" onClick={() => navigate("/data-import")}>
@@ -1005,6 +1073,11 @@ const ClientListPage = () => {
         </PageHead>
 
         {isOffline && clients.length > 0 ? <TplNotice>You&apos;re offline. Showing the latest loaded client data.</TplNotice> : null}
+        {loadCapped ? (
+          <TplNotice>
+            Showing the first {clients.length.toLocaleString()} accounts. Search, filters, totals and exports only cover these.
+          </TplNotice>
+        ) : null}
 
         <KpiRow
           cards={[

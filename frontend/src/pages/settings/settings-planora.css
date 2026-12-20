@@ -239,3 +239,46 @@
   object-fit: cover;
   display: block;
 }
+
+/* ---------------- layout fixes (UI/UX audit P1 #2, #3) ----------------
+   The section nav is sticky, so it must never be taller than the window:
+   it scrolls on its own instead of running off the bottom. Its grid track
+   is allowed to shrink so long descriptions ellipsize instead of pushing
+   the active pill and the help card past the card edge. --z undoes the
+   desktop UI zoom so the cap matches the real window height. */
+.pl-tpl .st-layout {
+  grid-template-columns: minmax(200px, 270px) minmax(0, 1fr);
+}
+.pl-tpl .st-nav {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: calc((100vh - 48px) / var(--z, 1));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.pl-tpl .st-tabs,
+.pl-tpl .st-tab,
+.pl-tpl button.st-help,
+.pl-tpl button.st-help > span {
+  min-width: 0;
+}
+.pl-tpl button.st-help small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Form rows and selects follow the panel's real width, not the viewport,
+   so a narrow (or zoomed-out) window stacks fields instead of clipping. */
+.pl-tpl .st-panel .field-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+}
+.pl-tpl .st-panel .select.block {
+  min-width: 0;
+  max-width: 100%;
+}
+.pl-tpl .st-panel .select.block span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

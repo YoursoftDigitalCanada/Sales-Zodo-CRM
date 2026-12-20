@@ -1139,6 +1139,7 @@ const QuotesPage = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [deleteQuoteId, setDeleteQuoteId] = useState<string | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [dismissedInsights, setDismissedInsights] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -1792,7 +1793,7 @@ const QuotesPage = () => {
                       </Button>
                     )}
                     {canDeleteQuotes && (
-                      <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
+                      <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
                         <Icon name="trash" size={14} />Delete
                       </Button>
                     )}
@@ -1893,7 +1894,7 @@ const QuotesPage = () => {
                   </Button>
                 )}
                 {canDeleteQuotes && (
-                  <Button size="sm" variant="destructive" onClick={handleBulkDelete}>
+                  <Button size="sm" variant="destructive" onClick={() => setBulkDeleteOpen(true)}>
                     <Icon name="trash" size={14} />Delete Selected
                   </Button>
                 )}
@@ -2051,6 +2052,26 @@ const QuotesPage = () => {
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={handleDeleteQuote} className="bg-destructive hover:bg-destructive rounded-md">Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={canDeleteQuotes && bulkDeleteOpen && selectedQuotes.size > 0} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedQuotes.size} Proposal{selectedQuotes.size === 1 ? "" : "s"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {selectedQuotes.size === 1 ? "this proposal" : `these ${selectedQuotes.size} proposals`}? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => { setBulkDeleteOpen(false); void handleBulkDelete(); }}
+              className="bg-destructive hover:bg-destructive rounded-md"
+            >
+              Delete
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

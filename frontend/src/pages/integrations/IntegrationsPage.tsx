@@ -81,14 +81,21 @@ function ConnectControl({ app, checking, onRefresh, solid = false }: any) {
 }
 
 /**
- * WhatsApp Business: the backend has no WhatsApp connection API yet, so the
- * card can't connect, sync or disconnect a number. The control says so
- * instead of saving a browser-only "connection" that nothing else uses.
+ * WhatsApp Business: each business owner connects its own WhatsApp number
+ * (Meta or Twilio) in Settings › Channels & AI, so the card links there.
  */
-function WhatsAppControl() {
+function WhatsAppControl({ app, solid = false }: { app: App; solid?: boolean }) {
+  const navigate = useNavigate();
+  if (!app.route) {
+    return (
+      <button type="button" className="btn sm soft" disabled data-tip="Your role cannot open workspace settings">
+        <Icon name="lock" size={14} /> {app.action}
+      </button>
+    );
+  }
   return (
-    <button type="button" className="btn sm soft" disabled data-tip="Server-side WhatsApp support is not available yet">
-      <Icon name="lock" size={14} /> Not available yet
+    <button type="button" className={cx("btn sm", solid ? "solid" : "accent")} onClick={() => navigate(app.route as string)}>
+      <Icon name="sliders" size={14} /> {app.action}
     </button>
   );
 }
@@ -101,6 +108,8 @@ export default function IntegrationsPage() {
   const canReadEmailSettings = useHasAnyPermission(EMAIL_SETTINGS_READ_PERMISSIONS);
   const canViewLeadSources = useHasPermission("lead-sources.view");
   const canViewWebsiteAnalytics = useHasPermission("website_analytics.view");
+  // Settings › Channels & AI is shown to roles with settings.view.
+  const canOpenChannelSettings = useHasPermission("settings.view");
   const canLoadAnyStatus = canReadEmailSettings || canViewLeadSources || canViewWebsiteAnalytics;
   const [isLoading, setIsLoading] = useState(true);
   const [emailStatus, setEmailStatus] = useState<{ smtp: boolean; imap: boolean } | null>(null);
@@ -179,9 +188,12 @@ export default function IntegrationsPage() {
       category: "Communication",
       popular: true,
       desc: "Connect your own WhatsApp Business number through Meta or Twilio and chat with leads inside CRM.",
-      status: "unavailable",
-      detail: "Connecting a WhatsApp number isn't available yet: this workspace has no server-side WhatsApp connection.",
-      action: "Not available yet",
+      status: canOpenChannelSettings ? "available" : "unavailable",
+      detail: canOpenChannelSettings
+        ? "Connect your WhatsApp Business number with your own Meta or Twilio account in Settings › Channels & AI."
+        : "Your role cannot open channel settings. Ask a workspace admin to connect WhatsApp.",
+      route: canOpenChannelSettings ? "/settings/channels" : undefined,
+      action: canOpenChannelSettings ? "Set up in Settings" : "Access unavailable",
     },
     {
       id: "website-analytics",
@@ -220,7 +232,7 @@ export default function IntegrationsPage() {
       route: canViewLeadSources ? "/leads/sources" : undefined,
       action: canViewLeadSources ? "Manage lead sources" : "Access unavailable",
     },
-  ], [canReadEmailSettings, canViewLeadSources, canViewWebsiteAnalytics, emailStatus, leadSourceCount, websiteCount]);
+  ], [canOpenChannelSettings, canReadEmailSettings, canViewLeadSources, canViewWebsiteAnalytics, emailStatus, leadSourceCount, websiteCount]);
 
   // `/integrations?focus=<id>` (e.g. the old WhatsApp settings link) highlights that card.
   const focus = searchParams.get("focus");
@@ -270,7 +282,7 @@ export default function IntegrationsPage() {
 
   const control = (app: App, solid = false) =>
     app.id === "whatsapp" ? (
-      <WhatsAppControl />
+      <WhatsAppControl app={app} solid={solid} />
     ) : (
       <ConnectControl app={app} checking={isChecking(app.id)} onRefresh={() => void loadStatuses()} solid={solid} />
     );

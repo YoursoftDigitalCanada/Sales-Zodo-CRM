@@ -137,6 +137,7 @@ import {
   permanentDeleteFile as apiPermanentDeleteFile,
   permanentDeleteFolder as apiPermanentDeleteFolder,
   createShareLink as apiCreateShareLink,
+  revokeShareLink as apiRevokeShareLink,
   getFileShareUrl,
   getPreviewType,
   getPreviewUrl,
@@ -1355,18 +1356,110 @@ const CreateFolderDialog = ({
 // SHARE DIALOG
 // ============================================
 
+const RenameDialog = ({
+  item,
+  onClose,
+  onRename,
+}: {
+  item: FileItem | null;
+  onClose: () => void;
+  onRename: (item: FileItem, name: string) => Promise<boolean>;
+}) => {
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setName(item?.name || "");
+    setSaving(false);
+  }, [item]);
+
+  const trimmed = name.trim();
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!item || !trimmed || trimmed === item.name) return;
+    setSaving(true);
+    const ok = await onRename(item, trimmed);
+    setSaving(false);
+    if (ok) onClose();
+  };
+
+  return (
+    <Dialog open={Boolean(item)} onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="sm:max-w-[425px] p-0 rounded-md overflow-hidden">
+        <div className="p-6 border-b border-border bg-success/10">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground">Rename {item?.type}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
+              Enter a new name for "{item?.name}"
+            </DialogDescription>
+          </DialogHeader>
+        </div>
+        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <div className="space-y-2">
+            <Label htmlFor="fm-rename-input" className="text-sm font-medium text-muted-foreground">Name</Label>
+            <Input
+              id="fm-rename-input"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+            />
+          </div>
+          <DialogFooter className="gap-3">
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="rounded-md">
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving || !trimmed || trimmed === item?.name}
+              className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
+            >
+              <Pencil size={16} className="mr-2" />
+              {saving ? "Renaming..." : "Rename"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
 const ShareDialog = ({
   isOpen,
   onClose,
   item,
+  onRevoke,
 }: {
   isOpen: boolean;
   onClose: () => void;
   item: FileItem | null;
+  /** Turns the public link off (server revoke). Resolves true when it succeeded. */
+  onRevoke: (item: FileItem) => Promise<boolean>;
 }) => {
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
-  const [accessType, setAccessType] = useState("view");
+  // Share links are view-only and public; per-person sharing and comment/edit access have no API yet.
+  const accessType = "view";
+  const [privacy, setPrivacy] = useState<"link" | "private">("link");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) setPrivacy("link");
+  }, [isOpen, item?.id]);
+
+  const handleApply = async () => {
+    if (!item) return;
+    if (privacy === "private") {
+      setSaving(true);
+      const ok = await onRevoke(item);
+      setSaving(false);
+      if (ok) onClose();
+      return;
+    }
+    await handleCopy();
+    onClose();
+  };
 
   const handleCopy = async () => {
     if (!item?.shareUrl) return;
@@ -1427,15 +1520,17 @@ const ShareDialog = ({
             <Label className="text-sm font-medium text-muted-foreground">Access Type</Label>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {[
-                { id: "view", icon: Eye, label: "View Only" },
-                { id: "comment", icon: FileText, label: "Can Comment" },
-                { id: "edit", icon: Pencil, label: "Can Edit" },
+                { id: "view", icon: Eye, label: "View Only", available: true },
+                { id: "comment", icon: FileText, label: "Can Comment", available: false },
+                { id: "edit", icon: Pencil, label: "Can Edit", available: false },
               ].map((option) => (
                 <button
                   key={option.id}
-                  onClick={() => setAccessType(option.id)}
+                  type="button"
+                  disabled={!option.available}
+                  title={option.available ? "Anyone with the link can view and download" : "Coming soon"}
                   className={cn(
-                    "flex flex-col items-center gap-2 p-4 rounded-md border-2 transition-all",
+                    "flex flex-col items-center gap-2 p-4 rounded-md border-2 transition-all disabled:cursor-not-allowed disabled:opacity-50",
                     accessType === option.id
                       ? "border-primary bg-primary/5"
                       : "border-border hover:border-border"
@@ -1445,6 +1540,7 @@ const ShareDialog = ({
                   <span className={cn("text-xs font-medium", accessType === option.id ? "text-primary" : "text-muted-foreground")}>
                     {option.label}
                   </span>
+                  {!option.available && <span className="text-[10px] text-muted-foreground">Coming soon</span>}
                 </button>
               ))}
             </div>
@@ -1456,7 +1552,8 @@ const ShareDialog = ({
             <div className="relative">
               <Users size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
-                placeholder="Enter email addresses..."
+                disabled
+                placeholder="Sharing with specific people is coming soon"
                 className="h-11 pl-10 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
@@ -1466,16 +1563,28 @@ const ShareDialog = ({
           <div className="p-4 rounded-md bg-background space-y-3">
             <h4 className="text-sm font-medium text-foreground">Privacy Settings</h4>
             <div className="space-y-2">
-              {[
-                { icon: Globe, label: "Anyone with the link", desc: "Public access" },
-                { icon: Users, label: "Only people added", desc: "Restricted access" },
-                { icon: Lock, label: "Only you", desc: "Private" },
-              ].map((option, index) => (
+              {([
+                { id: "link", icon: Globe, label: "Anyone with the link", desc: "Public access", available: true },
+                { id: "people", icon: Users, label: "Only people added", desc: "Restricted access · coming soon", available: false },
+                { id: "private", icon: Lock, label: "Only you", desc: "Private · turns the share link off", available: true },
+              ] as const).map((option) => (
                 <label
-                  key={index}
-                  className="flex items-center gap-3 p-3 rounded-md hover:bg-card cursor-pointer transition-colors"
+                  key={option.id}
+                  className={cn(
+                    "flex items-center gap-3 p-3 rounded-md transition-colors",
+                    option.available ? "hover:bg-card cursor-pointer" : "cursor-not-allowed opacity-50"
+                  )}
                 >
-                  <input type="radio" name="privacy" className="text-primary" defaultChecked={index === 0} />
+                  <input
+                    type="radio"
+                    name="privacy"
+                    className="text-primary"
+                    disabled={!option.available}
+                    checked={privacy === option.id}
+                    onChange={() => {
+                      if (option.id === "link" || option.id === "private") setPrivacy(option.id);
+                    }}
+                  />
                   <option.icon size={18} className="text-muted-foreground" />
                   <div>
                     <p className="text-sm font-medium text-foreground">{option.label}</p>
@@ -1491,9 +1600,18 @@ const ShareDialog = ({
           <Button variant="outline" onClick={onClose} className="rounded-md">
             Cancel
           </Button>
-          <Button className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md">
-            <Share2 size={16} className="mr-2" />
-            Share
+          <Button
+            onClick={() => void handleApply()}
+            disabled={saving || (privacy === "link" && !item.shareUrl)}
+            className={cn(
+              "rounded-md",
+              privacy === "private"
+                ? "bg-destructive hover:bg-destructive text-destructive-foreground"
+                : "bg-primary hover:bg-brand-active text-primary-foreground"
+            )}
+          >
+            {privacy === "private" ? <Lock size={16} className="mr-2" /> : <Share2 size={16} className="mr-2" />}
+            {privacy === "private" ? (saving ? "Turning off..." : "Turn off link") : "Copy link & close"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1804,6 +1922,8 @@ const FileManagerPage = () => {
   const [shareItem, setShareItem] = useState<FileItem | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteItem, setDeleteItem] = useState<FileItem | null>(null);
+  const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
+  const [renameItem, setRenameItem] = useState<FileItem | null>(null);
   const isTrashView = activeTab === "trash";
   const canNavigateBack = activeTab === "all" && breadcrumbs.length > 1;
 
@@ -2101,6 +2221,37 @@ const FileManagerPage = () => {
         description: "The share link could not be created. Please try again.",
         variant: "destructive",
       });
+    }
+  };
+
+  const handleRevokeShare = async (item: FileItem): Promise<boolean> => {
+    try {
+      const updated = fileToItem(await apiRevokeShareLink(item.id));
+      setFiles((current) => current.map((file) => file.id === updated.id ? updated : file));
+      toast({ title: "Link turned off", description: `"${item.name}" is private again. The old link no longer works.` });
+      return true;
+    } catch (err) {
+      console.error("Failed to revoke file share link", err);
+      toast({ title: "Error", description: "The share link could not be turned off.", variant: "destructive" });
+      return false;
+    }
+  };
+
+  const handleRename = async (item: FileItem, name: string): Promise<boolean> => {
+    try {
+      if (item.type === "folder") {
+        await apiRenameFolder(item.id, name);
+        setFolders((prev) => prev.map((f) => (f.id === item.id ? { ...f, name, path: `/${name}` } : f)));
+        setBreadcrumbs((prev) => prev.map((crumb) => (crumb.id === item.id ? { ...crumb, name } : crumb)));
+      } else {
+        const updated = fileToItem(await apiRenameFile(item.id, name));
+        setFiles((prev) => prev.map((f) => (f.id === item.id ? updated : f)));
+      }
+      toast({ title: "Renamed", description: `"${item.name}" was renamed to "${name}".` });
+      return true;
+    } catch (err) {
+      toast({ title: "Error", description: `Failed to rename ${item.type}.`, variant: "destructive" });
+      return false;
     }
   };
 
@@ -2633,7 +2784,7 @@ const FileManagerPage = () => {
                         variant="ghost"
                         size="sm"
                         className="h-8 rounded-md text-destructive hover:text-destructive hover:bg-destructive/15"
-                        onClick={handleBulkDelete}
+                        onClick={() => setShowBulkDeleteConfirm(true)}
                       >
                         <Trash2 size={14} className="mr-1" />
                         {isTrashView ? "Delete Permanently" : "Delete"}
@@ -2754,9 +2905,7 @@ const FileManagerPage = () => {
                           onSelect={() => handleSelectItem(folder.id)}
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
-                          onRename={() => {
-                            toast({ title: "Rename", description: "Rename dialog would open" });
-                          }}
+                          onRename={() => setRenameItem(folder)}
                           onRestore={() => handleRestore(folder)}
                           onDelete={() => handleDeleteConfirm(folder)}
                           viewMode={viewMode}
@@ -2775,9 +2924,7 @@ const FileManagerPage = () => {
                           onSelect={() => handleSelectItem(folder.id)}
                           onOpen={() => handleOpenFolder(folder)}
                           onStar={() => handleToggleStar(folder)}
-                          onRename={() => {
-                            toast({ title: "Rename", description: "Rename dialog would open" });
-                          }}
+                          onRename={() => setRenameItem(folder)}
                           onRestore={() => handleRestore(folder)}
                           onDelete={() => handleDeleteConfirm(folder)}
                           viewMode={viewMode}
@@ -2810,9 +2957,7 @@ const FileManagerPage = () => {
                           onStar={() => handleToggleStar(file)}
                           onShare={() => handleShare(file)}
                           onDownload={() => handleDownload(file)}
-                          onRename={() => {
-                            toast({ title: "Rename", description: "Rename dialog would open" });
-                          }}
+                          onRename={() => setRenameItem(file)}
                           onRestore={() => handleRestore(file)}
                           onDelete={() => handleDeleteConfirm(file)}
                           viewMode={viewMode}
@@ -2833,9 +2978,7 @@ const FileManagerPage = () => {
                           onStar={() => handleToggleStar(file)}
                           onShare={() => handleShare(file)}
                           onDownload={() => handleDownload(file)}
-                          onRename={() => {
-                            toast({ title: "Rename", description: "Rename dialog would open" });
-                          }}
+                          onRename={() => setRenameItem(file)}
                           onRestore={() => handleRestore(file)}
                           onDelete={() => handleDeleteConfirm(file)}
                           viewMode={viewMode}
@@ -2923,7 +3066,11 @@ const FileManagerPage = () => {
           setShareItem(null);
         }}
         item={shareItem}
+        onRevoke={handleRevokeShare}
       />
+
+      {/* Rename Dialog */}
+      <RenameDialog item={renameItem} onClose={() => setRenameItem(null)} onRename={handleRename} />
 
       {/* File Preview Dialog */}
       <FilePreviewDialog
@@ -2937,6 +3084,37 @@ const FileManagerPage = () => {
           if (previewFile) handleDownload(previewFile);
         }}
       />
+
+      {/* Bulk Delete Confirmation */}
+      <AlertDialog open={showBulkDeleteConfirm} onOpenChange={setShowBulkDeleteConfirm}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-foreground">
+              {isTrashView
+                ? `Permanently delete ${selectedItems.length} item(s)?`
+                : `Delete ${selectedItems.length} item(s)?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {isTrashView
+                ? `The ${selectedItems.length} selected item(s) will be permanently deleted. This action cannot be undone.`
+                : `The ${selectedItems.length} selected item(s) will be moved to trash. You can restore them from the trash.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowBulkDeleteConfirm(false);
+                void handleBulkDelete();
+              }}
+              className="bg-destructive hover:bg-destructive text-foreground rounded-md"
+            >
+              <Trash2 size={16} className="mr-2" />
+              {isTrashView ? "Delete Permanently" : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Confirmation */}
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>

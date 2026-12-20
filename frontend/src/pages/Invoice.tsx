@@ -1,5 +1,5 @@
 // src/pages/InvoicePage.tsx
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
@@ -1513,6 +1513,9 @@ const InvoicePage = () => {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [bulkSendDialogOpen, setBulkSendDialogOpen] = useState(false);
+  const [isBulkSending, setIsBulkSending] = useState(false);
+  const bulkSendInFlightRef = useRef(false);
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
   const [invoiceForPayment, setInvoiceForPayment] = useState<Invoice | null>(null);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
@@ -2053,14 +2056,23 @@ const InvoicePage = () => {
       return;
     }
 
-    if (selectedInvoices.length === 0) return;
+    if (selectedInvoices.length === 0 || bulkSendInFlightRef.current) return;
+    bulkSendInFlightRef.current = true;
+    setIsBulkSending(true);
     const ids = [...selectedInvoices];
-    const results = await Promise.allSettled(
-      ids.map((id) => {
-        const invoice = invoices.find((entry) => entry.id === id);
-        return sendInvoice(id, invoice?.clientEmail || undefined);
-      }),
-    );
+    let results: PromiseSettledResult<unknown>[];
+    try {
+      results = await Promise.allSettled(
+        ids.map((id) => {
+          const invoice = invoices.find((entry) => entry.id === id);
+          return sendInvoice(id, invoice?.clientEmail || undefined);
+        }),
+      );
+    } finally {
+      bulkSendInFlightRef.current = false;
+      setIsBulkSending(false);
+      setBulkSendDialogOpen(false);
+    }
     const sentIds = ids.filter((_, index) => results[index].status === "fulfilled");
     const failed = ids.length - sentIds.length;
     await loadInvoices();
@@ -2334,7 +2346,7 @@ const InvoicePage = () => {
                   <div className="bulkbar">
                     <span className="grow">{selectedInvoices.length} selected</span>
                     {canSendInvoices ? (
-                      <Button size="sm" onClick={handleBulkSend}>
+                      <Button size="sm" onClick={() => setBulkSendDialogOpen(true)} disabled={isBulkSending}>
                         <Icon name="send" size={14} />
                         Send
                       </Button>
@@ -2481,7 +2493,7 @@ const InvoicePage = () => {
                 <div className="bulkbar">
                   <span className="grow">{selectedInvoices.length} selected</span>
                   {canSendInvoices ? (
-                    <Button size="sm" variant="outline" onClick={handleBulkSend}>
+                    <Button size="sm" variant="outline" onClick={() => setBulkSendDialogOpen(true)} disabled={isBulkSending}>
                       <Icon name="send" size={14} />
                       Send
                     </Button>
@@ -2927,6 +2939,50 @@ const InvoicePage = () => {
                   <>
                     <Trash2 size={16} className="mr-2" />
                     Delete Invoice
+                  </>
+                )}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
+        {/* Bulk Send Confirmation Dialog */}
+        <AlertDialog
+          open={bulkSendDialogOpen}
+          onOpenChange={(open) => {
+            if (!isBulkSending) setBulkSendDialogOpen(open);
+          }}
+        >
+          <AlertDialogContent className="rounded-md">
+            <AlertDialogHeader>
+              <AlertDialogTitle className="text-center text-foreground">
+                Send {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? "" : "s"}?
+              </AlertDialogTitle>
+              <AlertDialogDescription className="text-center">
+                Send {selectedInvoices.length} invoice{selectedInvoices.length === 1 ? "" : "s"} to{" "}
+                {selectedInvoices.length === 1 ? "its client" : "their clients"} by email? Each client will receive an
+                email immediately.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter className="gap-3 sm:justify-center">
+              <AlertDialogCancel className="rounded-md" disabled={isBulkSending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={(event) => {
+                  event.preventDefault();
+                  void handleBulkSend();
+                }}
+                disabled={isBulkSending}
+                className="rounded-md"
+              >
+                {isBulkSending ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin mr-2" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Icon name="send" size={16} className="mr-2" />
+                    Send {selectedInvoices.length === 1 ? "Invoice" : "Invoices"}
                   </>
                 )}
               </AlertDialogAction>

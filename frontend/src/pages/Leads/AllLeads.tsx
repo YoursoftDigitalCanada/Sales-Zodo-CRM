@@ -1604,7 +1604,13 @@ export const LeadFormDialog = ({
           </DialogHeader>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6">
+        {/* On mobile the dialog is overflow-hidden, so the form itself must scroll
+            (shell.css lets `overflow-y-auto` children of .pl-dialog.p-0 shrink);
+            the header stays pinned above and the sticky footer pins to its bottom. */}
+        <form
+          onSubmit={handleSubmit}
+          className={cn("p-6", isMobile && "min-h-0 flex-1 overflow-y-auto overscroll-contain pb-0")}
+        >
           <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
             <TabsList className="mb-6 flex w-full flex-wrap gap-1 overflow-x-auto bg-subtle p-1 rounded-md">
               <TabsTrigger value="basic" className="rounded-md data-[state=active]:bg-card text-xs sm:text-sm">

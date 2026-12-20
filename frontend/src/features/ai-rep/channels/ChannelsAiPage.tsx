@@ -23,6 +23,25 @@ export function ChannelsAiPage() {
   const callingQ = useQuery({ queryKey: ["ai-rep", "channels", "calling"], queryFn: () => aiRepApi.callingStatus(), enabled: admin, retry: false });
 
   if (settingsQ.isLoading) return <TplLoading label="Loading channels…" />;
+  if (settingsQ.isError && isModuleDisabled(settingsQ.error)) {
+    // Retrying can never help here: the workspace's plan does not include the AI Sales Assistant,
+    // which these channels belong to. Say so, and point the owner at the place that changes it.
+    return (
+      <Card d={0}>
+        <CardHead title="Channels & AI aren't on for this workspace" sub="WhatsApp, SMS, Twilio and AI calling are part of the AI Sales Assistant, which isn't included in your current plan." />
+        <p className="muted" style={{ marginBottom: 16 }}>
+          {admin
+            ? "Upgrade the plan or turn on the AI Sales Assistant from Billing, then come back here to connect your own Twilio and WhatsApp numbers."
+            : "Ask your workspace owner or an admin to turn on the AI Sales Assistant for this workspace."}
+        </p>
+        {admin ? (
+          <Link to="/settings/billing" className="btn accent sm">
+            Open Billing
+          </Link>
+        ) : null}
+      </Card>
+    );
+  }
   if (settingsQ.isError || !settingsQ.data) {
     return <TplAlert action={<button type="button" className="btn soft sm" onClick={() => void settingsQ.refetch()}>Try again</button>}>Could not load the settings. {errorText(settingsQ.error)}</TplAlert>;
   }
@@ -60,4 +79,11 @@ export function ChannelsAiPage() {
       <AutomationCard admin={admin} settings={settings} line={line("automation")} />
     </div>
   );
+}
+
+/** The API answers 403 MODULE_DISABLED when the workspace's plan does not include this module. */
+function isModuleDisabled(error: unknown): boolean {
+  const data = (error as { response?: { status?: number; data?: { code?: string; error?: { code?: string }; message?: string } } })?.response;
+  const code = data?.data?.code || data?.data?.error?.code;
+  return code === "MODULE_DISABLED" || (data?.status === 403 && /module is not enabled/i.test(data?.data?.message || ""));
 }

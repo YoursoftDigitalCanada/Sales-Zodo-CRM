@@ -746,7 +746,7 @@ const ManageMembersDialog = ({
   onClose: () => void;
   group: ClientGroup | null;
   allClients: Client[];
-  onUpdateMembers: (members: Client[]) => void;
+  onUpdateMembers: (members: Client[]) => void | Promise<void>;
 }) => {
   const { isMobile } = useIsMobile();
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set());
@@ -783,7 +783,7 @@ const ManageMembersDialog = ({
 
   const handleSave = () => {
     const members = allClients.filter((c) => selectedMembers.has(c.id));
-    onUpdateMembers(members);
+    void onUpdateMembers(members);
     onClose();
   };
 
@@ -1444,30 +1444,57 @@ const ClientGroupsPage = () => {
     }
   };
 
-  const handleUpdateMembers = (members: Client[]) => {
+  const handleUpdateMembers = async (members: Client[]) => {
     if (!currentGroup) return;
+    const group = currentGroup;
+
+    // Persist only the diff between the saved membership and the new selection.
+    const previousIds = new Set((group.members || []).map((m) => m.id));
+    const nextIds = new Set(members.map((m) => m.id));
+    const toAdd = [...nextIds].filter((id) => !previousIds.has(id));
+    const toRemove = [...previousIds].filter((id) => !nextIds.has(id));
+
+    if (toAdd.length === 0 && toRemove.length === 0) {
+      toast({ title: "No Changes", description: `Members of "${group.name}" are unchanged.` });
+      return;
+    }
+
+    try {
+      if (toAdd.length > 0) await addGroupMembers(group.id, toAdd);
+      const removals = await Promise.allSettled(toRemove.map((id) => removeGroupMember(group.id, id)));
+      const failedRemovals = removals.filter((r) => r.status === "rejected").length;
+      if (failedRemovals > 0) {
+        throw new Error(`${failedRemovals} of ${toRemove.length} member removals failed`);
+      }
+    } catch (err) {
+      console.error("Group member update failed", err);
+      toast({
+        title: "Error",
+        description: `Failed to update members of "${group.name}". Reloading the saved membership.`,
+        variant: "destructive",
+      });
+      // Some calls may have succeeded; reload so the UI matches the server.
+      void fetchData();
+      return;
+    }
 
     const totalRevenue = members.reduce((acc, m) => acc + m.totalRevenue, 0);
     const avgRevenue = members.length > 0 ? totalRevenue / members.length : 0;
 
-    setGroups((prev) =>
-      prev.map((g) =>
-        g.id === currentGroup.id
-          ? {
-            ...g,
-            members,
-            memberCount: members.length,
-            totalRevenue,
-            avgRevenue,
-            updatedAt: new Date(),
-          }
-          : g
-      )
-    );
+    const applyMembers = (g: ClientGroup): ClientGroup => ({
+      ...g,
+      members,
+      memberCount: members.length,
+      totalRevenue,
+      avgRevenue,
+      updatedAt: new Date(),
+    });
+    setGroups((prev) => prev.map((g) => (g.id === group.id ? applyMembers(g) : g)));
+    setCurrentGroup((prev) => (prev && prev.id === group.id ? applyMembers(prev) : prev));
 
     toast({
       title: "Members Updated",
-      description: `${members.length} members in "${currentGroup.name}".`,
+      description: `${members.length} members in "${group.name}".`,
     });
   };
 

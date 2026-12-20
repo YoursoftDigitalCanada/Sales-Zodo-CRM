@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Check, ChevronDown, Download, FileText, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { getQuoteById, getQuotes, type QuoteEntity } from "@/features/quotes/ser
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import api from "@/lib/axios";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 type Step = "details" | "agreement" | "document" | "review";
 type Choice = { id: string; label: string };
@@ -196,6 +197,32 @@ export default function ContractCreator() {
   const pdfUrlRef = useRef<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
+
+  /* Unsaved-changes guard. The app uses <BrowserRouter> (not a data router), so useBlocker is not
+     available: warn on tab close/reload via beforeunload and confirm on the in-page back link. */
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  const leaveToContracts = async (event: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (!dirty || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const ok = await confirmDialog("You have unsaved changes to this contract. Leave without saving and discard them?", {
+      title: "Discard unsaved changes?",
+      confirmLabel: "Leave without saving",
+      cancelLabel: "Keep editing",
+    });
+    if (ok) {
+      setDirty(false);
+      navigate("/contracts");
+    }
+  };
   const [busy, setBusy] = useState<"loading" | "saving" | "preview" | "sending" | null>(routeId ? "loading" : null);
   const [showErrors, setShowErrors] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
@@ -769,7 +796,7 @@ export default function ContractCreator() {
       page="/contracts"
       eyebrow="Contracts"
       title={routeId ? "Edit contract" : "Create contract"}
-      sub={<span className="fin-head-sub"><Link to="/contracts" className="fin-back-link"><Icon name="arrowLeft" size={14} />Contracts</Link><span>{record?.contractNumber || "Unsaved draft"}</span></span>}
+      sub={<span className="fin-head-sub"><Link to="/contracts" className="fin-back-link" onClick={(event) => void leaveToContracts(event)}><Icon name="arrowLeft" size={14} />Contracts</Link><span>{record?.contractNumber || "Unsaved draft"}</span></span>}
     >
       <Button type="button" variant="outline" onClick={() => void saveDraft()} disabled={isBusy || prefillBlocked || Boolean(routeId && !record)}><Icon name="check" size={15} />Save draft</Button>
     </FinHead>

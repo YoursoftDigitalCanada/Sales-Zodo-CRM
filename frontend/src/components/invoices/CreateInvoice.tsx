@@ -1,7 +1,7 @@
 // src/pages/CreateInvoice.tsx
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { useForm, FormProvider, useFieldArray, Controller, useWatch } from "react-hook-form";
+import { useForm, FormProvider, useFieldArray, Controller, useWatch, type FieldErrors } from "react-hook-form";
 import { z } from "zod";
 import { CurrencySchema } from "@contracts/enums";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -235,6 +235,24 @@ const invoiceSchema = z.object({
 });
 
 type InvoiceFormData = z.infer<typeof invoiceSchema>;
+
+/** Flattens react-hook-form errors into unique, human-readable messages. */
+const collectFormErrorMessages = (errors: FieldErrors<InvoiceFormData>): string[] => {
+  const messages: string[] = [];
+  const visit = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const maybe = node as { message?: unknown };
+    if (typeof maybe.message === "string" && maybe.message) {
+      messages.push(maybe.message);
+      return;
+    }
+    Object.values(node as Record<string, unknown>).forEach((child) => {
+      if (child && typeof child === "object" && !(child instanceof Element)) visit(child);
+    });
+  };
+  visit(errors);
+  return Array.from(new Set(messages));
+};
 
 const DEFAULT_INVOICE_TERMS =
   "Payment is due within the specified terms. Late payments may be subject to applicable fees. Please contact us if you have any questions about this invoice.";
@@ -746,9 +764,16 @@ const AddressBlock = ({
               type="email"
               placeholder="email@example.com"
               disabled={disabled}
-              className="h-10 pl-9 rounded-md border-border text-sm"
+              aria-invalid={Boolean(errors?.[prefix]?.email)}
+              className={cn(
+                "h-10 pl-9 rounded-md border-border text-sm",
+                errors?.[prefix]?.email && "border-destructive"
+              )}
             />
           </div>
+          {errors?.[prefix]?.email && (
+            <p className="text-xs text-destructive">{errors[prefix].email.message}</p>
+          )}
         </div>
 
         <div className="space-y-1">
@@ -965,7 +990,7 @@ const LineItemRow = ({
 
       {/* Amount */}
       <td className="py-3 px-2 w-28 text-right">
-        <span className="text-sm font-medium text-border">{formatCurrency(amount)}</span>
+        <span className="text-sm font-medium text-foreground">{formatCurrency(amount)}</span>
       </td>
 
       {/* Tax */}
@@ -1244,7 +1269,7 @@ const InvoicePreview = ({
         <div className="w-72 space-y-2">
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Subtotal</span>
-            <span className="text-border">{formatCurrency(totals.subtotal)}</span>
+            <span className="text-foreground">{formatCurrency(totals.subtotal)}</span>
           </div>
           {totals.discount > 0 && (
             <div className="flex justify-between text-sm text-destructive">
@@ -1255,14 +1280,14 @@ const InvoicePreview = ({
           {taxRates.hst > 0 ? (
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">HST ({taxRates.hst}%)</span>
-              <span className="text-border">{formatCurrency(totals.hst)}</span>
+              <span className="text-foreground">{formatCurrency(totals.hst)}</span>
             </div>
           ) : (
             <>
               {taxRates.gst > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">GST ({taxRates.gst}%)</span>
-                  <span className="text-border">{formatCurrency(totals.gst)}</span>
+                  <span className="text-foreground">{formatCurrency(totals.gst)}</span>
                 </div>
               )}
               {taxRates.pst > 0 && (
@@ -1270,7 +1295,7 @@ const InvoicePreview = ({
                   <span className="text-muted-foreground">
                     {data.clientProvince === "QC" ? "QST" : "PST"} ({taxRates.pst}%)
                   </span>
-                  <span className="text-border">{formatCurrency(totals.pst)}</span>
+                  <span className="text-foreground">{formatCurrency(totals.pst)}</span>
                 </div>
               )}
             </>
@@ -1285,7 +1310,7 @@ const InvoicePreview = ({
       {/* Total in Words */}
       <div className="mt-6 p-4 bg-subtle rounded-md">
         <p className="text-xs text-muted-foreground uppercase mb-1">Amount in Words</p>
-        <p className="text-sm text-border italic">{numberToWords(totals.total)}</p>
+        <p className="text-sm text-foreground italic">{numberToWords(totals.total)}</p>
       </div>
 
       {/* Notes & Payment Instructions */}
@@ -2325,6 +2350,16 @@ const CreateInvoicePage = () => {
     await persistInvoice(data);
   };
 
+  // Without this, a failed validation (e.g. missing/invalid client email) does nothing visible.
+  const onInvalid = (formErrors: FieldErrors<InvoiceFormData>) => {
+    const messages = collectFormErrorMessages(formErrors);
+    toast({
+      title: "Please fix the highlighted fields",
+      description: messages.length > 0 ? messages.join(" · ") : "Some required fields are missing or invalid.",
+      variant: "destructive",
+    });
+  };
+
   const handleSaveAndSend = async () => {
     await handleSubmit(async (data) => {
       if (!data.billedTo.email) {
@@ -2336,7 +2371,7 @@ const CreateInvoicePage = () => {
         return;
       }
       await persistInvoice(data, { send: true });
-    })();
+    }, onInvalid)();
   };
 
   const handleDownloadPDF = async () => {
@@ -2476,7 +2511,7 @@ const CreateInvoicePage = () => {
               <Button
                 type="button"
                 variant="outline"
-                onClick={handleSubmit(onSave)}
+                onClick={handleSubmit(onSave, onInvalid)}
                 disabled={isSaving || isLoadingLinkedInvoice || (Boolean(requestedInvoiceId) && !canUpdateInvoices)}
               >
                 {isSaving ? <TplIcon name="refresh" size={16} className="fin-spin" /> : <TplIcon name="check" size={16} />}
@@ -2495,7 +2530,7 @@ const CreateInvoicePage = () => {
 
         <div className="fin-editor">
           <FormProvider {...methods}>
-            <form onSubmit={handleSubmit(onSave)}>
+            <form onSubmit={handleSubmit(onSave, onInvalid)}>
               <div className={cn("grid gap-6", showPreview ? "grid-cols-2" : "grid-cols-1")}>
                 {/* Form Section */}
                 <div className="space-y-6">
@@ -2870,7 +2905,7 @@ const CreateInvoicePage = () => {
                         <div className="p-4 bg-subtle rounded-md space-y-3">
                           <div className="flex justify-between text-sm">
                             <span className="text-muted-foreground">Subtotal</span>
-                            <span className="font-medium text-border">{formatCurrency(totals.subtotal)}</span>
+                            <span className="font-medium text-foreground">{formatCurrency(totals.subtotal)}</span>
                           </div>
 
                           {totals.discount > 0 && (
@@ -2883,14 +2918,14 @@ const CreateInvoicePage = () => {
                           {taxRates.hst > 0 ? (
                             <div className="flex justify-between text-sm">
                               <span className="text-muted-foreground">HST ({taxRates.hst}%)</span>
-                              <span className="font-medium text-border">{formatCurrency(totals.hst)}</span>
+                              <span className="font-medium text-foreground">{formatCurrency(totals.hst)}</span>
                             </div>
                           ) : (
                             <>
                               {taxRates.gst > 0 && (
                                 <div className="flex justify-between text-sm">
                                   <span className="text-muted-foreground">GST ({taxRates.gst}%)</span>
-                                  <span className="font-medium text-border">{formatCurrency(totals.gst)}</span>
+                                  <span className="font-medium text-foreground">{formatCurrency(totals.gst)}</span>
                                 </div>
                               )}
                               {taxRates.pst > 0 && (
@@ -2898,7 +2933,7 @@ const CreateInvoicePage = () => {
                                   <span className="text-muted-foreground">
                                     {clientProvince === "QC" ? "QST" : "PST"} ({taxRates.pst}%)
                                   </span>
-                                  <span className="font-medium text-border">{formatCurrency(totals.pst)}</span>
+                                  <span className="font-medium text-foreground">{formatCurrency(totals.pst)}</span>
                                 </div>
                               )}
                             </>
@@ -2938,19 +2973,15 @@ const CreateInvoicePage = () => {
                               </div>
                               <div>
                                 <p className="font-medium text-foreground text-sm">Payment Reminders</p>
-                                <p className="text-xs text-muted-foreground">Send automatic reminders before due date</p>
+                                <p className="text-xs text-muted-foreground">Sent automatically before the due date for every invoice</p>
                               </div>
                             </div>
-                            <Controller
-                              name="sendReminder"
-                              control={control}
-                              render={({ field }) => (
-                                <Checkbox
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                  className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                                />
-                              )}
+                            {/* The server reminds every unpaid invoice; there is no per-invoice switch to save yet. */}
+                            <Checkbox
+                              checked
+                              disabled
+                              aria-label="Payment reminders are always on"
+                              className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                             />
                           </div>
 
@@ -2963,19 +2994,15 @@ const CreateInvoicePage = () => {
                                 </div>
                                 <div>
                                   <p className="font-medium text-foreground text-sm">Recurring Invoice</p>
-                                  <p className="text-xs text-muted-foreground">Automatically generate this invoice</p>
+                                  <p className="text-xs text-muted-foreground">Coming soon: automatically generate this invoice on a schedule</p>
                                 </div>
                               </div>
-                              <Controller
-                                name="isRecurring"
-                                control={control}
-                                render={({ field }) => (
-                                  <Checkbox
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                    className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
-                                  />
-                                )}
+                              {/* Recurring invoices are not stored by the server yet, so the switch stays off. */}
+                              <Checkbox
+                                checked={false}
+                                disabled
+                                aria-label="Recurring invoices are coming soon"
+                                className="border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                               />
                             </div>
 

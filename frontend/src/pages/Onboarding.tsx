@@ -26,6 +26,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { AUTH_STORAGE_KEYS, getAccessToken } from "@/features/auth/lib/auth-storage";
 import {
   clearOnboardingData,
+  isOnboardingRequired,
   normalizeEnabledFeatures,
   setAvailableFeatures,
   setEnabledFeatures,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/onboarding-config";
 import { cn } from "@/lib/utils";
 import { completeTenantOnboarding, getTenantOnboarding } from "@/features/onboarding/services/onboarding-service";
+import { logoutCurrentSession } from "@/features/auth/services/auth-service";
 import { detectUserLocalization } from "@/lib/user-localization";
 
 type StepId = "workspace" | "modules" | "pipeline" | "team" | "finance" | "documents" | "intelligence" | "review" | "complete";
@@ -286,6 +288,8 @@ export default function OnboardingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const plan = tenant?.plan || "standard";
   const steps = useMemo(() => buildSteps(), []);
@@ -302,11 +306,17 @@ export default function OnboardingPage() {
       return;
     }
     let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
     const load = async () => {
       try {
         const response = await getTenantOnboarding();
         const data = response?.data as TenantOnboardingApiResponse | undefined;
-        if (!data?.tenant || cancelled) return;
+        if (cancelled) return;
+        if (!data?.tenant) {
+          setLoadError(response?.message || "We couldn't find your workspace details.");
+          return;
+        }
         setTenant(data.tenant);
         setPayload(mergeIncomingPayload(data.tenant.plan, data.onboarding, data.tenant));
         setAvailableFeatures(normalizeEnabledFeatures(data.tenant.availableFeatures));
@@ -318,6 +328,7 @@ export default function OnboardingPage() {
         }
       } catch (error: any) {
         if (!cancelled) {
+          setLoadError(error?.response?.data?.message || error?.message || "Please try again.");
           toast({
             title: "Unable to load onboarding",
             description: error?.response?.data?.message || error?.message || "Please refresh and try again.",
@@ -330,7 +341,12 @@ export default function OnboardingPage() {
     };
     void load();
     return () => { cancelled = true; };
-  }, [navigate, toast]);
+  }, [navigate, toast, reloadKey]);
+
+  const handleLogout = async () => {
+    try { await logoutCurrentSession(); } catch { /* Local session is cleared even if the request fails. */ }
+    navigate("/login", { replace: true });
+  };
 
   const updatePayload = (updater: (current: OnboardingPayload) => OnboardingPayload) => setPayload((current) => (current ? updater(current) : current));
 
@@ -376,6 +392,29 @@ export default function OnboardingPage() {
     setStepIndex((current) => Math.max(current - 1, 0));
   };
 
+  if (!isLoading && loadError && (!tenant || !payload)) {
+    return (
+      <TplPage rootClass="wtp-onboarding st-page">
+        <Card className="wtp-card-sm">
+          <TplAlert
+            action={
+              <>
+                <button type="button" className="btn primary" onClick={() => setReloadKey((key) => key + 1)}>
+                  Try again
+                </button>
+                <button type="button" className="btn outline" onClick={() => void handleLogout()}>
+                  Log out
+                </button>
+              </>
+            }
+          >
+            <strong>Unable to load your workspace setup.</strong> {loadError}
+          </TplAlert>
+        </Card>
+      </TplPage>
+    );
+  }
+
   if (isLoading || !tenant || !payload) {
     return (
       <TplPage rootClass="wtp-onboarding st-page">
@@ -396,9 +435,16 @@ export default function OnboardingPage() {
         eyebrow={`${payload.companyProfile?.workspaceName || tenant.name} · ${countryFlag} ${countryLabel}`}
         sub={<><Chip tone="amber">{accent.badge}</Chip> <span className="wtp-muted">Upgrade anytime · {stepCountLabel}</span></>}
       >
-        <button type="button" className="btn outline" onClick={() => navigate("/dashboard", { replace: true })} aria-label="Close setup">
-          <Icon name="close" size={16} /> Close
-        </button>
+        {/* While setup is still required the App onboarding lock sends every route back here, so Close would just bounce. */}
+        {!isOnboardingRequired() ? (
+          <button type="button" className="btn outline" onClick={() => navigate("/dashboard", { replace: true })} aria-label="Close setup">
+            <Icon name="close" size={16} /> Close
+          </button>
+        ) : (
+          <button type="button" className="btn outline" onClick={() => void handleLogout()} aria-label="Log out and finish setup later">
+            Log out
+          </button>
+        )}
       </TplHead>
 
       <TplKpis

@@ -183,6 +183,21 @@ describe("CreateInvoice write target", () => {
     expect(mocks.updateInvoice).not.toHaveBeenCalled();
   });
 
+  it("shows the validation errors instead of silently ignoring Save when the client email is invalid", async () => {
+    await render();
+    await setInput("billedTo.businessName", "Acme Co");
+    await setInput("billedTo.email", "not-an-email");
+    await setInput("items.0.name", "New work");
+    await clickButton("Save Draft");
+
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({
+      variant: "destructive",
+      description: expect.stringContaining("Valid email required"),
+    }));
+    expect(container.textContent).toContain("Valid email required");
+  });
+
   it("updates only a requested invoice ID found on the Deal", async () => {
     mocks.route.search = `?dealId=${DEAL_ID}&invoiceId=${DRAFT_ID}`;
     await render();

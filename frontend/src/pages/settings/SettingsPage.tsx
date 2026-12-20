@@ -421,6 +421,8 @@ export default function SettingsPage() {
   const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
   const [emailSettings, setEmailSettings] = useState<EmailSettings | null>(null);
   const [security, setSecurity] = useState<SecuritySettings | null>(null);
+  const [tempPassword, setTempPassword] = useState<{ email: string; password: string } | null>(null);
+  const [tempPasswordCopied, setTempPasswordCopied] = useState(false);
   const [notifications, setNotifications] = useState<WorkspaceNotificationSettings | null>(null);
   const [sessions, setSessions] = useState<SessionInfo[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
@@ -1123,12 +1125,12 @@ export default function SettingsPage() {
         phone: "",
         roleId: roles.find((role) => role.isDefault)?.id || roles[0]?.id || "",
       });
-      toast({
-        title: "User invited",
-        description: result.inviteEmailSent
-          ? `${result.user.email} received an invitation email.`
-          : `No SMTP invite was sent. Temporary password: ${result.temporaryPassword || "Unavailable"}`,
-      });
+      if (result.inviteEmailSent) {
+        toast({ title: "User invited", description: `${result.user.email} received an invitation email.` });
+      } else {
+        // The temporary password is shown once: keep it on screen until the admin closes it.
+        setTempPassword({ email: result.user.email, password: result.temporaryPassword || "" });
+      }
     } catch (error) {
       toast({ title: "Invite failed", description: getErrorMessage(error), variant: "destructive" });
     } finally {
@@ -2054,12 +2056,9 @@ export default function SettingsPage() {
                 </Field>
               </div>
               <Field label="IP whitelist" hint="One IP address per line. Leave empty to allow all.">
-                <textarea
-                  className="input"
-                  value={security.ipWhitelist.join("\n")}
-                  onChange={(event) =>
-                    setSecurity({ ...security, ipWhitelist: event.target.value.split("\n").map((value) => value.trim()).filter(Boolean) })
-                  }
+                <IpWhitelistInput
+                  value={security.ipWhitelist}
+                  onChange={(ipWhitelist) => setSecurity({ ...security, ipWhitelist })}
                 />
               </Field>
               <div className="st-actions">
@@ -2429,6 +2428,59 @@ export default function SettingsPage() {
       </div>
 
       <Modal
+        open={Boolean(tempPassword)}
+        onClose={() => {
+          setTempPassword(null);
+          setTempPasswordCopied(false);
+        }}
+        title="User invited"
+        sub={tempPassword ? `No invitation email was sent to ${tempPassword.email}.` : undefined}
+        icon="users"
+        footer={
+          <button
+            type="button"
+            className="btn accent"
+            onClick={() => {
+              setTempPassword(null);
+              setTempPasswordCopied(false);
+            }}
+          >
+            Done
+          </button>
+        }
+      >
+        {tempPassword?.password ? (
+          <div className="form">
+            <p className="muted">Share this temporary password with them securely. It is shown only once, so copy it before you close this window.</p>
+            <div className="st-row" style={{ gap: 10 }}>
+              <input className="input" readOnly value={tempPassword.password} aria-label="Temporary password" onFocus={(event) => event.currentTarget.select()} />
+              <button
+                type="button"
+                className="btn soft"
+                onClick={() => {
+                  const fallback = () => {
+                    // Clipboard API unavailable or refused: copy from the visible field instead.
+                    const field = document.querySelector<HTMLInputElement>('input[aria-label="Temporary password"]');
+                    field?.select();
+                    setTempPasswordCopied(Boolean(field) && document.execCommand("copy"));
+                  };
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(tempPassword.password).then(() => setTempPasswordCopied(true), fallback);
+                  } else {
+                    fallback();
+                  }
+                }}
+              >
+                <Icon name={tempPasswordCopied ? "check" : "copy"} size={15} /> {tempPasswordCopied ? "Copied" : "Copy"}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <p className="muted">The server did not return a temporary password. Ask them to use “Forgot password” on the sign-in page.</p>
+        )}
+      </Modal>
+
+      <Modal
         open={logoutOpen}
         onClose={() => setLogoutOpen(false)}
         title="Log out?"
@@ -2615,5 +2667,32 @@ export default function SettingsPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+/* The whitelist is edited as free text: the textarea keeps exactly what the
+   user typed (new lines, spaces) and only the parsed list goes to settings. */
+function parseIpWhitelist(text: string): string[] {
+  return text.split("\n").map((value) => value.trim()).filter(Boolean);
+}
+
+function IpWhitelistInput({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+  const [draft, setDraft] = useState(() => value.join("\n"));
+  const joined = value.join("\n");
+  useEffect(() => {
+    // Follow outside changes (load, reset) without fighting the user's typing.
+    setDraft((current) => (parseIpWhitelist(current).join("\n") === joined ? current : joined));
+  }, [joined]);
+  return (
+    <textarea
+      className="input"
+      rows={4}
+      value={draft}
+      placeholder={"203.0.113.10\n198.51.100.0"}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        onChange(parseIpWhitelist(event.target.value));
+      }}
+    />
   );
 }

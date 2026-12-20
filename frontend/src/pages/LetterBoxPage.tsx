@@ -355,16 +355,25 @@ const getInitialComposeValues = (
     };
   }
 
-  const forwardedText = forwardEmail
-    ? `\n\n---------- Forwarded message ----------\nFrom: ${forwardEmail.from.name} <${forwardEmail.from.email}>\nDate: ${forwardEmail.date}\nSubject: ${forwardEmail.subject}\n\n${forwardEmail.preview}`
-    : "";
+  let forwardedHtml = "";
+  if (forwardEmail) {
+    const recipients = forwardEmail.to.map((r) => (r.name && r.name !== r.email ? `${r.name} <${r.email}>` : r.email)).filter(Boolean).join(", ");
+    const header = `\n\n---------- Forwarded message ----------\nFrom: ${forwardEmail.from.name} <${forwardEmail.from.email}>\nDate: ${forwardEmail.date}${forwardEmail.time ? ` at ${forwardEmail.time}` : ""}\nSubject: ${forwardEmail.subject}${recipients ? `\nTo: ${recipients}` : ""}`;
+    // The send API only accepts uploaded files, not references to the original attachments, so name them instead.
+    const attachmentNote = forwardEmail.attachments?.length
+      ? `\n\nOriginal attachments (not included, download and attach them if needed): ${forwardEmail.attachments.map((a) => a.name).join(", ")}`
+      : "";
+    // Forward the full (already sanitized) body; the 120-char preview is only a fallback when no body is available.
+    const originalBody = forwardEmail.body || plainTextToHtml(forwardEmail.preview);
+    forwardedHtml = `${plainTextToHtml(header)}<br/><br/>${originalBody}${attachmentNote ? `<br/>${plainTextToHtml(attachmentNote)}` : ""}`;
+  }
 
   return {
     to: replyTo ? replyTo.from.email : "",
     cc: "",
     bcc: "",
     subject: replyTo ? `Re: ${replyTo.subject}` : forwardEmail ? `Fwd: ${forwardEmail.subject}` : "",
-    bodyHtml: forwardedText ? plainTextToHtml(forwardedText) : "",
+    bodyHtml: forwardedHtml,
   };
 };
 
@@ -427,6 +436,7 @@ const ComposeEmailDialog = ({
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const closeSchedule = useCallback(() => setScheduleOpen(false), []);
 
   useEffect(() => {
@@ -445,6 +455,7 @@ const ComposeEmailDialog = ({
     setTried(false);
     setScheduleOpen(false);
     setHelpOpen(false);
+    setConfirmDiscard(false);
 
     requestAnimationFrame(() => {
       if (editorRef.current) {
@@ -593,13 +604,88 @@ const ComposeEmailDialog = ({
     void scheduleDraft();
   };
 
+  // True when the user has typed or attached anything beyond what the compose window opened with.
+  const hasDraftChanges = () => {
+    const initial = getInitialComposeValues(replyTo, forwardEmail, preset);
+    const currentBody = editorRef.current ? editorRef.current.innerHTML : bodyHtml;
+    return (
+      attachments.length > 0
+      || to.trim() !== initial.to.trim()
+      || cc.trim() !== (initial.cc || "").trim()
+      || bcc.trim() !== (initial.bcc || "").trim()
+      || subject.trim() !== initial.subject.trim()
+      || htmlToPlainText(currentBody).trim() !== htmlToPlainText(initial.bodyHtml).trim()
+    );
+  };
+
+  // Escape, the backdrop, X, Discard and the minimized close button all come through here.
+  const requestClose = () => {
+    // Escape inside the Schedule popover also reaches the modal's Escape handler: close only the popover.
+    if (scheduleOpen) {
+      setScheduleOpen(false);
+      return;
+    }
+    // The discard confirmation handles its own Escape/Cancel.
+    if (confirmDiscard) return;
+    if (isSending) return;
+    if (hasDraftChanges()) {
+      setConfirmDiscard(true);
+      return;
+    }
+    onClose();
+  };
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  const stableRequestClose = useCallback(() => requestCloseRef.current(), []);
+  const keepEditing = useCallback(() => setConfirmDiscard(false), []);
+
   if (!isOpen) return null;
 
   const title = replyTo ? "Reply" : forwardEmail ? "Forward" : "New email";
 
+  const discardConfirmation = confirmDiscard ? (
+    <Modal
+      open
+      onClose={keepEditing}
+      icon="trash"
+      title="Discard this draft?"
+      sub="Your changes to this email will be lost. Save it as a draft instead if you want to finish it later."
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={keepEditing}>
+            Keep editing
+          </button>
+          {canSend ? (
+            <button
+              type="button"
+              className="btn outline"
+              onClick={() => {
+                setConfirmDiscard(false);
+                handleSaveDraft();
+              }}
+            >
+              <Icon name="file" size={16} /> Save draft
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => {
+              setConfirmDiscard(false);
+              onClose();
+            }}
+          >
+            <Icon name="trash" size={16} /> Discard
+          </button>
+        </>
+      }
+    />
+  ) : null;
+
   if (isMinimized) {
     return createPortal(
       <div className="ib-mini" role="group" aria-label="Minimized email draft">
+        {discardConfirmation}
         <button type="button" className="ib-mini-main" onClick={() => setIsMinimized(false)}>
           <Icon name="edit" size={16} />
           <span>{subject.trim() || title}</span>
@@ -607,7 +693,7 @@ const ComposeEmailDialog = ({
         <button type="button" className="icon-btn sm" onClick={() => setIsMinimized(false)} aria-label="Restore draft">
           <Icon name="chevUp" size={16} />
         </button>
-        <button type="button" className="icon-btn sm" onClick={onClose} aria-label="Close draft">
+        <button type="button" className="icon-btn sm" onClick={stableRequestClose} aria-label="Close draft">
           <Icon name="close" size={16} />
         </button>
       </div>,
@@ -624,7 +710,7 @@ const ComposeEmailDialog = ({
   ];
 
   return (
-    <Modal open={isOpen} onClose={onClose} title={title} sub={senderAddress ? `From ${senderAddress}` : ""} icon="send" width={640} className="ib-compose-modal">
+    <Modal open={isOpen} onClose={stableRequestClose} title={title} sub={senderAddress ? `From ${senderAddress}` : ""} icon="send" width={640} className="ib-compose-modal">
       <form
         className="form"
         id="compose-form"
@@ -799,7 +885,7 @@ const ComposeEmailDialog = ({
         ) : null}
       </form>
       <footer className="modal-foot flush">
-        <button type="button" className="btn ghost" onClick={onClose}>
+        <button type="button" className="btn ghost" onClick={stableRequestClose}>
           Discard
         </button>
         <span className="ib-foot-grow" />
@@ -839,6 +925,7 @@ const ComposeEmailDialog = ({
           </button>
         </div>
       </TplPopover>
+      {discardConfirmation}
     </Modal>
   );
 };
@@ -2261,13 +2348,30 @@ const LetterBoxPage = () => {
     setShowCompose(true);
   };
 
-  const handleForward = () => {
+  const handleForward = async () => {
     if (!guardPermission(canSendEmails, "forward emails")) return;
 
     if (activeEmail) {
+      let source = activeEmail;
+      // List rows only carry a 120-char preview; forward the full message body.
+      if (!source.bodyLoaded) {
+        const cached = emailBodyCacheRef.current.get(source.id);
+        if (cached) {
+          source = { ...source, body: cached.body, attachments: cached.attachments, bodyLoaded: true };
+        } else {
+          try {
+            const full = mapEmailResponseToEmail(await apiGetEmailById(source.id));
+            emailBodyCacheRef.current.set(source.id, { body: full.body, attachments: full.attachments });
+            source = { ...source, body: full.body, attachments: full.attachments, bodyLoaded: true };
+          } catch {
+            toast({ title: "Could not load this email", description: "The full message is needed to forward it. Please try again.", variant: "destructive" });
+            return;
+          }
+        }
+      }
       setComposePreset(undefined);
       setReplyToEmail(undefined);
-      setForwardEmail(activeEmail);
+      setForwardEmail(source);
       setShowCompose(true);
     }
   };

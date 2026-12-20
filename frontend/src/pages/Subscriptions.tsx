@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActivityTimeline } from "@/components/ActivityTimeline";
 import type { CSSProperties } from "react";
 import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, FinToolbar, Icon, statusTone } from "./finance-tpl/kit";
@@ -62,7 +62,9 @@ export default function SubscriptionsPage() {
   const [draft, setDraft] = useState({ clientId: "", pricingPlanId: "", billingCycle: "MONTHLY", seats: "1", startDate: new Date().toISOString().slice(0, 10), renewalDate: "", paymentTerms: "", notes: "" });
 
   useEffect(() => { setPage(1); }, [filters]);
-  const subscriptionsQuery = useQuery({ queryKey: ["subscriptions", filters, page], queryFn: () => getSubscriptions({ ...filters, page, limit: 50 }) });
+  // keepPreviousData: keep the current list mounted while a new filter/search/page loads, so the
+  // search box is not unmounted (and does not lose focus) on every keystroke.
+  const subscriptionsQuery = useQuery({ queryKey: ["subscriptions", filters, page], queryFn: () => getSubscriptions({ ...filters, page, limit: 50 }), placeholderData: keepPreviousData });
   const plansQuery = useQuery({ queryKey: ["pricing-plans"], queryFn: () => getPricingPlans(), enabled: canViewPlans });
   const detailQuery = useQuery({ queryKey: ["subscription-detail", selectedId], queryFn: () => getSubscription(selectedId!), enabled: Boolean(selectedId) });
   const accountsQuery = useQuery({ queryKey: ["subscription-accounts", accountSearch], queryFn: () => getClients({ search: accountSearch, limit: 100 }), enabled: createOpen && canViewAccounts });
@@ -183,6 +185,7 @@ export default function SubscriptionsPage() {
           <FinToolbar>
             <FinSearch value={filters.search} onChange={(value) => setFilters((current) => ({ ...current, search: value }))} placeholder="Search subscriptions" />
             <span className="grow" />
+            {subscriptionsQuery.isFetching ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Updating subscriptions" role="status" /> : null}
             <Select value={filters.status} onValueChange={(value) => setFilters((current) => ({ ...current, status: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All statuses</SelectItem>{["TRIAL", "ACTIVE", "PAST_DUE", "PAUSED", "CANCELLED", "EXPIRED"].map((status) => <SelectItem key={status} value={status}>{status.replace("_", " ")}</SelectItem>)}</SelectContent></Select>
             {canViewPlans ? <Select value={filters.plan} onValueChange={(value) => setFilters((current) => ({ ...current, plan: value }))}><SelectTrigger><SelectValue placeholder={plansQuery.isLoading ? "Loading plans..." : "All plans"} /></SelectTrigger><SelectContent><SelectItem value="all">All plans</SelectItem>{(plansQuery.data || []).map((plan) => <SelectItem key={plan.id} value={plan.planName}>{plan.planName}</SelectItem>)}</SelectContent></Select> : null}
             <div className="fin-dates"><Input type="date" aria-label="Renewal from" value={filters.renewalFrom} onChange={(event) => setFilters((current) => ({ ...current, renewalFrom: event.target.value }))} /><Input type="date" aria-label="Renewal to" value={filters.renewalTo} onChange={(event) => setFilters((current) => ({ ...current, renewalTo: event.target.value }))} /></div>

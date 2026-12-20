@@ -23,7 +23,7 @@ import TplIcon from "@/components/planora/tpl/Icon";
 import { Avatar as TAvatar, Card, CardHead, Chip, Empty, Field, PageHead, Progress as TProgress, Select as TSelect, Toggle } from "@/components/planora/tpl/ui";
 import { Donut } from "@/components/planora/tpl/Charts";
 import { hueOf } from "@/components/planora/tpl/format";
-import { KpiRow, SRC_COLORS, TplLoading, TplPage } from "../Leads/tpl-kit";
+import { KpiRow, SRC_COLORS, TplError, TplLoading, TplPage } from "../Leads/tpl-kit";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 
 const FIELD_TYPES = [
@@ -116,6 +116,10 @@ export default function FormBuilderPage() {
   const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Raw "Choices" textarea text while typing; options are derived from it, but the
+  // text itself keeps blank lines and spaces until the textarea loses focus.
+  const [choiceDraft, setChoiceDraft] = useState<{ fieldId: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const canEditForm = isNew ? canCreate : canUpdate;
 
@@ -123,6 +127,7 @@ export default function FormBuilderPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       if (isNew) {
         setForm({
@@ -179,7 +184,11 @@ export default function FormBuilderPage() {
         }
       }
     } catch (error: any) {
-      toast({ title: "Forms unavailable", description: error?.response?.data?.message || "Could not load forms.", variant: "destructive" });
+      const message = error?.response?.status === 404
+        ? "This form could not be found. It may have been deleted."
+        : error?.response?.data?.message || "Could not load forms.";
+      setLoadError(message);
+      toast({ title: "Forms unavailable", description: message, variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -638,7 +647,20 @@ export default function FormBuilderPage() {
     );
   }
 
-  if (!form) return null;
+  if (!form) {
+    return (
+      <TplPage root="lp-page forms-page" testId="form-builder-page">
+        <Header title="Form Builder" back="/leads/sources/forms" />
+        <Card>
+          <TplError
+            title="This form could not be loaded."
+            body={loadError || "Check your connection and try again."}
+            onRetry={() => void load()}
+          />
+        </Card>
+      </TplPage>
+    );
+  }
 
   return (
     <TplPage root="lp-page forms-page" testId="form-builder-page">
@@ -811,9 +833,18 @@ export default function FormBuilderPage() {
                   <Field label="Choices" hint="Add one choice per line. Example: Technology, Retail, Healthcare.">
                     <textarea
                       className="input"
-                      value={(selectedField.options || []).map((option) => option.label).join("\n")}
+                      value={
+                        choiceDraft?.fieldId === selectedField.id
+                          ? choiceDraft.text
+                          : (selectedField.options || []).map((option) => option.label).join("\n")
+                      }
                       disabled={!canEditForm}
-                      onChange={(e) => updateField(selectedField.id, { options: labelsToOptions(e.target.value) })}
+                      onChange={(e) => {
+                        const text = e.target.value;
+                        setChoiceDraft({ fieldId: selectedField.id, text });
+                        updateField(selectedField.id, { options: labelsToOptions(text) });
+                      }}
+                      onBlur={() => setChoiceDraft(null)}
                       placeholder="One option per line"
                       rows={5}
                     />

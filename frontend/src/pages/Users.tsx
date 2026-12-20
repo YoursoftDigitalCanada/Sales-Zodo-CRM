@@ -2248,6 +2248,9 @@ export default function UsersPage() {
   const [showDepartmentDialog, setShowDepartmentDialog] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<DepartmentEntity | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const [temporaryCredential, setTemporaryCredential] = useState<{ email: string; password: string } | null>(null);
+  const [temporaryPasswordCopied, setTemporaryPasswordCopied] = useState(false);
 
   const loadPageData = useCallback(async () => {
     setLoading(true);
@@ -2420,6 +2423,15 @@ export default function UsersPage() {
 
   const allVisibleSelected = filteredUsers.length > 0 && filteredUsers.every((user) => selectedUsers.includes(user.id));
 
+  // Bulk actions only ever apply to what the user can see: drop selected users hidden by the current search/filters.
+  useEffect(() => {
+    const visibleIds = new Set(filteredUsers.map((user) => user.id));
+    setSelectedUsers((current) => {
+      const next = current.filter((id) => visibleIds.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [filteredUsers]);
+
   const stats = useMemo(() => {
     return {
       totalUsers: users.length,
@@ -2574,14 +2586,18 @@ export default function UsersPage() {
         });
 
         const inviteDetails = response as InviteWorkspaceUserResponse;
-        toast({
-          title: inviteDetails.inviteEmailSent ? "Invitation Sent" : "User Created Securely",
-          description: inviteDetails.inviteEmailSent
-            ? `${values.email} was invited successfully.`
-            : inviteDetails.temporaryPassword
-              ? `No email was sent. One-time temporary password: ${inviteDetails.temporaryPassword}`
+        if (!inviteDetails.inviteEmailSent && inviteDetails.temporaryPassword) {
+          // The one-time password must survive until the admin has copied it, so it goes in a dialog, not a toast.
+          setTemporaryPasswordCopied(false);
+          setTemporaryCredential({ email: values.email.trim(), password: inviteDetails.temporaryPassword });
+        } else {
+          toast({
+            title: inviteDetails.inviteEmailSent ? "Invitation Sent" : "User Created Securely",
+            description: inviteDetails.inviteEmailSent
+              ? `${values.email} was invited successfully.`
               : `${values.email} was created successfully.`,
-        });
+          });
+        }
       }
 
       await loadPageData();
@@ -2630,17 +2646,23 @@ export default function UsersPage() {
     return failedEmails;
   };
 
-  const handleBulkAction = async (action: BulkAction) => {
-    if (!selectedUsers.length
+  const handleBulkAction = async (action: BulkAction, confirmed = false) => {
+    const visibleIds = new Set(filteredUsers.map((user) => user.id));
+    const targetUserIds = selectedUsers.filter((userId) => visibleIds.has(userId));
+    if (!targetUserIds.length
       || (action === "delete" && !canDeleteUsers)
       || (action !== "delete" && !canManageUserStatus)) {
+      return;
+    }
+    if (action === "delete" && !confirmed) {
+      setPendingBulkDelete(true);
       return;
     }
 
     const tasks =
       action === "delete"
-        ? selectedUsers.map((userId) => deleteUserApi(userId))
-        : selectedUsers.map((userId) =>
+        ? targetUserIds.map((userId) => deleteUserApi(userId))
+        : targetUserIds.map((userId) =>
             updateUserStatusApi(
               userId,
               action === "activate"
@@ -3323,6 +3345,96 @@ export default function UsersPage() {
           onInvite={handleInviteUsers}
         />
       )}
+
+      <AlertDialog open={pendingBulkDelete} onOpenChange={(open) => !open && setPendingBulkDelete(false)}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-foreground">
+              Delete {selectedUsers.length} {selectedUsers.length === 1 ? "user" : "users"}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete the <strong>{selectedUsers.length}</strong> selected {selectedUsers.length === 1 ? "user" : "users"}? They will be removed from the workspace. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setPendingBulkDelete(false);
+                void handleBulkAction("delete", true);
+              }}
+              className="rounded-md bg-destructive text-destructive-foreground hover:bg-destructive"
+            >
+              <Trash2 size={16} className="mr-2" />
+              Delete {selectedUsers.length}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog
+        open={Boolean(temporaryCredential)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setTemporaryCredential(null);
+            setTemporaryPasswordCopied(false);
+          }
+        }}
+      >
+        <DialogContent className="rounded-md sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="text-foreground">User created: temporary password</DialogTitle>
+            <DialogDescription>
+              No invitation email was sent to <strong>{temporaryCredential?.email}</strong>. Share this one-time temporary password with them securely.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-2">
+            <Input
+              readOnly
+              value={temporaryCredential?.password || ""}
+              aria-label="Temporary password"
+              className="font-mono"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-md"
+              onClick={async () => {
+                if (!temporaryCredential) return;
+                try {
+                  await navigator.clipboard.writeText(temporaryCredential.password);
+                  setTemporaryPasswordCopied(true);
+                } catch {
+                  toast({
+                    title: "Copy failed",
+                    description: "Select the password and copy it manually.",
+                    variant: "destructive",
+                  });
+                }
+              }}
+            >
+              {temporaryPasswordCopied ? <Check size={16} className="mr-2" /> : <Copy size={16} className="mr-2" />}
+              {temporaryPasswordCopied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            This password is shown only once. It cannot be viewed again after you close this dialog.
+          </p>
+          <DialogFooter>
+            <Button
+              type="button"
+              className="rounded-md"
+              onClick={() => {
+                setTemporaryCredential(null);
+                setTemporaryPasswordCopied(false);
+              }}
+            >
+              Done
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent className="rounded-md">

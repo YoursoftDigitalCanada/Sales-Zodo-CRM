@@ -100,7 +100,7 @@ export default function PublicFormPage() {
             <PublicField key={field.id} field={field} value={values[field.internalName]} onChange={(value) => setValues((current) => ({ ...current, [field.internalName]: value }))} />
           ))}
         </div>
-        {submitError && <p className="mt-4 rounded-xl bg-destructive p-3 text-sm text-destructive">{submitError}</p>}
+        {submitError && <p role="alert" className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{submitError}</p>}
         <Button disabled={submitting} className="mt-6 rounded-xl bg-primary px-6 text-white hover:bg-brand-active">
           {submitting ? "Submitting..." : "Submit"}
         </Button>

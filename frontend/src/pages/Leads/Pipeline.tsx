@@ -23,6 +23,16 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Drawer,
   DrawerContent,
   DrawerDescription,
@@ -697,6 +707,8 @@ const Pipeline = () => {
   const [filterSource, setFilterSource] = useState("all");
   const [activeStageFilter, setActiveStageFilter] = useState("all");
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
+  // Lead waiting for delete confirmation (card menu and mobile swipe both route here).
+  const [leadPendingDelete, setLeadPendingDelete] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [isAddLeadDialogOpen, setIsAddLeadDialogOpen] = useState(false);
@@ -924,8 +936,15 @@ const Pipeline = () => {
     }
   };
 
-  const handleLeadDelete = async (lead: Lead) => {
+  const handleLeadDelete = (lead: Lead) => {
     if (!canPerformAction("leads", "delete")) return;
+    setLeadPendingDelete(lead);
+  };
+
+  const confirmLeadDelete = async () => {
+    const lead = leadPendingDelete;
+    setLeadPendingDelete(null);
+    if (!lead || !canPerformAction("leads", "delete")) return;
     try {
       await deleteLead(lead.id);
       setPipeline((prev) => prev.map((stage) => ({ ...stage, leads: stage.leads.filter((l) => l.id !== lead.id) })));
@@ -1921,6 +1940,28 @@ const Pipeline = () => {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!leadPendingDelete} onOpenChange={(open) => { if (!open) setLeadPendingDelete(null); }}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Lead</AlertDialogTitle>
+            <AlertDialogDescription>
+              {leadPendingDelete
+                ? `Are you sure you want to delete ${`${leadPendingDelete.firstName ?? ""} ${leadPendingDelete.lastName ?? ""}`.trim() || "this lead"}? This action cannot be undone.`
+                : "Are you sure you want to delete this lead? This action cannot be undone."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmLeadDelete()}
+              className="bg-destructive hover:bg-destructive rounded-md"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Custom Scrollbar Styles */}
       <style>{`

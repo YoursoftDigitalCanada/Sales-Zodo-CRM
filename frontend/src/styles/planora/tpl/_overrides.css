@@ -125,3 +125,31 @@
 .pl-tpl :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"]), textarea, select, [contenteditable]):focus-visible {
   outline: none;
 }
+
+/* ---- layout follows the space it has, not just the window ----
+   Breakpoints used the viewport width, so a narrow window with the browser
+   zoomed out (or a narrow dialog on a wide screen) kept two-column rows and
+   clipped selects. Dialog bodies, drawer bodies and the page content area are
+   size containers; form rows stack and selects shrink by their own width. */
+.pl-tpl .modal-body,
+.pl-tpl .drawer-body {
+  container-type: inline-size;
+}
+@container (max-width: 440px) {
+  .pl-tpl .field-row,
+  .pl-tpl .field-row.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.pl-tpl .field-row > * {
+  min-width: 0;
+}
+.pl-tpl .select {
+  min-width: 0;
+  max-width: 100%;
+}
+.pl-tpl .select > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

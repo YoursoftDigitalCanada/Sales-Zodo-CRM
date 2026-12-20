@@ -64,6 +64,8 @@ export const fileQuerySchema = z.object({
         quoteId: z.string().uuid().optional(),
         mimeType: z.string().optional(),
         tag: z.string().optional(),
+        // "true" lists only files with an active public share link.
+        shared: z.enum(['true', 'false']).optional().transform((value) => (value === undefined ? undefined : value === 'true')),
         sortBy: z.enum(['name', 'createdAt', 'size']).default('createdAt'),
         sortOrder: z.enum(['asc', 'desc']).default('desc'),
     }),

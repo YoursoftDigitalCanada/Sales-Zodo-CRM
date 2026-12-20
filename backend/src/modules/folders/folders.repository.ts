@@ -112,6 +112,11 @@ export class FoldersRepository {
         return prisma.folder.delete({ where: { id_tenantId: { id, tenantId } } });
     }
 
+    async findParentId(id: string, tenantId: string): Promise<string | null> {
+        const folder = await prisma.folder.findFirst({ where: { id, tenantId }, select: { parentId: true } });
+        return folder?.parentId ?? null;
+    }
+
     async getTree(tenantId: string) {
         return prisma.folder.findMany({
             where: { tenantId, deletedAt: null },

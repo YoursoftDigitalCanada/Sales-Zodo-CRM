@@ -1,6 +1,6 @@
 import { foldersRepository } from './folders.repository';
 import { CreateFolderDto, UpdateFolderDto, FolderQueryDto, toFolderResponseDto } from './folders.dto';
-import { NotFoundError } from '../../common/errors/HttpErrors';
+import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 
@@ -47,6 +47,7 @@ export class FoldersService {
     async update(id: string, tenantId: string, data: UpdateFolderDto) {
         const existing = await foldersRepository.findById(id, tenantId);
         if (!existing) throw new NotFoundError('Folder not found', ErrorCodes.RESOURCE_NOT_FOUND);
+        if (data.parentId) await this.assertNotMovingIntoItself(id, data.parentId, tenantId);
         const folder = await foldersRepository.update(id, tenantId, data);
         const dto = toFolderResponseDto(folder);
 
@@ -58,6 +59,19 @@ export class FoldersService {
         });
 
         return dto;
+    }
+
+    /** A folder can't be moved into itself or into one of its own sub-folders (that would make a loop). */
+    private async assertNotMovingIntoItself(id: string, parentId: string, tenantId: string) {
+        let cursor: string | null = parentId;
+        const seen = new Set<string>();
+        while (cursor && !seen.has(cursor)) {
+            if (cursor === id) {
+                throw new BadRequestError('A folder cannot be moved into itself or one of its sub-folders.');
+            }
+            seen.add(cursor);
+            cursor = await foldersRepository.findParentId(cursor, tenantId);
+        }
     }
 
     async toggleStar(id: string, tenantId: string) {

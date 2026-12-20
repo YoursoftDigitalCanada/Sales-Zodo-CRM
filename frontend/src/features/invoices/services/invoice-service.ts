@@ -104,6 +104,8 @@ export interface RecordInvoicePaymentPayload {
 
 export interface InvoiceCreationDefaults {
   invoicePrefix: string;
+  /** Next free invoice number for the tenant (absent on older backends). */
+  nextInvoiceNumber?: string | null;
   paymentTermsDays: number;
   terms: string | null;
   currency: Currency;

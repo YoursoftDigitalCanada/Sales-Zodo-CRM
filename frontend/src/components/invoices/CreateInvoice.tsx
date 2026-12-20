@@ -57,7 +57,6 @@ import {
   Package,
   HelpCircle,
   Repeat,
-  GripVertical,
   PlusCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -72,6 +71,7 @@ import { getServices } from "@/features/services";
 import { useWorkspaceBranding } from "@/features/settings/context/workspace-branding";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 // ============================================
 // TYPES
@@ -179,7 +179,7 @@ const lineItemSchema = z.object({
   id: z.string(),
   name: z.string().min(1, "Item name is required"),
   description: z.string().optional(),
-  quantity: z.coerce.number().min(1, "Quantity must be at least 1"),
+  quantity: z.coerce.number().gt(0, "Quantity must be greater than 0"),
   rate: z.coerce.number().min(0, "Rate must be positive"),
   taxType: z.string(),
   amount: z.number(),
@@ -197,11 +197,11 @@ const invoiceSchema = z.object({
   currency: z.string(),
   clientProvince: z.string(),
   gstEnabled: z.boolean().optional(),
-  gstRate: z.coerce.number().min(0).optional(),
+  gstRate: z.coerce.number().min(0, "GST rate cannot be negative").max(100, "GST rate cannot be more than 100%").optional(),
   pstEnabled: z.boolean().optional(),
-  pstRate: z.coerce.number().min(0).optional(),
+  pstRate: z.coerce.number().min(0, "PST rate cannot be negative").max(100, "PST rate cannot be more than 100%").optional(),
   hstEnabled: z.boolean().optional(),
-  hstRate: z.coerce.number().min(0).optional(),
+  hstRate: z.coerce.number().min(0, "HST rate cannot be negative").max(100, "HST rate cannot be more than 100%").optional(),
   billedBy: z.object({
     businessName: z.string(),
     email: z.string(),
@@ -227,11 +227,19 @@ const invoiceSchema = z.object({
   items: z.array(lineItemSchema).min(1, "At least one item is required"),
   notes: z.string().optional(),
   terms: z.string().optional(),
-  discount: z.coerce.number().min(0).optional(),
+  discount: z.coerce.number().min(0, "Discount cannot be negative").optional(),
   discountType: z.enum(["percentage", "fixed"]).optional(),
   sendReminder: z.boolean().optional(),
   isRecurring: z.boolean().optional(),
   recurringFrequency: z.string().optional(),
+}).superRefine((data, ctx) => {
+  // YYYY-MM-DD strings compare correctly as text.
+  if (data.invoiceDate && data.dueDate && data.dueDate < data.invoiceDate) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["dueDate"], message: "Due date cannot be before the invoice date" });
+  }
+  if (data.discountType === "percentage" && Number(data.discount) > 100) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["discount"], message: "Percentage discount cannot be more than 100%" });
+  }
 });
 
 type InvoiceFormData = z.infer<typeof invoiceSchema>;
@@ -269,6 +277,7 @@ const getInitials = (name: string) => {
 };
 
 const formatCurrency = (amount: number, currency = "CAD") => {
+  if (!["CAD", "USD"].includes(currency)) currency = "CAD";
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
     currency: currency,
@@ -276,17 +285,30 @@ const formatCurrency = (amount: number, currency = "CAD") => {
   }).format(amount);
 };
 
+/**
+ * Fallback only: the server's next free number (creation defaults) replaces it once loaded.
+ * Uses the local date plus a time-based suffix so two quick drafts are unlikely to collide.
+ */
 const generateInvoiceNumber = (prefix = "INV-") => {
   const date = new Date();
   const year = date.getFullYear();
-  const random = Math.floor(Math.random() * 10000).toString().padStart(4, "0");
-  return `${prefix}${year}-${random}`;
+  const suffix = `${Date.now() % 100000}`.padStart(5, "0") + Math.floor(Math.random() * 10);
+  return `${prefix}${year}-${suffix}`;
 };
 
+/** YYYY-MM-DD for the user's local calendar day (toISOString() would give the UTC day). */
+const formatLocalDate = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
+const todayLocalDate = () => formatLocalDate(new Date());
+
+/** Adds calendar days to a YYYY-MM-DD date without UTC/DST drift. */
 const calculateDueDate = (invoiceDate: string, days: number) => {
-  const date = new Date(invoiceDate);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(invoiceDate || "");
+  const date = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : new Date(invoiceDate);
+  if (Number.isNaN(date.getTime())) return todayLocalDate();
   date.setDate(date.getDate() + days);
-  return date.toISOString().split("T")[0];
+  return formatLocalDate(date);
 };
 
 const getTaxTypeLabel = (taxRates: { gst: number; pst: number; hst: number }, provinceCode?: string) => {
@@ -364,9 +386,11 @@ const calculateInvoiceTotals = (
 
 const toDateInputValue = (value: unknown) => {
   const text = readText(value);
-  if (!text) return new Date().toISOString().split("T")[0];
+  if (!text) return todayLocalDate();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
   const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? new Date().toISOString().split("T")[0] : date.toISOString().split("T")[0];
+  // Saved invoice dates are stored as UTC midnight of the chosen day, so read the UTC date part.
+  return Number.isNaN(date.getTime()) ? todayLocalDate() : date.toISOString().split("T")[0];
 };
 
 const getProvinceCode = (value: unknown) => {
@@ -585,8 +609,11 @@ const inferPaymentTerms = (invoiceDate: string, dueDate: string) => {
   return exact?.value || "custom";
 };
 
-const numberToWords = (num: number): string => {
-  if (num === 0) return "Zero Dollars";
+const currencyWordPrefix = (currency?: string) => (currency === "USD" ? "US " : currency === "CAD" ? "Canadian " : "");
+
+const numberToWords = (num: number, currency?: string): string => {
+  const unit = `${currencyWordPrefix(currency)}Dollar`;
+  if (num === 0) return `Zero ${unit}s`;
 
   const ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
   const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -615,12 +642,13 @@ const numberToWords = (num: number): string => {
     scaleIndex++;
   }
 
-  result += " Dollar" + (dollars !== 1 ? "s" : "");
+  if (!result) result = "Zero";
+  result += ` ${unit}` + (dollars !== 1 ? "s" : "");
   if (cents > 0) {
     result += " and " + convertGroup(cents) + " Cent" + (cents !== 1 ? "s" : "");
   }
 
-  return result || "Zero Dollars";
+  return result;
 };
 
 // ============================================
@@ -670,6 +698,7 @@ const AddressBlock = ({
   register,
   errors,
   onSelectClient,
+  onAddNewClient,
   showClientSelector = false,
   clients = [],
   disabled = false,
@@ -681,6 +710,7 @@ const AddressBlock = ({
   register: any;
   errors: any;
   onSelectClient?: (client: Client) => void;
+  onAddNewClient?: () => void;
   showClientSelector?: boolean;
   clients?: Client[];
   disabled?: boolean;
@@ -694,6 +724,7 @@ const AddressBlock = ({
   );
 
   const isBilledTo = prefix === "billedTo";
+  const fieldId = (field: string) => `invoice-${prefix}-${field}`;
 
   return (
     <div className="space-y-4">
@@ -716,6 +747,11 @@ const AddressBlock = ({
                 <Input
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
+                  // Keep typed letters in the search box: Radix menu typeahead would otherwise grab them.
+                  onKeyDown={(e) => {
+                    if (!["Escape", "Tab", "ArrowDown", "ArrowUp"].includes(e.key)) e.stopPropagation();
+                  }}
+                  aria-label="Search organizations"
                   placeholder="Search organizations..."
                   className="h-8 pl-7 text-xs rounded-md"
                 />
@@ -746,7 +782,13 @@ const AddressBlock = ({
                 )}
               </div>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="rounded-md text-primary">
+              <DropdownMenuItem
+                className="rounded-md text-primary cursor-pointer"
+                onSelect={() => {
+                  setIsDropdownOpen(false);
+                  onAddNewClient?.();
+                }}
+              >
                 <PlusCircle size={14} className="mr-2" />
                 Add New Organization
               </DropdownMenuItem>
@@ -755,13 +797,14 @@ const AddressBlock = ({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2 space-y-1">
-          <Label className="text-xs text-muted-foreground">Business Name *</Label>
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-3">
+        <div className="sm:col-span-2 md:col-span-1 xl:col-span-2 space-y-1">
+          <Label htmlFor={fieldId("businessName")} className="text-xs text-muted-foreground">Business Name *</Label>
           <div className="relative">
             <Building2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               {...register(`${prefix}.businessName`)}
+              id={fieldId("businessName")}
               placeholder="Business Name"
               disabled={disabled}
               className={cn(
@@ -776,11 +819,12 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Email</Label>
+          <Label htmlFor={fieldId("email")} className="text-xs text-muted-foreground">Email</Label>
           <div className="relative">
             <AtSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               {...register(`${prefix}.email`)}
+              id={fieldId("email")}
               type="email"
               placeholder="email@example.com"
               disabled={disabled}
@@ -797,11 +841,12 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Phone</Label>
+          <Label htmlFor={fieldId("phone")} className="text-xs text-muted-foreground">Phone</Label>
           <div className="relative">
             <Phone size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               {...register(`${prefix}.phone`)}
+              id={fieldId("phone")}
               placeholder="+1 (000) 000-0000"
               disabled={disabled}
               className="h-10 pl-9 rounded-md border-border text-sm"
@@ -809,13 +854,14 @@ const AddressBlock = ({
           </div>
         </div>
 
-        <div className="col-span-2 space-y-1">
-          <Label className="text-xs text-muted-foreground">Address</Label>
+        <div className="sm:col-span-2 md:col-span-1 xl:col-span-2 space-y-1">
+          <Label htmlFor={fieldId("address")} className="text-xs text-muted-foreground">Address</Label>
           <Controller
             name={`${prefix}.address`}
             control={control}
             render={({ field }) => (
               <AddressAutocompleteInput
+                id={fieldId("address")}
                 name={field.name}
                 value={field.value || ""}
                 onValueChange={field.onChange}
@@ -840,9 +886,10 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">City</Label>
+          <Label htmlFor={fieldId("city")} className="text-xs text-muted-foreground">City</Label>
           <Input
             {...register(`${prefix}.city`)}
+            id={fieldId("city")}
             placeholder="City"
             disabled={disabled}
             className="h-10 rounded-md border-border text-sm"
@@ -850,7 +897,7 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Province</Label>
+          <Label htmlFor={fieldId("province")} className="text-xs text-muted-foreground">Province</Label>
           <Controller
             name={`${prefix}.province`}
             control={control}
@@ -865,7 +912,7 @@ const AddressBlock = ({
                 }}
                 disabled={disabled}
               >
-                <SelectTrigger className="h-10 rounded-md border-border text-sm">
+                <SelectTrigger id={fieldId("province")} className="h-10 rounded-md border-border text-sm">
                   <SelectValue placeholder="Select Province" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -881,9 +928,10 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">Postal Code</Label>
+          <Label htmlFor={fieldId("postalCode")} className="text-xs text-muted-foreground">Postal Code</Label>
           <Input
             {...register(`${prefix}.postalCode`)}
+            id={fieldId("postalCode")}
             placeholder="A1A 1A1"
             disabled={disabled}
             className="h-10 rounded-md border-border text-sm"
@@ -891,9 +939,10 @@ const AddressBlock = ({
         </div>
 
         <div className="space-y-1">
-          <Label className="text-xs text-muted-foreground">GST/HST Number</Label>
+          <Label htmlFor={fieldId("gstNumber")} className="text-xs text-muted-foreground">GST/HST Number</Label>
           <Input
             {...register(`${prefix}.gstNumber`)}
+            id={fieldId("gstNumber")}
             placeholder="123456789RT0001"
             disabled={disabled}
             className="h-10 rounded-md border-border text-sm"
@@ -910,38 +959,34 @@ const AddressBlock = ({
 
 const LineItemRow = ({
   index,
-  item,
   register,
-  control,
   watch,
   setValue,
   remove,
   errors,
   taxRates,
-  products,
-  onSelectProduct,
+  currency,
 }: {
   index: number;
-  item: any;
   register: any;
-  control: any;
   watch: any;
   setValue: any;
   remove: () => void;
   errors: any;
   taxRates: { gst: number; pst: number; hst: number; taxType: string };
-  products: Product[];
-  onSelectProduct: (product: Product) => void;
+  currency: string;
 }) => {
   const quantity = watch(`items.${index}.quantity`) || 0;
   const rate = watch(`items.${index}.rate`) || 0;
   const amount = roundMoney(toNumber(quantity) * toNumber(rate));
 
-  // Calculate taxes based on province
-  const gst = taxRates.hst > 0 ? 0 : (amount * taxRates.gst) / 100;
-  const pst = (amount * taxRates.pst) / 100;
-  const hst = (amount * taxRates.hst) / 100;
-  const total = amount + gst + pst + hst;
+  // Per-line tax, rounded to cents (shown before any invoice-level discount).
+  const gst = taxRates.hst > 0 ? 0 : roundMoney((amount * taxRates.gst) / 100);
+  const pst = roundMoney((amount * taxRates.pst) / 100);
+  const hst = roundMoney((amount * taxRates.hst) / 100);
+  const total = roundMoney(amount + gst + pst + hst);
+  const rowErrors = errors?.items?.[index];
+  const lineNumber = index + 1;
 
   useEffect(() => {
     setValue(`items.${index}.amount`, amount);
@@ -958,27 +1003,31 @@ const LineItemRow = ({
       exit={{ opacity: 0, x: -20 }}
       className="group border-b border-border last:border-0 hover:bg-subtle/50"
     >
-      {/* Drag Handle */}
-      <td className="py-3 px-2 w-8">
-        <GripVertical size={16} className="text-muted-foreground cursor-grab opacity-0 group-hover:opacity-100 transition-opacity" />
+      {/* Line number */}
+      <td className="py-3 px-2 w-8 text-center text-xs text-muted-foreground tabular-nums" aria-hidden="true">
+        {lineNumber}
       </td>
 
       {/* Item Name */}
-      <td className="py-3 px-2">
+      <td className="py-3 px-2 min-w-[200px]">
         <div className="space-y-1">
           <div className="relative">
             <Input
               {...register(`items.${index}.name`)}
               placeholder="Item name"
+              aria-label={`Line ${lineNumber} item name`}
+              aria-invalid={Boolean(rowErrors?.name)}
               className={cn(
                 "h-9 rounded-md border-border text-sm",
-                errors?.items?.[index]?.name && "border-destructive"
+                rowErrors?.name && "border-destructive"
               )}
             />
           </div>
+          {rowErrors?.name?.message ? <p className="text-xs text-destructive">{rowErrors.name.message}</p> : null}
           <Input
             {...register(`items.${index}.description`)}
             placeholder="Description (optional)"
+            aria-label={`Line ${lineNumber} description`}
             className="h-8 rounded-md border-border text-xs text-muted-foreground"
           />
         </div>
@@ -989,9 +1038,13 @@ const LineItemRow = ({
         <Input
           type="number"
           {...register(`items.${index}.quantity`)}
-          min={1}
-          className="h-9 rounded-md border-border text-sm text-center"
+          min={0}
+          step="any"
+          aria-label={`Line ${lineNumber} quantity`}
+          aria-invalid={Boolean(rowErrors?.quantity)}
+          className={cn("h-9 rounded-md border-border text-sm text-center", rowErrors?.quantity && "border-destructive")}
         />
+        {rowErrors?.quantity?.message ? <p className="mt-1 text-xs text-destructive">{rowErrors.quantity.message}</p> : null}
       </td>
 
       {/* Rate */}
@@ -1003,29 +1056,32 @@ const LineItemRow = ({
             step="0.01"
             {...register(`items.${index}.rate`)}
             min={0}
-            className="h-9 pl-7 rounded-md border-border text-sm"
+            aria-label={`Line ${lineNumber} rate`}
+            aria-invalid={Boolean(rowErrors?.rate)}
+            className={cn("h-9 pl-7 rounded-md border-border text-sm", rowErrors?.rate && "border-destructive")}
           />
         </div>
+        {rowErrors?.rate?.message ? <p className="mt-1 text-xs text-destructive">{rowErrors.rate.message}</p> : null}
       </td>
 
       {/* Amount */}
       <td className="py-3 px-2 w-28 text-right">
-        <span className="text-sm font-medium text-foreground">{formatCurrency(amount)}</span>
+        <span className="text-sm font-medium text-foreground">{formatCurrency(amount, currency)}</span>
       </td>
 
       {/* Tax */}
       <td className="py-3 px-2 w-28 text-right">
         <span className="text-sm text-muted-foreground">
           {taxRates.hst > 0
-            ? formatCurrency(hst)
-            : formatCurrency(gst + pst)
+            ? formatCurrency(hst, currency)
+            : formatCurrency(gst + pst, currency)
           }
         </span>
       </td>
 
       {/* Total */}
       <td className="py-3 px-2 w-32 text-right">
-        <span className="text-sm font-bold text-foreground">{formatCurrency(total)}</span>
+        <span className="text-sm font-bold text-foreground">{formatCurrency(total, currency)}</span>
       </td>
 
       {/* Actions */}
@@ -1050,6 +1106,9 @@ const LineItemsTable = ({
   errors,
   taxRates,
   products,
+  currency,
+  invoiceTotal,
+  hasDiscount,
 }: {
   control: any;
   register: any;
@@ -1058,6 +1117,9 @@ const LineItemsTable = ({
   errors: any;
   taxRates: { gst: number; pst: number; hst: number; taxType: string };
   products: Product[];
+  currency: string;
+  invoiceTotal: number;
+  hasDiscount: boolean;
 }) => {
   const { fields, append, remove } = useFieldArray({
     control,
@@ -1080,50 +1142,71 @@ const LineItemsTable = ({
     });
   };
 
-  const handleSelectProduct = (product: Product, index: number) => {
-    setValue(`items.${index}.name`, product.name);
-    setValue(`items.${index}.description`, product.description || "");
-    setValue(`items.${index}.rate`, product.rate);
+  const appendProduct = (product: Product) => {
+    append({
+      id: crypto.randomUUID(),
+      name: product.name,
+      description: product.description || "",
+      quantity: 1,
+      rate: product.rate,
+      taxType: taxRates.taxType,
+      amount: 0,
+      gst: 0,
+      pst: 0,
+      hst: 0,
+      total: 0,
+    });
   };
+
+  const QUICK_ADD_LIMIT = 5;
+  const watchedItems: Array<{ total?: number }> = watch("items") || [];
+  const lineTotalsSum = roundMoney(watchedItems.reduce((sum, row) => sum + toNumber(row?.total), 0));
+  const showLineTotalsNote = watchedItems.length > 0 && (hasDiscount || Math.abs(lineTotalsSum - invoiceTotal) >= 0.01);
 
   return (
     <div className="space-y-4">
       {/* Quick Add Products */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="muted fin-label">Quick Add:</span>
-        {products.slice(0, 5).map((product) => (
+        {products.slice(0, QUICK_ADD_LIMIT).map((product) => (
           <button
             key={product.id}
             type="button"
-            onClick={() => {
-              append({
-                id: crypto.randomUUID(),
-                name: product.name,
-                description: product.description || "",
-                quantity: 1,
-                rate: product.rate,
-                taxType: taxRates.taxType,
-                amount: 0,
-                gst: 0,
-                pst: 0,
-                hst: 0,
-                total: 0,
-              });
-            }}
+            onClick={() => appendProduct(product)}
             className="filter-chip fin-quick-add"
           >
             + {product.name}
           </button>
         ))}
+        {products.length > QUICK_ADD_LIMIT ? (
+          <Select
+            value=""
+            onValueChange={(value) => {
+              const product = products.find((entry) => String(entry.id) === value);
+              if (product) appendProduct(product);
+            }}
+          >
+            <SelectTrigger className="h-8 w-auto min-w-[160px] rounded-md border-border text-xs" aria-label="Add another service">
+              <SelectValue placeholder={`All services (${products.length})`} />
+            </SelectTrigger>
+            <SelectContent className="rounded-md max-h-60">
+              {products.map((product) => (
+                <SelectItem key={product.id} value={String(product.id)} className="rounded-md">
+                  {product.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         {products.length === 0 ? <span className="text-xs text-muted-foreground">No active Services yet. Add an item manually or create one in Services.</span> : null}
       </div>
 
       {/* Table */}
       <div className="table-wrap fin-items-table">
-        <table className="table">
+        <table className="table min-w-[760px]">
           <thead>
             <tr className="bg-subtle/80 border-b border-border">
-              <th className="py-3 px-2 w-8"></th>
+              <th className="py-3 px-2 w-8 text-center text-xs font-semibold text-muted-foreground">#</th>
               <th className="py-3 px-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                 Item Description
               </th>
@@ -1151,16 +1234,13 @@ const LineItemsTable = ({
                 <LineItemRow
                   key={field.id}
                   index={index}
-                  item={field}
                   register={register}
-                  control={control}
                   watch={watch}
                   setValue={setValue}
                   remove={() => remove(index)}
                   errors={errors}
                   taxRates={taxRates}
-                  products={products}
-                  onSelectProduct={(product) => handleSelectProduct(product, index)}
+                  currency={currency}
                 />
               ))}
             </AnimatePresence>
@@ -1175,6 +1255,11 @@ const LineItemsTable = ({
           </button>
         </div>
       </div>
+      {showLineTotalsNote ? (
+        <p className="text-xs text-muted-foreground">
+          Line tax and totals are shown before the discount and rounded per line. The Invoice Summary total is the amount billed.
+        </p>
+      ) : null}
     </div>
   );
 };
@@ -1199,12 +1284,12 @@ const InvoicePreview = ({
   const previewBrandName = brandName?.trim() || data.billedBy.businessName || "Your Business";
 
   return (
-    <div className="bg-card rounded-md shadow-card p-8 max-w-2xl mx-auto">
+    <div className="bg-card rounded-md shadow-card p-4 sm:p-8 max-w-2xl mx-auto">
       {/* Header */}
-      <div className="flex justify-between items-start mb-8">
+      <div className="flex justify-between items-start gap-4 mb-8">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">INVOICE</h1>
-          <p className="text-muted-foreground mt-1">{data.invoiceNumber}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">INVOICE</h1>
+          <p className="text-muted-foreground mt-1 break-all">{data.invoiceNumber}</p>
         </div>
         <div className="text-right">
           <div className="flex h-16 w-16 items-center justify-center overflow-hidden rounded-md border border-border bg-background text-foreground font-bold text-xl">
@@ -1222,7 +1307,7 @@ const InvoicePreview = ({
       </div>
 
       {/* Dates */}
-      <div className="grid grid-cols-3 gap-4 mb-8 p-4 bg-subtle rounded-md">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 p-4 bg-subtle rounded-md">
         <div>
           <p className="text-xs text-muted-foreground uppercase">Invoice Date</p>
           <p className="font-semibold text-foreground">{data.invoiceDate}</p>
@@ -1238,7 +1323,7 @@ const InvoicePreview = ({
       </div>
 
       {/* Addresses */}
-      <div className="grid grid-cols-2 gap-8 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 sm:gap-8 mb-8 break-words">
         <div>
           <p className="text-xs text-muted-foreground uppercase mb-2">From</p>
           <p className="font-semibold text-foreground">{data.billedBy.businessName}</p>
@@ -1260,7 +1345,8 @@ const InvoicePreview = ({
       </div>
 
       {/* Items Table */}
-      <table className="w-full mb-8">
+      <div className="overflow-x-auto mb-8">
+      <table className="w-full">
         <thead>
           <tr className="border-b-2 border-primary">
             <th className="py-3 text-left text-xs font-semibold text-muted-foreground uppercase">Description</th>
@@ -1277,37 +1363,38 @@ const InvoicePreview = ({
                 {item.description && <p className="text-xs text-muted-foreground">{item.description}</p>}
               </td>
               <td className="py-3 text-center text-muted-foreground">{item.quantity}</td>
-              <td className="py-3 text-right text-muted-foreground">{formatCurrency(item.rate)}</td>
-              <td className="py-3 text-right font-medium text-foreground">{formatCurrency(item.amount)}</td>
+              <td className="py-3 text-right text-muted-foreground">{formatCurrency(toNumber(item.rate), data.currency)}</td>
+              <td className="py-3 text-right font-medium text-foreground">{formatCurrency(roundMoney(toNumber(item.quantity) * toNumber(item.rate)), data.currency)}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
 
       {/* Totals */}
       <div className="flex justify-end">
-        <div className="w-72 space-y-2">
+        <div className="w-full sm:w-72 space-y-2">
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Subtotal</span>
-            <span className="text-foreground">{formatCurrency(totals.subtotal)}</span>
+            <span className="text-foreground">{formatCurrency(totals.subtotal, data.currency)}</span>
           </div>
           {totals.discount > 0 && (
             <div className="flex justify-between text-sm text-destructive">
               <span>Discount</span>
-              <span>-{formatCurrency(totals.discount)}</span>
+              <span>-{formatCurrency(totals.discount, data.currency)}</span>
             </div>
           )}
           {taxRates.hst > 0 ? (
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">HST ({taxRates.hst}%)</span>
-              <span className="text-foreground">{formatCurrency(totals.hst)}</span>
+              <span className="text-foreground">{formatCurrency(totals.hst, data.currency)}</span>
             </div>
           ) : (
             <>
               {taxRates.gst > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">GST ({taxRates.gst}%)</span>
-                  <span className="text-foreground">{formatCurrency(totals.gst)}</span>
+                  <span className="text-foreground">{formatCurrency(totals.gst, data.currency)}</span>
                 </div>
               )}
               {taxRates.pst > 0 && (
@@ -1315,7 +1402,7 @@ const InvoicePreview = ({
                   <span className="text-muted-foreground">
                     {data.clientProvince === "QC" ? "QST" : "PST"} ({taxRates.pst}%)
                   </span>
-                  <span className="text-foreground">{formatCurrency(totals.pst)}</span>
+                  <span className="text-foreground">{formatCurrency(totals.pst, data.currency)}</span>
                 </div>
               )}
             </>
@@ -1330,7 +1417,7 @@ const InvoicePreview = ({
       {/* Total in Words */}
       <div className="mt-6 p-4 bg-subtle rounded-md">
         <p className="text-xs text-muted-foreground uppercase mb-1">Amount in Words</p>
-        <p className="text-sm text-foreground italic">{numberToWords(totals.total)}</p>
+        <p className="text-sm text-foreground italic">{numberToWords(totals.total, data.currency)}</p>
       </div>
 
       {/* Notes & Payment Instructions */}
@@ -1359,6 +1446,24 @@ const InvoicePreview = ({
   );
 };
 
+/** Subscribes to every form field so the preview updates as the user types. */
+const LiveInvoicePreview = ({
+  control,
+  ...props
+}: Omit<React.ComponentProps<typeof InvoicePreview>, "data" | "brandName"> & {
+  control: any;
+  brandName?: string;
+}) => {
+  const data = useWatch({ control }) as InvoiceFormData;
+  return (
+    <InvoicePreview
+      {...props}
+      data={{ ...data, items: data.items || [], billedBy: data.billedBy, billedTo: data.billedTo }}
+      brandName={props.brandName || data.billedBy?.businessName}
+    />
+  );
+};
+
 // ============================================
 // MAIN COMPONENT
 // ============================================
@@ -1374,6 +1479,7 @@ const CreateInvoicePage = () => {
   const linkedContactId = searchParams.get("contactId");
   const linkedQuoteId = searchParams.get("quoteId") || searchParams.get("proposalId");
   const linkedContractId = searchParams.get("contractId");
+  const preselectClientId = searchParams.get("clientId");
   const requestedInvoiceId = searchParams.get("invoiceId") || routeInvoiceId;
   const isProjectReviewMode = Boolean(linkedProjectId && requestedInvoiceId);
   const isEditMode = Boolean(requestedInvoiceId) && !isProjectReviewMode;
@@ -1394,6 +1500,13 @@ const CreateInvoicePage = () => {
   const [linkedInvoiceId, setLinkedInvoiceId] = useState<string | null>(null);
   const [autoSaveState, setAutoSaveState] = useState<AutoSaveState>("idle");
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<Date | null>(null);
+  const [autoSaveError, setAutoSaveError] = useState("");
+  const autoSaveStateRef = React.useRef<AutoSaveState>("idle");
+  autoSaveStateRef.current = autoSaveState;
+  const [hasCompletedSave, setHasCompletedSave] = useState(false);
+  /** Autosave only after the user has edited a field themselves (not on programmatic prefills). */
+  const userEditedRef = React.useRef(false);
+  const preselectedClientRef = React.useRef<string | null>(null);
   const selectedClientIdRef = React.useRef<string | null>(null);
   const autoSaveTimerRef = React.useRef<number | null>(null);
   const autoSaveInFlightRef = React.useRef(false);
@@ -1413,8 +1526,8 @@ const CreateInvoicePage = () => {
     resolver: zodResolver(invoiceSchema),
     defaultValues: {
       invoiceNumber: generateInvoiceNumber(),
-      invoiceDate: new Date().toISOString().split("T")[0],
-      dueDate: calculateDueDate(new Date().toISOString().split("T")[0], 30),
+      invoiceDate: todayLocalDate(),
+      dueDate: calculateDueDate(todayLocalDate(), 30),
       paymentTerms: "net_30",
       currency: "CAD",
       clientProvince: "ON",
@@ -1479,8 +1592,17 @@ const CreateInvoicePage = () => {
     setValue,
     getValues,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = methods;
+
+  const { navigate: guardedNavigate, confirmLeave } = useUnsavedChangesGuard(isDirty && !hasCompletedSave, {
+    message: "You have unsaved changes to this invoice. Leave without saving and discard them?",
+  });
+  const backTarget = linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice";
+  const leavePage = async () => {
+    if (isDirty && !hasCompletedSave && !(await confirmLeave())) return;
+    void guardedNavigate(backTarget);
+  };
 
   const clientProvince = watch("clientProvince");
   const paymentTerms = watch("paymentTerms");
@@ -1494,6 +1616,8 @@ const CreateInvoicePage = () => {
   const pstRate = useWatch({ control, name: "pstRate" });
   const hstEnabled = useWatch({ control, name: "hstEnabled" });
   const hstRate = useWatch({ control, name: "hstRate" });
+  const watchedCurrency = useWatch({ control, name: "currency" }) || "CAD";
+  const watchedInvoiceNumber = useWatch({ control, name: "invoiceNumber" });
 
   // Get tax rates for selected province
   const taxRates = useMemo(() => {
@@ -1559,7 +1683,7 @@ const CreateInvoicePage = () => {
       .then((defaults) => {
         if (cancelled || isHydratingInvoiceRef.current) return;
         if (getValues("invoiceNumber") === initialNumber) {
-          setValue("invoiceNumber", generateInvoiceNumber(defaults.invoicePrefix || "INV-"));
+          setValue("invoiceNumber", defaults.nextInvoiceNumber || generateInvoiceNumber(defaults.invoicePrefix || "INV-"));
         }
         if (getValues("dueDate") === initialDueDate) {
           const days = defaults.paymentTermsDays;
@@ -1655,7 +1779,7 @@ const CreateInvoicePage = () => {
         }
         const provinceCode = getProvinceCode(project.client?.province || project.territory);
         const provinceTax = canadianProvinces.find((entry) => entry.code === provinceCode) || canadianProvinces.find((entry) => entry.code === "ON")!;
-        const invoiceDateValue = invoice ? toDateInputValue(invoice.issueDate) : new Date().toISOString().split("T")[0];
+        const invoiceDateValue = invoice ? toDateInputValue(invoice.issueDate) : todayLocalDate();
         const dueDateValue = invoice ? toDateInputValue(invoice.dueDate) : calculateDueDate(invoiceDateValue, 30);
         const reviewItems = mapInvoiceItemsToFormItems(
           Array.isArray(invoice?.items) ? (invoice.items as Array<Record<string, unknown>>) : [],
@@ -2011,6 +2135,18 @@ const CreateInvoicePage = () => {
     setValue("clientProvince", provinceCode);
   };
 
+  // ?clientId=<id> (e.g. "Create Invoice" from an organization page): preselect it on a new invoice.
+  useEffect(() => {
+    if (!preselectClientId || requestedInvoiceId || linkedProjectId) return;
+    if (preselectedClientRef.current === preselectClientId) return;
+    const client = clients.find((entry) => String(entry.id) === preselectClientId);
+    if (!client) return;
+    preselectedClientRef.current = preselectClientId;
+    handleSelectClient(client);
+    // handleSelectClient only uses stable form setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clients, linkedProjectId, preselectClientId, requestedInvoiceId]);
+
   // "New Organization": start a blank Billed To block. persistInvoice() creates the organization
   // through the clients API on save when no existing organization matches the entered details.
   const handleNewOrganization = () => {
@@ -2144,6 +2280,11 @@ const CreateInvoicePage = () => {
       setAutoSaveState("waiting");
       return;
     }
+    // Pre-check so new organizations never trigger a silent draft (see the try block below).
+    if (!selectedClientIdRef.current && !findMatchingClient(clients, normalizeAutoSaveInvoiceData(rawData).billedTo)) {
+      setAutoSaveState("waiting");
+      return;
+    }
 
     const data = normalizeAutoSaveInvoiceData(rawData);
     let updateTarget: ReturnType<typeof resolveUpdateTarget>;
@@ -2178,51 +2319,12 @@ const CreateInvoicePage = () => {
     setAutoSaveState("saving");
 
     try {
+      // Autosave never creates organizations: a new organization is only created on an explicit save.
       const matchedClient = selectedClientIdRef.current ? null : findMatchingClient(clients, data.billedTo);
-      let resolvedClientId = selectedClientIdRef.current || (matchedClient ? String(matchedClient.id) : null);
-
+      const resolvedClientId = selectedClientIdRef.current || (matchedClient ? String(matchedClient.id) : null);
       if (!resolvedClientId) {
-        const createdOrganization = await createClient({
-          clientName: data.billedTo.businessName.trim(),
-          companyName: data.billedTo.businessName.trim(),
-          clientType: "BUSINESS",
-          primaryEmail: data.billedTo.email.trim(),
-          primaryPhone: data.billedTo.phone.trim() || "N/A",
-          status: "ACTIVE",
-          lifecycleStage: "PROSPECT",
-          currency: data.currency,
-          streetAddress: data.billedTo.address || null,
-          organizationAddress: data.billedTo.address || null,
-          city: data.billedTo.city || null,
-          province: data.billedTo.province || null,
-          postalCode: data.billedTo.postalCode || null,
-          country: data.billedTo.country || "Canada",
-          gstHstNumber: data.billedTo.gstNumber || null,
-          leadSource: linkedLeadId ? "Invoice from Lead" : "Invoice draft",
-        });
-
-        resolvedClientId = readText(createdOrganization.id);
-        if (resolvedClientId) {
-          setClients((current) => [
-            {
-              id: resolvedClientId,
-              businessName: data.billedTo.businessName.trim(),
-              email: data.billedTo.email.trim(),
-              phone: data.billedTo.phone.trim() || "N/A",
-              address: data.billedTo.address,
-              city: data.billedTo.city,
-              province: data.billedTo.province,
-              postalCode: data.billedTo.postalCode,
-              country: data.billedTo.country || "Canada",
-              gstNumber: data.billedTo.gstNumber,
-            },
-            ...current,
-          ]);
-        }
-      }
-
-      if (!resolvedClientId) {
-        throw new Error("Organization could not be resolved for invoice draft");
+        setAutoSaveState("waiting");
+        return;
       }
 
       selectedClientIdRef.current = resolvedClientId;
@@ -2236,9 +2338,19 @@ const CreateInvoicePage = () => {
 
       lastAutoSaveSignatureRef.current = signature;
       setLastAutoSavedAt(new Date());
+      setAutoSaveError("");
       setAutoSaveState("saved");
     } catch (error) {
       console.error("Invoice autosave failed:", error);
+      const reason = describeSaveError(error, "The draft could not be saved.");
+      setAutoSaveError(reason);
+      if (autoSaveStateRef.current !== "error") {
+        toast({
+          title: "Draft autosave failed",
+          description: `${reason} Your changes are still on this page. Use Save Draft to try again.`,
+          variant: "destructive",
+        });
+      }
       setAutoSaveState("error");
     } finally {
       autoSaveInFlightRef.current = false;
@@ -2252,7 +2364,9 @@ const CreateInvoicePage = () => {
       return undefined;
     }
 
-    const subscription = watch((value) => {
+    const subscription = watch((value, info) => {
+      if (info?.type) userEditedRef.current = true; // typed by the user; setValue/reset carry no type
+      if (!userEditedRef.current) return;
       if (autoSaveTimerRef.current) {
         window.clearTimeout(autoSaveTimerRef.current);
       }
@@ -2344,6 +2458,7 @@ const CreateInvoicePage = () => {
       }
 
       hasCompletedSaveRef.current = true;
+      setHasCompletedSave(true);
       toast({
         title: options?.send ? "Invoice Sent!" : updateTarget ? "Invoice Updated!" : "Invoice Created!",
         description: options?.send
@@ -2353,7 +2468,7 @@ const CreateInvoicePage = () => {
             : `Invoice ${data.invoiceNumber} has been saved successfully.`,
       });
 
-      navigate(linkedProjectId ? `/deals` : "/invoice");
+      void guardedNavigate(linkedProjectId ? `/deals` : "/invoice");
     } catch (error) {
       console.error("Save Error:", error);
       toast({
@@ -2495,14 +2610,14 @@ const CreateInvoicePage = () => {
               <Button
                 variant="outline"
                 size="icon"
-                onClick={() => navigate(linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice")}
+                onClick={() => void leavePage()}
                 aria-label="Back"
                 title="Back"
               >
                 <TplIcon name="arrowLeft" size={17} />
               </Button>
               {!requestedInvoiceId && !linkedProjectId && canUpdateInvoices && (
-                <div className="fin-autosave">
+                <div className="fin-autosave" role="status" title={autoSaveState === "error" ? autoSaveError : undefined}>
                   {autoSaveState === "saving" ? <Loader2 size={14} className="animate-spin text-primary" /> : null}
                   {autoSaveState === "saved" ? <CheckCircle2 size={14} className="text-success" /> : null}
                   {autoSaveState === "error" ? <AlertCircle size={14} className="text-destructive" /> : null}
@@ -2514,7 +2629,7 @@ const CreateInvoicePage = () => {
                         ? `Draft saved${lastAutoSavedAt ? ` ${lastAutoSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
                         : autoSaveState === "error"
                           ? "Autosave failed"
-                          : "Autosaves after customer name and email"}
+                          : "Autosaves drafts for existing organizations"}
                   </span>
                 </div>
               )}
@@ -2555,9 +2670,9 @@ const CreateInvoicePage = () => {
         <div className="fin-editor">
           <FormProvider {...methods}>
             <form onSubmit={handleSubmit(onSave, onInvalid)}>
-              <div className={cn("grid gap-6", showPreview ? "grid-cols-2" : "grid-cols-1")}>
+              <div className={cn("grid gap-6 grid-cols-1", showPreview && "xl:grid-cols-2")}>
                 {/* Form Section */}
-                <div className="space-y-6">
+                <div className="space-y-6 min-w-0">
                   {linkedProjectId ? (
                     <div className="fin-alert fin-alert-block">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.16em]">Linked Deal</p>
@@ -2572,28 +2687,31 @@ const CreateInvoicePage = () => {
 
                   {/* Invoice Details Card */}
                   <SectionCard title="Invoice Details" icon={FileText}>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                       {/* Invoice Number */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Invoice Number *</Label>
+                      <div className="space-y-1 min-w-0">
+                        <Label htmlFor="invoice-number" className="text-xs text-muted-foreground">Invoice Number *</Label>
                         <div className="relative">
                           <Hash size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                           <Input
                             {...register("invoiceNumber")}
+                            id="invoice-number"
                             disabled={isProjectReviewMode}
-                            className="h-10 pl-9 rounded-md border-border text-sm font-medium"
+                            title={watchedInvoiceNumber}
+                            className="h-10 pl-9 rounded-md border-border text-sm font-medium text-ellipsis"
                           />
                         </div>
                       </div>
 
                       {/* Invoice Date */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Invoice Date *</Label>
+                      <div className="space-y-1 min-w-0">
+                        <Label htmlFor="invoice-date" className="text-xs text-muted-foreground">Invoice Date *</Label>
                         <div className="relative">
                           <CalendarDays size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                           <Input
                             type="date"
                             {...register("invoiceDate")}
+                            id="invoice-date"
                             disabled={isProjectReviewMode}
                             className="h-10 pl-9 rounded-md border-border text-sm"
                           />
@@ -2601,14 +2719,14 @@ const CreateInvoicePage = () => {
                       </div>
 
                       {/* Payment Terms */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Payment Terms</Label>
+                      <div className="space-y-1 min-w-0">
+                        <Label htmlFor="invoice-payment-terms" className="text-xs text-muted-foreground">Payment Terms</Label>
                         <Controller
                           name="paymentTerms"
                           control={control}
                           render={({ field }) => (
                             <Select value={field.value} onValueChange={field.onChange} disabled={isProjectReviewMode}>
-                              <SelectTrigger className="h-10 rounded-md border-border text-sm">
+                              <SelectTrigger id="invoice-payment-terms" className="h-10 rounded-md border-border text-sm">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent className="rounded-md">
@@ -2624,28 +2742,31 @@ const CreateInvoicePage = () => {
                       </div>
 
                       {/* Due Date */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Due Date *</Label>
+                      <div className="space-y-1 min-w-0">
+                        <Label htmlFor="invoice-due-date" className="text-xs text-muted-foreground">Due Date *</Label>
                         <div className="relative">
                           <CalendarDays size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                           <Input
                             type="date"
                             {...register("dueDate")}
+                            id="invoice-due-date"
                             disabled={isProjectReviewMode}
-                            className="h-10 pl-9 rounded-md border-border text-sm"
+                            aria-invalid={Boolean(errors.dueDate)}
+                            className={cn("h-10 pl-9 rounded-md border-border text-sm", errors.dueDate && "border-destructive")}
                           />
                         </div>
+                        {errors.dueDate?.message ? <p className="text-xs text-destructive">{errors.dueDate.message}</p> : null}
                       </div>
 
                       {/* Currency */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground">Currency</Label>
+                      <div className="space-y-1 min-w-0">
+                        <Label htmlFor="invoice-currency" className="text-xs text-muted-foreground">Currency</Label>
                         <Controller
                           name="currency"
                           control={control}
                           render={({ field }) => (
                             <Select value={field.value} onValueChange={field.onChange} disabled={isProjectReviewMode}>
-                              <SelectTrigger className="h-10 rounded-md border-border text-sm">
+                              <SelectTrigger id="invoice-currency" className="h-10 rounded-md border-border text-sm" title={currencyOptions.find((option) => option.value === field.value)?.label}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent className="rounded-md">
@@ -2661,22 +2782,31 @@ const CreateInvoicePage = () => {
                       </div>
 
                       {/* Client Province (for tax calculation) */}
-                      <div className="space-y-1">
-                        <Label className="text-xs text-muted-foreground flex items-center gap-1">
-                          Tax Province
-                          <span className="relative group">
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-1">
+                          <Label htmlFor="invoice-tax-province" className="text-xs text-muted-foreground">Tax Province</Label>
+                          <button
+                            type="button"
+                            className="relative group inline-flex rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            aria-label="Tax Province help"
+                            aria-describedby="invoice-tax-province-help"
+                          >
                             <HelpCircle size={12} className="text-muted-foreground cursor-help" />
-                            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-foreground text-card text-xs rounded-md opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
+                            <span
+                              id="invoice-tax-province-help"
+                              role="tooltip"
+                              className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 mb-2 px-2 py-1 bg-foreground text-card text-xs rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap"
+                            >
                               Province used for tax calculation
                             </span>
-                          </span>
-                        </Label>
+                          </button>
+                        </div>
                         <Controller
                           name="clientProvince"
                           control={control}
                           render={({ field }) => (
                             <Select value={field.value} onValueChange={field.onChange}>
-                              <SelectTrigger className="h-10 rounded-md border-border text-sm">
+                              <SelectTrigger id="invoice-tax-province" className="h-10 rounded-md border-border text-sm">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent className="rounded-md max-h-60">
@@ -2697,7 +2827,7 @@ const CreateInvoicePage = () => {
                       </div>
 
                       {/* Tax Controls */}
-                      <div className="col-span-2 rounded-md border border-primary/20 bg-primary/5 p-3">
+                      <div className="sm:col-span-2 rounded-md border border-primary/20 bg-primary/5 p-3">
                         <div className="mb-3 flex items-center gap-2">
                           <Percent size={14} className="text-primary" />
                           <span className="text-xs font-medium text-primary">Tax Controls</span>
@@ -2705,12 +2835,13 @@ const CreateInvoicePage = () => {
                         <div className="grid gap-3 md:grid-cols-3">
                           <div className="rounded-card border border-border bg-card p-3">
                             <div className="mb-2 flex items-center justify-between">
-                              <Label className="text-xs font-medium text-foreground">GST</Label>
+                              <Label htmlFor="invoice-gst-enabled" className="text-xs font-medium text-foreground">GST</Label>
                               <Controller
                                 name="gstEnabled"
                                 control={control}
                                 render={({ field }) => (
                                   <Checkbox
+                                    id="invoice-gst-enabled"
                                     checked={Boolean(field.value)}
                                     onCheckedChange={(checked) => {
                                       const nextChecked = Boolean(checked);
@@ -2728,6 +2859,8 @@ const CreateInvoicePage = () => {
                                 type="number"
                                 step="0.001"
                                 {...register("gstRate")}
+                                aria-label="GST rate (percent)"
+                                aria-invalid={Boolean(errors.gstRate)}
                                 disabled={!gstEnabled || hstEnabled}
                                 className="h-10 rounded-md border-border pr-8 text-sm"
                               />
@@ -2736,12 +2869,13 @@ const CreateInvoicePage = () => {
                           </div>
                           <div className="rounded-card border border-border bg-card p-3">
                             <div className="mb-2 flex items-center justify-between">
-                              <Label className="text-xs font-medium text-foreground">{clientProvince === "QC" ? "QST" : "PST"}</Label>
+                              <Label htmlFor="invoice-pst-enabled" className="text-xs font-medium text-foreground">{clientProvince === "QC" ? "QST" : "PST"}</Label>
                               <Controller
                                 name="pstEnabled"
                                 control={control}
                                 render={({ field }) => (
                                   <Checkbox
+                                    id="invoice-pst-enabled"
                                     checked={Boolean(field.value)}
                                     onCheckedChange={(checked) => {
                                       const nextChecked = Boolean(checked);
@@ -2759,6 +2893,8 @@ const CreateInvoicePage = () => {
                                 type="number"
                                 step="0.001"
                                 {...register("pstRate")}
+                                aria-label="PST rate (percent)"
+                                aria-invalid={Boolean(errors.pstRate)}
                                 disabled={!pstEnabled || hstEnabled}
                                 className="h-10 rounded-md border-border pr-8 text-sm"
                               />
@@ -2767,12 +2903,13 @@ const CreateInvoicePage = () => {
                           </div>
                           <div className="rounded-card border border-border bg-card p-3">
                             <div className="mb-2 flex items-center justify-between">
-                              <Label className="text-xs font-medium text-foreground">HST</Label>
+                              <Label htmlFor="invoice-hst-enabled" className="text-xs font-medium text-foreground">HST</Label>
                               <Controller
                                 name="hstEnabled"
                                 control={control}
                                 render={({ field }) => (
                                   <Checkbox
+                                    id="invoice-hst-enabled"
                                     checked={Boolean(field.value)}
                                     onCheckedChange={(checked) => {
                                       const nextChecked = Boolean(checked);
@@ -2791,6 +2928,8 @@ const CreateInvoicePage = () => {
                                 type="number"
                                 step="0.001"
                                 {...register("hstRate")}
+                                aria-label="HST rate (percent)"
+                                aria-invalid={Boolean(errors.hstRate)}
                                 disabled={!hstEnabled}
                                 className="h-10 rounded-md border-border pr-8 text-sm"
                               />
@@ -2798,6 +2937,9 @@ const CreateInvoicePage = () => {
                             </div>
                           </div>
                         </div>
+                        {[errors.gstRate, errors.pstRate, errors.hstRate].map((error) => error?.message).filter(Boolean).map((message) => (
+                          <p key={message} className="mt-2 text-xs text-destructive">{message}</p>
+                        ))}
                         <p className="mt-3 text-xs text-muted-foreground">
                           Pick a province to preload tax defaults, then adjust or disable GST, {clientProvince === "QC" ? "QST" : "PST"}, and HST manually.
                         </p>
@@ -2847,6 +2989,7 @@ const CreateInvoicePage = () => {
                         showClientSelector={!isProjectReviewMode}
                         clients={clients}
                         onSelectClient={handleSelectClient}
+                        onAddNewClient={handleNewOrganization}
                         disabled={isProjectReviewMode}
                       />
                     </SectionCard>
@@ -2862,6 +3005,9 @@ const CreateInvoicePage = () => {
                       errors={errors}
                       taxRates={taxRates}
                       products={products}
+                      currency={watchedCurrency}
+                      invoiceTotal={totals.total}
+                      hasDiscount={totals.discount > 0}
                     />
                   </SectionCard>
 
@@ -2871,18 +3017,20 @@ const CreateInvoicePage = () => {
                     <SectionCard title="Notes & Terms" icon={FileText}>
                       <div className="space-y-4">
                         <div className="space-y-1">
-                          <Label className="text-xs text-muted-foreground">Notes to Client</Label>
+                          <Label htmlFor="invoice-notes" className="text-xs text-muted-foreground">Notes to Client</Label>
                           <Textarea
                             {...register("notes")}
+                            id="invoice-notes"
                             placeholder="Add any notes for your customer, delivery scope, billing context, or special instructions..."
                             rows={3}
                             className="rounded-md border-border text-sm resize-none"
                           />
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-xs text-muted-foreground">Payment Instructions / Terms</Label>
+                          <Label htmlFor="invoice-terms" className="text-xs text-muted-foreground">Payment Instructions / Terms</Label>
                           <Textarea
                             {...register("terms")}
+                            id="invoice-terms"
                             placeholder="Bank details, e-transfer email, payment conditions, late fees, or other invoice footer text..."
                             rows={5}
                             className="rounded-md border-border text-sm resize-none"
@@ -2897,21 +3045,24 @@ const CreateInvoicePage = () => {
                         {/* Discount */}
                         <div className="flex items-center gap-3">
                           <div className="flex-1 space-y-1">
-                            <Label className="text-xs text-muted-foreground">Discount</Label>
+                            <Label htmlFor="invoice-discount" className="text-xs text-muted-foreground">Discount</Label>
                             <div className="flex gap-2">
                               <Input
                                 type="number"
                                 step="0.01"
+                                min={0}
                                 {...register("discount")}
+                                id="invoice-discount"
                                 placeholder="0.00"
-                                className="h-10 rounded-md border-border text-sm"
+                                aria-invalid={Boolean(errors.discount)}
+                                className={cn("h-10 rounded-md border-border text-sm", errors.discount && "border-destructive")}
                               />
                               <Controller
                                 name="discountType"
                                 control={control}
                                 render={({ field }) => (
                                   <Select value={field.value} onValueChange={field.onChange}>
-                                    <SelectTrigger className="h-10 w-24 rounded-md border-border text-sm">
+                                    <SelectTrigger className="h-10 w-24 rounded-md border-border text-sm" aria-label="Discount type">
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent className="rounded-md">
@@ -2922,6 +3073,7 @@ const CreateInvoicePage = () => {
                                 )}
                               />
                             </div>
+                            {errors.discount?.message ? <p className="text-xs text-destructive">{errors.discount.message}</p> : null}
                           </div>
                         </div>
 
@@ -2929,27 +3081,27 @@ const CreateInvoicePage = () => {
                         <div className="p-4 bg-subtle rounded-md space-y-3">
                           <div className="flex justify-between text-sm">
                             <span className="text-muted-foreground">Subtotal</span>
-                            <span className="font-medium text-foreground">{formatCurrency(totals.subtotal)}</span>
+                            <span className="font-medium text-foreground">{formatCurrency(totals.subtotal, watchedCurrency)}</span>
                           </div>
 
                           {totals.discount > 0 && (
                             <div className="flex justify-between text-sm text-destructive">
                               <span>Discount</span>
-                              <span>-{formatCurrency(totals.discount)}</span>
+                              <span>-{formatCurrency(totals.discount, watchedCurrency)}</span>
                             </div>
                           )}
 
                           {taxRates.hst > 0 ? (
                             <div className="flex justify-between text-sm">
                               <span className="text-muted-foreground">HST ({taxRates.hst}%)</span>
-                              <span className="font-medium text-foreground">{formatCurrency(totals.hst)}</span>
+                              <span className="font-medium text-foreground">{formatCurrency(totals.hst, watchedCurrency)}</span>
                             </div>
                           ) : (
                             <>
                               {taxRates.gst > 0 && (
                                 <div className="flex justify-between text-sm">
                                   <span className="text-muted-foreground">GST ({taxRates.gst}%)</span>
-                                  <span className="font-medium text-foreground">{formatCurrency(totals.gst)}</span>
+                                  <span className="font-medium text-foreground">{formatCurrency(totals.gst, watchedCurrency)}</span>
                                 </div>
                               )}
                               {taxRates.pst > 0 && (
@@ -2957,7 +3109,7 @@ const CreateInvoicePage = () => {
                                   <span className="text-muted-foreground">
                                     {clientProvince === "QC" ? "QST" : "PST"} ({taxRates.pst}%)
                                   </span>
-                                  <span className="font-medium text-foreground">{formatCurrency(totals.pst)}</span>
+                                  <span className="font-medium text-foreground">{formatCurrency(totals.pst, watchedCurrency)}</span>
                                 </div>
                               )}
                             </>
@@ -2965,9 +3117,9 @@ const CreateInvoicePage = () => {
 
                           <div className="pt-3 border-t border-border">
                             <div className="flex justify-between items-center">
-                              <span className="font-bold text-foreground">Total ({watch("currency")})</span>
+                              <span className="font-bold text-foreground">Total ({watchedCurrency})</span>
                               <span className="text-2xl font-bold text-primary">
-                                {formatCurrency(totals.total, watch("currency"))}
+                                {formatCurrency(totals.total, watchedCurrency)}
                               </span>
                             </div>
                           </div>
@@ -2977,7 +3129,7 @@ const CreateInvoicePage = () => {
                         <div className="p-3 bg-primary/5 rounded-md border border-primary/20">
                           <p className="text-xs text-muted-foreground uppercase mb-1">Amount in Words</p>
                           <p className="text-sm text-foreground font-medium italic">
-                            {numberToWords(totals.total)}
+                            {numberToWords(totals.total, watchedCurrency)}
                           </p>
                         </div>
                       </div>
@@ -3047,13 +3199,13 @@ const CreateInvoicePage = () => {
                                 exit={{ opacity: 0, height: 0 }}
                                 className="space-y-1 pl-4"
                               >
-                                <Label className="text-xs text-muted-foreground">Frequency</Label>
+                                <Label htmlFor="invoice-recurring-frequency" className="text-xs text-muted-foreground">Frequency</Label>
                                 <Controller
                                   name="recurringFrequency"
                                   control={control}
                                   render={({ field }) => (
                                     <Select value={field.value} onValueChange={field.onChange}>
-                                      <SelectTrigger className="h-10 rounded-md border-border text-sm">
+                                      <SelectTrigger id="invoice-recurring-frequency" className="h-10 rounded-md border-border text-sm">
                                         <SelectValue />
                                       </SelectTrigger>
                                       <SelectContent className="rounded-md">
@@ -3078,17 +3230,15 @@ const CreateInvoicePage = () => {
                         animate={{ opacity: 1, y: 0 }}
                         className="bg-card rounded-card border border-border p-6"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex-1">
-                            <h3 className="font-semibold text-foreground mb-1">Digital Signature</h3>
+                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold text-foreground mb-1">Signature</h3>
                             <p className="text-xs text-muted-foreground">
-                              Add your signature to make this invoice official
+                              Digital signing is not available for invoices yet. Sign a printed copy on the line if your process needs a signature.
                             </p>
                           </div>
-                          <div className="w-64">
-                            <div className="h-20 border-b-2 border-dashed border-border mb-2 flex items-end justify-center pb-2">
-                              <span className="text-muted-foreground text-sm italic">Sign here</span>
-                            </div>
+                          <div className="w-full sm:w-64" aria-hidden="true">
+                            <div className="h-20 border-b-2 border-dashed border-border mb-2" />
                             <p className="text-xs text-muted-foreground text-right">Authorized Signature</p>
                           </div>
                         </div>
@@ -3101,7 +3251,7 @@ const CreateInvoicePage = () => {
                     <Button
                       type="button"
                       variant="outline"
-                      onClick={() => navigate(linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice")}
+                      onClick={() => void leavePage()}
                       className="flex-1 rounded-md"
                     >
                       Cancel
@@ -3127,7 +3277,7 @@ const CreateInvoicePage = () => {
                     initial={{ opacity: 0, x: 20 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 20 }}
-                    className="sticky top-24"
+                    className="min-w-0 xl:sticky xl:top-24 xl:self-start"
                   >
                     <div className="card fin-card fin-live-preview">
                       <header className="card-head">
@@ -3141,13 +3291,13 @@ const CreateInvoicePage = () => {
                           </Button>
                         </div>
                       </header>
-                      <div className="max-h-[calc(100vh-200px)] overflow-y-auto rounded-md">
-                          <InvoicePreview
-                            data={getValues()}
+                      <div className="xl:max-h-[calc(100vh-200px)] xl:overflow-y-auto rounded-md">
+                          <LiveInvoicePreview
+                            control={control}
                             totals={totals}
                             taxRates={taxRates}
                             brandLogoUrl={companyProfile?.logoUrl || workspaceBranding?.logoUrl || null}
-                            brandName={companyProfile?.companyName || workspaceBranding?.companyName || getValues().billedBy.businessName}
+                            brandName={companyProfile?.companyName || workspaceBranding?.companyName || undefined}
                           />
                       </div>
                     </div>

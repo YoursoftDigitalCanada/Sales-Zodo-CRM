@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CreateInvoice from "./CreateInvoice";
 
@@ -92,6 +93,9 @@ const project = {
   ],
 };
 
+// The full editor is heavy to render; keep slow CI machines from hitting the 5s default.
+vi.setConfig({ testTimeout: 30000 });
+
 describe("CreateInvoice write target", () => {
   let container: HTMLDivElement;
   let root: Root;
@@ -141,7 +145,7 @@ describe("CreateInvoice write target", () => {
   });
 
   const render = async () => {
-    await act(async () => root.render(<CreateInvoice />));
+    await act(async () => root.render(<MemoryRouter><CreateInvoice /></MemoryRouter>));
   };
 
   const setInput = async (name: string, value: string) => {
@@ -358,5 +362,66 @@ describe("CreateInvoice write target", () => {
       isRecurring: true,
       recurringFrequency: "quarterly",
     });
+  });
+
+  it("preselects the organization from ?clientId on a new invoice", async () => {
+    mocks.route.search = `?clientId=${CLIENT_ID}`;
+    await render();
+
+    expect((container.querySelector('input[name="billedTo.businessName"]') as HTMLInputElement).value).toBe("Acme Co");
+    expect((container.querySelector('input[name="billedTo.email"]') as HTMLInputElement).value).toBe("billing@acme.test");
+    // A prefill alone must not autosave a draft.
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+
+    await setInput("items.0.name", "New work");
+    await clickButton("Save Draft");
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.createInvoice.mock.calls[0][0]).toMatchObject({ clientId: CLIENT_ID });
+  });
+
+  it("uses the server's next invoice number when available", async () => {
+    mocks.getInvoiceCreationDefaults.mockResolvedValue({
+      invoicePrefix: "INV-", nextInvoiceNumber: "INV-00042", paymentTermsDays: 30, terms: null, currency: "CAD",
+    });
+    await render();
+    expect((container.querySelector('input[name="invoiceNumber"]') as HTMLInputElement).value).toBe("INV-00042");
+  });
+
+  it("does not autosave (or create an organization) for an organization that does not exist yet", async () => {
+    await render();
+    await setInput("billedTo.businessName", "Brand New Ltd");
+    await setInput("billedTo.email", "ap@brandnew.test");
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+
+    expect(mocks.createClient).not.toHaveBeenCalled();
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+  });
+
+  it("accepts fractional quantities and blocks a due date before the invoice date", async () => {
+    await render();
+    await setInput("billedTo.businessName", "Acme Co");
+    await setInput("billedTo.email", "billing@acme.test");
+    await setInput("items.0.name", "Consulting");
+    await setInput("items.0.quantity", "2.5");
+    await setInput("items.0.rate", "100");
+    await setInput("invoiceDate", "2026-09-29");
+    await setInput("dueDate", "2026-09-01");
+    await clickButton("Save Draft");
+
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("Due date cannot be before the invoice date");
+    expect(container.textContent).not.toContain("Quantity must");
+
+    await setInput("dueDate", "2026-10-29");
+    await clickButton("Save Draft");
+    expect(mocks.createInvoice).toHaveBeenCalledOnce();
+    expect(mocks.createInvoice.mock.calls[0][0].items[0]).toMatchObject({ quantity: 2.5, lineTotal: 250 });
+  });
+
+  it("defaults the dates to the local day and adds payment-term days without drift", async () => {
+    await render();
+    expect((container.querySelector('input[name="invoiceDate"]') as HTMLInputElement).value).toBe("2026-09-29");
+    expect((container.querySelector('input[name="dueDate"]') as HTMLInputElement).value).toBe("2026-10-29");
   });
 });

@@ -192,7 +192,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search…', classN
   return (
     <label className={cx('search-input', className)}>
       <Icon name="search" size={17} />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} aria-label={label || String(placeholder).replace(/[…\.]+$/, '') || 'Search'} />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus={autoFocus} aria-label={label || String(placeholder).replace(/[….]+$/, '') || 'Search'} />
       {value ? (
         <button type="button" onClick={() => onChange('')} aria-label="Clear search">
           <Icon name="close" size={14} stroke={2.2} />

@@ -16,6 +16,8 @@ interface LeaveRequestCardProps {
   onReject?: (request: LeaveRequest) => void;
   onViewDetails?: (request: LeaveRequest) => void;
   showActions?: boolean;
+  /** Disables approve/reject while a review is saving. */
+  actionsDisabled?: boolean;
   index?: number;
 }
 
@@ -25,13 +27,14 @@ export const LeaveRequestCard: React.FC<LeaveRequestCardProps> = ({
   onReject,
   onViewDetails,
   showActions = true,
+  actionsDisabled = false,
   index = 0,
 }) => {
   const leaveTypeConfig = getLeaveTypeConfig(request.leaveType);
   const statusConfig = getLeaveStatusConfig(request.status);
   const isPending = request.status === 'pending';
   const items: any[] = [{ label: 'View Details', icon: 'file', run: () => onViewDetails?.(request) }];
-  if (isPending && showActions) {
+  if (isPending && showActions && !actionsDisabled) {
     items.push('divider', { label: 'Approve', icon: 'check', run: () => onApprove?.(request) }, { label: 'Reject', icon: 'close', tone: 'danger', run: () => onReject?.(request) });
   }
 
@@ -98,10 +101,10 @@ export const LeaveRequestCard: React.FC<LeaveRequestCardProps> = ({
 
       {isPending && showActions && (
         <div className="wtp-sub-actions">
-          <button type="button" className="btn sm outline" onClick={() => onReject?.(request)}>
+          <button type="button" className="btn sm outline" disabled={actionsDisabled} onClick={() => onReject?.(request)}>
             <Icon name="close" size={15} /> Reject
           </button>
-          <button type="button" className="btn sm accent" onClick={() => onApprove?.(request)}>
+          <button type="button" className="btn sm accent" disabled={actionsDisabled} onClick={() => onApprove?.(request)}>
             <Icon name="check" size={15} /> Approve
           </button>
         </div>

@@ -63,7 +63,10 @@ export default function BookingPagesPage() {
       {tab === "past" ? (
         <MeetingsPanel scope="past" title="Past meetings" sub="Newest first" canEdit={false} emptyTitle="No past meetings" emptyBody="Meetings that already happened, or were cancelled, show here." d={200} />
       ) : null}
-      {tab === "availability" ? <AvailabilityForm d={200} /> : null}
+      {/* Kept mounted (just hidden) on the other tabs so unsaved hours are not thrown away when switching tabs. */}
+      <div hidden={tab !== "availability"}>
+        <AvailabilityForm d={200} />
+      </div>
     </TplPage>
   );
 }

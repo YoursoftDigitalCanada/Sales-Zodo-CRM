@@ -150,6 +150,24 @@ describe("availability form", () => {
     expect(button("Save availability")?.disabled).toBe(true);
     expect(text()).toContain("10 to 180");
   });
+  it("keeps an emptied number field empty while retyping, and waits to save", async () => {
+    await render(<AvailabilityForm />);
+    const length = document.body.querySelector('input[type="number"][min="10"]') as HTMLInputElement;
+    await setValue(length, "");
+    expect(length.value).toBe("");
+    expect(button("Save availability")?.disabled).toBe(true);
+    await setValue(length, "45");
+    expect(length.value).toBe("45");
+    expect(button("Save availability")?.disabled).toBe(false);
+  });
+  it("blocks a meeting longer than the booking window", async () => {
+    await render(<AvailabilityForm />);
+    const times = [...document.body.querySelectorAll('input[type="time"]')] as HTMLInputElement[];
+    await setValue(times[1], "09:15");
+    await setValue(document.body.querySelector('input[type="number"][min="10"]') as HTMLInputElement, "60");
+    expect(text()).toContain("Longer than your hours");
+    expect(button("Save availability")?.disabled).toBe(true);
+  });
   it("needs at least one day, and a day can be switched off and on", async () => {
     await render(<AvailabilityForm />);
     for (const d of ["Mon", "Tue", "Wed", "Thu", "Fri"]) await click(button(d));

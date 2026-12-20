@@ -1,9 +1,23 @@
 // src/pages/InvoiceDetail.tsx
-import { useEffect, useState, type CSSProperties } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, Icon, statusTone } from "./finance-tpl/kit";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Drawer,
   DrawerContent,
@@ -32,6 +46,7 @@ import {
 } from "@/services/invoiceService";
 import type { InvoiceDetailEntity, RecordInvoicePaymentPayload } from "@/features/invoices/services/invoice-service";
 import { buildDuplicateInvoicePayload } from "@/features/invoices/utils/invoice-duplicate";
+import { parseCalendarDate } from "@/features/invoices/utils/invoice-print";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   Send,
@@ -68,19 +83,27 @@ type InvoiceData = InvoiceDetailEntity;
 // UTILITIES
 // ============================================
 
-const formatCurrency = (amount?: number, currency = "CAD") => {
-  if (amount === undefined || amount === null) return "$0.00";
-  return new Intl.NumberFormat("en-CA", {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
+const formatCurrency = (amount?: number | null, currency = "CAD") => {
+  const value = typeof amount === "number" && Number.isFinite(amount) ? amount : Number(amount ?? 0) || 0;
+  try {
+    return new Intl.NumberFormat("en-CA", {
+      style: "currency",
+      currency: currency || "CAD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  } catch {
+    return `${currency || "CAD"} ${value.toFixed(2)}`;
+  }
 };
 
+// Issue/due dates are calendar dates: read them as local dates (same as the invoice list) so
+// UTC-midnight values don't show a day early in Canadian time zones.
 const formatDate = (dateString?: string | null) => {
   if (!dateString) return "-";
-  return new Date(dateString).toLocaleDateString("en-CA", {
+  const date = parseCalendarDate(dateString);
+  if (!date) return "-";
+  return date.toLocaleDateString("en-CA", {
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -106,11 +129,25 @@ const apiErrorMessage = (error: unknown, fallback: string) => {
   return typeof message === "string" && message.trim() ? message : fallback;
 };
 
+// Overdue only once the due date has fully passed, and never for unsent drafts.
 const isOverdue = (dueDate?: string, status?: string) => {
   const s = status?.toUpperCase();
-  if (!dueDate || s === "PAID" || s === "CANCELLED") return false;
-  return new Date(dueDate) < new Date();
+  if (s === "OVERDUE") return true;
+  if (!dueDate || s === "PAID" || s === "CANCELLED" || s === "REFUNDED" || s === "DRAFT") return false;
+  const due = parseCalendarDate(dueDate);
+  if (!due) return false;
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  return due < today;
 };
+
+const getOutstanding = (invoice: InvoiceDetailEntity) => {
+  const due = Number(invoice.amountDue);
+  if (invoice.amountDue !== undefined && invoice.amountDue !== null && Number.isFinite(due)) return Math.max(due, 0);
+  return Math.max((Number(invoice.total) || 0) - (Number(invoice.amountPaid) || 0), 0);
+};
+
+const parseMoneyInput = (value: string) => Number(value.replace(/[,\s$]/g, ""));
 
 // ============================================
 // SUB-COMPONENTS
@@ -163,17 +200,38 @@ const InvoiceDetailPage = () => {
   const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
   const [paymentNotes, setPaymentNotes] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
+  const [loadError, setLoadError] = useState<{ notFound: boolean; message: string } | null>(null);
+  const [refundTarget, setRefundTarget] = useState<{ paymentId: string; amount: number } | null>(null);
+  const [refundAmountInput, setRefundAmountInput] = useState("");
+  const location = useLocation();
+  const activityRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
+  const loadInvoice = useCallback(() => {
     if (!id) return;
     setLoading(true);
+    setLoadError(null);
     getInvoiceById(id)
       .then((data) => setInvoice(data))
-      .catch(() => {
-        toast({ title: "Error", description: "Failed to load invoice.", variant: "destructive" });
+      .catch((error) => {
+        const status = (error as { response?: { status?: number } })?.response?.status;
+        setInvoice(null);
+        setLoadError({
+          notFound: status === 404,
+          message: apiErrorMessage(error, "We couldn't load this invoice. Check your connection and try again."),
+        });
       })
       .finally(() => setLoading(false));
-  }, [id, toast]);
+  }, [id]);
+
+  useEffect(() => {
+    loadInvoice();
+  }, [loadInvoice]);
+
+  // "View History" in the invoice list links here with #activity.
+  useEffect(() => {
+    if (!invoice || location.hash !== "#activity") return;
+    activityRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [invoice, location.hash]);
 
   const handleSend = async () => {
     if (!invoice) return;
@@ -186,6 +244,14 @@ const InvoiceDetailPage = () => {
         description: "Add a client email to this invoice before sending it.",
         variant: "destructive",
       });
+      return;
+    }
+    const confirmed = await confirmDialog(
+      `Email invoice ${invoice.invoiceNumber} to ${recipient} now? The client receives it immediately with the PDF attached.`,
+      { title: "Send invoice", confirmLabel: "Send invoice" },
+    );
+    if (!confirmed) {
+      setActionLoading(null);
       return;
     }
     try {
@@ -202,13 +268,13 @@ const InvoiceDetailPage = () => {
 
   const handleRecordPayment = async () => {
     if (!invoice) return;
-    const amount = Number(paymentAmount);
-    const outstanding = Math.max(Number(invoice.amountDue ?? 0), 0);
+    const amount = parseMoneyInput(paymentAmount);
+    const outstanding = getOutstanding(invoice);
     if (!Number.isFinite(amount) || amount <= 0) {
       toast({ title: "Invalid amount", description: "Enter a payment amount greater than zero.", variant: "destructive" });
       return;
     }
-    if (outstanding > 0 && amount > outstanding + 0.005) {
+    if (amount > outstanding + 0.005) {
       toast({
         title: "Amount exceeds balance",
         description: `The outstanding balance is ${formatCurrency(outstanding, invoice.currency)}.`,
@@ -250,6 +316,11 @@ const InvoiceDetailPage = () => {
       });
       return;
     }
+    const confirmed = await confirmDialog(
+      `Create a new draft invoice copied from ${invoice.invoiceNumber}? The draft is saved right away and opened for editing; delete it from the invoice list if you don't need it.`,
+      { title: "Duplicate invoice", confirmLabel: "Create draft copy" },
+    );
+    if (!confirmed) return;
     setActionLoading("duplicate");
     try {
       const invoicePrefix = await getInvoiceCreationDefaults()
@@ -299,40 +370,56 @@ const InvoiceDetailPage = () => {
     status: "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOIDED",
   ) => {
     if (!invoice) return;
-    const payment = invoice.payments?.find((item) => item.id === paymentId);
-    let refundAmount: number | undefined;
     if (status === "PARTIALLY_REFUNDED") {
-      const input = window.prompt("Refund amount", payment ? String(Math.round((payment.amount / 2) * 100) / 100) : "0");
-      if (input === null) return;
-      refundAmount = Number(input);
-      if (!Number.isFinite(refundAmount) || refundAmount <= 0 || (payment && refundAmount >= payment.amount)) {
-        toast({
-          title: "Invalid refund amount",
-          description: payment
-            ? `Enter an amount above zero and below ${formatCurrency(payment.amount, invoice.currency)}. Use Refund for the full amount.`
-            : "Enter a refund amount above zero.",
-          variant: "destructive",
-        });
-        return;
-      }
+      // Ask for the amount in an in-app dialog (submitPartialRefund finishes the update).
+      const payment = invoice.payments?.find((item) => item.id === paymentId);
+      setRefundTarget({ paymentId, amount: Number(payment?.amount || 0) });
+      setRefundAmountInput(payment ? String(Math.round((payment.amount / 2) * 100) / 100) : "");
+      return;
     }
     const confirmed = await confirmDialog(`Mark this payment as ${status.replaceAll("_", " ").toLowerCase()}?`);
     if (!confirmed) return;
+    await applyPaymentStatus(paymentId, status);
+  };
+
+  const applyPaymentStatus = async (
+    paymentId: string,
+    status: "FAILED" | "REFUNDED" | "PARTIALLY_REFUNDED" | "VOIDED",
+    refundAmount?: number,
+  ): Promise<boolean> => {
+    if (!invoice) return false;
     setActionLoading(`payment-${paymentId}`);
     try {
       const updated = await updateInvoicePaymentStatus(invoice.id, paymentId, { status, refundAmount });
       setInvoice(updated);
       toast({ title: "Payment Updated", description: "Invoice balance and bookkeeping sync were updated." });
+      return true;
     } catch (error) {
       toast({ title: "Error", description: apiErrorMessage(error, "Failed to update payment status."), variant: "destructive" });
+      return false;
     } finally {
       setActionLoading(null);
     }
   };
 
+  const refundAmountValue = parseMoneyInput(refundAmountInput);
+  const refundAmountError = !refundTarget || !refundAmountInput.trim()
+    ? null
+    : !Number.isFinite(refundAmountValue) || refundAmountValue <= 0
+      ? "Enter an amount above zero."
+      : refundAmountValue >= refundTarget.amount
+        ? `Enter less than ${formatCurrency(refundTarget.amount, invoice?.currency)}. Use Refund for the full amount.`
+        : null;
+
+  const submitPartialRefund = async () => {
+    if (!refundTarget || refundAmountError || !(refundAmountValue > 0)) return;
+    const done = await applyPaymentStatus(refundTarget.paymentId, "PARTIALLY_REFUNDED", Math.round(refundAmountValue * 100) / 100);
+    if (done) setRefundTarget(null);
+  };
+
   useEffect(() => {
     if (!invoice) return;
-    const outstanding = Math.max(Number(invoice.amountDue ?? invoice.total - invoice.amountPaid), 0);
+    const outstanding = getOutstanding(invoice);
     setPaymentAmount(outstanding > 0 ? String(outstanding) : "");
   }, [invoice]);
 
@@ -358,14 +445,25 @@ const InvoiceDetailPage = () => {
   }
 
   if (!invoice) {
+    const failedToLoad = loadError && !loadError.notFound;
     return (
       <FinPage>
         <FinCard>
           <FinEmpty
-            icon="receipt"
-            title="Invoice Not Found"
-            body="The invoice you're looking for doesn't exist or has been deleted."
-            action={<Button onClick={() => navigate("/invoice")}>Back to Invoices</Button>}
+            icon={failedToLoad ? "info" : "receipt"}
+            title={failedToLoad ? "Could not load invoice" : "Invoice Not Found"}
+            body={failedToLoad ? loadError.message : "The invoice you're looking for doesn't exist or has been deleted."}
+            action={
+              <>
+                {failedToLoad ? (
+                  <Button variant="outline" onClick={loadInvoice}>
+                    <Icon name="refresh" size={15} />
+                    Retry
+                  </Button>
+                ) : null}
+                <Button onClick={() => navigate("/invoice")}>Back to Invoices</Button>
+              </>
+            }
           />
         </FinCard>
       </FinPage>
@@ -373,7 +471,7 @@ const InvoiceDetailPage = () => {
   }
 
   const overdue = isOverdue(invoice.dueDate, invoice.status);
-  const effectiveStatus = overdue && invoice.status?.toUpperCase() !== "PAID" ? "OVERDUE" : invoice.status?.toUpperCase();
+  const effectiveStatus = overdue ? "OVERDUE" : invoice.status?.toUpperCase();
   const statusConfig = getStatusConfig(effectiveStatus || "DRAFT");
 
   const clientName = invoice.client?.clientName || invoice.clientBusinessName || "Client";
@@ -390,7 +488,15 @@ const InvoiceDetailPage = () => {
     ? [invoice.businessAddress.address, invoice.businessAddress.city, invoice.businessAddress.province, invoice.businessAddress.postalCode].filter(Boolean).join(", ")
     : "";
 
-  const canCollect = invoice.status?.toUpperCase() !== "PAID" && invoice.status?.toUpperCase() !== "CANCELLED";
+  const upperStatus = invoice.status?.toUpperCase() || "DRAFT";
+  const outstandingAmount = getOutstanding(invoice);
+  // Mirror the backend: payments need an open balance on a non-cancelled invoice; sending is refused
+  // once an invoice has any payment or is closed.
+  const canCollect = !["PAID", "CANCELLED", "REFUNDED"].includes(upperStatus) && outstandingAmount > 0;
+  const canSend =
+    !["PAID", "PARTIALLY_PAID", "CANCELLED", "REFUNDED"].includes(upperStatus) &&
+    !(Number(invoice.amountPaid) > 0) &&
+    !(invoice.payments && invoice.payments.length > 0);
   const busyIcon = (key: string, name: string) =>
     actionLoading === key ? <Icon name="refresh" size={15} className="fin-spin" /> : <Icon name={name} size={15} />;
 
@@ -413,17 +519,17 @@ const InvoiceDetailPage = () => {
         </Button>
         {!isMobile && (
           <>
+            {canSend && (
+              <Button variant="outline" onClick={handleSend} disabled={!!actionLoading}>
+                {busyIcon("send", "send")}
+                Send
+              </Button>
+            )}
             {canCollect && (
-              <>
-                <Button variant="outline" onClick={handleSend} disabled={!!actionLoading}>
-                  {busyIcon("send", "send")}
-                  Send
-                </Button>
-                <Button variant="outline" onClick={() => setPaymentSheetOpen(true)} disabled={!!actionLoading}>
-                  {busyIcon("paid", "dollar")}
-                  Record Payment
-                </Button>
-              </>
+              <Button variant="outline" onClick={() => setPaymentSheetOpen(true)} disabled={!!actionLoading}>
+                {busyIcon("paid", "dollar")}
+                Record Payment
+              </Button>
             )}
             <Button variant="outline" onClick={() => navigate(`/invoice/${invoice.id}/edit`)} disabled={!!actionLoading}>
               <Icon name="pencil" size={15} />
@@ -476,8 +582,8 @@ const InvoiceDetailPage = () => {
         </SectionCard>
       </div>
 
-      {(invoice.project || invoice.quote || invoice.contract) && (
-        <SectionCard title="Sales Relationships" icon={FileText}>
+      {(
+        <SectionCard title={invoice.project || invoice.quote || invoice.contract ? "Sales Relationships" : "Related Records"} icon={FileText}>
           <div className="fin-links">
             {invoice.project ? (
               <Button variant="outline" onClick={() => navigate(`/deals?dealId=${invoice.project?.id}`)}>
@@ -511,7 +617,19 @@ const InvoiceDetailPage = () => {
 
       {/* Line Items */}
       <SectionCard title="Invoice Items" icon={Receipt}>
-        {isMobile ? (
+        {!invoice.items?.length ? (
+          <FinEmpty
+            icon="receipt"
+            title="No line items"
+            body="This invoice has no items yet. Edit the invoice to add what you're billing for."
+            action={
+              <Button variant="outline" onClick={() => navigate(`/invoice/${invoice.id}/edit`)}>
+                <Icon name="pencil" size={15} />
+                Edit Invoice
+              </Button>
+            }
+          />
+        ) : isMobile ? (
           <div className="fin-m-list">
             {(invoice.items || []).map((item, index) => (
               <div key={item.id || index} className="fin-inset">
@@ -615,9 +733,15 @@ const InvoiceDetailPage = () => {
         </div>
       )}
 
-      {(invoice.payments?.length || invoice.sentAt || invoice.paidAt) && (
+      <div id="activity" ref={activityRef}>
         <SectionCard title="Activity" icon={CreditCard}>
           <div className="fin-m-list">
+            {invoice.createdAt ? (
+              <div className="fin-inset fin-item-head">
+                <span className="muted">Invoice created</span>
+                <strong>{formatDate(invoice.createdAt)}</strong>
+              </div>
+            ) : null}
             {invoice.sentAt ? (
               <div className="fin-inset fin-item-head">
                 <span className="muted">Invoice sent</span>
@@ -667,7 +791,7 @@ const InvoiceDetailPage = () => {
             ))}
           </div>
         </SectionCard>
-      )}
+      </div>
 
       {/* Invoice Meta */}
       <p className="muted fin-meta">
@@ -687,13 +811,14 @@ const InvoiceDetailPage = () => {
             <div className="rounded-2xl bg-background p-4">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Outstanding</span>
-                <span className="font-semibold text-foreground">{formatCurrency(invoice.amountDue, invoice.currency)}</span>
+                <span className="font-semibold text-foreground">{formatCurrency(outstandingAmount, invoice.currency)}</span>
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Amount</label>
+              <label htmlFor="invoice-detail-payment-amount" className="text-sm font-medium text-muted-foreground">Amount</label>
               <Input
+                id="invoice-detail-payment-amount"
                 inputMode="decimal"
                 value={paymentAmount}
                 onChange={(event) => setPaymentAmount(event.target.value)}
@@ -702,9 +827,9 @@ const InvoiceDetailPage = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Method</label>
+              <label htmlFor="invoice-detail-payment-method" className="text-sm font-medium text-muted-foreground">Method</label>
               <Select value={paymentMethod} onValueChange={setPaymentMethod}>
-                <SelectTrigger className="h-11 rounded-xl border-border">
+                <SelectTrigger id="invoice-detail-payment-method" className="h-11 rounded-xl border-border">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -718,8 +843,9 @@ const InvoiceDetailPage = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Reference</label>
+              <label htmlFor="invoice-detail-payment-reference" className="text-sm font-medium text-muted-foreground">Reference</label>
               <Input
+                id="invoice-detail-payment-reference"
                 value={paymentReference}
                 onChange={(event) => setPaymentReference(event.target.value)}
                 placeholder="Cheque #, transaction ID, or confirmation number"
@@ -728,8 +854,9 @@ const InvoiceDetailPage = () => {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-muted-foreground">Notes</label>
+              <label htmlFor="invoice-detail-payment-notes" className="text-sm font-medium text-muted-foreground">Notes</label>
               <Textarea
+                id="invoice-detail-payment-notes"
                 value={paymentNotes}
                 onChange={(event) => setPaymentNotes(event.target.value)}
                 placeholder="Confirmation note or collection details..."
@@ -767,7 +894,7 @@ const InvoiceDetailPage = () => {
               size="sm"
               variant="outline"
               onClick={handleSend}
-              disabled={!!actionLoading || invoice.status?.toUpperCase() === "PAID" || invoice.status?.toUpperCase() === "CANCELLED"}
+              disabled={!!actionLoading || !canSend}
             >
               <Icon name="send" size={15} />
               Send
@@ -777,7 +904,7 @@ const InvoiceDetailPage = () => {
               size="sm"
               variant="outline"
               onClick={() => setPaymentSheetOpen(true)}
-              disabled={!!actionLoading || invoice.status?.toUpperCase() === "PAID" || invoice.status?.toUpperCase() === "CANCELLED"}
+              disabled={!!actionLoading || !canCollect}
             >
               <Icon name="dollar" size={15} />
               Payment
@@ -792,18 +919,73 @@ const InvoiceDetailPage = () => {
               <Icon name="download" size={15} />
               PDF
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={handleDuplicate}
-              disabled={!!actionLoading}
-            >
-              <Icon name="copy" size={15} />
-              Duplicate
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" size="sm" disabled={!!actionLoading} aria-label="More invoice actions">
+                  <Icon name="dotsH" size={15} />
+                  More
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top" className="w-48 rounded-md">
+                <DropdownMenuItem onClick={() => navigate(`/invoice/${invoice.id}/edit`)} className="rounded-md">
+                  <Icon name="pencil" size={15} className="mr-2" />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleSaveDocument} className="rounded-md">
+                  <Icon name="file" size={15} className="mr-2" />
+                  Save Document
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handleDuplicate} className="rounded-md">
+                  <Icon name="copy" size={15} className="mr-2" />
+                  Duplicate
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       )}
+
+      <Dialog open={!!refundTarget} onOpenChange={(open) => { if (!open && !actionLoading) setRefundTarget(null); }}>
+        <DialogContent className="sm:max-w-[420px] rounded-md">
+          <DialogHeader>
+            <DialogTitle>Partial refund</DialogTitle>
+            <DialogDescription>
+              Refund part of this {formatCurrency(refundTarget?.amount, invoice.currency)} payment. The invoice balance and
+              bookkeeping are updated.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="invoice-partial-refund-amount" className="text-sm font-medium text-muted-foreground">
+              Refund amount ({invoice.currency || "CAD"})
+            </label>
+            <Input
+              id="invoice-partial-refund-amount"
+              inputMode="decimal"
+              value={refundAmountInput}
+              onChange={(event) => setRefundAmountInput(event.target.value)}
+              aria-invalid={!!refundAmountError || undefined}
+              aria-describedby={refundAmountError ? "invoice-partial-refund-error" : undefined}
+              className="h-11 rounded-xl border-border"
+              autoFocus
+            />
+            {refundAmountError ? (
+              <p id="invoice-partial-refund-error" className="text-xs text-destructive">{refundAmountError}</p>
+            ) : null}
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setRefundTarget(null)} disabled={!!actionLoading}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => void submitPartialRefund()}
+              disabled={!!actionLoading || !!refundAmountError || !(refundAmountValue > 0)}
+            >
+              {actionLoading?.startsWith("payment-") ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
+              Refund amount
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

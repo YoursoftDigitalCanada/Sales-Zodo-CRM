@@ -3086,7 +3086,11 @@ const InvoicePage = () => {
               <FinCard
                 title="Recent Activity"
                 d={700}
-                actions={<Button variant="link" onClick={() => navigate("/notifications")}>View All</Button>}
+                actions={
+                  <Button variant="link" onClick={() => navigate("/notifications")} title="Open the notifications page">
+                    All notifications
+                  </Button>
+                }
               >
                 <div className="fin-activity">
                   {recentInvoiceActivities.map((activity) => {

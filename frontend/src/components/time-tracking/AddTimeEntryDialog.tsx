@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Project, Task, TimeEntry } from "./types";
-import { getProjectColor, formatDuration, localDateKey } from "./utils";
+import { formatCurrency, formatDuration, getTimeTrackingCurrency, localDateKey } from "./utils";
 
 interface AddTimeEntryDialogProps {
   open: boolean;
@@ -84,20 +84,22 @@ export function AddTimeEntryDialog({
 
   const projectTasks = tasks.filter((t) => t.projectId === formData.projectId);
 
-  // Calculate duration
-  const calculateDuration = () => {
-    const start = new Date(`${formData.date}T${formData.startTime}`);
-    const end = new Date(`${formData.date}T${formData.endTime}`);
-    const durationMs = end.getTime() - start.getTime();
-    return Math.max(0, Math.floor(durationMs / 1000));
-  };
+  // An end time earlier than the start (e.g. 22:00–02:00) means the entry ends the next day.
+  const startDateTime = new Date(`${formData.date}T${formData.startTime}`);
+  const sameDayEnd = new Date(`${formData.date}T${formData.endTime}`);
+  const endsNextDay = sameDayEnd.getTime() < startDateTime.getTime();
+  const endDateTime = endsNextDay ? new Date(sameDayEnd.getTime() + 24 * 60 * 60 * 1000) : sameDayEnd;
+  const durationMs = endDateTime.getTime() - startDateTime.getTime();
+  const duration = Number.isFinite(durationMs) ? Math.max(0, Math.floor(durationMs / 1000)) : 0;
 
-  const duration = calculateDuration();
-  const earnings = formData.isBillable ? (duration / 3600) * parseFloat(formData.hourlyRate || "0") : 0;
+  const rateText = formData.hourlyRate.trim();
+  const rate = rateText ? Number(rateText) : 0;
+  const rateInvalid = formData.isBillable && Boolean(rateText) && (!Number.isFinite(rate) || rate < 0);
+  const earnings = formData.isBillable && !rateInvalid ? (duration / 3600) * rate : 0;
+  const currency = getTimeTrackingCurrency();
 
   const handleSubmit = async () => {
-    const startDateTime = new Date(`${formData.date}T${formData.startTime}`);
-    const endDateTime = new Date(`${formData.date}T${formData.endTime}`);
+    if (!isValid || isSaving) return;
 
     setIsSaving(true);
     try {
@@ -110,7 +112,7 @@ export function AddTimeEntryDialog({
         endTime: endDateTime,
         duration,
         isBillable: formData.isBillable,
-        hourlyRate: formData.isBillable && formData.hourlyRate.trim() ? Number(formData.hourlyRate) : undefined,
+        hourlyRate: formData.isBillable && rateText ? rate : undefined,
         createdAt: editingEntry?.createdAt || new Date(),
         updatedAt: new Date(),
       });
@@ -122,7 +124,7 @@ export function AddTimeEntryDialog({
     }
   };
 
-  const isValid = formData.projectId && formData.startTime && formData.endTime && duration > 0;
+  const isValid = Boolean(formData.projectId && formData.startTime && formData.endTime && duration > 0 && !rateInvalid);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -157,7 +159,6 @@ export function AddTimeEntryDialog({
               </SelectTrigger>
               <SelectContent>
                 {projects.map((project) => {
-                  const colors = getProjectColor(project.color);
                   return (
                     <SelectItem key={project.id} value={project.id}>
                       <div className="flex items-center gap-2">
@@ -249,9 +250,12 @@ export function AddTimeEntryDialog({
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Duration</span>
               <span className="font-semibold text-foreground">
-                {duration > 0 ? formatDuration(duration) : "Invalid time range"}
+                {duration > 0 ? `${formatDuration(duration)}${endsNextDay ? " (ends next day)" : ""}` : "Invalid time range"}
               </span>
             </div>
+            {endsNextDay && duration > 0 ? (
+              <p className="mt-1 text-xs text-muted-foreground">The end time is before the start, so this entry runs past midnight.</p>
+            ) : null}
           </div>
 
           {/* Billable Toggle */}
@@ -264,6 +268,7 @@ export function AddTimeEntryDialog({
               </div>
             </div>
             <Switch
+              aria-label="Billable"
               checked={formData.isBillable}
               onCheckedChange={(checked) => setFormData({ ...formData, isBillable: checked })}
               className="data-[state=checked]:bg-primary"
@@ -273,7 +278,7 @@ export function AddTimeEntryDialog({
           {/* Hourly Rate */}
           {formData.isBillable && (
             <div className="space-y-2">
-              <Label htmlFor="hourlyRate">Hourly Rate ($)</Label>
+              <Label htmlFor="hourlyRate">Hourly Rate ({currency})</Label>
               <div className="relative">
                 <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -284,13 +289,19 @@ export function AddTimeEntryDialog({
                   value={formData.hourlyRate}
                   onChange={(e) => setFormData({ ...formData, hourlyRate: e.target.value })}
                   className="pl-10"
+                  aria-invalid={rateInvalid || undefined}
+                  aria-describedby={rateInvalid ? "hourlyRate-error" : undefined}
                 />
               </div>
-              {earnings > 0 && (
-                <p className="text-sm text-primary">
-                  Earnings: ${earnings.toFixed(2)}
+              {rateInvalid ? (
+                <p id="hourlyRate-error" role="alert" className="text-sm text-destructive">
+                  The hourly rate cannot be negative.
                 </p>
-              )}
+              ) : earnings > 0 ? (
+                <p className="text-sm text-primary">
+                  Earnings: {formatCurrency(earnings)}
+                </p>
+              ) : null}
             </div>
           )}
         </div>

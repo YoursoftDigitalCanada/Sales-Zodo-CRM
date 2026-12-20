@@ -139,16 +139,37 @@ export const calculateEarnings = (seconds: number, hourlyRate: number): number =
   return hours * hourlyRate;
 };
 
+let activeCurrency = "USD";
+
+/** The workspace currency (Settings → General). Falls back to USD when unknown. */
+export const setTimeTrackingCurrency = (code: string | null | undefined) => {
+  const next = String(code || "").trim().toUpperCase();
+  try {
+    if (/^[A-Z]{3}$/.test(next)) {
+      new Intl.NumberFormat(undefined, { style: "currency", currency: next });
+      activeCurrency = next;
+    }
+  } catch {
+    /* unknown code: keep the previous currency */
+  }
+};
+
+export const getTimeTrackingCurrency = () => activeCurrency;
+
+/** Symbol for the workspace currency, e.g. "$" or "€", for labels. */
+export const currencySymbol = (): string =>
+  new Intl.NumberFormat(undefined, { style: "currency", currency: activeCurrency }).formatToParts(0).find((part) => part.type === "currency")?.value || activeCurrency;
+
 export const formatCurrency = (amount: number): string => {
-  return new Intl.NumberFormat("en-US", {
+  return new Intl.NumberFormat(undefined, {
     style: "currency",
-    currency: "USD",
+    currency: activeCurrency,
   }).format(amount);
 };
 
 export const getProjectColor = (color: string): { bg: string; text: string; border: string } => {
   const colors: Record<string, { bg: string; text: string; border: string }> = {
-    teal: { bg: "bg-[#23D3EE]/10", text: "text-[#23D3EE]", border: "border-[#23D3EE]" },
+    teal: { bg: "bg-primary/10", text: "text-primary", border: "border-primary" },
     gold: { bg: "bg-warning/10", text: "text-warning", border: "border-[#FBBF23]" },
     blue: { bg: "bg-info/10", text: "text-info", border: "border-info" },
     purple: { bg: "bg-primary/10", text: "text-primary", border: "border-primary" },
@@ -158,4 +179,11 @@ export const getProjectColor = (color: string): { bg: string; text: string; bord
     pink: { bg: "bg-primary/10", text: "text-primary", border: "border-primary" },
   };
   return colors[color] || colors.teal;
+};
+
+/** Swatch colour for a deal: named colours map to theme tokens, CSS colours (e.g. hsl(var(--info))) pass through. */
+export const projectDotColor = (color: string | undefined): string => {
+  if (!color || color === "teal") return "hsl(var(--primary))";
+  if (color === "gold") return "hsl(var(--warning))";
+  return color;
 };

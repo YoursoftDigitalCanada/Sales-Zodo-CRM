@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useRef } from "react";
 import TplIcon from "@/components/planora/tpl/Icon";
 import { Card, CardHead, Chip, Empty, Menu, PageHead, Segmented, Select as TSelect } from "@/components/planora/tpl/ui";
 import { cx as cn } from "@/components/planora/tpl/format";
-import { KpiRow, TplLoading, TplNotice, TplPage, toneOfStatus } from "./tpl-kit";
+import { KpiRow, TplError, TplLoading, TplNotice, TplPage, toneOfStatus } from "./tpl-kit";
 import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import {
@@ -656,6 +656,15 @@ const LeadDetailPage = () => {
     const [loadingEmails, setLoadingEmails] = useState(false);
     const [showComposeEmail, setShowComposeEmail] = useState(false);
     const [isUpdatingStage, setIsUpdatingStage] = useState(false);
+    const [isQualifying, setIsQualifying] = useState(false);
+    // Related lists that failed to load (shown as an error with retry, not as "No …").
+    const [relatedErrors, setRelatedErrors] = useState<Record<"docs" | "projects" | "tasks" | "quotes" | "emails", boolean>>({ docs: false, projects: false, tasks: false, quotes: false, emails: false });
+    const setRelatedError = useCallback((key: "docs" | "projects" | "tasks" | "quotes" | "emails", failed: boolean) => {
+        setRelatedErrors((current) => (current[key] === failed ? current : { ...current, [key]: failed }));
+    }, []);
+    // "View all" expands a related card on this page instead of opening the global list.
+    const [expandedLists, setExpandedLists] = useState<Record<string, boolean>>({});
+    const toggleExpanded = (key: string) => setExpandedLists((current) => ({ ...current, [key]: !current[key] }));
 
     const navigationState = (location.state as LeadDetailNavigationState | null) ?? null;
     const persistedNavigationState = id ? readLeadDetailNavigationState(id) : null;
@@ -728,12 +737,14 @@ const LeadDetailPage = () => {
             setLoadingDocs(true);
             const data = await getFiles({ leadId: id, limit: 100 });
             setDocuments(Array.isArray(data) ? data : []);
+            setRelatedError("docs", false);
         } catch {
             console.error("Failed to fetch lead documents");
+            setRelatedError("docs", true);
         } finally {
             setLoadingDocs(false);
         }
-    }, [id, lead?.id]);
+    }, [id, lead?.id, setRelatedError]);
 
     useEffect(() => { fetchDocuments(); }, [fetchDocuments]);
 
@@ -743,12 +754,14 @@ const LeadDetailPage = () => {
             setLoadingProjects(true);
             const data = await getProjects({ leadId: id, limit: 100 });
             setRelatedProjects(sortByNewest(Array.isArray(data) ? data : [], "updatedAt", "createdAt"));
+            setRelatedError("projects", false);
         } catch {
             console.error("Failed to fetch lead projects");
+            setRelatedError("projects", true);
         } finally {
             setLoadingProjects(false);
         }
-    }, [id, lead?.id]);
+    }, [id, lead?.id, setRelatedError]);
 
     useEffect(() => { fetchProjects(); }, [fetchProjects]);
 
@@ -775,12 +788,14 @@ const LeadDetailPage = () => {
                     return new Date(aTime || 0).getTime() - new Date(bTime || 0).getTime();
                 }),
             );
+            setRelatedError("tasks", false);
         } catch {
             console.error("Failed to fetch lead tasks");
+            setRelatedError("tasks", true);
         } finally {
             setLoadingTasks(false);
         }
-    }, [relatedProjects]);
+    }, [relatedProjects, setRelatedError]);
 
     useEffect(() => { fetchTasks(); }, [fetchTasks]);
 
@@ -790,12 +805,14 @@ const LeadDetailPage = () => {
             setLoadingQuotes(true);
             const data = await getQuotes({ leadId: id, limit: 100 });
             setQuotes(sortByNewest(Array.isArray(data?.data) ? data.data : [], "updatedAt", "createdAt"));
+            setRelatedError("quotes", false);
         } catch {
             console.error("Failed to fetch lead quotes");
+            setRelatedError("quotes", true);
         } finally {
             setLoadingQuotes(false);
         }
-    }, [id, lead?.id]);
+    }, [id, lead?.id, setRelatedError]);
 
     useEffect(() => { fetchQuotes(); }, [fetchQuotes]);
 
@@ -805,12 +822,14 @@ const LeadDetailPage = () => {
             setLoadingEmails(true);
             const data = await getEmails({ leadId: id, limit: 50 });
             setEmails(sortByNewest(Array.isArray(data) ? data : [], "sentAt", "receivedAt", "createdAt"));
+            setRelatedError("emails", false);
         } catch {
             console.error("Failed to fetch lead emails");
+            setRelatedError("emails", true);
         } finally {
             setLoadingEmails(false);
         }
-    }, [id, lead?.id]);
+    }, [id, lead?.id, setRelatedError]);
 
     useEffect(() => { fetchEmails(); }, [fetchEmails]);
 
@@ -867,7 +886,8 @@ const LeadDetailPage = () => {
     };
 
     const handleQualifyLead = async () => {
-        if (!id || !lead || !canPerformAction("leads", "update")) return;
+        if (!id || !lead || isQualifying || !canPerformAction("leads", "update")) return;
+        setIsQualifying(true);
         try {
             const updatedLead = await updateLeadStatus(id, "QUALIFIED");
             applyLeadState(leadResponseToData(updatedLead));
@@ -879,6 +899,8 @@ const LeadDetailPage = () => {
                 description: error?.response?.data?.message || "Please try again.",
                 variant: "destructive",
             });
+        } finally {
+            setIsQualifying(false);
         }
     };
 
@@ -987,8 +1009,14 @@ const LeadDetailPage = () => {
                 </dd>
             </div>
         ));
-    const listState = (loadingFlag: boolean, count: number, icon: string, emptyText: string) =>
-        loadingFlag ? <TplLoading rows={2} /> : count === 0 ? <Empty icon={icon} title={emptyText} /> : null;
+    const listState = (loadingFlag: boolean, count: number, icon: string, emptyText: string, failed = false, retry?: () => void) =>
+        loadingFlag ? <TplLoading rows={2} />
+            : failed && count === 0 ? <TplError title="Couldn't load this list." body="Check your connection and try again." onRetry={retry} />
+            : count === 0 ? <Empty icon={icon} title={emptyText} /> : null;
+    const scrollToCard = (cardId: string) => {
+        document.getElementById(cardId)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    const editLeadState = { editLeadId: lead.id, returnTo: `/leads/${lead.id}` };
 
     // ── Render ────────────────────────────────────────────────────────────
 
@@ -1032,15 +1060,15 @@ const LeadDetailPage = () => {
                 <Menu
                     label="More lead actions"
                     items={[
-                        canViewTasks ? { label: "Tasks", icon: "checkCircle", run: () => navigate("/tasks") } : null,
-                        canViewMeetings ? { label: "Meetings", icon: "calendar", run: () => navigate("/meetings") } : null,
-                        canUpdateLeads ? { label: "Edit lead", icon: "edit", run: () => navigate("/leads", { state: { editLeadId: lead.id } }) } : null,
+                        canViewTasks ? { label: "Tasks", icon: "checkCircle", run: () => scrollToCard("lead-deal-tasks") } : null,
+                        canViewMeetings ? { label: "Meetings", icon: "calendar", run: () => scrollToCard("lead-meetings") } : null,
+                        canUpdateLeads ? { label: "Edit lead", icon: "edit", run: () => navigate("/leads", { state: editLeadState }) } : null,
                         hasDeal && canViewDeals && lead.convertedToDealId ? { label: "View deal", icon: "external", run: () => navigate(`/deals?dealId=${lead.convertedToDealId}`) } : null,
                     ].filter(Boolean)}
                 />
                 {canUpdateLeads && lead.status !== "QUALIFIED" && lead.status !== "WON" && lead.status !== "LOST" ? (
-                    <button type="button" className="btn soft" onClick={handleQualifyLead}>
-                        <TplIcon name="trend" size={17} /> Qualify lead
+                    <button type="button" className="btn soft" onClick={handleQualifyLead} disabled={isQualifying} aria-busy={isQualifying || undefined}>
+                        <TplIcon name={isQualifying ? "refresh" : "trend"} size={17} className={isQualifying ? "spin" : undefined} /> {isQualifying ? "Qualifying…" : "Qualify lead"}
                     </button>
                 ) : null}
                 {canConvert ? (
@@ -1276,15 +1304,21 @@ const LeadDetailPage = () => {
 
                     <LeadMessagesCard leadId={lead.id} canEdit={canUpdateLeads} />
 
-                    <LeadMeetingsCard leadId={lead.id} canEdit={canUpdateLeads} />
+                    <div id="lead-meetings" style={{ scrollMarginTop: 80 }}>
+                        <LeadMeetingsCard leadId={lead.id} canEdit={canUpdateLeads} />
+                    </div>
 
                     <Card d={420}>
                         <CardHead title="Related deals" sub={`${relatedProjects.length} linked`}>
-                            <button type="button" className="btn sm ghost" onClick={() => navigate("/deals")}>View all</button>
+                            {relatedProjects.length > 4 ? (
+                                <button type="button" className="btn sm ghost" aria-expanded={Boolean(expandedLists.projects)} onClick={() => toggleExpanded("projects")}>{expandedLists.projects ? "Show fewer" : `View all ${relatedProjects.length}`}</button>
+                            ) : (
+                                <button type="button" className="btn sm ghost" onClick={() => navigate("/deals")}>Open Deals</button>
+                            )}
                         </CardHead>
-                        {listState(loadingProjects, relatedProjects.length, "board", "No deals linked to this lead yet") ?? (
+                        {listState(loadingProjects, relatedProjects.length, "board", "No deals linked to this lead yet", relatedErrors.projects, () => void fetchProjects()) ?? (
                             <ul className="lp-rows">
-                                {relatedProjects.slice(0, 4).map((project: any) => {
+                                {(expandedLists.projects ? relatedProjects : relatedProjects.slice(0, 4)).map((project: any) => {
                                     const status = String(project.status || "PENDING").toUpperCase();
                                     const value = Number(project.contractValue || project.budget || 0);
                                     return (
@@ -1303,13 +1337,18 @@ const LeadDetailPage = () => {
                         )}
                     </Card>
 
+                    <div id="lead-deal-tasks" style={{ scrollMarginTop: 80 }}>
                     <Card d={480}>
-                        <CardHead title="Deal tasks" sub={`${relatedTasks.length} linked`}>
-                            <button type="button" className="btn sm ghost" onClick={() => navigate("/tasks")}>{openRelatedTasks} open</button>
+                        <CardHead title="Deal tasks" sub={`${relatedTasks.length} linked · ${openRelatedTasks} open`}>
+                            {relatedTasks.length > 4 ? (
+                                <button type="button" className="btn sm ghost" aria-expanded={Boolean(expandedLists.tasks)} onClick={() => toggleExpanded("tasks")}>{expandedLists.tasks ? "Show fewer" : `View all ${relatedTasks.length}`}</button>
+                            ) : (
+                                <button type="button" className="btn sm ghost" onClick={() => navigate("/tasks")}>Open Tasks</button>
+                            )}
                         </CardHead>
-                        {listState(loadingTasks, relatedTasks.length, "checkCircle", "No deal tasks linked to this lead yet") ?? (
+                        {listState(loadingTasks, relatedTasks.length, "checkCircle", "No deal tasks linked to this lead yet", relatedErrors.tasks, () => void fetchTasks()) ?? (
                             <ul className="lp-rows">
-                                {relatedTasks.slice(0, 4).map((task: any) => (
+                                {(expandedLists.tasks ? relatedTasks : relatedTasks.slice(0, 4)).map((task: any) => (
                                     <li key={task.id}>
                                         <div className="lp-row">
                                             <span>
@@ -1324,13 +1363,19 @@ const LeadDetailPage = () => {
                         )}
                     </Card>
 
+                    </div>
+
                     <Card d={540}>
                         <CardHead title="Quotes" sub={`${quotes.length} linked`}>
-                            <button type="button" className="btn sm ghost" onClick={() => navigate("/quotes")}>View all</button>
+                            {quotes.length > 4 ? (
+                                <button type="button" className="btn sm ghost" aria-expanded={Boolean(expandedLists.quotes)} onClick={() => toggleExpanded("quotes")}>{expandedLists.quotes ? "Show fewer" : `View all ${quotes.length}`}</button>
+                            ) : (
+                                <button type="button" className="btn sm ghost" onClick={() => navigate("/quotes")}>Open Quotes</button>
+                            )}
                         </CardHead>
-                        {listState(loadingQuotes, quotes.length, "file", "No quotes linked to this lead yet") ?? (
+                        {listState(loadingQuotes, quotes.length, "file", "No quotes linked to this lead yet", relatedErrors.quotes, () => void fetchQuotes()) ?? (
                             <ul className="lp-rows">
-                                {quotes.slice(0, 4).map((quote: any) => (
+                                {(expandedLists.quotes ? quotes : quotes.slice(0, 4)).map((quote: any) => (
                                     <li key={quote.id}>
                                         <button type="button" className="lp-row" onClick={() => navigate(`/proposals?quoteId=${encodeURIComponent(String(quote.id))}`)}>
                                             <span>
@@ -1349,7 +1394,7 @@ const LeadDetailPage = () => {
                         <CardHead title="Emails" sub={`${emails.length} linked`}>
                             <button type="button" className="btn sm ghost" onClick={() => navigate("/mail")}>Open Zodo Mail</button>
                         </CardHead>
-                        {listState(loadingEmails, emails.length, "mail", "No mailbox emails linked to this lead yet") ?? (
+                        {listState(loadingEmails, emails.length, "mail", "No mailbox emails linked to this lead yet", relatedErrors.emails, () => void fetchEmails()) ?? (
                             <ul className="lp-rows">
                                 {emails.slice(0, 4).map((email: any) => (
                                     <li key={email.id}>
@@ -1369,7 +1414,7 @@ const LeadDetailPage = () => {
 
                     <Card d={660}>
                         <CardHead title="Documents" sub={`${documents.length} files`} />
-                        {listState(loadingDocs, documents.length, "file", "No documents linked to this lead yet") ?? (
+                        {listState(loadingDocs, documents.length, "file", "No documents linked to this lead yet", relatedErrors.docs, () => void fetchDocuments()) ?? (
                             <ul className="lp-rows">
                                 {documents.slice(0, 4).map((doc: any) => {
                                     const ext = doc.extension || doc.name?.split(".").pop() || "";
@@ -1437,7 +1482,7 @@ const LeadDetailPage = () => {
                         <TplIcon name="mail" size={15} /> Email
                     </button>
                     {canUpdateLeads ? (
-                        <button type="button" className="btn sm accent" onClick={() => navigate("/leads", { state: { editLeadId: lead.id } })}>
+                        <button type="button" className="btn sm accent" onClick={() => navigate("/leads", { state: editLeadState })}>
                             <TplIcon name="edit" size={15} /> Edit
                         </button>
                     ) : null}

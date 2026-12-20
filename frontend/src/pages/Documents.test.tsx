@@ -14,6 +14,7 @@ const service = vi.hoisted(() => ({
   fetchDocumentPreview: vi.fn(),
   shareDocument: vi.fn(),
   revokeDocumentShare: vi.fn(),
+  updateDocument: vi.fn(),
   getDocumentShareUrl: vi.fn((token: string) => `https://crm.test/public/files/${token}/download`),
 }));
 const toast = vi.hoisted(() => vi.fn());
@@ -138,6 +139,45 @@ describe("Documents preview and one-time share link", () => {
     await vi.waitFor(() => expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain("Preview is unavailable"));
     expect(document.body.querySelector('[role="dialog"] iframe')).toBeNull();
     expect([...document.body.querySelectorAll('[role="dialog"] button')].some((button) => button.textContent?.includes("Download"))).toBe(true);
+  });
+
+  it("says Starred instead of a generic update toast", async () => {
+    service.updateDocument.mockResolvedValue({ ...documentFixture, isStarred: true });
+    await renderPage();
+    const menuTrigger = container.querySelector('[aria-haspopup="menu"]') as HTMLButtonElement;
+    await act(async () => menuTrigger.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 })));
+    const starAction = [...document.body.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "Star") as HTMLElement;
+    await act(async () => starAction.click());
+
+    await vi.waitFor(() => expect(service.updateDocument).toHaveBeenCalledWith("file-1", { isStarred: true }));
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Starred" })));
+    expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Document updated" }));
+  });
+
+  it("clears a list selection when switching to grid view", async () => {
+    await renderPage();
+    const rowCheckbox = container.querySelector('[aria-label="Select Quarterly report"]') as HTMLButtonElement;
+    await act(async () => rowCheckbox.click());
+    await vi.waitFor(() => expect(container.textContent).toContain("1 selected"));
+
+    const gridButton = container.querySelector('[aria-label="Grid view"]') as HTMLButtonElement;
+    await act(async () => gridButton.click());
+    expect(container.textContent).not.toContain("1 selected");
+    expect(container.textContent).not.toContain("Delete selected");
+  });
+
+  it("does not show Select all as checked when there are no documents", async () => {
+    service.getDocuments.mockResolvedValue({ data: [], meta: { page: 1, limit: 100, total: 0, totalPages: 0 } });
+    service.getDocumentFolders.mockResolvedValue([{ id: "folder-1", name: "Contracts", parentId: null }]);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => root.render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/documents"]}><DocumentsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    ));
+    await vi.waitFor(() => expect(container.textContent).toContain("Contracts"));
+    const selectAll = container.querySelector('[aria-label="Select all documents"]')!;
+    expect(selectAll.getAttribute("data-state")).toBe("unchecked");
   });
 
   it("keeps a newly created share URL copyable after the list refetch omits its token", async () => {

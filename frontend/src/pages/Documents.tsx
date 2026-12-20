@@ -283,6 +283,19 @@ export default function DocumentsPage() {
     void queryClient.invalidateQueries({ queryKey: ["documents"] });
   };
 
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = async () => {
+    setRefreshing(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["documents"] }, { throwOnError: true });
+      toast({ title: "Documents refreshed" });
+    } catch {
+      toast({ title: "Refresh failed", description: "The document list could not be reloaded. Try again.", variant: "destructive" });
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   const currentFolderId = () => {
     const scope = getFolderScope(folderId);
     return scope !== "all" && scope !== "root" ? scope : "";
@@ -378,6 +391,12 @@ export default function DocumentsPage() {
     mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) => updateDocument(id, data),
     onSuccess: () => { toast({ title: "Document updated" }); setEditDoc(null); invalidate(); },
     onError: (error: any) => toast({ title: "Document not updated", description: error?.response?.data?.message || error?.message || "Try again.", variant: "destructive" }),
+  });
+
+  const starMutation = useMutation({
+    mutationFn: (doc: BusinessDocument) => updateDocument(doc.id, { isStarred: !doc.isStarred }),
+    onSuccess: (_result, doc) => { toast({ title: doc.isStarred ? "Removed from starred" : "Starred", description: doc.name }); invalidate(); },
+    onError: (error: any, doc) => toast({ title: doc.isStarred ? "Could not unstar document" : "Could not star document", description: error?.response?.data?.message || error?.message || "Try again.", variant: "destructive" }),
   });
 
   const linkMutation = useMutation({
@@ -497,7 +516,7 @@ export default function DocumentsPage() {
       <TplPage
         page="/documents"
         actions={<>
-          <button type="button" className="btn outline" onClick={() => invalidate()}><Icon name="refresh" size={17} />Refresh</button>
+          <button type="button" className="btn outline" disabled={refreshing} aria-busy={refreshing} onClick={() => void refresh()}><Icon name="refresh" size={17} className={refreshing ? "tpl-spin" : undefined} />{refreshing ? "Refreshing..." : "Refresh"}</button>
           {canCreate && <button type="button" className="btn outline" onClick={openFolderDialog}><Icon name="plus" size={17} />New Folder</button>}
           {canCreate && <button type="button" className="btn accent" onClick={openUploadDialog}><Icon name="upload" size={17} />Upload Document</button>}
         </>}
@@ -568,12 +587,16 @@ export default function DocumentsPage() {
               size="sm"
               items={[{ value: "list", label: "List view", icon: "list" }, { value: "grid", label: "Grid view", icon: "grid" }]}
               value={viewMode}
-              onChange={(value: string) => setViewMode(value as typeof viewMode)}
+              onChange={(value: string) => {
+                // Grid cards have no checkboxes, so a list selection must not stay active there.
+                if (value === "grid") setSelected(new Set());
+                setViewMode(value as typeof viewMode);
+              }}
               label="Document layout"
             />
           </div>
 
-          {canDelete && selected.size ? (
+          {canDelete && viewMode === "list" && selected.size ? (
             <div className="bulkbar">
               <span>{selected.size} selected</span>
               <span className="grow" />
@@ -617,7 +640,7 @@ export default function DocumentsPage() {
               <table className="table ct-table">
                 <thead>
                   <tr>
-                    {canDelete && <th style={{ width: 40 }}><Checkbox aria-label="Select all documents" checked={selected.size === documents.length} onCheckedChange={(checked) => setSelected(checked ? new Set(documents.map((doc) => doc.id)) : new Set())} /></th>}
+                    {canDelete && <th style={{ width: 40 }}><Checkbox aria-label="Select all documents" checked={documents.length > 0 && documents.every((doc) => selected.has(doc.id))} disabled={documents.length === 0} onCheckedChange={(checked) => setSelected(checked ? new Set(documents.map((doc) => doc.id)) : new Set())} /></th>}
                     <th>Name</th>
                     <th>Category</th>
                     <th>Automation</th>
@@ -668,7 +691,7 @@ export default function DocumentsPage() {
                       <td className="muted">{formatFileSize(doc.size)}</td>
                       <td className="muted">{formatDate(doc.updatedAt)}</td>
                       <td style={{ textAlign: "right" }}>
-                        <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={requestShareChange} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={openLinkDialog} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
+                        <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={requestShareChange} onDelete={(id) => setDeleteId(id)} onStar={(item) => starMutation.mutate(item)} onLink={openLinkDialog} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
                       </td>
                     </tr>
                   ))}
@@ -696,7 +719,7 @@ export default function DocumentsPage() {
                       <h4>{doc.name}</h4>
                       <small>{formatFileSize(doc.size)} · {formatDate(doc.updatedAt)}</small>
                     </button>
-                    <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={requestShareChange} onDelete={(id) => setDeleteId(id)} onStar={(item) => updateMutation.mutate({ id: item.id, data: { isStarred: !item.isStarred } })} onLink={openLinkDialog} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
+                    <DocumentActions doc={doc} onPreview={setPreviewDoc} onEdit={startEdit} onDownload={openDownload} onShare={requestShareChange} onDelete={(id) => setDeleteId(id)} onStar={(item) => starMutation.mutate(item)} onLink={openLinkDialog} canUpdate={canUpdate} canDelete={canDelete} canDownload={canDownload} />
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     <span className="chip sm">{doc.category?.name || "Other"}</span>
@@ -716,7 +739,10 @@ export default function DocumentsPage() {
           <DialogHeader><DialogTitle>Upload Document</DialogTitle><DialogDescription>Upload into the existing CRM file storage and add business metadata.</DialogDescription></DialogHeader>
           <div className="space-y-4">
             {uploadForm.linkedEntityType && uploadForm.linkedEntityId ? <p className="rounded-md border border-info/30 bg-info/10 px-3 py-2 text-sm text-info">Link to {uploadForm.linkedEntityType}: {uploadForm.linkedEntityId}</p> : null}
+            <div>
+            <Label htmlFor="document-upload-file">File</Label>
             <Input
+              id="document-upload-file"
               type="file"
               onChange={(event) => {
                 const file = event.target.files?.[0] || null;
@@ -724,22 +750,23 @@ export default function DocumentsPage() {
                 setUploadForm((prev) => ({ ...prev, documentType: detectDocumentType(file) }));
               }}
             />
+            </div>
             {uploadFileValue ? (
               <div className="rounded-md border border-info/10 bg-brand-hover px-3 py-2 text-sm text-brand-active">
                 Detected as <span className="font-semibold">{detectDocumentType(uploadFileValue)}</span> from {uploadFileValue.type || uploadFileValue.name.split(".").pop()?.toUpperCase() || "file"}.
               </div>
             ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
-              <div><Label>Category</Label><Select value={uploadForm.categoryId || "none"} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, categoryId: value === "none" ? "" : value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No category</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Type</Label><Select value={uploadForm.documentType} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, documentType: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{documentTypeOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
-              <div className="sm:col-span-2"><Label>Folder</Label><Select value={uploadForm.folderId || "root"} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, folderId: value === "root" ? "" : value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="root">Root</SelectItem>{folders.map((folder) => <SelectItem key={folder.id} value={folder.id}>{folder.name}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Expires At</Label><Input type="date" value={uploadForm.expiresAt} onChange={(event) => setUploadForm((prev) => ({ ...prev, expiresAt: event.target.value }))} /></div>
+              <div><Label htmlFor="document-upload-category">Category</Label><Select value={uploadForm.categoryId || "none"} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, categoryId: value === "none" ? "" : value }))}><SelectTrigger id="document-upload-category"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No category</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label htmlFor="document-upload-type">Type</Label><Select value={uploadForm.documentType} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, documentType: value }))}><SelectTrigger id="document-upload-type"><SelectValue /></SelectTrigger><SelectContent>{documentTypeOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
+              <div className="sm:col-span-2"><Label htmlFor="document-upload-folder">Folder</Label><Select value={uploadForm.folderId || "root"} onValueChange={(value) => setUploadForm((prev) => ({ ...prev, folderId: value === "root" ? "" : value }))}><SelectTrigger id="document-upload-folder"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="root">Root</SelectItem>{folders.map((folder) => <SelectItem key={folder.id} value={folder.id}>{folder.name}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label htmlFor="document-upload-expires">Expires At</Label><Input id="document-upload-expires" type="date" value={uploadForm.expiresAt} onChange={(event) => setUploadForm((prev) => ({ ...prev, expiresAt: event.target.value }))} /></div>
               <div className="flex flex-col justify-end gap-2 rounded-md border p-3 text-sm">
                 <label className="flex items-center gap-2"><Checkbox checked={uploadForm.visibleToClient} onCheckedChange={(checked) => setUploadForm((prev) => ({ ...prev, visibleToClient: Boolean(checked) }))} />Visible to client</label>
                 <label className="flex items-center gap-2"><Checkbox checked={uploadForm.requiresSignature} onCheckedChange={(checked) => setUploadForm((prev) => ({ ...prev, requiresSignature: Boolean(checked) }))} />Requires signature</label>
               </div>
             </div>
-            <div><Label>Description</Label><Textarea value={uploadForm.description} onChange={(event) => setUploadForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="Add context for the sales or operations team..." /></div>
+            <div><Label htmlFor="document-upload-description">Description</Label><Textarea id="document-upload-description" value={uploadForm.description} onChange={(event) => setUploadForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="Add context for the sales or operations team..." /></div>
             {uploadMutation.isPending && uploadProgress ? <div className="h-2 overflow-hidden rounded bg-sunken" role="progressbar" aria-label="Upload progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress}><div className="h-full bg-primary" style={{ width: `${uploadProgress}%` }} /></div> : null}
           </div>
           <DialogFooter><Button variant="outline" onClick={closeUploadDialog}>{uploadMutation.isPending ? "Cancel upload" : "Cancel"}</Button><Button disabled={!uploadFileValue || uploadMutation.isPending} onClick={() => uploadMutation.mutate()} className="bg-primary text-primary-foreground hover:bg-brand-active">{uploadMutation.isPending ? "Uploading..." : "Upload"}</Button></DialogFooter>
@@ -754,13 +781,13 @@ export default function DocumentsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>Folder Name</Label>
-              <Input value={folderForm.name} onChange={(event) => setFolderForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="Contracts, Onboarding, Reports..." />
+              <Label htmlFor="document-folder-name">Folder Name</Label>
+              <Input id="document-folder-name" value={folderForm.name} onChange={(event) => setFolderForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="Contracts, Onboarding, Reports..." />
             </div>
             <div>
-              <Label>Parent Folder</Label>
+              <Label htmlFor="document-folder-parent">Parent Folder</Label>
               <Select value={folderForm.parentId || "root"} onValueChange={(value) => setFolderForm((prev) => ({ ...prev, parentId: value === "root" ? "" : value }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="document-folder-parent"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="root">Root</SelectItem>{folders.map((folder) => <SelectItem key={folder.id} value={folder.id}>{folder.name}</SelectItem>)}</SelectContent>
               </Select>
             </div>
@@ -803,14 +830,14 @@ export default function DocumentsPage() {
         <DialogContent className="sm:max-w-xl">
           <DialogHeader><DialogTitle>Edit Metadata</DialogTitle><DialogDescription>Update the document name, category, and business settings.</DialogDescription></DialogHeader>
           <div className="space-y-4">
-            <div><Label>Name</Label><Input value={editForm.name} onChange={(event) => setEditForm((prev) => ({ ...prev, name: event.target.value }))} /></div>
+            <div><Label htmlFor="document-edit-name">Name</Label><Input id="document-edit-name" value={editForm.name} onChange={(event) => setEditForm((prev) => ({ ...prev, name: event.target.value }))} /></div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <div><Label>Category</Label><Select value={editForm.categoryId || "none"} onValueChange={(value) => setEditForm((prev) => ({ ...prev, categoryId: value === "none" ? "" : value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No category</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Type</Label><Select value={editForm.documentType} onValueChange={(value) => setEditForm((prev) => ({ ...prev, documentType: value }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{documentTypeOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
-              <div><Label>Version</Label><Input type="number" min={1} value={editForm.version} onChange={(event) => setEditForm((prev) => ({ ...prev, version: Number(event.target.value || 1) }))} /></div>
-              <div><Label>Expires At</Label><Input type="date" value={editForm.expiresAt} onChange={(event) => setEditForm((prev) => ({ ...prev, expiresAt: event.target.value }))} /></div>
+              <div><Label htmlFor="document-edit-category">Category</Label><Select value={editForm.categoryId || "none"} onValueChange={(value) => setEditForm((prev) => ({ ...prev, categoryId: value === "none" ? "" : value }))}><SelectTrigger id="document-edit-category"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No category</SelectItem>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label htmlFor="document-edit-type">Type</Label><Select value={editForm.documentType} onValueChange={(value) => setEditForm((prev) => ({ ...prev, documentType: value }))}><SelectTrigger id="document-edit-type"><SelectValue /></SelectTrigger><SelectContent>{documentTypeOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
+              <div><Label htmlFor="document-edit-version">Version</Label><Input id="document-edit-version" type="number" min={1} value={editForm.version} onChange={(event) => setEditForm((prev) => ({ ...prev, version: Number(event.target.value || 1) }))} /></div>
+              <div><Label htmlFor="document-edit-expires">Expires At</Label><Input id="document-edit-expires" type="date" value={editForm.expiresAt} onChange={(event) => setEditForm((prev) => ({ ...prev, expiresAt: event.target.value }))} /></div>
             </div>
-            <div><Label>Description</Label><Textarea value={editForm.description} onChange={(event) => setEditForm((prev) => ({ ...prev, description: event.target.value }))} /></div>
+            <div><Label htmlFor="document-edit-description">Description</Label><Textarea id="document-edit-description" value={editForm.description} onChange={(event) => setEditForm((prev) => ({ ...prev, description: event.target.value }))} /></div>
             <div className="flex flex-wrap gap-4 text-sm"><label className="flex items-center gap-2"><Checkbox checked={editForm.visibleToClient} onCheckedChange={(checked) => setEditForm((prev) => ({ ...prev, visibleToClient: Boolean(checked) }))} />Visible to client</label><label className="flex items-center gap-2"><Checkbox checked={editForm.requiresSignature} onCheckedChange={(checked) => setEditForm((prev) => ({ ...prev, requiresSignature: Boolean(checked) }))} />Requires signature</label></div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setEditDoc(null)}>Cancel</Button><Button disabled={!editForm.name.trim() || updateMutation.isPending} onClick={() => editDoc && updateMutation.mutate({ id: editDoc.id, data: editForm })} className="bg-primary text-primary-foreground hover:bg-brand-active">Save</Button></DialogFooter>

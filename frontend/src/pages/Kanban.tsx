@@ -76,6 +76,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { getEmployees } from "@/features/users";
 import { formatKanbanAssignee } from "./kanban-assignee";
+import { dueDateToApi, parseDueDate, serverErrorMessage } from "./kanban-dates";
 import TplIcon from "@/components/planora/tpl/Icon";
 import { Avatar as TAvatar, Card, Chip, Menu, PageHead, Progress as TProgress, SearchInput, Select as TSelect } from "@/components/planora/tpl/ui";
 import { hueOf } from "@/components/planora/tpl/format";
@@ -247,7 +248,7 @@ const TaskCard = ({
     canDelete && (canEdit || canMove) ? "divider" : null,
     canDelete ? { label: "Delete Task", icon: "trash", tone: "danger", run: onDelete } : null,
   ].filter(Boolean);
-  const due = task.dueDate ? new Date(task.dueDate) : null;
+  const due = parseDueDate(task.dueDate);
   const dueDays = due && !Number.isNaN(+due) ? Math.round((+new Date(due.toDateString()) - +new Date(new Date().toDateString())) / 86400000) : null;
   const isDone = task.status === "done";
 
@@ -338,7 +339,11 @@ const KanbanColumnComponent = ({
   canCreate,
   canUpdate,
   canDelete,
+  totalCount,
+  onClearFilters,
 }: {
+  totalCount?: number;
+  onClearFilters?: () => void;
   column: KanbanColumn;
   index?: number;
   onAddTask: () => void;
@@ -351,6 +356,7 @@ const KanbanColumnComponent = ({
   canDelete: boolean;
 }) => {
   const [isDragOver, setIsDragOver] = useState(false);
+  const isFiltered = totalCount !== undefined && totalCount !== column.tasks.length;
 
   const handleDragOver = (e: React.DragEvent) => {
     if (!canUpdate) return;
@@ -390,7 +396,7 @@ const KanbanColumnComponent = ({
           <em>{column.tasks.length}</em>
         </span>
         <b>
-          {column.tasks.length} {column.tasks.length === 1 ? "task" : "tasks"}
+          {isFiltered ? `${column.tasks.length} of ${totalCount}` : column.tasks.length} {(isFiltered ? totalCount : column.tasks.length) === 1 ? "task" : "tasks"}
         </b>
       </header>
       <div className="lane-body">
@@ -413,7 +419,11 @@ const KanbanColumnComponent = ({
         {column.tasks.length === 0 ? (
           <div className="lane-empty">
             <TplIcon name={column.id === "done" ? "trophy" : "board"} size={18} />
-            {canUpdate && isDragOver ? `Drop here to add to ${column.title}` : "No tasks yet"}
+            {canUpdate && isDragOver
+              ? `Drop here to add to ${column.title}`
+              : isFiltered
+                ? <span>No tasks match your filters. {onClearFilters ? <button type="button" className="link-btn" onClick={onClearFilters}>Clear filters</button> : null}</span>
+                : "No tasks yet"}
           </div>
         ) : null}
         {canUpdate && isDragOver && column.tasks.length > 0 ? <div className="lane-drop">Drop here to move to {column.title}</div> : null}
@@ -459,6 +469,15 @@ const TaskDialog = ({
     dueDate: "",
   });
   const [isLoading, setIsLoading] = useState(false);
+  const initialFormRef = useRef("");
+
+  // Ask before closing with unsaved edits, and never close while a save is still running.
+  const requestClose = async () => {
+    if (isLoading) return;
+    if (JSON.stringify(formData) !== initialFormRef.current
+      && !(await confirmDialog("Discard your changes to this task?", { title: "Discard unsaved changes?", confirmLabel: "Discard", cancelLabel: "Keep editing" }))) return;
+    onClose();
+  };
 
   useEffect(() => {
     if (task) {
@@ -487,6 +506,29 @@ const TaskDialog = ({
     }
   }, [task, defaultStatus, isOpen]);
 
+  useEffect(() => {
+    // Snapshot after the reset above so the dirty check compares against what the form opened with.
+    if (isOpen) initialFormRef.current = JSON.stringify(task ? {
+      title: task.title || "",
+      description: task.description || "",
+      status: task.status || "todo",
+      priority: task.priority || "medium",
+      tags: task.tags?.join(", ") || "",
+      assigneeId: task.assigneeId || "",
+      assignee: task.assignee || "",
+      dueDate: task.dueDate ? String(task.dueDate).slice(0, 10) : "",
+    } : {
+      title: "",
+      description: "",
+      status: defaultStatus || "todo",
+      priority: "medium",
+      tags: "",
+      assigneeId: "",
+      assignee: "",
+      dueDate: "",
+    });
+  }, [task, defaultStatus, isOpen]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -512,7 +554,7 @@ const TaskDialog = ({
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) void requestClose(); }}>
       <DialogContent className="sm:max-w-[500px] rounded-md p-0 overflow-hidden">
         {/* Header */}
         <div className="p-6 border-b border-border bg-success/10">
@@ -693,7 +735,8 @@ const TaskDialog = ({
             <Button
               type="button"
               variant="outline"
-              onClick={onClose}
+              onClick={() => void requestClose()}
+              disabled={isLoading}
               className="rounded-md"
             >
               Cancel
@@ -730,6 +773,7 @@ const KanbanPage: React.FC = () => {
   // State
   const [columns, setColumns] = useState<KanbanColumn[]>(defaultColumns);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPriority, setFilterPriority] = useState<string>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -785,6 +829,7 @@ const KanbanPage: React.FC = () => {
   // Load kanban data
   const loadKanban = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await getKanbanTasks() as any[];
 
@@ -816,9 +861,10 @@ const KanbanPage: React.FC = () => {
     } catch (err) {
       console.error("Failed to load kanban", err);
       setColumns(defaultColumns);
+      setLoadError(serverErrorMessage(err, "Tasks could not be loaded."));
       toast({
         title: "Task pipeline unavailable",
-        description: "Tasks could not be loaded. Refresh the pipeline to try again.",
+        description: "Tasks could not be loaded. Use Retry to try again.",
         variant: "destructive",
       });
     } finally {
@@ -847,7 +893,7 @@ const KanbanPage: React.FC = () => {
         description: task.description || "",
         status: columnIdToStatus[task.status || "todo"] || "TODO",
         priority: (task.priority || "medium").toUpperCase(),
-        dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : undefined,
+        dueDate: dueDateToApi(task.dueDate) ?? undefined,
         tags: task.tags || [],
         ...(canAssignTasks ? { assignedToId: task.assigneeId || null } : {}),
       }) as any;
@@ -880,7 +926,7 @@ const KanbanPage: React.FC = () => {
       console.error("Failed to create task", err);
       toast({
         title: "Task not created",
-        description: "The server did not save this task. Review your access and try again.",
+        description: serverErrorMessage(err, "The server did not save this task. Review your access and try again."),
         variant: "destructive",
       });
       return false;
@@ -904,7 +950,8 @@ const KanbanPage: React.FC = () => {
         description: task.description,
         status: task.status ? columnIdToStatus[task.status] : undefined,
         priority: task.priority ? task.priority.toUpperCase() : undefined,
-        dueDate: task.dueDate ? new Date(task.dueDate).toISOString() : undefined,
+        // null clears the date on the server; leaving it out would keep the old one.
+        dueDate: dueDateToApi(task.dueDate),
         tags: task.tags,
         ...(canAssignTasks ? { assignedToId: task.assigneeId || null } : {}),
       }) as any;
@@ -939,7 +986,7 @@ const KanbanPage: React.FC = () => {
       console.error("Failed to update task", err);
       toast({
         title: "Task not updated",
-        description: "Your changes were not saved. The pipeline still shows the last saved version.",
+        description: serverErrorMessage(err, "Your changes were not saved. The pipeline still shows the last saved version."),
         variant: "destructive",
       });
       return false;
@@ -970,7 +1017,7 @@ const KanbanPage: React.FC = () => {
       console.error("Failed to delete task", err);
       toast({
         title: "Task not deleted",
-        description: "The task is still in the pipeline because the server rejected the request.",
+        description: serverErrorMessage(err, "The task is still in the pipeline because the server rejected the request."),
         variant: "destructive",
       });
     }
@@ -1029,7 +1076,7 @@ const KanbanPage: React.FC = () => {
       }));
       toast({
         title: "Task not moved",
-        description: "The move was rolled back because it could not be saved.",
+        description: serverErrorMessage(err, "The move was rolled back because it could not be saved."),
         variant: "destructive",
       });
     } finally {
@@ -1179,6 +1226,17 @@ const KanbanPage: React.FC = () => {
           </div>
         </Card>
 
+        {loadError ? (
+          <Card>
+            <div role="alert" className="lane-empty" style={{ padding: 24, gap: 10, flexDirection: "column" }}>
+              <TplIcon name="info" size={20} />
+              <p>The task pipeline could not be loaded. {loadError}</p>
+              <button type="button" className="btn outline sm" onClick={() => void loadKanban()}>
+                <TplIcon name="refresh" size={14} /> Retry
+              </button>
+            </div>
+          </Card>
+        ) : (
         <div className="lanes">
           {filteredColumns.map((column, index) => (
             <KanbanColumnComponent
@@ -1193,16 +1251,19 @@ const KanbanPage: React.FC = () => {
               canCreate={canCreateTasks}
               canUpdate={canUpdateTasks}
               canDelete={canDeleteTasks}
+              totalCount={columns.find((c) => c.id === column.id)?.tasks.length ?? column.tasks.length}
+              onClearFilters={() => { setSearchQuery(""); setFilterPriority("all"); }}
             />
           ))}
         </div>
+        )}
 
 
       {isMobile && canCreateTasks && (
         <MobileCreateFab
           onClick={() => openAddDialog()}
           ariaLabel="Add Task"
-          className="bg-primary shadow-[0_16px_36px_hsl(var(--primary) / 0.35)] hover:bg-brand-active"
+          className="bg-primary shadow-[0_16px_36px_hsl(var(--primary)/0.35)] hover:bg-brand-active"
         >
           <Plus size={22} />
         </MobileCreateFab>

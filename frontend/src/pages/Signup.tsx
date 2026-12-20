@@ -1,9 +1,10 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
   ArrowRight,
   Building2,
+  AlertCircle,
   Check,
   Eye,
   EyeOff,
@@ -28,6 +29,7 @@ import {
   formatTimer,
   useSignupWizard,
 } from "@/hooks/useSignupWizard";
+import { PASSWORD_HINT } from "@/features/auth/lib/password-policy";
 import { cn } from "@/lib/utils";
 import { BrandLogo } from "@/components/public-v2/BrandLogo";
 import { PublicV2Shell } from "@/components/public-v2/PublicV2Shell";
@@ -110,6 +112,35 @@ export default function SignupPage() {
     wizard.goBack();
   };
 
+  // A real <form>, so Enter moves to the next step (or verifies on step 5).
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (wizard.step < 5) {
+      handleNext();
+      return;
+    }
+    if (wizard.stepValid[5] && !wizard.isSubmitting) {
+      void wizard.handleVerifyAndSignup();
+    }
+  };
+
+  const errorProps = (field: Parameters<typeof wizard.fieldError>[0], id: string) => {
+    const error = wizard.fieldError(field);
+    return {
+      "aria-invalid": error ? true : undefined,
+      "aria-describedby": error ? `${id}-error` : undefined,
+    } as const;
+  };
+
+  const otpStatusLabel =
+    wizard.otpStatus === "sending"
+      ? "Sending code..."
+      : wizard.otpStatus === "sent"
+        ? "Code sent"
+        : wizard.otpStatus === "failed"
+          ? "Code not sent"
+          : "No code sent yet";
+
   return (
     <PublicV2Shell>
       <div className="relative min-h-screen overflow-hidden bg-hero-bg px-4 py-8">
@@ -135,6 +166,7 @@ export default function SignupPage() {
                 transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
               >
                 <Card className="border-border/60 p-6 shadow-lg sm:p-8">
+                  <form noValidate onSubmit={handleSubmit} aria-label={`Sign up, step ${wizard.step} of ${STEPS.length}`}>
                   {wizard.step === 1 ? (
                     <div className="space-y-5">
                       <div>
@@ -144,20 +176,29 @@ export default function SignupPage() {
 
                       <div className="space-y-4">
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Full Name</Label>
+                          <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-name">Full Name</Label>
                           <input
+                            id="signup-name"
+                            name="name"
+                            autoComplete="name"
+                            {...errorProps("name", "signup-name")}
                             className={inputClassName}
                             value={wizard.form.name}
                             onBlur={() => wizard.markTouched(["name"])}
                             onChange={(event) => wizard.setField("name", event.target.value)}
                             placeholder="Alex Morgan"
                           />
-                          {wizard.fieldError("name") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("name")}</p> : null}
+                          {wizard.fieldError("name") ? <p id="signup-name-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("name")}</p> : null}
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Work Email</Label>
+                          <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-email">Work Email</Label>
                           <input
+                            id="signup-email"
+                            name="email"
+                            autoComplete="email"
+                            inputMode="email"
+                            {...errorProps("email", "signup-email")}
                             className={inputClassName}
                             type="email"
                             value={wizard.form.email}
@@ -165,19 +206,23 @@ export default function SignupPage() {
                             onChange={(event) => wizard.setField("email", event.target.value)}
                             placeholder="alex@company.com"
                           />
-                          {wizard.fieldError("email") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("email")}</p> : null}
+                          {wizard.fieldError("email") ? <p id="signup-email-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("email")}</p> : null}
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Password</Label>
+                          <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-password">Password</Label>
                           <div className="relative">
                             <input
+                              id="signup-password"
+                              name="new-password"
+                              autoComplete="new-password"
+                              {...errorProps("password", "signup-password")}
                               className={cn(inputClassName, "pr-10")}
                               type={wizard.showPassword ? "text" : "password"}
                               value={wizard.form.password}
                               onBlur={() => wizard.markTouched(["password"])}
                               onChange={(event) => wizard.setField("password", event.target.value)}
-                              placeholder="Minimum 6 characters"
+                              placeholder="At least 8 characters"
                             />
                             <button
                               type="button"
@@ -188,13 +233,21 @@ export default function SignupPage() {
                               {wizard.showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                             </button>
                           </div>
-                          {wizard.fieldError("password") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("password")}</p> : null}
+                          {wizard.fieldError("password") ? (
+                            <p id="signup-password-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("password")}</p>
+                          ) : (
+                            <p className="mt-1 text-xs text-muted-foreground">{PASSWORD_HINT}</p>
+                          )}
                         </div>
 
                         <div>
-                          <Label className="mb-1.5 block text-sm font-medium text-foreground">Confirm Password</Label>
+                          <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-confirm-password">Confirm Password</Label>
                           <div className="relative">
                             <input
+                              id="signup-confirm-password"
+                              name="confirm-password"
+                              autoComplete="new-password"
+                              {...errorProps("confirmPassword", "signup-confirm-password")}
                               className={cn(inputClassName, "pr-10")}
                               type={wizard.showConfirmPassword ? "text" : "password"}
                               value={wizard.form.confirmPassword}
@@ -211,11 +264,11 @@ export default function SignupPage() {
                               {wizard.showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                             </button>
                           </div>
-                          {wizard.fieldError("confirmPassword") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("confirmPassword")}</p> : null}
+                          {wizard.fieldError("confirmPassword") ? <p id="signup-confirm-password-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("confirmPassword")}</p> : null}
                         </div>
                       </div>
 
-                      <Button className="w-full" onClick={handleNext} variant="accent">
+                      <Button className="w-full" type="submit" variant="accent">
                         Continue
                         <ArrowRight className="h-4 w-4" />
                       </Button>
@@ -236,20 +289,24 @@ export default function SignupPage() {
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Company Name</Label>
+                        <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-company">Company Name</Label>
                         <input
+                          id="signup-company"
+                          name="organization"
+                          autoComplete="organization"
+                          {...errorProps("companyName", "signup-company")}
                           className={inputClassName}
                           value={wizard.form.companyName}
                           onBlur={() => wizard.markTouched(["companyName"])}
                           onChange={(event) => wizard.setField("companyName", event.target.value)}
                           placeholder="Acme Inc."
                         />
-                        {wizard.fieldError("companyName") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("companyName")}</p> : null}
+                        {wizard.fieldError("companyName") ? <p id="signup-company-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("companyName")}</p> : null}
                       </div>
 
                       <div>
-                        <Label className="mb-2 block text-sm font-medium text-foreground">Company Type</Label>
-                        <div className="grid grid-cols-2 gap-3">
+                        <Label className="mb-2 block text-sm font-medium text-foreground" id="signup-company-type-label">Company Type</Label>
+                        <div className="grid grid-cols-2 gap-3" role="group" aria-labelledby="signup-company-type-label">
                           {COMPANY_TYPES.map((companyType) => {
                             const Icon = companyIcons[companyType.value];
                             const isSelected = wizard.form.companyType === companyType.value;
@@ -257,6 +314,7 @@ export default function SignupPage() {
                               <button
                                 key={companyType.value}
                                 type="button"
+                                aria-pressed={isSelected}
                                 onClick={() => wizard.setField("companyType", companyType.value)}
                                 className={cn(
                                   "flex flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition-colors",
@@ -280,11 +338,11 @@ export default function SignupPage() {
                       </div>
 
                       <div className="flex gap-3">
-                        <Button className="flex-1" onClick={handleBack} variant="heroOutline">
+                        <Button className="flex-1" type="button" onClick={handleBack} variant="heroOutline">
                           <ArrowLeft className="h-4 w-4" />
                           Back
                         </Button>
-                        <Button className="flex-1" onClick={handleNext} variant="accent">
+                        <Button className="flex-1" type="submit" variant="accent">
                           Continue
                           <ArrowRight className="h-4 w-4" />
                         </Button>
@@ -300,8 +358,11 @@ export default function SignupPage() {
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Country</Label>
+                        <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-country">Country</Label>
                         <select
+                          id="signup-country"
+                          name="country"
+                          autoComplete="country"
                           className={inputClassName}
                           value={wizard.form.countryCode}
                           onBlur={() => wizard.markTouched(["countryCode"])}
@@ -317,12 +378,18 @@ export default function SignupPage() {
                       </div>
 
                       <div>
-                        <Label className="mb-1.5 block text-sm font-medium text-foreground">Phone Number</Label>
+                        <Label className="mb-1.5 block text-sm font-medium text-foreground" htmlFor="signup-phone">Phone Number</Label>
                         <div className="flex gap-2">
                           <div className="flex min-w-[76px] items-center justify-center rounded-xl border border-border bg-muted px-3 text-sm font-medium text-foreground">
                             {currentCountry.dialCode}
                           </div>
                           <input
+                            id="signup-phone"
+                            name="tel-national"
+                            type="tel"
+                            inputMode="tel"
+                            autoComplete="tel-national"
+                            {...errorProps("phone", "signup-phone")}
                             className={cn(inputClassName, "flex-1")}
                             value={wizard.form.phone}
                             onBlur={() => wizard.markTouched(["phone"])}
@@ -330,16 +397,16 @@ export default function SignupPage() {
                             placeholder="555 010 2200"
                           />
                         </div>
-                        {wizard.fieldError("phone") ? <p className="mt-1 text-xs text-destructive">{wizard.fieldError("phone")}</p> : null}
+                        {wizard.fieldError("phone") ? <p id="signup-phone-error" className="mt-1 text-xs text-destructive">{wizard.fieldError("phone")}</p> : null}
                         <p className="mt-2 text-xs text-muted-foreground">Auto-detected from your locale. You can change this anytime.</p>
                       </div>
 
                       <div className="flex gap-3">
-                        <Button className="flex-1" onClick={handleBack} variant="heroOutline">
+                        <Button className="flex-1" type="button" onClick={handleBack} variant="heroOutline">
                           <ArrowLeft className="h-4 w-4" />
                           Back
                         </Button>
-                        <Button className="flex-1" onClick={handleNext} variant="accent">
+                        <Button className="flex-1" type="submit" variant="accent">
                           Continue
                           <ArrowRight className="h-4 w-4" />
                         </Button>
@@ -354,13 +421,14 @@ export default function SignupPage() {
                         <p className="mt-1 text-sm text-muted-foreground">{stepDescriptions[4]}</p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-3" role="group" aria-label="Plans">
                         {PLAN_CARDS.map((plan) => {
                           const isSelected = wizard.form.plan === plan.key;
                           return (
                             <button
                               key={plan.key}
                               type="button"
+                              aria-pressed={isSelected}
                               onClick={() => wizard.setField("plan", plan.key)}
                               className={cn(
                                 "relative flex h-full flex-col rounded-xl border-2 p-5 text-left transition-colors",
@@ -401,11 +469,11 @@ export default function SignupPage() {
                       </p>
 
                       <div className="flex gap-3">
-                        <Button className="flex-1" onClick={handleBack} variant="heroOutline">
+                        <Button className="flex-1" type="button" onClick={handleBack} variant="heroOutline">
                           <ArrowLeft className="h-4 w-4" />
                           Back
                         </Button>
-                        <Button className="flex-1" onClick={handleNext} variant="accent">
+                        <Button className="flex-1" type="submit" variant="accent">
                           Continue
                           <ArrowRight className="h-4 w-4" />
                         </Button>
@@ -421,32 +489,58 @@ export default function SignupPage() {
                         </div>
                         <h2 className="text-xl font-bold text-foreground">Email verification</h2>
                         <p className="mt-2 text-sm text-muted-foreground">
-                          We sent a signup code to <span className="font-medium text-foreground">{wizard.form.email || "your email"}</span>
+                          {wizard.otpStatus === "sent" ? "We sent a signup code to " : "Your signup code goes to "}
+                          <span className="font-medium text-foreground">{wizard.form.email || "your email"}</span>
                         </p>
                       </div>
 
                       <div className="flex justify-center">
-                        <Badge className="gap-1.5 rounded-full border-badge-green/20 bg-badge-green/10 px-4 py-1.5 text-xs font-semibold text-badge-green" variant="secondary">
-                          <Check className="h-3.5 w-3.5" />
-                          {wizard.isSendingOtp ? "Sending code..." : "Code sent"}
+                        <Badge
+                          role="status"
+                          className={cn(
+                            "gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold",
+                            wizard.otpStatus === "sent" && "border-badge-green/20 bg-badge-green/10 text-badge-green",
+                            wizard.otpStatus === "failed" && "border-destructive/20 bg-destructive/10 text-destructive",
+                            (wizard.otpStatus === "sending" || wizard.otpStatus === "idle") && "border-border bg-muted text-muted-foreground",
+                          )}
+                          variant="secondary"
+                        >
+                          {wizard.otpStatus === "failed" ? <AlertCircle className="h-3.5 w-3.5" /> : wizard.otpStatus === "sent" ? <Check className="h-3.5 w-3.5" /> : <RefreshCw className={cn("h-3.5 w-3.5", wizard.otpStatus === "sending" && "animate-spin")} />}
+                          {otpStatusLabel}
                         </Badge>
                       </div>
 
                       <div className="text-center">
-                        <p className="text-xs text-muted-foreground">
-                          Sent to <span className="font-medium">{maskEmail(wizard.otpSentTo || wizard.form.email)}</span>. Expires{" "}
-                          <span className="font-semibold text-foreground">{formatTimer(wizard.otpExpiresIn || 0)}</span>.
-                        </p>
+                        {wizard.otpStatus === "sent" ? (
+                          <p className="text-xs text-muted-foreground">
+                            Sent to <span className="font-medium">{wizard.otpSentTo || maskEmail(wizard.form.email)}</span>.{" "}
+                            {wizard.otpExpiresIn > 0 ? (
+                              <>Expires <span className="font-semibold text-foreground">{formatTimer(wizard.otpExpiresIn)}</span>.</>
+                            ) : (
+                              <span className="font-semibold text-destructive">This code has expired. Send a new one.</span>
+                            )}
+                          </p>
+                        ) : null}
+                        {wizard.otpError && wizard.otpStatus !== "sending" ? (
+                          <p className="text-xs text-destructive" role="alert">{wizard.otpError}</p>
+                        ) : null}
                         {wizard.otpDebugCode ? (
                           <p className="mt-1 text-xs font-medium text-accent">Debug OTP: {wizard.otpDebugCode}</p>
                         ) : null}
                         <button
                           type="button"
                           onClick={() => void wizard.requestOtp()}
-                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
+                          disabled={wizard.isSendingOtp || (wizard.hasSentOtp && wizard.resendCooldown > 0)}
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
                         >
-                          <RefreshCw className="h-3 w-3" />
-                          Resend
+                          <RefreshCw className={cn("h-3 w-3", wizard.isSendingOtp && "animate-spin")} />
+                          {wizard.isSendingOtp
+                            ? "Sending..."
+                            : !wizard.hasSentOtp
+                              ? "Send code"
+                              : wizard.resendCooldown > 0
+                                ? `Resend in ${wizard.resendCooldown}s`
+                                : "Resend"}
                         </button>
                       </div>
 
@@ -456,16 +550,17 @@ export default function SignupPage() {
                       </div>
 
                       <div className="flex gap-3">
-                        <Button className="flex-1" disabled={wizard.isSubmitting} onClick={handleBack} variant="heroOutline">
+                        <Button className="flex-1" type="button" disabled={wizard.isSubmitting} onClick={handleBack} variant="heroOutline">
                           <ArrowLeft className="h-4 w-4" />
                           Back
                         </Button>
-                        <Button className="flex-1" disabled={!wizard.stepValid[5] || wizard.isSubmitting} onClick={() => void wizard.handleVerifyAndSignup()} variant="accent">
+                        <Button className="flex-1" type="submit" disabled={!wizard.stepValid[5] || wizard.isSubmitting} variant="accent">
                           {wizard.isSubmitting ? "Creating..." : "Verify & Create Account"}
                         </Button>
                       </div>
                     </div>
                   ) : null}
+                  </form>
                 </Card>
               </motion.div>
             </AnimatePresence>

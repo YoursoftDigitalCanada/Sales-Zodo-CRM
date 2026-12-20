@@ -323,10 +323,13 @@ const InvoiceDetailPage = () => {
     if (!confirmed) return;
     setActionLoading("duplicate");
     try {
-      const invoicePrefix = await getInvoiceCreationDefaults()
-        .then((defaults) => defaults.invoicePrefix || "INV-")
-        .catch(() => "INV-");
-      const duplicate = await createInvoice(buildDuplicateInvoicePayload(invoice, { invoicePrefix }));
+      const defaults = await getInvoiceCreationDefaults().catch(() => null);
+      const duplicate = await createInvoice(
+        buildDuplicateInvoicePayload(invoice, {
+          invoicePrefix: defaults?.invoicePrefix || "INV-",
+          invoiceNumber: defaults?.nextInvoiceNumber,
+        }),
+      );
       toast({
         title: "Invoice Duplicated",
         description: `Created ${duplicate.invoiceNumber}.`,

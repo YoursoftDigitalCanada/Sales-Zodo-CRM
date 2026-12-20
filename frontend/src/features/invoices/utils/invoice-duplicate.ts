@@ -17,7 +17,7 @@ const optionalAddress = (value: unknown) =>
  */
 export function buildDuplicateInvoicePayload(
   invoice: InvoiceDetailEntity,
-  options: { invoicePrefix?: string; now?: Date } = {},
+  options: { invoicePrefix?: string; invoiceNumber?: string | null; now?: Date } = {},
 ): CreateInvoiceDto {
   const raw = invoice as InvoiceDetailEntity & Record<string, unknown>;
   const now = options.now ?? new Date();
@@ -35,7 +35,9 @@ export function buildDuplicateInvoicePayload(
     clientId: invoice.client?.id || optionalText(raw.clientId) || undefined,
     contactId: invoice.contact?.id || optionalText(raw.contactId) || undefined,
     projectId: invoice.project?.id || optionalText(raw.projectId) || undefined,
-    invoiceNumber: `${prefix}${now.getFullYear()}-${now.getTime().toString().slice(-6)}`,
+    // Prefer the tenant's next number from GET /invoices/creation-defaults; the timestamp form is
+    // only a fallback for older APIs that don't return one.
+    invoiceNumber: options.invoiceNumber?.trim() || `${prefix}${now.getFullYear()}-${now.getTime().toString().slice(-6)}`,
     issueDate: now.toISOString(),
     invoiceDate: now.toISOString(),
     paymentTerms: optionalText(raw.paymentTerms) ?? null,

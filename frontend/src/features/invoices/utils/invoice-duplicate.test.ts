@@ -42,4 +42,9 @@ describe("buildDuplicateInvoicePayload", () => {
     // Keeps the 14-day payment window from today rather than reusing the old (past) due date.
     expect(payload.dueDate).toBe(new Date(now.getTime() + 14 * 86400000).toISOString());
   });
+
+  it("uses the tenant's next invoice number when the API provides one", () => {
+    const payload = buildDuplicateInvoicePayload(source, { invoicePrefix: "AC-", invoiceNumber: "AC-00042" });
+    expect(payload.invoiceNumber).toBe("AC-00042");
+  });
 });

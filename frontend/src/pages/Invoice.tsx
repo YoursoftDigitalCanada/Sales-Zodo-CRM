@@ -1911,12 +1911,11 @@ const InvoicePage = () => {
     try {
       // Load the full record so every billing field (tax rate, terms, billing parties, line item
       // names) is copied and the backend recalculates the same totals as the source invoice.
-      const [detailedInvoice, invoicePrefix] = await Promise.all([
+      const [detailedInvoice, defaults] = await Promise.all([
         getInvoiceById(invoice.id),
-        getInvoiceCreationDefaults()
-          .then((defaults) => defaults.invoicePrefix || "INV-")
-          .catch(() => "INV-"),
+        getInvoiceCreationDefaults().catch(() => null),
       ]);
+      const invoicePrefix = defaults?.invoicePrefix || "INV-";
       if (!detailedInvoice.items?.length) {
         toast({
           title: "Nothing to duplicate",
@@ -1925,7 +1924,10 @@ const InvoicePage = () => {
         });
         return;
       }
-      const result = await createInvoice(buildDuplicateInvoicePayload(detailedInvoice, { invoicePrefix }));
+      const result = await createInvoice(buildDuplicateInvoicePayload(detailedInvoice, {
+          invoicePrefix,
+          invoiceNumber: defaults?.nextInvoiceNumber,
+        }));
       const newInvoice = normalizeInvoice(result);
       setInvoices((prev) => [newInvoice, ...prev]);
       toast({

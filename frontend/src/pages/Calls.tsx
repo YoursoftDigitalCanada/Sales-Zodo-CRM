@@ -222,10 +222,9 @@ export default function CallsPage() {
     setOpen(true);
   };
 
-  /* Escape, an outside click or the X ask before throwing away edits. */
-  const requestCloseCallDialog = async () => {
+  /* Escape, an outside click or the X ask first (DialogContent dirty guard); this runs only once closing is allowed. */
+  const requestCloseCallDialog = () => {
     if (saveMutation.isPending) return;
-    if (formChanged && !(await confirmDialog("Discard your unsaved changes to this call?", { title: "Discard changes?", confirmLabel: "Discard", cancelLabel: "Keep editing" }))) return;
     closeCallDialog();
   };
 
@@ -396,8 +395,8 @@ export default function CallsPage() {
         </TplCard>
       </TplPage>
       <CallDetailDrawer callId={aiCallId} onClose={() => setAiCallId(null)} />
-      <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) void requestCloseCallDialog(); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <Dialog open={open && (editingCall ? canUpdateCalls : canCreateCalls)} onOpenChange={(nextOpen) => { if (!nextOpen) requestCloseCallDialog(); }}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto" dirty={formChanged && !saveMutation.isPending} confirmMessage="Discard your unsaved changes to this call?">
           <DialogHeader>
             <DialogTitle>{editingCall ? "Edit Call" : "Log Call"}</DialogTitle>
             <DialogDescription>{editingCall ? "Update the call outcome, follow-up, and linked CRM records." : "Record the call outcome and optionally connect it to a lead or deal."}</DialogDescription>

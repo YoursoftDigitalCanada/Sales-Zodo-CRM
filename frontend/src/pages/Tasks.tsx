@@ -220,6 +220,9 @@ const getStatusInfo = (statusId: string) => {
   return taskStatuses.find((s) => s.id === statusId) || taskStatuses[0];
 };
 
+const taskFormSnapshot = (form: unknown, assignees: { id: string }[], subtasks: unknown[]) =>
+  JSON.stringify({ form, assignees: assignees.map((a) => a.id), subtasks });
+
 const getPriorityInfo = (priorityId: string) => {
   return taskPriorities.find((p) => p.id === priorityId) || taskPriorities[0];
 };
@@ -427,6 +430,7 @@ const TaskFormDialog = ({
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [baseline, setBaseline] = useState("");
 
   // Fetch team members from API
   useEffect(() => {
@@ -462,42 +466,46 @@ const TaskFormDialog = ({
   }, [canAssign, isOpen]);
 
   useEffect(() => {
-    if (task) {
-      setFormData({
-        title: task.title,
-        description: task.description || "",
-        status: task.status,
-        priority: task.priority,
-        category: task.category,
-        project: task.projectId || "none",
-        referenceDoctype: task.referenceDoctype || "",
-        referenceDocname: task.referenceDocname || "",
-        dueDate: task.dueDate,
-        estimatedTime: task.estimatedTime?.toString() || "",
-        tags: task.tags?.join(", ") || "",
-        isRecurring: task.isRecurring,
-      });
-      setSelectedAssignees(task.assignees || []);
-      setSubtasks(task.subtasks || []);
-    } else {
-      setFormData({
-        title: "",
-        description: "",
-        status: initialStatus || "todo",
-        priority: "medium",
-        category: DEFAULT_TASK_CATEGORY,
-        project: "none",
-        referenceDoctype: initialReference?.type || "",
-        referenceDocname: initialReference?.id || "",
-        dueDate: undefined,
-        estimatedTime: "",
-        tags: "",
-        isRecurring: false,
-      });
-      setSelectedAssignees([]);
-      setSubtasks([]);
-    }
+    const nextForm: typeof formData = task
+      ? {
+          title: task.title,
+          description: task.description || "",
+          status: task.status,
+          priority: task.priority,
+          category: task.category,
+          project: task.projectId || "none",
+          referenceDoctype: task.referenceDoctype || "",
+          referenceDocname: task.referenceDocname || "",
+          dueDate: task.dueDate,
+          estimatedTime: task.estimatedTime?.toString() || "",
+          tags: task.tags?.join(", ") || "",
+          isRecurring: task.isRecurring,
+        }
+      : {
+          title: "",
+          description: "",
+          status: initialStatus || "todo",
+          priority: "medium" as Task["priority"],
+          category: DEFAULT_TASK_CATEGORY,
+          project: "none",
+          referenceDoctype: (initialReference?.type || "") as Task["referenceDoctype"],
+          referenceDocname: initialReference?.id || "",
+          dueDate: undefined,
+          estimatedTime: "",
+          tags: "",
+          isRecurring: false,
+        };
+    const nextAssignees = task?.assignees || [];
+    const nextSubtasks = task?.subtasks || [];
+    setFormData(nextForm);
+    setSelectedAssignees(nextAssignees);
+    setSubtasks(nextSubtasks);
+    setNewSubtask("");
+    // What the form held when it was filled, so Escape / outside click / X can ask before discarding edits.
+    setBaseline(taskFormSnapshot(nextForm, nextAssignees, nextSubtasks));
   }, [initialReference, initialStatus, task, isOpen]);
+
+  const formChanged = baseline !== "" && (taskFormSnapshot(formData, selectedAssignees, subtasks) !== baseline || newSubtask.trim() !== "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -560,7 +568,7 @@ const TaskFormDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto" dirty={formChanged && !saving}>
         <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground">

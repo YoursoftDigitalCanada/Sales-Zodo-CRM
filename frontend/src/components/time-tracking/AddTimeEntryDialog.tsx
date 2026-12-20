@@ -52,35 +52,38 @@ export function AddTimeEntryDialog({
     hourlyRate: "",
   });
   const [isSaving, setIsSaving] = useState(false);
+  // What the form held when it opened, so Escape / outside click / X can ask before discarding edits.
+  const [baseline, setBaseline] = useState("");
 
   // Reset form when dialog opens with editing entry
   useEffect(() => {
-    if (editingEntry) {
-      setFormData({
-        projectId: editingEntry.projectId,
-        taskId: editingEntry.taskId || "",
-        description: editingEntry.description,
-        date: localDateKey(editingEntry.startTime),
-        startTime: editingEntry.startTime.toTimeString().slice(0, 5),
-        endTime: editingEntry.endTime
-          ? editingEntry.endTime.toTimeString().slice(0, 5)
-          : "17:00",
-        isBillable: editingEntry.isBillable,
-        hourlyRate: editingEntry.hourlyRate?.toString() || "",
-      });
-    } else {
-      setFormData({
-        projectId: "",
-        taskId: "",
-        description: "",
-        date: localDateKey(new Date()),
-        startTime: "09:00",
-        endTime: "17:00",
-        isBillable: true,
-        hourlyRate: "",
-      });
-    }
+    const next = editingEntry
+      ? {
+          projectId: editingEntry.projectId,
+          taskId: editingEntry.taskId || "",
+          description: editingEntry.description,
+          date: localDateKey(editingEntry.startTime),
+          startTime: editingEntry.startTime.toTimeString().slice(0, 5),
+          endTime: editingEntry.endTime
+            ? editingEntry.endTime.toTimeString().slice(0, 5)
+            : "17:00",
+          isBillable: editingEntry.isBillable,
+          hourlyRate: editingEntry.hourlyRate?.toString() || "",
+        }
+      : {
+          projectId: "",
+          taskId: "",
+          description: "",
+          date: localDateKey(new Date()),
+          startTime: "09:00",
+          endTime: "17:00",
+          isBillable: true,
+          hourlyRate: "",
+        };
+    setFormData(next);
+    setBaseline(JSON.stringify(next));
   }, [editingEntry, open]);
+  const formChanged = baseline !== "" && JSON.stringify(formData) !== baseline;
 
   const projectTasks = tasks.filter((t) => t.projectId === formData.projectId);
 
@@ -128,7 +131,7 @@ export function AddTimeEntryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+      <DialogContent className="sm:max-w-[500px]" dirty={formChanged && !isSaving}>
         <DialogHeader>
           <DialogTitle>{editingEntry ? "Edit Time Entry" : "Add Time Entry"}</DialogTitle>
         </DialogHeader>

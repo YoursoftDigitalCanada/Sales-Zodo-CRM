@@ -75,7 +75,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/use-toast";
 import { Button, FinCard, FinChip, FinEmpty, FinHead, FinKpis, FinLoading, FinPage, FinSearch, Icon, statusTone } from "./finance-tpl/kit";
-import { buildMonthlyTrend } from "./payments-data";
+import { buildMonthlyTrend, maxPaymentAmount, totalsByCurrency } from "./payments-data";
 
 // ============================================
 // CONSTANTS & HELPERS
@@ -111,12 +111,16 @@ const normalizePaymentMethod = (value: unknown): typeof PAYMENT_METHODS[number] 
     || "OTHER";
 };
 
+/** yyyy-mm-dd for the user's local day (toISOString() gives the UTC day, which is tomorrow on North American evenings). */
+const localDateInput = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 const toDateInputValue = (value: unknown) => {
   const text = String(value || "").trim();
   const calendarDate = text.match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
   if (calendarDate) return calendarDate;
   const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? emptyForm.paymentDate : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? localDateInput() : localDateInput(parsed);
 };
 
 const apiErrorMessage = (error: any, fallback: string) => {
@@ -125,14 +129,16 @@ const apiErrorMessage = (error: any, fallback: string) => {
   return String(firstError || error?.response?.data?.message || error?.message || fallback);
 };
 
-const emptyForm = {
+// Built on demand so the default date is today's local date, even if the tab stayed open past midnight.
+const makeEmptyForm = () => ({
   invoiceId: "",
   amount: "",
   paymentMethod: "BANK_TRANSFER",
-  paymentDate: new Date().toISOString().slice(0, 10),
+  paymentDate: localDateInput(),
   reference: "",
   notes: "",
-};
+});
+const PAYMENTS_PAGE_SIZE = 25;
 
 const money = (value: unknown, currency = "CAD") => new Intl.NumberFormat("en-CA", {
   style: "currency",
@@ -189,7 +195,7 @@ export default function PaymentsPage() {
   const [editingPayment, setEditingPayment] = useState<BillingRecord | null>(null);
   const [viewPaymentId, setViewPaymentId] = useState<string | null>(null);
   const [voidTarget, setVoidTarget] = useState<BillingRecord | null>(null);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(makeEmptyForm);
 
   // Filter & sort states
   const [search, setSearch] = useState("");
@@ -199,6 +205,17 @@ export default function PaymentsPage() {
   const [activeTab, setActiveTab] = useState("all");
   const [sortBy, setSortBy] = useState<"date" | "amount" | "name">("date");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+
+  // Picking a new field starts from its natural order; picking the current field again flips it.
+  const changeSort = (field: "date" | "amount" | "name") => {
+    if (sortBy === field) {
+      setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortOrder(field === "name" ? "asc" : "desc");
+    }
+  };
 
   // Data queries
   const paymentsQuery = useQuery({ queryKey: ["payments"], queryFn: () => getPayments() });
@@ -219,7 +236,7 @@ export default function PaymentsPage() {
   const closeEditor = () => {
     setEditorMode(null);
     setEditingPayment(null);
-    setForm(emptyForm);
+    setForm(makeEmptyForm());
   };
 
   // Mutations
@@ -279,6 +296,13 @@ export default function PaymentsPage() {
       && !["CANCELLED", "REFUNDED"].includes(String(invoice.status || "").toUpperCase())),
     [invoicesQuery.data],
   );
+  // When editing, the payment's invoice may already be fully paid; keep it as an option so the field isn't blank.
+  const invoiceOptions = useMemo(() => {
+    if (editorMode !== "edit" || !form.invoiceId || invoices.some((invoice) => invoice.id === form.invoiceId)) return invoices;
+    const linked = (invoicesQuery.data || []).find((invoice) => invoice.id === form.invoiceId)
+      || (editingPayment?.invoice ? { ...editingPayment.invoice, id: form.invoiceId } : { id: form.invoiceId, invoiceNumber: "Linked invoice", amountDue: 0 });
+    return [linked, ...invoices];
+  }, [editingPayment, editorMode, form.invoiceId, invoices, invoicesQuery.data]);
   // The payments list endpoint does not select invoice currency; resolve it from the invoices query.
   const invoiceCurrency = useMemo(() => {
     const map = new Map<string, string>();
@@ -336,6 +360,7 @@ export default function PaymentsPage() {
           payment.paymentNumber,
           payment.reference,
           payment.client?.clientName,
+          payment.client?.name,
           payment.invoice?.invoiceNumber,
           payment.paymentMethod,
         ].some((value) => String(value || "").toLowerCase().includes(needle));
@@ -346,7 +371,13 @@ export default function PaymentsPage() {
   }, [payments, search, statusFilter, nameFilter, yearFilter]);
 
   // Stats (Calculated from baseFilteredPayments to respect dropdown filters)
-  const total = baseFilteredPayments.reduce((sum, payment) => sum + effectiveAmount(payment), 0);
+  // Net collected is summed per currency; amounts in different currencies are never added together.
+  const netByCurrency = totalsByCurrency(baseFilteredPayments, (payment) => paymentCurrency(payment), effectiveAmount);
+  const netCurrencies = [...netByCurrency.keys()];
+  const mixedCurrencies = netCurrencies.length > 1;
+  const netCollectedLabel = netCurrencies.length === 0
+    ? money(0)
+    : [...netByCurrency.entries()].map(([currency, amount]) => money(amount, currency)).join(" + ");
   const successfulCount = baseFilteredPayments.filter((p) => String(p.status || "SUCCESSFUL").toUpperCase() === "SUCCESSFUL").length;
   const refundedCount = baseFilteredPayments.filter((p) => {
     const s = String(p.status || "").toUpperCase();
@@ -429,6 +460,13 @@ export default function PaymentsPage() {
     return result;
   }, [baseFilteredPayments, activeTab, sortBy, sortOrder]);
 
+  const pageCount = Math.max(1, Math.ceil(filteredPayments.length / PAYMENTS_PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pagedPayments = filteredPayments.slice((currentPage - 1) * PAYMENTS_PAGE_SIZE, currentPage * PAYMENTS_PAGE_SIZE);
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, nameFilter, yearFilter, activeTab, sortBy, sortOrder]);
+
   const hasActiveFilters =
     Boolean(search) ||
     statusFilter !== "ALL" ||
@@ -445,7 +483,7 @@ export default function PaymentsPage() {
   // Handlers
   const openCreate = () => {
     setEditingPayment(null);
-    setForm(emptyForm);
+    setForm(makeEmptyForm());
     setEditorMode("create");
   };
 
@@ -457,7 +495,7 @@ export default function PaymentsPage() {
         return;
       }
       setEditingPayment(null);
-      setForm(emptyForm);
+      setForm(makeEmptyForm());
       setEditorMode("create");
     };
     window.addEventListener("zodo:payments-create", onCreate);
@@ -477,9 +515,23 @@ export default function PaymentsPage() {
     setEditorMode("edit");
   };
 
+  const selectedInvoice = (invoicesQuery.data || []).find((invoice) => invoice.id === form.invoiceId);
+  const amountLimit = selectedInvoice
+    ? maxPaymentAmount(selectedInvoice.amountDue, editorMode === "edit" ? editingPayment?.amount : 0)
+    : null;
+  const amountTooHigh = amountLimit !== null && Number(form.amount) > amountLimit + 0.004;
+
   const submitPayment = () => {
     if (!form.amount || Number(form.amount) <= 0 || (editorMode === "create" && !form.invoiceId)) {
       toast({ title: "Complete the required payment fields", variant: "destructive" });
+      return;
+    }
+    if (amountTooHigh && amountLimit !== null) {
+      toast({
+        title: "Amount is more than the invoice balance",
+        description: `The most this payment can be is ${money(amountLimit, selectedInvoice?.currency || "CAD")}.`,
+        variant: "destructive",
+      });
       return;
     }
     if (editorMode === "edit") updateMutation.mutate();
@@ -506,7 +558,7 @@ export default function PaymentsPage() {
             <FinKpis
               tiles={[
                 { id: "count", label: "Total Payments", value: baseFilteredPayments.length, icon: "receipt", note: "on the current filters", spark: paymentCountTrend },
-                { id: "net", label: "Net Collected", value: money(total), icon: "dollar", tone: "var(--amber)", note: "after refunds and voids", spark: netCollectedTrend },
+                { id: "net", label: "Net Collected", value: netCollectedLabel, icon: "dollar", tone: "var(--amber)", note: mixedCurrencies ? "per currency, after refunds and voids" : "after refunds and voids", spark: mixedCurrencies ? undefined : netCollectedTrend },
                 { id: "open", label: "Open Invoices", value: filteredInvoices.length, icon: "file", tone: "var(--blue)", note: "with a balance due", spark: openInvoiceTrend },
                 { id: "ok", label: "Successful", value: successfulCount, icon: "checkCircle", tone: "var(--green)", note: "settled payments", spark: successfulTrend },
               ]}
@@ -547,7 +599,7 @@ export default function PaymentsPage() {
                   <FinSearch value={search} onChange={setSearch} placeholder="Search payments, clients, invoices..." />
                   <span className="grow" />
 
-                  <div className="flex items-center gap-2 overflow-x-auto">
+                  <div className="fin-filter-row">
                     {/* Status Filter */}
                     <Select value={statusFilter} onValueChange={setStatusFilter}>
                       <SelectTrigger className="w-[120px] sm:w-[150px] h-9 sm:h-10 rounded-md border-border text-xs sm:text-sm flex-shrink-0">
@@ -615,7 +667,7 @@ export default function PaymentsPage() {
                     {/* Sort Dropdown */}
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="rounded-md gap-1 sm:gap-2 h-9 sm:h-10 text-xs sm:text-sm flex-shrink-0">
+                        <Button variant="outline" aria-label={`Sort by ${sortBy === "name" ? "client name" : sortBy}, ${sortOrder === "asc" ? "ascending" : "descending"}`} className="rounded-md gap-1 sm:gap-2 h-9 sm:h-10 text-xs sm:text-sm flex-shrink-0">
                           <Filter size={14} />
                           <span className="hidden sm:inline">Sort</span>
                           {sortOrder === "asc" ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -623,10 +675,7 @@ export default function PaymentsPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48 rounded-md">
                         <DropdownMenuItem
-                          onClick={() => {
-                            setSortBy("date");
-                            setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
-                          }}
+                          onClick={() => changeSort("date")}
                           className="rounded-md"
                         >
                           <Calendar size={14} className="mr-2" />
@@ -634,10 +683,7 @@ export default function PaymentsPage() {
                           {sortBy === "date" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => {
-                            setSortBy("amount");
-                            setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
-                          }}
+                          onClick={() => changeSort("amount")}
                           className="rounded-md"
                         >
                           <DollarSign size={14} className="mr-2" />
@@ -645,10 +691,7 @@ export default function PaymentsPage() {
                           {sortBy === "amount" && <Check size={14} className="ml-auto text-brand-active" />}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                          onClick={() => {
-                            setSortBy("name");
-                            setSortOrder((prev) => (prev === "asc" ? "desc" : "asc"));
-                          }}
+                          onClick={() => changeSort("name")}
                           className="rounded-md"
                         >
                           <User size={14} className="mr-2" />
@@ -735,12 +778,14 @@ export default function PaymentsPage() {
                             icon="receipt"
                             title={hasActiveFilters ? "No matching payments" : "No payments yet"}
                             body={hasActiveFilters ? "Try clearing a filter or changing your search." : "Record your first payment to get started."}
-                            action={hasActiveFilters ? <Button variant="outline" size="sm" onClick={clearAllFilters}>Clear Filters</Button> : null}
+                            action={hasActiveFilters
+                              ? <Button variant="outline" size="sm" onClick={clearAllFilters}>Clear Filters</Button>
+                              : canCreate ? <Button size="sm" onClick={openCreate}><Icon name="plus" size={15} />Record Payment</Button> : null}
                           />
                         </TableCell>
                       </TableRow>
                     ) : (
-                      filteredPayments.map((payment) => {
+                      pagedPayments.map((payment) => {
                         const status = String(payment.status || "SUCCESSFUL").toUpperCase();
                         const editable = ["SUCCESSFUL", "PARTIALLY_REFUNDED"].includes(status);
                         return (
@@ -748,6 +793,15 @@ export default function PaymentsPage() {
                             key={payment.id}
                             className="group cursor-pointer transition-colors"
                             onClick={() => setViewPaymentId(payment.id)}
+                            tabIndex={0}
+                            aria-label={`View payment ${payment.paymentNumber || payment.reference || ""} from ${getClientName(payment)}`}
+                            onKeyDown={(event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                setViewPaymentId(payment.id);
+                              }
+                            }}
                           >
                             <TableCell>
                               <span className="font-medium text-foreground">
@@ -775,7 +829,7 @@ export default function PaymentsPage() {
                               <span className="text-sm text-muted-foreground">{dateLabel(payment.paymentDate)}</span>
                             </TableCell>
                             <TableCell>
-                              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                              <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                                 <TooltipProvider>
                                   <Tooltip>
                                     <TooltipTrigger asChild>
@@ -783,6 +837,7 @@ export default function PaymentsPage() {
                                         variant="ghost"
                                         size="icon"
                                         className="h-8 w-8 rounded-md"
+                                        aria-label="View payment details"
                                         onClick={() => setViewPaymentId(payment.id)}
                                       >
                                         <Eye size={16} className="text-muted-foreground" />
@@ -797,6 +852,7 @@ export default function PaymentsPage() {
                                           variant="ghost"
                                           size="icon"
                                           className="h-8 w-8 rounded-md"
+                                          aria-label="Edit payment"
                                           onClick={() => openEdit(payment)}
                                         >
                                           <Pencil size={16} className="text-muted-foreground" />
@@ -808,7 +864,7 @@ export default function PaymentsPage() {
                                 </TooltipProvider>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+                                    <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label="More payment actions">
                                       <MoreHorizontal size={16} className="text-muted-foreground" />
                                     </Button>
                                   </DropdownMenuTrigger>
@@ -821,7 +877,7 @@ export default function PaymentsPage() {
                                         <Pencil size={14} className="mr-2" />Edit
                                       </DropdownMenuItem>
                                     ) : null}
-                                    {canDelete && status !== "VOIDED" ? (
+                                    {canDelete && editable ? (
                                       <DropdownMenuItem
                                         onClick={() => setVoidTarget(payment)}
                                         className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10"
@@ -845,7 +901,17 @@ export default function PaymentsPage() {
             {/* Results Count Footer */}
             {!paymentsQuery.isLoading && !paymentsQuery.isError && filteredPayments.length > 0 && (
               <div className="pager">
-                <span>Showing {filteredPayments.length} of {baseFilteredPayments.length} payment{baseFilteredPayments.length !== 1 ? "s" : ""}</span>
+                <span>
+                  Showing {(currentPage - 1) * PAYMENTS_PAGE_SIZE + 1}-{Math.min(currentPage * PAYMENTS_PAGE_SIZE, filteredPayments.length)} of {filteredPayments.length} payment{filteredPayments.length !== 1 ? "s" : ""}
+                  {filteredPayments.length !== baseFilteredPayments.length ? ` (${baseFilteredPayments.length} before the tab filter)` : ""}
+                </span>
+                {pageCount > 1 ? (
+                  <span className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" disabled={currentPage <= 1} onClick={() => setPage(currentPage - 1)}>Previous</Button>
+                    <span aria-live="polite">Page {currentPage} of {pageCount}</span>
+                    <Button variant="outline" size="sm" disabled={currentPage >= pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button>
+                  </span>
+                ) : null}
               </div>
             )}
           </FinCard>
@@ -853,20 +919,20 @@ export default function PaymentsPage() {
 
       {/* ── Record / Edit Payment Dialog ── */}
       <Dialog open={Boolean(editorMode)} onOpenChange={(open) => { if (!open) closeEditor(); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editorMode === "edit" ? "Edit Payment" : "Record Payment"}</DialogTitle>
             <DialogDescription>{editorMode === "edit" ? "Update payment details and recalculate the linked invoice." : "Record a payment against an open customer invoice."}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-2">
-              <Label>Invoice *</Label>
+              <Label id="payment-invoice-label">Invoice *</Label>
               <Select value={form.invoiceId} disabled={editorMode === "edit" || invoicesQuery.isLoading || invoicesQuery.isError} onValueChange={(value) => {
                 const invoice = invoices.find((item) => item.id === value);
                 setForm((current) => ({ ...current, invoiceId: value, amount: String(invoice?.amountDue || "") }));
               }}>
-                <SelectTrigger><SelectValue placeholder="Select invoice" /></SelectTrigger>
-                <SelectContent>{invoices.map((invoice) => <SelectItem key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(invoice.amountDue, invoice.currency)}</SelectItem>)}</SelectContent>
+                <SelectTrigger aria-labelledby="payment-invoice-label"><SelectValue placeholder="Select invoice" /></SelectTrigger>
+                <SelectContent>{invoiceOptions.map((invoice) => <SelectItem key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · {money(invoice.amountDue, invoice.currency)}</SelectItem>)}</SelectContent>
               </Select>
               {editorMode === "create" && invoicesQuery.isLoading ? <p className="text-sm text-muted-foreground">Loading open invoices...</p> : null}
               {editorMode === "create" && invoicesQuery.isError ? (
@@ -878,18 +944,26 @@ export default function PaymentsPage() {
               {editorMode === "create" && invoicesQuery.isSuccess && invoices.length === 0 ? <p className="text-sm text-muted-foreground">No open invoices are available.</p> : null}
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2"><Label>Amount *</Label><Input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} /></div>
-              <div className="space-y-2"><Label>Payment Date *</Label><Input type="date" value={form.paymentDate} onChange={(event) => setForm((current) => ({ ...current, paymentDate: event.target.value }))} /></div>
+              <div className="space-y-2">
+                <Label htmlFor="payment-amount">Amount *</Label>
+                <Input id="payment-amount" type="number" min="0.01" step="0.01" max={amountLimit ?? undefined} aria-invalid={amountTooHigh || undefined} aria-describedby={amountLimit !== null ? "payment-amount-hint" : undefined} value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} />
+                {amountLimit !== null ? (
+                  <p id="payment-amount-hint" className={`text-xs ${amountTooHigh ? "text-destructive" : "text-muted-foreground"}`}>
+                    {amountTooHigh ? "More than the invoice balance. " : ""}Up to {money(amountLimit, selectedInvoice?.currency || "CAD")}
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-2"><Label htmlFor="payment-date">Payment Date *</Label><Input id="payment-date" type="date" value={form.paymentDate} onChange={(event) => setForm((current) => ({ ...current, paymentDate: event.target.value }))} /></div>
             </div>
             <div className="space-y-2">
-              <Label>Payment Method *</Label>
+              <Label id="payment-method-label">Payment Method *</Label>
               <Select value={form.paymentMethod} onValueChange={(value) => setForm((current) => ({ ...current, paymentMethod: value }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-labelledby="payment-method-label"><SelectValue /></SelectTrigger>
                 <SelectContent>{PAYMENT_METHODS.map((method) => <SelectItem key={method} value={method}>{methodLabel(method)}</SelectItem>)}</SelectContent>
               </Select>
             </div>
-            <div className="space-y-2"><Label>Reference / Transaction Number</Label><Input value={form.reference} onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))} /></div>
-            <div className="space-y-2"><Label>Notes</Label><Textarea value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="payment-reference">Reference / Transaction Number</Label><Input id="payment-reference" value={form.reference} onChange={(event) => setForm((current) => ({ ...current, reference: event.target.value }))} /></div>
+            <div className="space-y-2"><Label htmlFor="payment-notes">Notes</Label><Textarea id="payment-notes" value={form.notes} onChange={(event) => setForm((current) => ({ ...current, notes: event.target.value }))} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={closeEditor}>Cancel</Button>
@@ -900,7 +974,7 @@ export default function PaymentsPage() {
 
       {/* ── View Payment Detail Dialog ── */}
       <Dialog open={Boolean(viewPaymentId)} onOpenChange={(open) => { if (!open) setViewPaymentId(null); }}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Payment Details</DialogTitle>
             <DialogDescription>Customer payment, invoice, and transaction information.</DialogDescription>
@@ -921,7 +995,7 @@ export default function PaymentsPage() {
                 ["Method", methodLabel(selectedPayment.paymentMethod)],
                 ["Date", dateLabel(selectedPayment.paymentDate)],
                 ["Invoice", selectedPayment.invoice?.invoiceNumber || "-"],
-                ["Customer", selectedPayment.client?.clientName || "-"],
+                ["Customer", selectedPayment.client?.clientName || selectedPayment.client?.name || "-"],
                 ["Reference", selectedPayment.reference || "-"],
               ].map(([label, value]) => <div key={label} className="rounded-md bg-background p-3"><p className="text-xs font-medium uppercase text-muted-foreground">{label}</p><p className="mt-1 break-words text-sm font-medium text-foreground">{value}</p></div>)}
               {selectedPayment.notes ? <div className="sm:col-span-2"><Label>Notes</Label><p className="mt-2 whitespace-pre-wrap rounded-md bg-background p-3 text-sm text-muted-foreground">{selectedPayment.notes}</p></div> : null}

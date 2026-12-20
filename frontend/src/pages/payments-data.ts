@@ -23,8 +23,37 @@ export function buildMonthlyTrend<T>(
     });
   });
 
-  return [...totals.values()]
-    .sort((left, right) => left.sort - right.sort)
-    .slice(-7)
-    .map((point) => point.value);
+  if (!totals.size) return [];
+  // Walk every month from the first to the last record so months with no activity show as 0
+  // instead of collapsing the trend.
+  const sorts = [...totals.values()].map((point) => point.sort);
+  const first = new Date(Math.min(...sorts));
+  const last = new Date(Math.max(...sorts));
+  const points: number[] = [];
+  for (
+    let cursor = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1));
+    cursor.getTime() <= last.getTime();
+    cursor = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 1))
+  ) {
+    const key = `${cursor.getUTCFullYear()}-${String(cursor.getUTCMonth() + 1).padStart(2, "0")}`;
+    points.push(totals.get(key)?.value || 0);
+  }
+  return points.slice(-7);
+}
+
+/** Sums amounts per currency code (upper-cased, CAD when missing). */
+export function totalsByCurrency<T>(records: T[], getCurrency: (record: T) => unknown, getValue: (record: T) => number) {
+  const totals = new Map<string, number>();
+  records.forEach((record) => {
+    const value = Number(getValue(record));
+    if (!Number.isFinite(value)) return;
+    const currency = String(getCurrency(record) || "CAD").trim().toUpperCase() || "CAD";
+    totals.set(currency, (totals.get(currency) || 0) + value);
+  });
+  return totals;
+}
+
+/** Largest amount that can be applied to an invoice: its balance due, plus this payment's own amount when editing. */
+export function maxPaymentAmount(amountDue: unknown, editingAmount: unknown = 0) {
+  return Math.round((Number(amountDue || 0) + Number(editingAmount || 0)) * 100) / 100;
 }

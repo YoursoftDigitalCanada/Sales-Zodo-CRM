@@ -1,6 +1,6 @@
 // Ported from the Planora template (pages/Workflows.jsx). Keep in step with the
 // template; sequences, enrollments and permissions come from the CRM.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import Icon from "@/components/planora/tpl/Icon";
@@ -14,6 +14,7 @@ import { getProjectById, getProjects } from "@/features/projects/services/projec
 import api from "@/lib/axios";
 import { extractApiArray } from "@/types/api";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import "./workflow-pages.css";
 
 const emptySequence = { sequenceName: "", targetType: "Lead", status: "DRAFT", stopCondition: "manual", steps: [{ type: "task", title: "First follow-up", delayDays: 0 }] };
@@ -29,13 +30,34 @@ const TEMPLATES = [
   { id: "tp4", name: "Contact re-engagement", blurb: "Share something useful, then book a catch-up.", targetType: "Contact", steps: [{ type: "task", title: "Share a useful resource", delayDays: 0 }, { type: "call", title: "Catch-up call", delayDays: 7 }], tone: "pink" },
 ];
 
+function isValidDelay(value: unknown) {
+  if (value === "" || value === null || value === undefined) return false;
+  const days = Number(value);
+  return Number.isInteger(days) && days >= 0 && days <= 365;
+}
+
+/** The first problem with a sequence's steps, or null when every step can run. */
+function stepsProblem(steps: Array<Record<string, unknown>> = []): string | null {
+  if (!steps.length) return "Add at least one task or call step.";
+  if (!steps.every((step) => ["task", "call"].includes(String(step.type).toLowerCase()) && Boolean(String(step.title || "").trim()))) {
+    return "Add a title to every task or call step.";
+  }
+  if (!steps.every((step) => isValidDelay(step.delayDays))) return "Each delay must be a whole number of days from 0 to 365.";
+  return null;
+}
+
 function hasRunnableSteps(steps: Array<Record<string, unknown>> = []) {
-  return steps.length > 0 && steps.every((step) =>
-    ["task", "call"].includes(String(step.type).toLowerCase())
-    && Boolean(String(step.title || "").trim())
-    && Number.isInteger(Number(step.delayDays))
-    && Number(step.delayDays) >= 0
-    && Number(step.delayDays) <= 365,
+  return stepsProblem(steps) === null;
+}
+
+/** A labelled group for button rows: unlike Field's <label>, clicking the caption does not press the first button. */
+function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
+  const id = useMemo(() => `fg-${uid()}`, []);
+  return (
+    <div className="field" role="group" aria-labelledby={id}>
+      <span className="field-label" id={id}>{label}</span>
+      {children}
+    </div>
   );
 }
 
@@ -169,11 +191,23 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
   const [status, setStatus] = useState(init?.status ?? "DRAFT");
   const [steps, setSteps] = useState<any[]>(() => (init?.steps?.length ? init.steps : emptySequence.steps).map((s: any) => ({ ...s, key: uid() })));
   const [tried, setTried] = useState(false);
+  const snapshot = (n: string, t: string, st: string, list: any[]) => JSON.stringify([n, t, st, list.map(({ key: _key, ...rest }) => rest)]);
+  const [initialSnapshot] = useState(() => snapshot(name, targetType, status, steps));
+  const problem = stepsProblem(steps);
+
+  // Escape, a backdrop click or Cancel asks before throwing away a half-built sequence.
+  const requestClose = async () => {
+    if (saving) return;
+    if (snapshot(name, targetType, status, steps) !== initialSnapshot
+      && !(await confirmDialog("Discard the changes to this sequence?", { title: "Discard unsaved changes?", confirmLabel: "Discard", cancelLabel: "Keep editing" }))) return;
+    onClose();
+  };
 
   const setStep = (key: string, field: string, value: any) => setSteps((list) => list.map((s) => (s.key === key ? { ...s, [field]: value } : s)));
   const save = () => {
-    if (!name.trim() || !hasRunnableSteps(steps)) {
+    if (!name.trim() || problem) {
       setTried(true);
+      return;
     }
     onSave({ ...(init || emptySequence), sequenceName: name, targetType, status, steps: steps.map(({ key: _key, ...rest }) => rest) });
   };
@@ -181,7 +215,7 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={() => void requestClose()}
       title={init?.id ? "Edit sequence" : init?.sequenceName ? "Customise template" : "Create sequence"}
       sub="Configure a tenant-scoped sequence and the steps that run for its selected audience."
       icon="workflow"
@@ -190,7 +224,7 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
       footer={
         <>
           <span className="grow" />
-          <button type="button" className="btn ghost" onClick={onClose}>
+          <button type="button" className="btn ghost" onClick={() => void requestClose()}>
             Cancel
           </button>
           <button type="button" className="btn accent" onClick={save} disabled={saving}>
@@ -200,10 +234,10 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
       }
     >
       <div className="form">
-        <Field label="Sequence name">
+        <Field label="Sequence name" hint={tried && !name.trim() ? "Enter a sequence name." : null}>
           <input className={cx("input", tried && !name.trim() && "invalid")} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. New lead follow-up" autoFocus />
         </Field>
-        <Field label="Who gets enrolled">
+        <FieldGroup label="Who gets enrolled">
           <div className="wb-triggers">
             {["Lead", "Contact", "Deal"].map((type, i) => (
               <button key={type} type="button" className={cx("wb-trigger", targetType === type && "on")} onClick={() => setTargetType(type)} style={{ "--i": i }} aria-pressed={targetType === type}>
@@ -214,11 +248,11 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
               </button>
             ))}
           </div>
-        </Field>
-        <Field label="Status">
+        </FieldGroup>
+        <FieldGroup label="Status">
           <Segmented size="sm" items={[{ value: "DRAFT", label: "Draft" }, { value: "ACTIVE", label: "Active" }, { value: "PAUSED", label: "Paused" }]} value={status} onChange={setStatus} label="Sequence status" />
-        </Field>
-        <Field label={`Then do this (${steps.length})`} hint={tried && !hasRunnableSteps(steps) ? "Add a title to every task or call step, with a delay of 0–365 days" : null}>
+        </FieldGroup>
+        <FieldGroup label={`Then do this (${steps.length})`}>
           <ol className="wb-steps wb-steps-edit">
             {steps.map((s, i) => (
               <li key={s.key} style={{ "--i": i }}>
@@ -230,7 +264,7 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
                 <input className={cx("input", tried && !String(s.title || "").trim() && "invalid")} value={s.title || ""} onChange={(e) => setStep(s.key, "title", e.target.value)} placeholder="Step title" aria-label={`Title of step ${i + 1}`} />
                 <label className="wb-delay">
                   <span>Day</span>
-                  <input className="input" type="number" min={0} max={365} value={s.delayDays ?? 0} onChange={(e) => setStep(s.key, "delayDays", Number(e.target.value))} aria-label={`Delay days for step ${i + 1}`} />
+                  <input className={cx("input", tried && !isValidDelay(s.delayDays) && "invalid")} type="number" min={0} max={365} value={s.delayDays ?? ""} onChange={(e) => setStep(s.key, "delayDays", e.target.value === "" ? "" : Number(e.target.value))} aria-label={`Delay days for step ${i + 1}`} />
                 </label>
                 <button type="button" disabled={steps.length === 1} onClick={() => setSteps((l) => l.filter((x) => x.key !== s.key))} aria-label={`Remove step ${i + 1}`}>
                   <Icon name="close" size={14} stroke={2.2} />
@@ -238,6 +272,7 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
               </li>
             ))}
           </ol>
+          {tried && problem ? <small className="field-hint" role="alert">{problem}</small> : null}
           <div className="wb-add">
             <button type="button" onClick={() => setSteps((l) => [...l, { type: "task", title: "Follow up", delayDays: 1, key: uid() }])}>
               <Icon name="plus" size={13} stroke={2.6} /> Task step
@@ -246,7 +281,7 @@ function Builder({ open, onClose, init, saving, onSave }: any) {
               <Icon name="plus" size={13} stroke={2.6} /> Call step
             </button>
           </div>
-        </Field>
+        </FieldGroup>
         <div className="wb-preview">
           <span className="eyebrow">Preview</span>
           <Flow trigger={triggerOf(targetType)} steps={stepsOf(steps)} compact />
@@ -273,6 +308,11 @@ export default function SequencesPage() {
   const [enrollSequence, setEnrollSequence] = useState<any>(null);
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [targetSearch, setTargetSearch] = useState("");
+  const [debouncedTargetSearch, setDebouncedTargetSearch] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedTargetSearch(targetSearch.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [targetSearch]);
   const handledContextRef = useRef("");
   const requestedTargetType = normalizeTargetType(searchParams.get("targetType"));
   const requestedTargetId = searchParams.get("targetId")?.trim()
@@ -292,14 +332,14 @@ export default function SequencesPage() {
     enabled: Boolean(requestedTargetType && requestedTargetId),
   });
   const enrollmentTargetsQuery = useQuery({
-    queryKey: ["sequences", "enrollment-targets", enrollSequence?.targetType, targetSearch],
+    queryKey: ["sequences", "enrollment-targets", enrollSequence?.targetType, debouncedTargetSearch],
     queryFn: async () => {
-      if (enrollSequence?.targetType === "Deal") return getProjects({ limit: 100, search: targetSearch, sortBy: "updatedAt", sortOrder: "desc" });
+      if (enrollSequence?.targetType === "Deal") return getProjects({ limit: 100, search: debouncedTargetSearch, sortBy: "updatedAt", sortOrder: "desc" });
       if (enrollSequence?.targetType === "Contact") {
-        const response = await api.get("/contacts", { params: { limit: 100, search: targetSearch } });
+        const response = await api.get("/contacts", { params: { limit: 100, search: debouncedTargetSearch } });
         return extractApiArray<Record<string, unknown>>(response.data);
       }
-      return getLeads({ limit: 100, search: targetSearch });
+      return getLeads({ limit: 100, search: debouncedTargetSearch });
     },
     enabled: Boolean(enrollSequence && !targetContext),
   });
@@ -329,8 +369,8 @@ export default function SequencesPage() {
   const saveMutation = useMutation({
     mutationFn: (form: any) => {
       if (!String(form.sequenceName || "").trim()) throw new Error("Enter a sequence name.");
-      if (!hasRunnableSteps(form.steps)) throw new Error("Add a title to every task or call step.");
-      if (form.steps.some((step: any) => !Number.isInteger(Number(step.delayDays)) || Number(step.delayDays) < 0 || Number(step.delayDays) > 365)) throw new Error("Each delay must be a whole number of days from 0 to 365.");
+      const problem = stepsProblem(form.steps);
+      if (problem) throw new Error(problem);
       return form.id ? updateSequence(form.id, form) : createSequence(form);
     },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["sequences"] }); closeBuilder(); toast({ title: "Sequence saved" }); },
@@ -341,6 +381,12 @@ export default function SequencesPage() {
     onSuccess: (_data, variables) => { queryClient.invalidateQueries({ queryKey: ["sequences"] }); toast({ title: variables.status === "PAUSED" ? "Sequence paused" : "Sequence activated" }); },
     onError: (error: any) => toast({ title: "Sequence action failed", description: error?.response?.data?.message || error?.message, variant: "destructive" }),
   });
+  // Pausing cancels open follow-up tasks, so it needs a confirmation; activating does not.
+  const toggleSequence = async (sequence: any) => {
+    const pausing = sequence.status === "ACTIVE";
+    if (pausing && !(await confirmDialog(`Pause "${sequence.sequenceName}"? Its open follow-up tasks will be cancelled.`, { title: "Pause sequence?", confirmLabel: "Pause and cancel tasks", cancelLabel: "Keep running" }))) return;
+    actionMutation.mutate({ id: sequence.id, status: pausing ? "PAUSED" : "ACTIVE" });
+  };
   const startMutation = useMutation({
     mutationFn: ({ id, type, targetId }: { id: string; type: string; targetId: string }) => {
       if (!targetId) throw new Error("Select a CRM record to enroll.");
@@ -554,7 +600,7 @@ export default function SequencesPage() {
                 k={i}
                 canUpdate={canUpdateSequences}
                 busy={actionMutation.isPending}
-                onToggle={(sequence: any) => actionMutation.mutate({ id: sequence.id, status: sequence.status === "ACTIVE" ? "PAUSED" : "ACTIVE" })}
+                onToggle={toggleSequence}
                 onEdit={(sequence: any) => openBuilder(sequence)}
                 onEnroll={startEnroll}
                 enrollLabel={enrollLabelFor(w)}

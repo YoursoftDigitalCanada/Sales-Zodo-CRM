@@ -236,6 +236,10 @@ const ClientDetailPage = () => {
   const { toast } = useToast();
   const { isMobile } = useIsMobile();
   const canUploadDocuments = useCanPerformAction("files", "create");
+  const canCreateDeals = useCanPerformAction("projects", "create");
+  const canUpdateClient = useCanPerformAction("clients", "update");
+  const canCreateTasks = useCanPerformAction("tasks", "create");
+  const canCreateInvoices = useCanPerformAction("invoices", "create");
   const [client, setClient] = useState<ClientData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [clientLoadError, setClientLoadError] = useState<string | null>(null);
@@ -450,7 +454,10 @@ const ClientDetailPage = () => {
   };
 
   const handleAddTask = async () => {
-    if (!newTaskTitle.trim()) return;
+    if (!newTaskTitle.trim()) {
+      toast({ title: "Task title required", description: "Enter a task title before saving.", variant: "destructive" });
+      return;
+    }
     setSavingTask(true);
     try {
       await createTask({ title: newTaskTitle, dueDate: newTaskDate || undefined, priority: newTaskPriority.toUpperCase(), clientId: id, status: "TODO" });
@@ -543,16 +550,20 @@ const ClientDetailPage = () => {
           <TplIcon name="mail" size={16} /> Email
         </button>
         <WhatsAppActionButton contactName={client.clientName} phoneNumber={client.primaryPhone} className="btn outline" />
-        <button type="button" className="btn outline" onClick={() => setShowNoteForm(true)}>
-          <TplIcon name="note" size={16} /> Add Note
-        </button>
-        <button type="button" className="btn accent" onClick={() => navigate('/projects/add')}>
-          <TplIcon name="dollar" size={16} /> Create Deal
-        </button>
+        {canUpdateClient ? (
+          <button type="button" className="btn outline" onClick={() => setShowNoteForm(true)}>
+            <TplIcon name="note" size={16} /> Add Note
+          </button>
+        ) : null}
+        {canCreateDeals ? (
+          <button type="button" className="btn accent" onClick={() => navigate(`/deals?create=1&clientId=${encodeURIComponent(id || "")}`)}>
+            <TplIcon name="dollar" size={16} /> Create Deal
+          </button>
+        ) : null}
         <Menu
           label="More actions"
           items={[
-            { label: "Edit Organization", icon: "edit", run: () => navigate(`/client-list/${id}/edit`) },
+            ...(canUpdateClient ? [{ label: "Edit Organization", icon: "edit", run: () => navigate(`/client-list/${id}/edit`) }] : []),
             { label: "View on Map", icon: "pin", run: () => window.open(`https://maps.google.com/?q=${encodeURIComponent(address)}`, '_blank') },
           ]}
         />
@@ -637,7 +648,7 @@ const ClientDetailPage = () => {
             {loadingDeals ? (
               <TplLoading rows={3} />
             ) : deals.length === 0 ? (
-              <EmptyState icon="dollar" title="No deals yet" subtitle="Create your first deal to start tracking revenue" cta="Create New Deal" onCta={() => navigate(`/deals?create=1&clientId=${encodeURIComponent(id || "")}`)} />
+              <EmptyState icon="dollar" title="No deals yet" subtitle="Create your first deal to start tracking revenue" cta={canCreateDeals ? "Create New Deal" : undefined} onCta={canCreateDeals ? () => navigate(`/deals?create=1&clientId=${encodeURIComponent(id || "")}`) : undefined} />
             ) : (
               <ul className="lp-rows">
                 {deals.slice(0, 4).map((deal: any) => {
@@ -705,9 +716,11 @@ const ClientDetailPage = () => {
                 { label: "Lifetime Value", value: fmtCurrency(totalRevenue + paidInvoices.reduce((s: number, i: any) => s + (Number(i.total) || 0), 0), client.currency) },
               ]}
             />
-            <button type="button" className="lane-add" style={{ width: "100%", marginTop: 8 }} onClick={() => navigate('/invoice/create')}>
-              <TplIcon name="plus" size={15} stroke={2.4} /> Create Invoice
-            </button>
+            {canCreateInvoices ? (
+              <button type="button" className="lane-add" style={{ width: "100%", marginTop: 8 }} onClick={() => navigate(`/invoice/create?clientId=${encodeURIComponent(id || "")}`)}>
+                <TplIcon name="plus" size={15} stroke={2.4} /> Create Invoice
+              </button>
+            ) : null}
           </DashCard>
 
           {/* Company Profile */}
@@ -754,9 +767,11 @@ const ClientDetailPage = () => {
               ))}
             </ul>
             <div className="lp-chips" style={{ margin: "12px 0 0" }}>
-              <button type="button" className="btn soft sm" onClick={() => setIsTaskModalOpen(true)}>
-                <TplIcon name="plus" size={14} /> Add Task
-              </button>
+              {canCreateTasks ? (
+                <button type="button" className="btn soft sm" onClick={() => setIsTaskModalOpen(true)}>
+                  <TplIcon name="plus" size={14} /> Add Task
+                </button>
+              ) : null}
               <button type="button" className="btn soft sm" onClick={() => setShowComposeEmail(true)}>
                 <TplIcon name="mail" size={14} /> Email Contact
               </button>
@@ -823,7 +838,7 @@ const ClientDetailPage = () => {
 
           {/* Notes */}
           <DashCard delay={700}>
-            <CardHeader title="Internal Notes" actionLabel="+ Add Note" action={() => setShowNoteForm(!showNoteForm)} />
+            <CardHeader title="Internal Notes" actionLabel={canUpdateClient ? "+ Add Note" : undefined} action={canUpdateClient ? () => setShowNoteForm(!showNoteForm) : undefined} />
             {showNoteForm && (
               <div className="lp-note-box">
                 <textarea className="input" rows={4} placeholder="Type your note here..." value={newNote} onChange={(e) => setNewNote(e.target.value)} autoFocus />
@@ -836,7 +851,7 @@ const ClientDetailPage = () => {
               </div>
             )}
             {!internalNotes && !showNoteForm ? (
-              <EmptyState icon="note" title="No notes yet" subtitle="Add a note to keep track of important information" cta="Add Note" onCta={() => setShowNoteForm(true)} />
+              <EmptyState icon="note" title="No notes yet" subtitle="Add a note to keep track of important information" cta={canUpdateClient ? "Add Note" : undefined} onCta={canUpdateClient ? () => setShowNoteForm(true) : undefined} />
             ) : internalNotes ? (
               <ul className="lp-notes">
                 {internalNotes.split('\n\n---\n\n').map((note, index) => (
@@ -859,7 +874,7 @@ const ClientDetailPage = () => {
         footer={
           <>
             <button type="button" className="btn ghost" onClick={() => setIsTaskModalOpen(false)}>Cancel</button>
-            <button type="button" className="btn accent" onClick={handleAddTask} disabled={savingTask}>
+            <button type="button" className="btn accent" onClick={handleAddTask} disabled={savingTask || !newTaskTitle.trim()} title={!newTaskTitle.trim() ? "Enter a task title first" : undefined}>
               {savingTask ? "Saving…" : "Add Task"}
             </button>
           </>

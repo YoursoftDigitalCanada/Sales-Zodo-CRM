@@ -365,6 +365,7 @@ const LeadSourcesPage = () => {
     const [sources, setSources] = useState<LeadSourceItem[]>([]);
     const [stats, setStats] = useState<StatsSummary | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
     const [filterType, setFilterType] = useState("all");
     const [filterStatus, setFilterStatus] = useState("all");
@@ -387,6 +388,7 @@ const LeadSourcesPage = () => {
     const fetchData = useCallback(async () => {
         if (!canViewSources) { setIsLoading(false); return; }
         setIsLoading(true);
+        setLoadError(false);
         try {
             const [sourcesRes, statsRes] = await Promise.all([
                 api.get("/lead-sources", { params: { limit: 100 } }),
@@ -395,6 +397,7 @@ const LeadSourcesPage = () => {
             setSources(sourcesRes.data?.data || []);
             setStats(statsRes.data?.data || null);
         } catch (error) {
+            setLoadError(true);
             console.error("Failed to fetch lead sources:", error);
             toast({ title: "Error", description: "Failed to load lead sources", variant: "destructive" });
         } finally {
@@ -496,8 +499,8 @@ const LeadSourcesPage = () => {
         fetchData();
     };
 
-    const openSource = (source: LeadSourceItem) => {
-        navigate(`/lead-sources/${source.id}`);
+    const openSource = (source: LeadSourceItem, options?: { edit?: boolean }) => {
+        navigate(`/lead-sources/${source.id}`, options?.edit ? { state: { editSettings: true } } : undefined);
     };
 
     const openCreateDialog = () => {
@@ -744,7 +747,7 @@ const LeadSourcesPage = () => {
                                 <th className="num hide-sm">Converted</th>
                                 <th className="num hide-md">Revenue</th>
                                 <th className="hide-md">Conversion Rate</th>
-                                <th className="hide-md">Trend</th>
+                                <th className="hide-md">Last lead</th>
                                 <th className="td-menu" aria-label="Actions" />
                             </tr>
                         </thead>
@@ -783,13 +786,13 @@ const LeadSourcesPage = () => {
                                                 <b>{rate}%</b>
                                             </span>
                                         </td>
-                                        <td className="hide-md muted" aria-label="Trend history unavailable">—</td>
+                                        <td className="hide-md muted">{source.lastLeadAt ? new Date(source.lastLeadAt).toLocaleDateString() : "—"}</td>
                                         <td className="td-menu" onClick={(event) => event.stopPropagation()}>
                                             <span className="lp-acts">
                                                 <button type="button" className="icon-btn sm" aria-label={`View ${source.name}`} onClick={() => openSource(source)}>
                                                     <TplIcon name="eye" size={16} />
                                                 </button>
-                                                <button type="button" className="icon-btn sm" aria-label={`Edit ${source.name}`} onClick={() => openSource(source)}>
+                                                <button type="button" className="icon-btn sm" aria-label={`Edit ${source.name} settings`} title="Edit settings" onClick={() => openSource(source, { edit: true })}>
                                                     <TplIcon name="edit" size={16} />
                                                 </button>
                                                 <Menu
@@ -807,9 +810,24 @@ const LeadSourcesPage = () => {
                                     </tr>
                                 );
                             })}
-                            {filteredSources.length === 0 && (
+                            {isLoading && filteredSources.length === 0 && (
                                 <tr>
-                                    <td colSpan={9} className="muted" style={{ textAlign: "center", padding: 24 }}>No lead sources match the current filters.</td>
+                                    <td colSpan={9} className="muted" style={{ textAlign: "center", padding: 24 }}>Loading lead sources…</td>
+                                </tr>
+                            )}
+                            {!isLoading && loadError && filteredSources.length === 0 && (
+                                <tr>
+                                    <td colSpan={9} style={{ textAlign: "center", padding: 24 }} role="alert">
+                                        Lead sources could not be loaded.{" "}
+                                        <button type="button" className="link-btn" onClick={() => void fetchData()}>Try again</button>
+                                    </td>
+                                </tr>
+                            )}
+                            {!isLoading && !loadError && filteredSources.length === 0 && (
+                                <tr>
+                                    <td colSpan={9} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                                        {sources.length === 0 ? "No lead sources yet." : "No lead sources match the current filters."}
+                                    </td>
                                 </tr>
                             )}
                         </tbody>
@@ -905,7 +923,7 @@ const LeadSourcesPage = () => {
                             </Select>
                         </div>
                     </div>
-                    <DrawerFooter className="border-t bg-white">
+                    <DrawerFooter className="border-t bg-card">
                         <Button
                             variant="outline"
                             className="rounded-xl"
@@ -916,7 +934,7 @@ const LeadSourcesPage = () => {
                         >
                             Clear Filters
                         </Button>
-                        <Button className="rounded-xl bg-[#6637F4] hover:bg-[#6637F4]/90" onClick={() => setFiltersOpen(false)}>
+                        <Button className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active" onClick={() => setFiltersOpen(false)}>
                             Apply Filters
                         </Button>
                     </DrawerFooter>

@@ -48,6 +48,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
     const [selectedType, setSelectedType] = useState<SourceTypeOption | null>(null);
     const [saving, setSaving] = useState(false);
     const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
+    const [typesState, setTypesState] = useState<"loading" | "ready" | "error">("loading");
 
     const [formData, setFormData] = useState<any>({
         name: "", description: "",
@@ -60,6 +61,13 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
     // Total steps: always 5 (select, basic+type, assignment, automation, review)
     const totalSteps = 5;
 
+    const loadSourceTypes = () => {
+        setTypesState("loading");
+        api.get("/lead-sources/types")
+            .then((res) => { setSourceTypes(res.data?.data || []); setTypesState("ready"); })
+            .catch(() => { setSourceTypes([]); setTypesState("error"); });
+    };
+
     useEffect(() => {
         if (isOpen && canCreateSource) {
             setStep(1);
@@ -71,7 +79,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
                 costPerLead: "", monthlyBudget: "",
                 integrationConfig: {},
             });
-            api.get("/lead-sources/types").then((res) => setSourceTypes(res.data?.data || [])).catch(() => setSourceTypes([]));
+            loadSourceTypes();
             getEmployees().then((emps: any[]) => {
                 setEmployees(emps.map((emp: any) => ({
                     id: emp.id,
@@ -106,6 +114,17 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
         setStep(2);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialType, isOpen, sourceTypes]);
+
+    /* "API" connection mode needs an endpoint; checked on the config step, not only at Create. */
+    const apiEndpointMissing = () => {
+        if (!selectedType || formData.integrationConfig?.connection_method !== "api") return false;
+        try {
+            return !buildLeadSourcePayload({ selectedType: { type: selectedType.type as any }, formData }).apiEndpoint;
+        } catch {
+            return true;
+        }
+    };
+    const manualAssigneeMissing = formData.autoAssign && formData.assignmentMethod === "MANUAL_ASSIGN" && !formData.assignedUserId;
 
     const handleSubmit = async () => {
         if (!canCreateSource || !selectedType) return;
@@ -164,7 +183,8 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
     const canProceed = () => {
         if (!canCreateSource) return false;
         if (step === 1) return !!selectedType;
-        if (step === 2) return formData.name.trim().length > 0;
+        if (step === 2) return formData.name.trim().length > 0 && !apiEndpointMissing();
+        if (step === 3) return !manualAssigneeMissing;
         return true;
     };
 
@@ -199,6 +219,14 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
                         {step === 1 && (
                             <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-4">
                                 <div><h3 className="font-semibold text-foreground mb-1">Choose Source Type</h3><p className="text-sm text-muted-foreground">Select the type of lead source you want to add.</p></div>
+                                {typesState === "loading" && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={14} className="animate-spin" /> Loading source types…</p>}
+                                {typesState === "error" && (
+                                    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+                                        <span>Source types could not be loaded.</span>
+                                        <Button type="button" size="sm" variant="outline" onClick={loadSourceTypes}>Retry</Button>
+                                    </div>
+                                )}
+                                {typesState === "ready" && sourceTypes.length === 0 && <p className="text-sm text-muted-foreground">No source types are available.</p>}
                                 {["DIGITAL", "MANUAL"].map((cat) => {
                                     const catSources = sourceTypes.filter((s) => s.category === cat);
                                     if (catSources.length === 0) return null;
@@ -264,6 +292,7 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
                                 {selectedType.type === "GOOGLE_ADS" && <GoogleAdsConfig formData={formData} setFormData={setFormData} />}
                                 {selectedType.type === "SOCIAL_MEDIA" && <SocialMediaConfig formData={formData} setFormData={setFormData} />}
                                 {selectedType.type === "EMAIL_CAMPAIGN" && <EmailCampaignConfig formData={formData} setFormData={setFormData} />}
+                                {apiEndpointMissing() && <p role="alert" className="text-sm text-destructive">Add an API endpoint or switch to webhook mode to continue.</p>}
                             </motion.div>
                         )}
 
@@ -290,9 +319,10 @@ const AddSourceDialog = ({ isOpen, onClose, onCreated, initialType }: Props) => 
                                         {formData.assignmentMethod === "MANUAL_ASSIGN" && (
                                             <div className="space-y-2"><Label className="text-sm text-muted-foreground">Assign To</Label>
                                                 <Select value={formData.assignedUserId} onValueChange={(val: string) => setFormData({ ...formData, assignedUserId: val })}>
-                                                    <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select employee" /></SelectTrigger>
+                                                    <SelectTrigger className="h-10 rounded-xl" aria-invalid={manualAssigneeMissing || undefined}><SelectValue placeholder="Select employee" /></SelectTrigger>
                                                     <SelectContent className="rounded-xl">{employees.map((e) => <SelectItem key={e.id} value={e.id} className="rounded-lg">{e.name}</SelectItem>)}</SelectContent>
                                                 </Select>
+                                                {manualAssigneeMissing && <p className="text-xs text-destructive">Pick who receives these leads, or choose another method.</p>}
                                             </div>
                                         )}
                                     </div>

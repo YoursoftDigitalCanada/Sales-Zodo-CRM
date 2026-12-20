@@ -1,6 +1,6 @@
 // src/pages/LeadSources/LeadSourceDetail.tsx
-import { useCallback, useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import api from "@/lib/axios";
 import { useToast } from "@/components/ui/use-toast";
@@ -61,6 +61,8 @@ import TplIcon from "@/components/planora/tpl/Icon";
 import { Card, CardHead, Chip, Empty, Field, PageHead, Segmented, Toggle } from "@/components/planora/tpl/ui";
 import { KpiRow, TplLoading, TplNotice, TplPage } from "../Leads/tpl-kit";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { getEmployees } from "@/features/users";
 
 // ── ICON & COLOR MAPS ──────────────────────────────────────────
 const iconMap: Record<string, React.ElementType> = { Phone, Mail, Chrome, UserPlus, Share2, Presentation, MapPin, Globe };
@@ -140,6 +142,8 @@ interface LogEntry {
 const LeadSourceDetail = () => {
     const { id } = useParams<{ id: string }>();
     const navigate = useNavigate();
+    const location = useLocation();
+    const nameInputRef = useRef<HTMLInputElement | null>(null);
     const { toast } = useToast();
     const canViewSource = useHasPermission("lead-sources.view");
     const canUpdateSource = useHasPermission("lead-sources.update");
@@ -160,6 +164,8 @@ const LeadSourceDetail = () => {
     const [editMonthlyBudget, setEditMonthlyBudget] = useState("");
     const [editAutoAssign, setEditAutoAssign] = useState(false);
     const [editAssignmentMethod, setEditAssignmentMethod] = useState("MANUAL_ASSIGN");
+    const [editAssignedUserId, setEditAssignedUserId] = useState("");
+    const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
     const [editSendWelcomeEmail, setEditSendWelcomeEmail] = useState(false);
     const [editCreateFollowupTask, setEditCreateFollowupTask] = useState(true);
     const [editNotifyAssignee, setEditNotifyAssignee] = useState(true);
@@ -184,6 +190,7 @@ const LeadSourceDetail = () => {
                 setEditMonthlyBudget(data.monthlyBudget?.toString() || "");
                 setEditAutoAssign(data.autoAssign);
                 setEditAssignmentMethod(data.assignmentMethod);
+                setEditAssignedUserId(data.assignedUserId || "");
                 setEditSendWelcomeEmail(data.sendWelcomeEmail);
                 setEditCreateFollowupTask(data.createFollowupTask);
                 setEditNotifyAssignee(data.notifyAssignee);
@@ -198,17 +205,47 @@ const LeadSourceDetail = () => {
 
     useEffect(() => { void fetchSource(); }, [fetchSource]);
 
+    /* The list's "Edit" icon opens the settings with the name field focused. */
+    const wantsEdit = Boolean((location.state as { editSettings?: boolean } | null)?.editSettings);
+    const editFocusDone = useRef(false);
+    useEffect(() => {
+        if (!wantsEdit || loading || !source || editFocusDone.current) return;
+        editFocusDone.current = true;
+        setActiveTab("overview");
+        window.setTimeout(() => nameInputRef.current?.focus(), 0);
+    }, [wantsEdit, loading, source]);
+
+    /* Reps for the "Assign to" picker. */
+    useEffect(() => {
+        if (!canUpdateSource) return;
+        getEmployees()
+            .then((emps: any[]) => setEmployees((Array.isArray(emps) ? emps : []).map((emp: any) => ({
+                id: String(emp.id),
+                name: `${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim() || emp.email || "Employee",
+            }))))
+            .catch(() => setEmployees([]));
+    }, [canUpdateSource]);
+
     const handleSave = async () => {
         if (!canUpdateSource || !id) return;
+        if (!editName.trim()) {
+            toast({ title: "Name required", description: "Give this lead source a name before saving.", variant: "destructive" });
+            return;
+        }
+        if (editAutoAssign && editAssignmentMethod === "MANUAL_ASSIGN" && !editAssignedUserId) {
+            toast({ title: "Choose a rep", description: "Pick who should receive leads from this source, or choose another assignment method.", variant: "destructive" });
+            return;
+        }
         setSaving(true);
         try {
             await api.put(`/lead-sources/${id}`, {
-                name: editName,
+                name: editName.trim(),
                 description: editDescription || null,
                 costPerLead: editCostPerLead ? parseFloat(editCostPerLead) : null,
                 monthlyBudget: editMonthlyBudget ? parseFloat(editMonthlyBudget) : null,
                 autoAssign: editAutoAssign,
                 assignmentMethod: editAssignmentMethod,
+                ...(editAssignmentMethod === "MANUAL_ASSIGN" ? { assignedUserId: editAssignedUserId || null } : {}),
                 sendWelcomeEmail: editSendWelcomeEmail,
                 createFollowupTask: editCreateFollowupTask,
                 notifyAssignee: editNotifyAssignee,
@@ -258,6 +295,11 @@ const LeadSourceDetail = () => {
 
     const regenerateWebhookSecret = async () => {
         if (!canUpdateSource || !id) return;
+        const ok = await confirmDialog(
+            "The current webhook secret stops working immediately. Any Google Ads, Meta or website integration still using it will fail until you paste in the new secret.",
+            { title: "Regenerate webhook secret?", confirmLabel: "Regenerate secret", destructive: true },
+        );
+        if (!ok) return;
         try {
             setRegeneratingSecret(true);
             const response = await api.post(`/lead-sources/${id}/webhook/regenerate`);
@@ -409,8 +451,8 @@ const LeadSourceDetail = () => {
                     <CardHead title="General settings" sub="Name, cost and budget for this channel" />
                     <div className="form">
                         <div className="field-row">
-                            <Field label="Source Name">
-                                <input className="input" value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} />
+                            <Field label="Source Name" hint={canUpdateSource && !editName.trim() ? "A name is required." : undefined}>
+                                <input ref={nameInputRef} className="input" required aria-invalid={!editName.trim() || undefined} value={editName} onChange={(e) => setEditName(e.target.value)} disabled={!canUpdateSource} />
                             </Field>
                             <Field label="Description">
                                 <input className="input" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} disabled={!canUpdateSource} placeholder="Optional" />
@@ -427,6 +469,33 @@ const LeadSourceDetail = () => {
                     </div>
                     <CardHead title="Assignment" sub="How new leads from this source are routed" i={2} />
                     {settingRow("Auto-Assign Leads", "Assign new leads to a rep automatically.", editAutoAssign, setEditAutoAssign, "userPlus", 3)}
+                    {editAutoAssign ? (
+                        <div className="form" style={{ marginTop: 12 }}>
+                            <div className="field-row">
+                                <Field label="Assignment method">
+                                    <select className="input" value={editAssignmentMethod} onChange={(e) => setEditAssignmentMethod(e.target.value)} disabled={!canUpdateSource}>
+                                        <option value="MANUAL_ASSIGN">Manual (specific person)</option>
+                                        <option value="ROUND_ROBIN">Round Robin</option>
+                                        <option value="LOAD_BALANCE">Load Balanced</option>
+                                        {!["MANUAL_ASSIGN", "ROUND_ROBIN", "LOAD_BALANCE"].includes(editAssignmentMethod) ? (
+                                            <option value={editAssignmentMethod}>{editAssignmentMethod.replace(/_/g, " ").toLowerCase()}</option>
+                                        ) : null}
+                                    </select>
+                                </Field>
+                                {editAssignmentMethod === "MANUAL_ASSIGN" ? (
+                                    <Field label="Assign to" hint={!editAssignedUserId ? "Pick the rep who receives these leads." : undefined}>
+                                        <select className="input" value={editAssignedUserId} onChange={(e) => setEditAssignedUserId(e.target.value)} disabled={!canUpdateSource}>
+                                            <option value="">Select a rep</option>
+                                            {employees.map((emp) => <option key={emp.id} value={emp.id}>{emp.name}</option>)}
+                                            {editAssignedUserId && !employees.some((emp) => emp.id === editAssignedUserId) ? (
+                                                <option value={editAssignedUserId}>Current assignee</option>
+                                            ) : null}
+                                        </select>
+                                    </Field>
+                                ) : null}
+                            </div>
+                        </div>
+                    ) : null}
                     <CardHead title="Automation" sub="What happens when a lead arrives" i={4} />
                     {settingRow("Send Welcome Email", "Email the new lead right away.", editSendWelcomeEmail, setEditSendWelcomeEmail, "mail", 5)}
                     {settingRow("Create Follow-Up Task", "Add a follow-up task for the assignee.", editCreateFollowupTask, setEditCreateFollowupTask, "check", 6)}

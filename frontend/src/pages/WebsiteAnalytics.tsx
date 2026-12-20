@@ -1,4 +1,5 @@
 import { localDay, localDayAgo, localDayEnd, localDayStart } from "@/features/website-analytics/utils/local-date";
+import { DEFAULT_WEBHOOK_EVENTS, formatBytes, isValidWebhookUrl, parseWebhookEvents } from "@/features/website-analytics/utils/webhook-form";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -171,6 +172,67 @@ function formatBehaviorType(value?: string) {
   return String(value || "").toLowerCase().replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+/** A readable value for the admin key/value lists. */
+function readableValue(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return /bytes$/i.test(key) ? formatBytes(value) : formatNumber(value);
+  if (typeof value === "string") return /^\d{4}-\d{2}-\d{2}T/.test(value) ? formatDate(value) : value;
+  if (Array.isArray(value)) return value.every((item) => typeof item !== "object" || item === null) ? value.join(", ") || "None" : `${value.length} item${value.length === 1 ? "" : "s"}`;
+  return JSON.stringify(value);
+}
+
+const humanKey = (key: string) => key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+/** Admin data (ingestion health, retention preview) as labelled rows instead of raw JSON. Nested objects get one indented level. */
+function KeyValueList({ data, className }: { data: unknown; className?: string }) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return <p className={cn("rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground", className)}>{readableValue("", data)}</p>;
+  }
+  const entries = Object.entries(data as Record<string, unknown>);
+  if (!entries.length) return <p className={cn("rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground", className)}>Nothing to show.</p>;
+  return (
+    <dl className={cn("overflow-auto rounded-xl border border-border bg-background p-4 text-sm", className)}>
+      {entries.map(([key, value]) => (
+        value && typeof value === "object" && !Array.isArray(value) ? (
+          <div key={key} className="py-1.5">
+            <dt className="font-medium text-foreground">{humanKey(key)}</dt>
+            <dd className="mt-1 space-y-1 pl-3">
+              {Object.entries(value as Record<string, unknown>).map(([innerKey, innerValue]) => (
+                <div key={innerKey} className="flex justify-between gap-3 text-muted-foreground">
+                  <span className="shrink-0">{humanKey(innerKey)}</span>
+                  <span className="min-w-0 truncate text-right text-foreground" title={readableValue(innerKey, innerValue)}>{readableValue(innerKey, innerValue)}</span>
+                </div>
+              ))}
+            </dd>
+          </div>
+        ) : (
+          <div key={key} className="flex justify-between gap-3 py-1.5 text-muted-foreground">
+            <dt className="shrink-0">{humanKey(key)}</dt>
+            <dd className="min-w-0 truncate text-right text-foreground" title={readableValue(key, value)}>{readableValue(key, value)}</dd>
+          </div>
+        )
+      ))}
+    </dl>
+  );
+}
+
+/** What the server uses when a privacy setting has never been saved (website-analytics.service defaultPrivacySettings). */
+const PRIVACY_DEFAULTS: Record<string, boolean> = {
+  trackingEnabled: true,
+  consentMode: false,
+  requireConsentForRecording: true,
+  requireConsentForCookies: false,
+  recordingsEnabled: true,
+  heatmapsEnabled: true,
+  aiProcessingEnabled: true,
+  maskAllInputs: true,
+  maskTextByDefault: false,
+  respectDoNotTrack: true,
+  ipAnonymizationEnabled: true,
+  piiRedactionEnabled: true,
+};
+
 function severityBadgeVariant(severity?: string) {
   return severity === "HIGH" ? "destructive" : severity === "MEDIUM" ? "default" : "secondary";
 }
@@ -273,6 +335,12 @@ export default function WebsiteAnalyticsPage() {
     isFavorite: "all",
     behaviorTypes: "",
   });
+  // Text filters update the queries after typing pauses, not on every keystroke.
+  const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedFilters(filters), 400);
+    return () => window.clearTimeout(timer);
+  }, [filters]);
   const [segmentName, setSegmentName] = useState("");
   const [tagDraft, setTagDraft] = useState("");
   const [behaviorFilters, setBehaviorFilters] = useState({ type: "all", severity: "all", status: "OPEN", path: "" });
@@ -294,7 +362,7 @@ export default function WebsiteAnalyticsPage() {
   const [liveFilters, setLiveFilters] = useState({ path: "", country: "", device: "", hasJsError: "all", hasBehaviorSignal: "all" });
   const [liveStatus, setLiveStatus] = useState<"connecting" | "connected" | "disconnected">("disconnected");
   const [liveEvents, setLiveEvents] = useState<Array<{ id: string; type: string; payload: any; at: string }>>([]);
-  const [integrationForm, setIntegrationForm] = useState({ provider: "CUSTOM_WEBHOOK", name: "", webhookUrl: "", signingSecret: "", events: "session.started,behavior.detected,js_error.detected" });
+  const [integrationForm, setIntegrationForm] = useState({ provider: "CUSTOM_WEBHOOK", name: "", webhookUrl: "", signingSecret: "", events: DEFAULT_WEBHOOK_EVENTS });
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string>("");
   const [privacyTool, setPrivacyTool] = useState({ visitorId: "", externalUserId: "" });
   const [privacyExport, setPrivacyExport] = useState<Record<string, unknown> | null>(null);
@@ -315,23 +383,23 @@ export default function WebsiteAnalyticsPage() {
   const analyticsFilters = useMemo(() => ({
     siteId: activeSiteId,
     limit: 100,
-    ...(filters.segmentId ? { segmentId: filters.segmentId } : {}),
-    ...(filters.dateFrom ? { dateFrom: localDayStart(filters.dateFrom) } : {}),
-    ...(filters.dateTo ? { dateTo: localDayEnd(filters.dateTo) } : {}),
-    ...(filters.country ? { country: filters.country } : {}),
-    ...(filters.browser ? { browser: filters.browser } : {}),
-    ...(filters.os ? { os: filters.os } : {}),
-    ...(filters.device ? { device: filters.device } : {}),
-    ...(filters.path ? { path: filters.path } : {}),
-    ...(filters.referrer ? { referrer: filters.referrer } : {}),
-    ...(filters.externalUserId ? { externalUserId: filters.externalUserId } : {}),
-    ...(filters.tags ? { tags: filters.tags.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
-    ...(filters.labels ? { labels: filters.labels.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
-    ...(filters.hasJsError !== "all" ? { hasJsError: filters.hasJsError } : {}),
-    ...(filters.hasRecording !== "all" ? { hasRecording: filters.hasRecording } : {}),
-    ...(filters.isFavorite !== "all" ? { isFavorite: filters.isFavorite } : {}),
-    ...(filters.behaviorTypes ? { behaviorTypes: filters.behaviorTypes.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
-  }), [activeSiteId, filters]);
+    ...(debouncedFilters.segmentId ? { segmentId: debouncedFilters.segmentId } : {}),
+    ...(debouncedFilters.dateFrom ? { dateFrom: localDayStart(debouncedFilters.dateFrom) } : {}),
+    ...(debouncedFilters.dateTo ? { dateTo: localDayEnd(debouncedFilters.dateTo) } : {}),
+    ...(debouncedFilters.country ? { country: debouncedFilters.country } : {}),
+    ...(debouncedFilters.browser ? { browser: debouncedFilters.browser } : {}),
+    ...(debouncedFilters.os ? { os: debouncedFilters.os } : {}),
+    ...(debouncedFilters.device ? { device: debouncedFilters.device } : {}),
+    ...(debouncedFilters.path ? { path: debouncedFilters.path } : {}),
+    ...(debouncedFilters.referrer ? { referrer: debouncedFilters.referrer } : {}),
+    ...(debouncedFilters.externalUserId ? { externalUserId: debouncedFilters.externalUserId } : {}),
+    ...(debouncedFilters.tags ? { tags: debouncedFilters.tags.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
+    ...(debouncedFilters.labels ? { labels: debouncedFilters.labels.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
+    ...(debouncedFilters.hasJsError !== "all" ? { hasJsError: debouncedFilters.hasJsError } : {}),
+    ...(debouncedFilters.hasRecording !== "all" ? { hasRecording: debouncedFilters.hasRecording } : {}),
+    ...(debouncedFilters.isFavorite !== "all" ? { isFavorite: debouncedFilters.isFavorite } : {}),
+    ...(debouncedFilters.behaviorTypes ? { behaviorTypes: debouncedFilters.behaviorTypes.split(",").map((item) => item.trim()).filter(Boolean) } : {}),
+  }), [activeSiteId, debouncedFilters]);
 
   const sessionsQuery = useQuery({
     queryKey: ["website-analytics", "sessions", analyticsFilters],
@@ -839,7 +907,7 @@ export default function WebsiteAnalyticsPage() {
         siteId: activeSiteId,
         provider: integrationForm.provider,
         name: integrationForm.name || integrationForm.provider.replace(/_/g, " "),
-        config: { webhookUrl: integrationForm.webhookUrl, events: integrationForm.events.split(",").map((item) => item.trim()).filter(Boolean) },
+        config: { webhookUrl: integrationForm.webhookUrl.trim(), events: parseWebhookEvents(integrationForm.events) },
         secretConfig: integrationForm.signingSecret ? { signingSecret: integrationForm.signingSecret } : {},
       })),
     onSuccess: async (integration) => {
@@ -848,6 +916,10 @@ export default function WebsiteAnalyticsPage() {
       toast({ title: "Integration saved" });
     },
   });
+  const funnelStepsReady = funnelForm.steps.length >= 2 && funnelForm.steps.every((step) => String(step.value || "").trim());
+  const webhookUrlInvalid = integrationForm.webhookUrl.trim() !== "" && !isValidWebhookUrl(integrationForm.webhookUrl);
+  // Only custom webhooks deliver anything today; the other providers have no connection yet.
+  const canSaveIntegration = integrationForm.provider === "CUSTOM_WEBHOOK" && isValidWebhookUrl(integrationForm.webhookUrl);
   const deleteIntegrationMutation = useMutation({
     mutationFn: withWebsiteAnalyticsPermission(canDeleteWebsiteAnalytics, "delete", deleteWebsiteAnalyticsIntegration),
     onSuccess: async () => {
@@ -1141,12 +1213,12 @@ export default function WebsiteAnalyticsPage() {
           <h3 className="text-sm font-semibold text-foreground">{label}</h3>
           <p className="mt-1 truncate text-xs text-muted-foreground">{snapshot?.path || heatmapForm.path || "/"}</p>
         </div>
-        <div className="relative mx-auto my-5 h-[520px] w-full max-w-[840px] overflow-hidden rounded-md border border-border bg-gradient-to-b from-white to-background">
-          <div className="absolute inset-x-0 top-0 border-b border-dashed border-border bg-card/80 px-3 py-2 text-xs text-muted-foreground">{snapshot?.url || "Page preview placeholder"}</div>
+        <div className="relative mx-auto my-5 h-[min(520px,70vh)] min-h-[320px] w-full max-w-[840px] overflow-hidden rounded-md border border-border bg-gradient-to-b from-card to-background">
+          <div className="absolute inset-x-0 top-0 truncate border-b border-dashed border-border bg-card/80 px-3 py-2 text-xs text-muted-foreground" title={snapshot?.url || undefined}>{snapshot?.url ? `Page: ${snapshot.url}` : "Page layout not captured. Dots show where visitors interacted, scaled to the page."}</div>
           {heatmapForm.type === "scroll" ? (
             <div className="absolute inset-x-0 top-10 bottom-0">
               {((snapshot?.metadata?.scrollBands as any[]) || []).map((band, index) => (
-                <div key={band.depth} className="absolute inset-x-0 border-t border-white/80" style={{ top: `${Math.max(0, Math.min(75, band.depth - 25))}%`, height: "25%", background: `hsl(var(--primary) /  ${0.08 + (band.percentage / 100) * 0.42})` }}>
+                <div key={band.depth} className="absolute inset-x-0 border-t border-border" style={{ top: `${Math.max(0, Math.min(75, band.depth - 25))}%`, height: "25%", background: `hsl(var(--primary) /  ${0.08 + (band.percentage / 100) * 0.42})` }}>
                   <span className="ml-3 text-xs font-medium text-foreground">{band.depth}% depth · {band.percentage}%</span>
                 </div>
               ))}
@@ -1194,7 +1266,7 @@ export default function WebsiteAnalyticsPage() {
           </div>
           {selectedSite ? (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-              <span className={cn("inline-flex items-center gap-2 font-medium", trackingState === "recent" ? "text-emerald-700" : trackingState === "quiet" ? "text-amber-700" : trackingState === "paused" ? "text-slate-600" : "text-muted-foreground")}>
+              <span className={cn("inline-flex items-center gap-2 font-medium", trackingState === "recent" ? "text-emerald-700 dark:text-emerald-400" : trackingState === "quiet" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>
                 <span className={cn("h-2 w-2 rounded-full", trackingState === "recent" ? "bg-emerald-500" : trackingState === "quiet" ? "bg-amber-500" : "bg-slate-400")} />
                 {trackingLabel}
               </span>
@@ -1266,44 +1338,44 @@ export default function WebsiteAnalyticsPage() {
             ) : null}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Segment</Label>
-              <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.segmentId} onChange={(event) => setFilters((current) => ({ ...current, segmentId: event.target.value }))}>
+              <Label htmlFor="wa-segment" className="text-xs font-medium text-muted-foreground">Segment</Label>
+              <select id="wa-segment" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.segmentId} onChange={(event) => setFilters((current) => ({ ...current, segmentId: event.target.value }))}>
                 <option value="">Current filters</option>
                 {segments.map((segment: WebsiteAnalyticsSegment) => <option key={segment.id} value={segment.id}>{segment.isDefault ? "★ " : ""}{segment.name}</option>)}
               </select>
             </div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Country</Label><Input list="wa-countries" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.country} onChange={(event) => setFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Browser</Label><Input list="wa-browsers" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.browser} onChange={(event) => setFilters((current) => ({ ...current, browser: event.target.value }))} placeholder="Chrome" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Device</Label><Input list="wa-devices" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.device} onChange={(event) => setFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">OS</Label><Input list="wa-os" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.os} onChange={(event) => setFilters((current) => ({ ...current, os: event.target.value }))} placeholder="macOS" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">URL / Path</Label><Input list="wa-pages" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.path} onChange={(event) => setFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Referrer</Label><Input list="wa-referrers" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.referrer} onChange={(event) => setFilters((current) => ({ ...current, referrer: event.target.value }))} placeholder="google.com" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">User ID</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.externalUserId} onChange={(event) => setFilters((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="user_123" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Tags</Label><Input list="wa-tags" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.tags} onChange={(event) => setFilters((current) => ({ ...current, tags: event.target.value }))} placeholder="pricing-interest" /></div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Labels</Label><Input list="wa-labels" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.labels} onChange={(event) => setFilters((current) => ({ ...current, labels: event.target.value }))} placeholder="bug, vip" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-country" className="text-xs font-medium text-muted-foreground">Country</Label><Input id="wa-country" list="wa-countries" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.country} onChange={(event) => setFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-browser" className="text-xs font-medium text-muted-foreground">Browser</Label><Input id="wa-browser" list="wa-browsers" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.browser} onChange={(event) => setFilters((current) => ({ ...current, browser: event.target.value }))} placeholder="Chrome" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-device" className="text-xs font-medium text-muted-foreground">Device</Label><Input id="wa-device" list="wa-devices" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.device} onChange={(event) => setFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-os-2" className="text-xs font-medium text-muted-foreground">OS</Label><Input id="wa-os-2" list="wa-os" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.os} onChange={(event) => setFilters((current) => ({ ...current, os: event.target.value }))} placeholder="macOS" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-url-path" className="text-xs font-medium text-muted-foreground">URL / Path</Label><Input id="wa-url-path" list="wa-pages" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.path} onChange={(event) => setFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-referrer" className="text-xs font-medium text-muted-foreground">Referrer</Label><Input id="wa-referrer" list="wa-referrers" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.referrer} onChange={(event) => setFilters((current) => ({ ...current, referrer: event.target.value }))} placeholder="google.com" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-user-id" className="text-xs font-medium text-muted-foreground">User ID</Label><Input id="wa-user-id" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.externalUserId} onChange={(event) => setFilters((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="user_123" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-tags-2" className="text-xs font-medium text-muted-foreground">Tags</Label><Input id="wa-tags-2" list="wa-tags" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.tags} onChange={(event) => setFilters((current) => ({ ...current, tags: event.target.value }))} placeholder="pricing-interest" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-labels-2" className="text-xs font-medium text-muted-foreground">Labels</Label><Input id="wa-labels-2" list="wa-labels" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.labels} onChange={(event) => setFilters((current) => ({ ...current, labels: event.target.value }))} placeholder="bug, vip" /></div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Errors</Label>
-              <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.hasJsError} onChange={(event) => setFilters((current) => ({ ...current, hasJsError: event.target.value }))}>
+              <Label htmlFor="wa-errors" className="text-xs font-medium text-muted-foreground">Errors</Label>
+              <select id="wa-errors" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.hasJsError} onChange={(event) => setFilters((current) => ({ ...current, hasJsError: event.target.value }))}>
                 <option value="all">All</option><option value="true">With errors</option><option value="false">No errors</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Recording</Label>
-              <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.hasRecording} onChange={(event) => setFilters((current) => ({ ...current, hasRecording: event.target.value }))}>
+              <Label htmlFor="wa-recording" className="text-xs font-medium text-muted-foreground">Recording</Label>
+              <select id="wa-recording" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.hasRecording} onChange={(event) => setFilters((current) => ({ ...current, hasRecording: event.target.value }))}>
                 <option value="all">All</option><option value="true">Available</option><option value="false">Missing</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Favorite</Label>
-              <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.isFavorite} onChange={(event) => setFilters((current) => ({ ...current, isFavorite: event.target.value }))}>
+              <Label htmlFor="wa-favorite" className="text-xs font-medium text-muted-foreground">Favorite</Label>
+              <select id="wa-favorite" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={filters.isFavorite} onChange={(event) => setFilters((current) => ({ ...current, isFavorite: event.target.value }))}>
                 <option value="all">All</option><option value="true">Favorites</option><option value="false">Not favorite</option>
               </select>
             </div>
-            <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Behavior</Label><Input list="wa-behaviors" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.behaviorTypes} onChange={(event) => setFilters((current) => ({ ...current, behaviorTypes: event.target.value }))} placeholder="RAGE_CLICK" /></div>
+            <div className="space-y-1.5"><Label htmlFor="wa-behavior" className="text-xs font-medium text-muted-foreground">Behavior</Label><Input id="wa-behavior" list="wa-behaviors" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20" value={filters.behaviorTypes} onChange={(event) => setFilters((current) => ({ ...current, behaviorTypes: event.target.value }))} placeholder="RAGE_CLICK" /></div>
           </div>
           <div className="mt-6 flex flex-wrap gap-3 pt-4 border-t border-border">
             {filters.segmentId && canUpdateWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border" disabled={defaultSegmentMutation.isPending} onClick={() => defaultSegmentMutation.mutate({ id: filters.segmentId, isDefault: true })}>Mark Default</Button> : null}
-            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-red-600 hover:text-red-700 hover:bg-red-50" disabled={deleteSegmentMutation.isPending} onClick={async () => { if (await confirmDialog("Delete this saved segment? This cannot be undone.")) deleteSegmentMutation.mutate(filters.segmentId); }}>Delete Segment</Button> : null}
+            {filters.segmentId && canDeleteWebsiteAnalytics ? <Button variant="outline" className="rounded-xl border-border text-destructive hover:text-destructive hover:bg-destructive/10" disabled={deleteSegmentMutation.isPending} onClick={async () => { if (await confirmDialog("Delete this saved segment? This cannot be undone.")) deleteSegmentMutation.mutate(filters.segmentId); }}>Delete Segment</Button> : null}
             <Button variant="outline" className="rounded-xl border-border" onClick={clearAdvancedFilters}>Clear advanced filters</Button>
           </div>
           </div> : null}
@@ -1355,8 +1427,8 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                 </div>
                 <div className="space-y-4">
-                  <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Name</Label><Input className="h-11 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Company website" /></div>
-                  <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Domain</Label><Input className="h-11 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={form.domain} onChange={(event) => setForm((current) => ({ ...current, domain: event.target.value }))} placeholder="example.com" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="wa-name" className="text-xs font-medium text-muted-foreground">Name</Label><Input id="wa-name" className="h-11 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Company website" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="wa-domain" className="text-xs font-medium text-muted-foreground">Domain</Label><Input id="wa-domain" className="h-11 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={form.domain} onChange={(event) => setForm((current) => ({ ...current, domain: event.target.value }))} placeholder="example.com" /></div>
                   <Button disabled={createMutation.isPending || !form.name.trim() || !form.domain.trim()} onClick={() => createMutation.mutate(form)} className="w-full h-11 rounded-xl bg-primary hover:bg-brand-active text-white shadow-sm transition-all mt-2">Create Tracking Site</Button>
                 </div>
               </div> : null}
@@ -1366,7 +1438,7 @@ export default function WebsiteAnalyticsPage() {
                 <div className="mt-4 divide-y divide-border border-y border-border">
                   {sitesQuery.isPending ? <p className="p-5 text-sm text-muted-foreground md:col-span-2">Loading websites...</p> : null}
                   {!sitesQuery.isPending && !sitesQuery.isError && sites.length === 0 ? <p className="p-5 text-sm text-muted-foreground md:col-span-2">No websites connected yet. Add one to generate its tracking script.</p> : null}
-                  {sitesQuery.isError ? <p className="p-5 text-sm text-red-700 md:col-span-2">Could not load websites. Use Retry above.</p> : null}
+                  {sitesQuery.isError ? <p className="p-5 text-sm text-destructive md:col-span-2">Could not load websites. Use Retry above.</p> : null}
                   {sites.map((site: WebsiteAnalyticsSite) => (
                     <div key={site.id} className={cn("px-3 py-4", activeSiteId === site.id && "border-l-2 border-primary bg-brand-hover")}>
                       <button type="button" onClick={() => selectSite(site.id)} className="w-full text-left">
@@ -1384,8 +1456,8 @@ export default function WebsiteAnalyticsPage() {
                         <Button size="sm" variant="outline" className="rounded-lg border-border bg-card" onClick={() => { selectSite(site.id); setActiveTab("reports"); }}>View reports</Button>
                         <Button size="sm" variant="outline" className="rounded-lg border-border bg-card" disabled={snippetMutation.isPending} onClick={() => { selectSite(site.id); setActiveTab("privacy"); snippetMutation.mutate(site.id); }}>Tracking script</Button>
                         {site.isActive && canDeleteWebsiteAnalytics ? (
-                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-red-600 hover:text-red-700 hover:bg-red-50" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={() => {
-                            if (window.confirm(`Stop tracking ${site.domain}? Visits will not be recorded until you reactivate it. Collected data stays.`)) disableSiteMutation.mutate(site.id);
+                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-destructive hover:text-destructive hover:bg-destructive/10" disabled={disableSiteMutation.isPending || siteStatusMutation.isPending} onClick={async () => {
+                            if (await confirmDialog(`Stop tracking ${site.domain}? Visits will not be recorded until you reactivate it. Collected data stays.`)) disableSiteMutation.mutate(site.id);
                           }}>Disable</Button>
                         ) : !site.isActive && canUpdateWebsiteAnalytics ? (
                           <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-green-600 hover:text-green-700 hover:bg-green-50" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
@@ -1434,32 +1506,32 @@ export default function WebsiteAnalyticsPage() {
                   ].map(([key, label]) => (
                     <label key={key} className="flex cursor-pointer items-center justify-between rounded-xl border border-border bg-background px-4 py-3 text-sm font-medium text-muted-foreground transition-all hover:border-border">
                       <span>{label}</span>
-                      <input type="checkbox" className="h-4 w-4 rounded border-border text-primary focus:ring-primary" checked={privacy[key] !== false} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ [key]: event.target.checked })} />
+                      <input type="checkbox" className="h-4 w-4 rounded border-border text-primary focus:ring-primary" checked={Boolean(privacy[key] ?? PRIVACY_DEFAULTS[key])} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacy({ [key]: event.target.checked })} />
                     </label>
                   ))}
                   <div className="space-y-2">
-                    <Label>Retention Days</Label>
-                    <Input type="number" min={1} value={getPrivacyInputValue("dataRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("dataRetentionDays", event.target.value)} />
+                    <Label htmlFor="wa-retention-days">Retention Days</Label>
+                    <Input id="wa-retention-days" type="number" min={1} value={getPrivacyInputValue("dataRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("dataRetentionDays", event.target.value)} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Recording Retention Days</Label>
-                    <Input type="number" min={1} value={getPrivacyInputValue("recordingRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("recordingRetentionDays", event.target.value)} />
+                    <Label htmlFor="wa-recording-retention-days">Recording Retention Days</Label>
+                    <Input id="wa-recording-retention-days" type="number" min={1} value={getPrivacyInputValue("recordingRetentionDays")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("recordingRetentionDays", event.target.value)} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Mask Selectors</Label>
-                    <Input value={getPrivacyInputValue("maskSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("maskSelectors", event.target.value)} placeholder=".private, [data-secret]" />
+                    <Label htmlFor="wa-mask-selectors">Mask Selectors</Label>
+                    <Input id="wa-mask-selectors" value={getPrivacyInputValue("maskSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("maskSelectors", event.target.value)} placeholder=".private, [data-secret]" />
                   </div>
                   <div className="space-y-2">
-                    <Label>Block Selectors</Label>
-                    <Input value={getPrivacyInputValue("blockSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockSelectors", event.target.value)} placeholder=".billing-card, iframe" />
+                    <Label htmlFor="wa-block-selectors">Block Selectors</Label>
+                    <Input id="wa-block-selectors" value={getPrivacyInputValue("blockSelectors")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockSelectors", event.target.value)} placeholder=".billing-card, iframe" />
                   </div>
                   <div className="space-y-2">
-                    <Label>Allowed Domains</Label>
-                    <Input value={getPrivacyInputValue("allowedDomains")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("allowedDomains", event.target.value)} placeholder="example.com, app.example.com" />
+                    <Label htmlFor="wa-allowed-domains">Allowed Domains</Label>
+                    <Input id="wa-allowed-domains" value={getPrivacyInputValue("allowedDomains")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("allowedDomains", event.target.value)} placeholder="example.com, app.example.com" />
                   </div>
                   <div className="space-y-2">
-                    <Label>Blocked Countries</Label>
-                    <Input value={getPrivacyInputValue("blockedCountries")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockedCountries", event.target.value)} placeholder="EU, Germany" />
+                    <Label htmlFor="wa-blocked-countries">Blocked Countries</Label>
+                    <Input id="wa-blocked-countries" value={getPrivacyInputValue("blockedCountries")} disabled={!canUpdateWebsiteAnalytics || updateSiteMutation.isPending} onChange={(event) => updatePrivacyInput("blockedCountries", event.target.value)} placeholder="EU, Germany" />
                   </div>
                 </div>
                 {canUpdateWebsiteAnalytics ? <Button className="mt-4 w-full bg-primary text-white hover:bg-brand-active" disabled={!privacyDirty || updateSiteMutation.isPending} onClick={savePrivacy}>{updateSiteMutation.isPending ? "Saving..." : "Save privacy settings"}</Button> : null}
@@ -1468,8 +1540,8 @@ export default function WebsiteAnalyticsPage() {
             <section className="card">
               <h2 className="text-sm font-semibold text-foreground">Visitor Privacy Tools</h2>
               <div className="mt-4 grid gap-3 md:grid-cols-[1fr_1fr_auto_auto]">
-                <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" />
-                <Input value={privacyTool.externalUserId} onChange={(event) => setPrivacyTool((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="External user ID" />
+                <Input value={privacyTool.visitorId} onChange={(event) => setPrivacyTool((current) => ({ ...current, visitorId: event.target.value }))} placeholder="Visitor ID" aria-label="Visitor ID" />
+                <Input value={privacyTool.externalUserId} onChange={(event) => setPrivacyTool((current) => ({ ...current, externalUserId: event.target.value }))} placeholder="External user ID" aria-label="External user ID" />
                 <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorExportMutation.isPending} onClick={() => visitorExportMutation.mutate(privacyTool)}>Export</Button>
                 <Button variant="outline" disabled={!canUpdateWebsiteAnalytics || (!privacyTool.visitorId.trim() && !privacyTool.externalUserId.trim()) || visitorDeleteMutation.isPending} onClick={async () => { if (await confirmDialog("Permanently delete this visitor's tracked data?")) visitorDeleteMutation.mutate(privacyTool); }}>Delete</Button>
               </div>
@@ -1492,7 +1564,7 @@ export default function WebsiteAnalyticsPage() {
                   </thead>
                   <tbody className="divide-y divide-border bg-card">
                     {sessions.map((session: WebsiteSession) => (
-                      <tr key={session.id} onClick={() => setSelectedSessionId(session.id)} className="cursor-pointer hover:bg-background transition-colors">
+                      <tr key={session.id} tabIndex={0} aria-label={`Open session started ${formatDate(session.startedAt)}`} onClick={() => setSelectedSessionId(session.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedSessionId(session.id); } }} className="cursor-pointer hover:bg-background focus-visible:bg-background focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary transition-colors">
                         <td className="px-6 py-4 whitespace-nowrap text-foreground font-medium">{formatDate(session.startedAt)}</td>
                         <td className="max-w-[260px] truncate px-6 py-4 text-muted-foreground">{session.entryUrl}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">{formatDuration(session.durationMs)}</td>
@@ -1535,7 +1607,7 @@ export default function WebsiteAnalyticsPage() {
                   <tbody className="divide-y divide-border bg-card">
                     {recordings.map((recording: WebsiteRecording) => (
                       <tr key={recording.id} className="hover:bg-background transition-colors">
-                        <td className="px-6 py-4 whitespace-nowrap"><button disabled={!canUpdateWebsiteAnalytics || favoriteMutation.isPending} onClick={() => favoriteMutation.mutate({ id: recording.id, isFavorite: !recording.isFavorite })} className="hover:scale-110 transition-transform disabled:cursor-not-allowed disabled:opacity-60"><Star size={18} className={recording.isFavorite ? "fill-amber-400 text-amber-500" : "text-muted-foreground"} /></button></td>
+                        <td className="px-6 py-4 whitespace-nowrap"><button type="button" aria-label={recording.isFavorite ? "Remove from favourites" : "Add to favourites"} aria-pressed={Boolean(recording.isFavorite)} disabled={!canUpdateWebsiteAnalytics || favoriteMutation.isPending} onClick={() => favoriteMutation.mutate({ id: recording.id, isFavorite: !recording.isFavorite })} className="hover:scale-110 transition-transform disabled:cursor-not-allowed disabled:opacity-60"><Star size={18} className={recording.isFavorite ? "fill-amber-400 text-amber-500" : "text-muted-foreground"} /></button></td>
                         <td className="px-6 py-4 whitespace-nowrap text-foreground font-medium">{formatDate(recording.startedAt)}</td>
                         <td className="max-w-[260px] truncate px-6 py-4 text-muted-foreground">{recording.session?.entryUrl || "-"}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">{formatDuration(recording.durationMs)}</td>
@@ -1576,18 +1648,18 @@ export default function WebsiteAnalyticsPage() {
                 <Button variant="outline" onClick={() => { void liveOverviewQuery.refetch(); void liveSessionsQuery.refetch(); }} className="gap-2 rounded-xl h-10 px-4 border-border"><RefreshCw size={16} />Refresh</Button>
               </div>
               <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-                <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Page / Path</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.path} onChange={(event) => setLiveFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" /></div>
-                <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Country</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.country} onChange={(event) => setLiveFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
-                <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Device</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.device} onChange={(event) => setLiveFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wa-page-path" className="text-xs font-medium text-muted-foreground">Page / Path</Label><Input id="wa-page-path" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.path} onChange={(event) => setLiveFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wa-country-2" className="text-xs font-medium text-muted-foreground">Country</Label><Input id="wa-country-2" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.country} onChange={(event) => setLiveFilters((current) => ({ ...current, country: event.target.value }))} placeholder="Canada" /></div>
+                <div className="space-y-1.5"><Label htmlFor="wa-device-2" className="text-xs font-medium text-muted-foreground">Device</Label><Input id="wa-device-2" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.device} onChange={(event) => setLiveFilters((current) => ({ ...current, device: event.target.value }))} placeholder="Desktop" /></div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Errors</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.hasJsError} onChange={(event) => setLiveFilters((current) => ({ ...current, hasJsError: event.target.value }))}>
+                  <Label htmlFor="wa-errors-2" className="text-xs font-medium text-muted-foreground">Errors</Label>
+                  <select id="wa-errors-2" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.hasJsError} onChange={(event) => setLiveFilters((current) => ({ ...current, hasJsError: event.target.value }))}>
                     <option value="all">All</option><option value="true">With errors</option><option value="false">No errors</option>
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Behavior</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.hasBehaviorSignal} onChange={(event) => setLiveFilters((current) => ({ ...current, hasBehaviorSignal: event.target.value }))}>
+                  <Label htmlFor="wa-behavior-2" className="text-xs font-medium text-muted-foreground">Behavior</Label>
+                  <select id="wa-behavior-2" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={liveFilters.hasBehaviorSignal} onChange={(event) => setLiveFilters((current) => ({ ...current, hasBehaviorSignal: event.target.value }))}>
                     <option value="all">All</option><option value="true">With alerts</option><option value="false">No alerts</option>
                   </select>
                 </div>
@@ -1673,20 +1745,20 @@ export default function WebsiteAnalyticsPage() {
             <section className="card">
               <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr_1fr_1fr_auto]">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">URL / Path</Label>
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={heatmapForm.path} onChange={(event) => setHeatmapForm((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" />
+                  <Label htmlFor="wa-url-path-2" className="text-xs font-medium text-muted-foreground">URL / Path</Label>
+                  <Input id="wa-url-path-2" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={heatmapForm.path} onChange={(event) => setHeatmapForm((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Date From</Label>
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" type="date" value={heatmapForm.dateFrom} onChange={(event) => setHeatmapForm((current) => ({ ...current, dateFrom: event.target.value }))} />
+                  <Label htmlFor="wa-date-from" className="text-xs font-medium text-muted-foreground">Date From</Label>
+                  <Input id="wa-date-from" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" type="date" value={heatmapForm.dateFrom} onChange={(event) => setHeatmapForm((current) => ({ ...current, dateFrom: event.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Date To</Label>
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" type="date" value={heatmapForm.dateTo} onChange={(event) => setHeatmapForm((current) => ({ ...current, dateTo: event.target.value }))} />
+                  <Label htmlFor="wa-date-to" className="text-xs font-medium text-muted-foreground">Date To</Label>
+                  <Input id="wa-date-to" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" type="date" value={heatmapForm.dateTo} onChange={(event) => setHeatmapForm((current) => ({ ...current, dateTo: event.target.value }))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Device</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={heatmapForm.deviceType} onChange={(event) => setHeatmapForm((current) => ({ ...current, deviceType: event.target.value }))}>
+                  <Label htmlFor="wa-device-3" className="text-xs font-medium text-muted-foreground">Device</Label>
+                  <select id="wa-device-3" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={heatmapForm.deviceType} onChange={(event) => setHeatmapForm((current) => ({ ...current, deviceType: event.target.value }))}>
                     <option value="all">All</option>
                     <option value="desktop">Desktop</option>
                     <option value="tablet">Tablet</option>
@@ -1717,8 +1789,8 @@ export default function WebsiteAnalyticsPage() {
                   ))}
                 </div>
                 <div className="mt-6 pt-5 border-t border-border space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Compare With</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={compareHeatmapId} onChange={(event) => setCompareHeatmapId(event.target.value)}>
+                  <Label htmlFor="wa-compare-with" className="text-xs font-medium text-muted-foreground">Compare With</Label>
+                  <select id="wa-compare-with" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={compareHeatmapId} onChange={(event) => setCompareHeatmapId(event.target.value)}>
                     <option value="">No comparison</option>
                     {heatmaps.filter((snapshot) => snapshot.id !== selectedHeatmap?.id).map((snapshot) => <option key={snapshot.id} value={snapshot.id}>{snapshot.path} · {formatDate(snapshot.createdAt)}</option>)}
                   </select>
@@ -1768,15 +1840,15 @@ export default function WebsiteAnalyticsPage() {
             <section className="card">
               <div className="grid gap-4 lg:grid-cols-[1fr_1fr_1fr_1.3fr_auto]">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Issue Type</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.type} onChange={(event) => setBehaviorFilters((current) => ({ ...current, type: event.target.value }))}>
+                  <Label htmlFor="wa-issue-type" className="text-xs font-medium text-muted-foreground">Issue Type</Label>
+                  <select id="wa-issue-type" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.type} onChange={(event) => setBehaviorFilters((current) => ({ ...current, type: event.target.value }))}>
                     <option value="all">All</option>
                     {["RAGE_CLICK", "DEAD_CLICK", "QUICK_BACK", "EXCESSIVE_SCROLL", "JS_ERROR", "BROKEN_INTERACTION"].map((type) => <option key={type} value={type}>{formatBehaviorType(type)}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Severity</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.severity} onChange={(event) => setBehaviorFilters((current) => ({ ...current, severity: event.target.value }))}>
+                  <Label htmlFor="wa-severity" className="text-xs font-medium text-muted-foreground">Severity</Label>
+                  <select id="wa-severity" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.severity} onChange={(event) => setBehaviorFilters((current) => ({ ...current, severity: event.target.value }))}>
                     <option value="all">All</option>
                     <option value="HIGH">High</option>
                     <option value="MEDIUM">Medium</option>
@@ -1784,8 +1856,8 @@ export default function WebsiteAnalyticsPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Status</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.status} onChange={(event) => setBehaviorFilters((current) => ({ ...current, status: event.target.value }))}>
+                  <Label htmlFor="wa-status" className="text-xs font-medium text-muted-foreground">Status</Label>
+                  <select id="wa-status" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.status} onChange={(event) => setBehaviorFilters((current) => ({ ...current, status: event.target.value }))}>
                     <option value="all">All</option>
                     <option value="OPEN">Open</option>
                     <option value="IGNORED">Ignored</option>
@@ -1793,8 +1865,8 @@ export default function WebsiteAnalyticsPage() {
                   </select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Page Path</Label>
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.path} onChange={(event) => setBehaviorFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" />
+                  <Label htmlFor="wa-page-path-2" className="text-xs font-medium text-muted-foreground">Page Path</Label>
+                  <Input id="wa-page-path-2" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={behaviorFilters.path} onChange={(event) => setBehaviorFilters((current) => ({ ...current, path: event.target.value }))} placeholder="/pricing" />
                 </div>
                 <div className="flex items-end">
                   <Button variant="outline" onClick={() => { void behaviorIssuesQuery.refetch(); void behaviorSignalsQuery.refetch(); }} className="w-full h-10 px-6 rounded-xl border-border gap-2"><RefreshCw size={16} />Refresh</Button>
@@ -1899,14 +1971,14 @@ export default function WebsiteAnalyticsPage() {
               {canCreateWebsiteAnalytics ? <div className="card">
                 <h2 className="text-base font-semibold text-foreground">Create Funnel</h2>
                 <div className="mt-5 space-y-4">
-                  <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Name</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={funnelForm.name} onChange={(event) => setFunnelForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pricing to lead" /></div>
-                  <div className="space-y-1.5"><Label className="text-xs font-medium text-muted-foreground">Description</Label><Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={funnelForm.description} onChange={(event) => setFunnelForm((current) => ({ ...current, description: event.target.value }))} placeholder="Track pricing page visitors into leads" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="wa-name-2" className="text-xs font-medium text-muted-foreground">Name</Label><Input id="wa-name-2" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={funnelForm.name} onChange={(event) => setFunnelForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pricing to lead" /></div>
+                  <div className="space-y-1.5"><Label htmlFor="wa-description" className="text-xs font-medium text-muted-foreground">Description</Label><Input id="wa-description" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={funnelForm.description} onChange={(event) => setFunnelForm((current) => ({ ...current, description: event.target.value }))} placeholder="Track pricing page visitors into leads" /></div>
                   <div className="space-y-4">
                     {funnelForm.steps.map((step, index) => (
                       <div key={index} className="rounded-xl border border-border bg-background p-4 relative transition-all hover:border-border">
                         <div className="mb-3 flex items-center justify-between">
                           <span className="text-xs font-semibold uppercase text-muted-foreground tracking-wider">Step {index + 1}</span>
-                          <Button size="sm" variant="ghost" className="h-6 w-6 p-0 text-muted-foreground hover:text-red-500 rounded-full" onClick={() => setFunnelForm((current) => ({ ...current, steps: current.steps.filter((_, stepIndex) => stepIndex !== index) }))}><X size={14}/></Button>
+                          <Button size="sm" variant="ghost" aria-label={`Remove step ${index + 1}`} title={funnelForm.steps.length <= 1 ? "A funnel needs at least one step" : `Remove step ${index + 1}`} disabled={funnelForm.steps.length <= 1} className="h-6 w-6 p-0 text-muted-foreground hover:text-red-500 rounded-full" onClick={() => setFunnelForm((current) => ({ ...current, steps: current.steps.filter((_, stepIndex) => stepIndex !== index) }))}><X size={14}/></Button>
                         </div>
                         <div className="grid gap-3">
                           <Input className="h-9 rounded-lg border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={step.name} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, name: event.target.value } : item) }))} placeholder="Step name" />
@@ -1932,8 +2004,9 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                   <div className="flex gap-3">
                     <Button variant="outline" className="rounded-xl border-border flex-1" onClick={() => setFunnelForm((current) => ({ ...current, steps: [...current.steps, { name: `Step ${current.steps.length + 1}`, type: "page", operator: "contains", value: "" }] }))}>Add Step</Button>
-                    <Button disabled={!activeSiteId || !funnelForm.name.trim() || createFunnelMutation.isPending} className="rounded-xl bg-primary hover:bg-brand-active text-white flex-1" onClick={() => createFunnelMutation.mutate()}>Save Funnel</Button>
+                    <Button disabled={!activeSiteId || !funnelForm.name.trim() || !funnelStepsReady || createFunnelMutation.isPending} title={!funnelStepsReady ? "Add at least two steps, each with a value" : undefined} className="rounded-xl bg-primary hover:bg-brand-active text-white flex-1" onClick={() => createFunnelMutation.mutate()}>Save Funnel</Button>
                   </div>
+                  {!funnelStepsReady ? <p className="text-xs text-muted-foreground">A funnel needs at least two steps, and each step needs a value to match.</p> : null}
                 </div>
               </div> : null}
 
@@ -1941,8 +2014,8 @@ export default function WebsiteAnalyticsPage() {
                 <div className="card">
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                     <div className="space-y-1.5 w-full lg:w-auto">
-                      <Label className="text-xs font-medium text-muted-foreground">Saved Funnels</Label>
-                      <select className="h-10 w-full lg:min-w-[280px] rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={selectedFunnel?.id || ""} onChange={(event) => { setSelectedFunnelId(event.target.value); setSelectedRunId(""); }}>
+                      <Label htmlFor="wa-saved-funnels" className="text-xs font-medium text-muted-foreground">Saved Funnels</Label>
+                      <select id="wa-saved-funnels" className="h-10 w-full lg:min-w-[280px] rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={selectedFunnel?.id || ""} onChange={(event) => { setSelectedFunnelId(event.target.value); setSelectedRunId(""); }}>
                         {funnels.length === 0 ? <option value="">No funnels yet</option> : null}
                         {funnels.map((funnel: WebsiteFunnel) => <option key={funnel.id} value={funnel.id}>{funnel.name}</option>)}
                       </select>
@@ -2057,15 +2130,15 @@ export default function WebsiteAnalyticsPage() {
                   </div>
                   <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-3">
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium text-muted-foreground">Type</Label>
-                      <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.type} onChange={(event) => setAiFilters((current) => ({ ...current, type: event.target.value }))}>
+                      <Label htmlFor="wa-type" className="text-xs font-medium text-muted-foreground">Type</Label>
+                      <select id="wa-type" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.type} onChange={(event) => setAiFilters((current) => ({ ...current, type: event.target.value }))}>
                         <option value="all">All</option>
                         {["RECORDING_SUMMARY", "SESSION_SUMMARY", "HEATMAP_INSIGHT", "BEHAVIOR_INSIGHT", "FUNNEL_INSIGHT", "JOURNEY_INSIGHT", "TREND_SUMMARY", "RECOMMENDATION"].map((type) => <option key={type} value={type}>{formatBehaviorType(type)}</option>)}
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium text-muted-foreground">Severity</Label>
-                      <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.severity} onChange={(event) => setAiFilters((current) => ({ ...current, severity: event.target.value }))}>
+                      <Label htmlFor="wa-severity-2" className="text-xs font-medium text-muted-foreground">Severity</Label>
+                      <select id="wa-severity-2" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.severity} onChange={(event) => setAiFilters((current) => ({ ...current, severity: event.target.value }))}>
                         <option value="all">All</option>
                         <option value="HIGH">High</option>
                         <option value="MEDIUM">Medium</option>
@@ -2073,8 +2146,8 @@ export default function WebsiteAnalyticsPage() {
                       </select>
                     </div>
                     <div className="space-y-1.5">
-                      <Label className="text-xs font-medium text-muted-foreground">Status</Label>
-                      <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.status} onChange={(event) => setAiFilters((current) => ({ ...current, status: event.target.value }))}>
+                      <Label htmlFor="wa-status-2" className="text-xs font-medium text-muted-foreground">Status</Label>
+                      <select id="wa-status-2" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={aiFilters.status} onChange={(event) => setAiFilters((current) => ({ ...current, status: event.target.value }))}>
                         <option value="all">All</option>
                         <option value="GENERATED">Generated</option>
                         <option value="DISMISSED">Dismissed</option>
@@ -2129,8 +2202,8 @@ export default function WebsiteAnalyticsPage() {
                   <Button size="sm" variant="outline" className="rounded-lg border-border" disabled={!canUpdateWebsiteAnalytics || !activeSiteId || createAiConversationMutation.isPending} onClick={() => createAiConversationMutation.mutate()}>New</Button>
                 </div>
                 <div className="mt-5 space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Conversation</Label>
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={selectedAiConversation?.id || ""} onChange={(event) => setSelectedAiConversationId(event.target.value)}>
+                  <Label htmlFor="wa-conversation" className="text-xs font-medium text-muted-foreground">Conversation</Label>
+                  <select id="wa-conversation" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={selectedAiConversation?.id || ""} onChange={(event) => setSelectedAiConversationId(event.target.value)}>
                     {aiConversations.length === 0 ? <option value="">Start a chat</option> : null}
                     {aiConversations.map((conversation: WebsiteAiConversation) => <option key={conversation.id} value={conversation.id}>{conversation.title || formatDate(conversation.createdAt)}</option>)}
                   </select>
@@ -2158,18 +2231,35 @@ export default function WebsiteAnalyticsPage() {
               {canCreateWebsiteAnalytics ? <div className="card">
                 <h2 className="text-base font-semibold text-foreground">Create Integration</h2>
                 <div className="mt-5 space-y-4">
-                  <select className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.provider} onChange={(event) => setIntegrationForm((current) => ({ ...current, provider: event.target.value }))}>
-                    {["CUSTOM_WEBHOOK", "GOOGLE_ANALYTICS", "GOOGLE_TAG_MANAGER", "SHOPIFY", "ADS"].map((provider) => <option key={provider} value={provider}>{formatBehaviorType(provider)}</option>)}
-                  </select>
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.name} onChange={(event) => setIntegrationForm((current) => ({ ...current, name: event.target.value }))} placeholder="Integration name" />
+                  <div className="space-y-1.5">
+                    <Label htmlFor="wa-integration-provider">Provider</Label>
+                    <select id="wa-integration-provider" className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.provider} onChange={(event) => setIntegrationForm((current) => ({ ...current, provider: event.target.value }))}>
+                      {["CUSTOM_WEBHOOK", "GOOGLE_ANALYTICS", "GOOGLE_TAG_MANAGER", "SHOPIFY", "ADS"].map((provider) => <option key={provider} value={provider}>{formatBehaviorType(provider)}{provider === "CUSTOM_WEBHOOK" ? "" : " (coming soon)"}</option>)}
+                    </select>
+                  </div>
                   {integrationForm.provider === "CUSTOM_WEBHOOK" ? (
                     <>
-                      <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.webhookUrl} onChange={(event) => setIntegrationForm((current) => ({ ...current, webhookUrl: event.target.value }))} placeholder="https://example.com/webhook" />
-                      <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.signingSecret} onChange={(event) => setIntegrationForm((current) => ({ ...current, signingSecret: event.target.value }))} placeholder="Signing secret" />
-                      <Textarea className="min-h-[100px] rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground resize-none" value={integrationForm.events} onChange={(event) => setIntegrationForm((current) => ({ ...current, events: event.target.value }))} placeholder='["session.created", "behavior.rage_click"]' />
+                      <div className="space-y-1.5">
+                        <Label htmlFor="wa-integration-name">Name (optional)</Label>
+                        <Input id="wa-integration-name" className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.name} onChange={(event) => setIntegrationForm((current) => ({ ...current, name: event.target.value }))} placeholder="Custom webhook" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="wa-integration-url">Webhook URL</Label>
+                        <Input id="wa-integration-url" type="url" inputMode="url" required aria-invalid={webhookUrlInvalid || undefined} aria-describedby={webhookUrlInvalid ? "wa-integration-url-error" : undefined} className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.webhookUrl} onChange={(event) => setIntegrationForm((current) => ({ ...current, webhookUrl: event.target.value }))} placeholder="https://example.com/webhook" />
+                        {webhookUrlInvalid ? <p id="wa-integration-url-error" className="text-xs text-destructive">Enter a full URL starting with https://</p> : null}
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="wa-integration-secret">Signing secret (optional)</Label>
+                        <Input id="wa-integration-secret" type="password" autoComplete="new-password" spellCheck={false} className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={integrationForm.signingSecret} onChange={(event) => setIntegrationForm((current) => ({ ...current, signingSecret: event.target.value }))} placeholder="Used to sign each delivery" />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="wa-integration-events">Events</Label>
+                        <Textarea id="wa-integration-events" aria-describedby="wa-integration-events-hint" className="min-h-[100px] rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground resize-none" value={integrationForm.events} onChange={(event) => setIntegrationForm((current) => ({ ...current, events: event.target.value }))} placeholder={DEFAULT_WEBHOOK_EVENTS} />
+                        <p id="wa-integration-events-hint" className="text-xs text-muted-foreground">Separate event names with commas, for example: {DEFAULT_WEBHOOK_EVENTS}. Leave empty to send these defaults.</p>
+                      </div>
                     </>
-                  ) : <p className="rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground leading-6">OAuth is not enabled yet. Save this provider to keep setup instructions and mapping fields for rollout.</p>}
-                  <Button disabled={!activeSiteId || createIntegrationMutation.isPending} onClick={() => createIntegrationMutation.mutate()} className="w-full h-10 rounded-xl bg-primary hover:bg-brand-active text-white">Save Integration</Button>
+                  ) : <p className="rounded-xl border border-border bg-background p-4 text-sm text-muted-foreground leading-6">Coming soon: connecting {formatBehaviorType(integrationForm.provider)} is not available yet, so it cannot be saved. Use a custom webhook to send events today.</p>}
+                  <Button disabled={!activeSiteId || createIntegrationMutation.isPending || !canSaveIntegration} title={integrationForm.provider !== "CUSTOM_WEBHOOK" ? "Coming soon" : undefined} onClick={() => createIntegrationMutation.mutate()} className="w-full h-10 rounded-xl bg-primary hover:bg-brand-active text-white">{createIntegrationMutation.isPending ? "Saving..." : "Save Integration"}</Button>
                 </div>
               </div> : null}
               <div className="card wtp-flush flex flex-col">
@@ -2183,7 +2273,7 @@ export default function WebsiteAnalyticsPage() {
                       </button>
                       <div className="flex gap-2">
                         {canUpdateWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border" disabled={testIntegrationMutation.isPending} onClick={() => testIntegrationMutation.mutate(integration.id)}>Test</Button> : null}
-                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-red-600 hover:bg-red-50" disabled={deleteIntegrationMutation.isPending} onClick={async () => { if (await confirmDialog(`Delete the "${integration.name || integration.provider}" integration? Webhook deliveries will stop.`)) deleteIntegrationMutation.mutate(integration.id); }}>Delete</Button> : null}
+                        {canDeleteWebsiteAnalytics ? <Button size="sm" variant="outline" className="rounded-lg border-border text-destructive hover:bg-destructive/10" disabled={deleteIntegrationMutation.isPending} onClick={async () => { if (await confirmDialog(`Delete the "${integration.name || integration.provider}" integration? Webhook deliveries will stop.`)) deleteIntegrationMutation.mutate(integration.id); }}>Delete</Button> : null}
                       </div>
                     </div>
                   ))}
@@ -2250,7 +2340,7 @@ export default function WebsiteAnalyticsPage() {
           <TabsContent value="admin" className="mt-0 space-y-6">
             <QueryState label="storage usage" query={storageUsageQuery} />
             {!storageUsageQuery.isPending && !storageUsageQuery.isError ? <section className="grid grid-cols-2 gap-4 md:grid-cols-3">
-              <StatCard title="Recording Storage" subtitle="Used space" value={`${Math.round((storageUsageQuery.data?.recordingBytes || 0) / 1024)} KB`} icon={Eye} color="teal" delay={0.1} />
+              <StatCard title="Recording Storage" subtitle="Used space" value={formatBytes(storageUsageQuery.data?.recordingBytes)} icon={Eye} color="teal" delay={0.1} />
               <StatCard title="Events Stored" subtitle="Total events" value={formatNumber(storageUsageQuery.data?.eventCount)} icon={Activity} color="blue" delay={0.2} />
               <StatCard title="Sessions Stored" subtitle="Total sessions" value={formatNumber(storageUsageQuery.data?.sessionCount)} icon={Globe2} color="purple" delay={0.3} />
             </section> : null}
@@ -2258,12 +2348,12 @@ export default function WebsiteAnalyticsPage() {
               <div className="card flex flex-col">
                 <h2 className="text-base font-semibold text-foreground">Ingestion Health</h2>
                 <QueryState label="ingestion health" query={ingestionHealthQuery} />
-                {!ingestionHealthQuery.isPending && !ingestionHealthQuery.isError ? <pre className="mt-5 flex-1 rounded-xl bg-background p-4 text-xs text-muted-foreground border border-border overflow-auto scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(ingestionHealthQuery.data, null, 2)}</pre> : null}
+                {!ingestionHealthQuery.isPending && !ingestionHealthQuery.isError ? <KeyValueList data={ingestionHealthQuery.data} className="mt-5 flex-1" /> : null}
               </div>
               <div className="card flex flex-col">
                 <h2 className="text-base font-semibold text-foreground">Retention Preview</h2>
                 <QueryState label="retention preview" query={retentionPreviewQuery} />
-                {!retentionPreviewQuery.isPending && !retentionPreviewQuery.isError ? <pre className="mt-5 flex-1 max-h-[300px] overflow-auto rounded-xl bg-background p-4 text-xs text-muted-foreground border border-border scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(retentionPreviewQuery.data, null, 2)}</pre> : null}
+                {!retentionPreviewQuery.isPending && !retentionPreviewQuery.isError ? <KeyValueList data={retentionPreviewQuery.data} className="mt-5 flex-1 max-h-[300px]" /> : null}
                 <Button className="mt-5 h-10 w-full rounded-xl bg-primary hover:bg-brand-active text-white" disabled={!canUpdateWebsiteAnalytics || retentionCleanupMutation.isPending} onClick={async () => { if (await confirmDialog("Run retention cleanup now? Sessions, events and recordings older than this site's retention settings will be permanently deleted.")) retentionCleanupMutation.mutate(); }}>Run Cleanup</Button>
               </div>
             </section>
@@ -2272,7 +2362,7 @@ export default function WebsiteAnalyticsPage() {
       </div>
 
       <Sheet open={Boolean(selectedSessionId)} onOpenChange={(open) => !open && setSelectedSessionId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl bg-background border-l-[rgba(15,23,42,0.06)]">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-2xl bg-background border-l-border">
           <SheetHeader className="mb-6">
             <SheetTitle className="text-xl font-semibold text-foreground">Session Detail</SheetTitle>
           </SheetHeader>
@@ -2284,10 +2374,10 @@ export default function WebsiteAnalyticsPage() {
               </div>
               <div className="card flex flex-col">
                 <div className="space-y-3 text-sm text-muted-foreground">
-                  <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Entry:</span> <span>{sessionDetail.entryUrl}</span></p>
-                  <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Exit:</span> <span>{sessionDetail.exitUrl || "-"}</span></p>
+                  <p className="flex justify-between gap-3 border-b border-border pb-2"><span className="shrink-0 font-medium text-foreground">Entry:</span> <span className="min-w-0 truncate" title={sessionDetail.entryUrl || undefined}>{sessionDetail.entryUrl || "-"}</span></p>
+                  <p className="flex justify-between gap-3 border-b border-border pb-2"><span className="shrink-0 font-medium text-foreground">Exit:</span> <span className="min-w-0 truncate" title={sessionDetail.exitUrl || undefined}>{sessionDetail.exitUrl || "-"}</span></p>
                   <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Browser:</span> <span>{sessionDetail.browser || "-"} / {sessionDetail.os || "-"}</span></p>
-                  <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">Visitor:</span> <span>{sessionDetail.visitor?.anonymousId || sessionDetail.visitorId || "-"}</span></p>
+                  <p className="flex justify-between gap-3 border-b border-border pb-2"><span className="shrink-0 font-medium text-foreground">Visitor:</span> <span className="min-w-0 truncate">{sessionDetail.visitor?.anonymousId || sessionDetail.visitorId || "-"}</span></p>
                   <p className="flex justify-between border-b border-border pb-2"><span className="font-medium text-foreground">User ID:</span> <span>{sessionDetail.visitor?.identity?.externalUserId || "-"}</span></p>
                 </div>
                 {sessionDetail.visitor?.identity?.traits ? <pre className="mt-5 max-h-32 overflow-auto rounded-xl border border-border bg-background p-4 text-xs text-muted-foreground scrollbar-thin scrollbar-thumb-[rgba(15,23,42,0.1)]">{JSON.stringify(sessionDetail.visitor.identity.traits, null, 2)}</pre> : null}
@@ -2295,12 +2385,12 @@ export default function WebsiteAnalyticsPage() {
                   {(sessionDetail.tags || []).map((tag) => (
                     <Badge key={tag.id} variant="secondary" className="bg-background border border-border gap-2 pr-1">
                       {tag.name}
-                      {canUpdateWebsiteAnalytics ? <button disabled={deleteTagMutation.isPending} className="rounded-full hover:bg-[rgba(15,23,42,0.06)] p-0.5 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => deleteTagMutation.mutate({ sessionId: sessionDetail.id, tagId: tag.id })}><X size={12} /></button> : null}
+                      {canUpdateWebsiteAnalytics ? <button type="button" aria-label={`Remove tag ${tag.name}`} disabled={deleteTagMutation.isPending} className="rounded-full hover:bg-muted p-0.5 disabled:cursor-not-allowed disabled:opacity-60" onClick={() => deleteTagMutation.mutate({ sessionId: sessionDetail.id, tagId: tag.id })}><X size={12} /></button> : null}
                     </Badge>
                   ))}
                 </div>
                 <div className="mt-4 flex gap-3">
-                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={tagDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setTagDraft(event.target.value)} placeholder="Add tag" />
+                  <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={tagDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setTagDraft(event.target.value)} placeholder="Add tag" aria-label="New session tag" />
                   <Button variant="outline" className="h-10 rounded-xl border-border" disabled={!canUpdateWebsiteAnalytics || !tagDraft.trim() || tagMutation.isPending} onClick={() => tagMutation.mutate({ sessionId: sessionDetail.id, name: tagDraft })}>Add</Button>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-3">
@@ -2309,10 +2399,10 @@ export default function WebsiteAnalyticsPage() {
                 </div>
               </div>
               <div className="space-y-4 relative">
-                <div className="absolute left-6 top-6 bottom-6 w-px bg-[rgba(15,23,42,0.06)]" />
+                <div className="absolute left-6 top-6 bottom-6 w-px bg-border" />
                 {(sessionDetail.events || []).map((event) => (
                   <div key={event.id} className="card relative ml-4">
-                    <div className="absolute -left-[21px] top-6 w-2.5 h-2.5 rounded-full bg-primary border-2 border-white shadow-sm" />
+                    <div className="absolute -left-[21px] top-6 w-2.5 h-2.5 rounded-full bg-primary border-2 border-background shadow-sm" />
                     <div className="flex items-center justify-between gap-4">
                       <Badge variant="outline" className="border-border">{event.type}</Badge>
                       <span className="text-xs font-medium text-muted-foreground">{formatDate(event.createdAt)}</span>
@@ -2323,12 +2413,17 @@ export default function WebsiteAnalyticsPage() {
                 ))}
               </div>
             </div>
+          ) : sessionDetailQuery.isError ? (
+            <div role="alert" className="mt-8 text-center text-sm text-muted-foreground">
+              <p>Could not load this session.</p>
+              <Button variant="outline" className="mt-3" disabled={sessionDetailQuery.isFetching} onClick={() => void sessionDetailQuery.refetch()}>{sessionDetailQuery.isFetching ? "Retrying..." : "Retry"}</Button>
+            </div>
           ) : <p className="mt-8 text-center text-sm text-muted-foreground">Loading session...</p>}
         </SheetContent>
       </Sheet>
 
       <Sheet open={Boolean(selectedRecordingId)} onOpenChange={(open) => !open && setSelectedRecordingId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-[1200px] bg-background border-l-[rgba(15,23,42,0.06)] p-0">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-[1200px] bg-background border-l-border p-0">
           <div className="p-6">
             <SheetHeader className="mb-6">
               <SheetTitle className="text-xl font-semibold text-foreground">Session Recording Replay</SheetTitle>
@@ -2381,11 +2476,16 @@ export default function WebsiteAnalyticsPage() {
                       </Badge>
                     ))}</div>
                     <div className="mt-5 flex gap-3">
-                      <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={labelDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setLabelDraft(event.target.value)} placeholder="hot, bug, pricing" />
+                      <Input className="h-10 rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={labelDraft} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setLabelDraft(event.target.value)} placeholder="hot, bug, pricing" aria-label="New recording labels, comma separated" />
                       <Button variant="outline" className="h-10 rounded-xl border-border" disabled={!canUpdateWebsiteAnalytics || labelsMutation.isPending || !labelDraft.trim()} onClick={() => labelsMutation.mutate({ id: recordingDetail.id, labels: Array.from(new Set([...(recordingDetail.labels || []), ...labelDraft.split(",").map((item) => item.trim()).filter(Boolean)])) })}>Add</Button>
                     </div>
                   </div>
                 </aside>
+              </div>
+            ) : recordingDetailQuery.isError ? (
+              <div role="alert" className="mt-8 text-center text-sm text-muted-foreground">
+                <p>Could not load this recording.</p>
+                <Button variant="outline" className="mt-3" disabled={recordingDetailQuery.isFetching} onClick={() => void recordingDetailQuery.refetch()}>{recordingDetailQuery.isFetching ? "Retrying..." : "Retry"}</Button>
               </div>
             ) : <p className="mt-8 text-center text-sm text-muted-foreground">Loading recording...</p>}
           </div>
@@ -2393,7 +2493,7 @@ export default function WebsiteAnalyticsPage() {
       </Sheet>
 
       <Sheet open={Boolean(selectedIssueId)} onOpenChange={(open) => !open && setSelectedIssueId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl bg-background border-l-[rgba(15,23,42,0.06)]">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl bg-background border-l-border">
           <SheetHeader className="mb-6">
             <SheetTitle className="text-xl font-semibold text-foreground">Behavior Issue Detail</SheetTitle>
           </SheetHeader>
@@ -2447,7 +2547,7 @@ export default function WebsiteAnalyticsPage() {
       </Sheet>
 
       <Sheet open={Boolean(selectedJourneyId)} onOpenChange={(open) => !open && setSelectedJourneyId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl bg-background border-l-[rgba(15,23,42,0.06)]">
+        <SheetContent className="w-full overflow-y-auto sm:max-w-3xl bg-background border-l-border">
           <SheetHeader className="mb-6">
             <SheetTitle className="text-xl font-semibold text-foreground">Journey Detail</SheetTitle>
           </SheetHeader>

@@ -33,6 +33,7 @@ import {
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import {
   AnKpi,
+  AnNote,
   DonutLegend,
   StateCard,
   toNumber,
@@ -76,7 +77,8 @@ function getDateRange(preset: DatePreset): {
   };
 }
 
-const k$ = (v: number) => `$${compact(toNumber(v))}`;
+// compact() already adds the "$" prefix.
+const k$ = (v: number) => compact(toNumber(v));
 const usd0 = (v: number) =>
   `$${Math.round(toNumber(v)).toLocaleString("en-US")}`;
 
@@ -120,6 +122,10 @@ export default function ReportsPage() {
   const [salesReps, setSalesReps] = useState<SalesRep[]>([]);
   const [exporting, setExporting] = useState(false);
 
+  // A reversed custom range is not sent to the API; the form shows an error instead.
+  const rangeInvalid =
+    datePreset === "custom" && Boolean(customFrom && customTo && customFrom > customTo);
+
   const filters = useMemo(() => {
     const range =
       datePreset === "custom"
@@ -129,6 +135,7 @@ export default function ReportsPage() {
   }, [datePreset, customFrom, customTo, selectedRep, granularity]);
 
   const loadData = useCallback(async () => {
+    if (rangeInvalid) return;
     setLoading(true);
     setLoadError(false);
     try {
@@ -148,7 +155,7 @@ export default function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters, rangeInvalid]);
 
   useEffect(() => {
     void loadData();
@@ -185,6 +192,10 @@ export default function ReportsPage() {
 
   const handleExport = async () => {
     if (!canExport) return;
+    if (rangeInvalid) {
+      toast.error("Fix the date range before exporting.");
+      return;
+    }
     setExporting(true);
     try {
       await exportReportCsv(filters, isRevenueReport ? "revenue" : "sales");
@@ -327,10 +338,11 @@ export default function ReportsPage() {
     : isCustomReport
       ? "Custom Sales Report"
       : "Sales Performance";
+  // There is no report builder yet: describe what the page really offers.
   const sub = isRevenueReport
     ? "Revenue trends across won deals and top-producing reps"
     : isCustomReport
-      ? "Build a report with date, owner, and reporting-granularity filters"
+      ? "Sales performance filtered by your own date range, sales rep and week or month periods"
       : "Real-time insights across your pipeline";
   const repOptions = [
     { value: "", label: "All sales reps" },
@@ -390,8 +402,11 @@ export default function ReportsPage() {
                   type="date"
                   className="input"
                   value={customFrom}
+                  max={customTo || undefined}
                   onChange={(e) => setCustomFrom(e.target.value)}
                   aria-label="From date"
+                  aria-invalid={rangeInvalid || undefined}
+                  aria-describedby={rangeInvalid ? "report-range-error" : undefined}
                 />
               </Field>
               <Field label="To">
@@ -399,11 +414,19 @@ export default function ReportsPage() {
                   type="date"
                   className="input"
                   value={customTo}
+                  min={customFrom || undefined}
                   onChange={(e) => setCustomTo(e.target.value)}
                   aria-label="To date"
+                  aria-invalid={rangeInvalid || undefined}
+                  aria-describedby={rangeInvalid ? "report-range-error" : undefined}
                 />
               </Field>
             </div>
+            {rangeInvalid ? (
+              <p id="report-range-error" className="an-range-error" role="alert">
+                “From” must be on or before “To”. The report was not updated.
+              </p>
+            ) : null}
           </Card>
         ) : null}
 
@@ -426,7 +449,17 @@ export default function ReportsPage() {
             }
           />
         ) : summary ? (
-          <>
+          <div className={cx("an-body", loading && "updating")} aria-busy={loading}>
+            {loading ? (
+              <AnNote icon="refresh">Updating report for the new filters…</AnNote>
+            ) : loadError ? (
+              <AnNote tone="warn" icon="info">
+                The latest refresh failed, so the figures below are from the previous load and may not match the selected filters.{" "}
+                <button type="button" className="link-btn" onClick={() => void loadData()}>
+                  Retry
+                </button>
+              </AnNote>
+            ) : null}
             <div className="an-kpis">
               {kpis.map((kpi, i) => (
                 <AnKpi
@@ -542,8 +575,8 @@ export default function ReportsPage() {
                     items={pipelineBreakdown}
                     active={activeStage}
                     onActive={setActiveStage}
-                    centerLabel="Rep pipeline"
-                    centerNote={`${k$(repPipelineValue)} open value`}
+                    centerLabel="Deals"
+                    centerNote={`Count · ${k$(repPipelineValue)} open pipeline value`}
                     format={(v) => num(v)}
                   />
                 ) : (
@@ -676,7 +709,7 @@ export default function ReportsPage() {
                 />
               )}
             </Card>
-          </>
+          </div>
         ) : null}
       </div>
     </div>

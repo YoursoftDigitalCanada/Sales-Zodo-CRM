@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fetchDocumentPreview, fetchDocumentPreviewBlob, uploadDocument } from "./documents-service";
+import { fetchDocumentPreview, fetchDocumentPreviewBlob, getDocumentStats, uploadDocument } from "./documents-service";
 
 const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock("@/lib/axios", () => ({ default: { get, post } }));
@@ -28,6 +28,27 @@ describe("document upload contract", () => {
     const body = post.mock.calls[0][1] as FormData;
     expect(body.has("linkedEntityType")).toBe(false);
     expect(body.has("linkedEntityId")).toBe(false);
+  });
+});
+
+describe("document totals", () => {
+  beforeEach(() => get.mockReset());
+
+  it("asks the server for totals across every matching document", async () => {
+    get.mockResolvedValue({ data: { data: { count: 250, size: "5000000", shared: 12, starred: 3 } } });
+    const stats = await getDocumentStats({ folderId: "root", search: "q" });
+    expect(get).toHaveBeenCalledWith("/documents/stats", { params: { folderId: "root", search: "q" } });
+    expect(stats).toEqual({ count: 250, size: 5000000, shared: 12, starred: 3 });
+  });
+});
+
+describe("document upload cancel", () => {
+  it("passes the abort signal to the upload request", async () => {
+    post.mockReset();
+    post.mockResolvedValue({ data: { data: { id: "file-1" } } });
+    const controller = new AbortController();
+    await uploadDocument(new File(["x"], "note.txt"), {}, undefined, controller.signal);
+    expect(post.mock.calls[0][2].signal).toBe(controller.signal);
   });
 });
 

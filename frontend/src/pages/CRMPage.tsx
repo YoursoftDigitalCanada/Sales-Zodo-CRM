@@ -97,11 +97,11 @@ const Button = ({
   const variants = {
     primary: "bg-red-600 text-white hover:bg-red-700 shadow-lg shadow-red-500/25 hover:shadow-xl hover:shadow-red-500/30 hover:-translate-y-0.5 active:translate-y-0",
     secondary: "bg-orange-500 text-white hover:bg-orange-600 shadow-lg shadow-orange-500/25 hover:shadow-xl hover:shadow-orange-500/30 hover:-translate-y-0.5",
-    outline: "border-2 border-gray-200 text-gray-700 hover:border-red-600 hover:text-red-600 hover:bg-red-50 bg-transparent",
+    outline: "border-2 border-border text-foreground hover:border-red-600 hover:text-red-600 hover:bg-red-50 bg-transparent",
     text: "text-red-600 hover:text-red-800 hover:bg-red-50 p-0 min-h-0 px-2",
-    ghost: "text-gray-600 hover:text-gray-900 hover:bg-gray-100",
+    ghost: "text-muted-foreground hover:text-foreground hover:bg-muted",
     gradient: "bg-gradient-to-r from-red-600 via-rose-600 to-orange-500 text-white shadow-lg hover:shadow-xl hover:-translate-y-0.5",
-    white: "bg-card text-red-600 hover:bg-gray-100 shadow-lg hover:shadow-xl hover:-translate-y-0.5"
+    white: "bg-card text-red-600 hover:bg-muted shadow-lg hover:shadow-xl hover:-translate-y-0.5"
   };
 
   return (
@@ -207,11 +207,11 @@ const SectionHeader = ({
         {badge}
       </span>
     )}
-    <h2 className={`text-4xl md:text-5xl font-bold mb-6 leading-tight ${light ? 'text-white' : 'text-gray-900'}`}>
+    <h2 className={`text-4xl md:text-5xl font-bold mb-6 leading-tight ${light ? 'text-white' : 'text-foreground'}`}>
       {title}
     </h2>
     {subtitle && (
-      <p className={`text-lg md:text-xl ${light ? 'text-gray-300' : 'text-gray-500'}`}>
+      <p className={`text-lg md:text-xl ${light ? 'text-gray-300' : 'text-muted-foreground'}`}>
         {subtitle}
       </p>
     )}
@@ -259,17 +259,17 @@ const FAQItem = ({
   isOpen: boolean; 
   onToggle: () => void;
 }) => (
-  <div className="border-b border-gray-100 last:border-0">
+  <div className="border-b border-border last:border-0">
     <button 
       onClick={onToggle}
       className="w-full py-6 flex items-center justify-between text-left group"
     >
-      <span className="font-semibold text-lg text-gray-900 group-hover:text-red-600 transition-colors pr-8">
+      <span className="font-semibold text-lg text-foreground group-hover:text-red-600 transition-colors pr-8">
         {question}
       </span>
       <div className={`
         w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300
-        ${isOpen ? 'bg-red-600 text-white rotate-180' : 'bg-gray-100 text-gray-500 group-hover:bg-red-50 group-hover:text-red-600'}
+        ${isOpen ? 'bg-red-600 text-white rotate-180' : 'bg-muted text-muted-foreground group-hover:bg-red-50 group-hover:text-red-600'}
       `}>
         <ChevronDown size={20} />
       </div>
@@ -278,7 +278,7 @@ const FAQItem = ({
       overflow-hidden transition-all duration-300
       ${isOpen ? 'max-h-96 opacity-100 pb-6' : 'max-h-0 opacity-0'}
     `}>
-      <p className="text-gray-500 leading-relaxed">{answer}</p>
+      <p className="text-muted-foreground leading-relaxed">{answer}</p>
     </div>
   </div>
 );
@@ -324,17 +324,17 @@ export default function CRMPage() {
             <div className="w-10 h-10 bg-gradient-to-br from-red-500 to-red-600 rounded-xl flex items-center justify-center shadow-lg shadow-red-500/30">
               <Layers size={22} className="text-white" />
             </div>
-            <span className="text-xl font-bold text-gray-900">
+            <span className="text-xl font-bold text-foreground">
               Yoursoft<span className="text-red-600">CRM</span>
             </span>
           </div>
 
           {/* Desktop Menu */}
           <div className="hidden md:flex items-center gap-8">
-            <a href="#features" className="text-gray-600 hover:text-red-600 font-medium transition-colors">Features</a>
-            <a href="#pricing" className="text-gray-600 hover:text-red-600 font-medium transition-colors">Pricing</a>
-            <a href="#testimonials" className="text-gray-600 hover:text-red-600 font-medium transition-colors">Reviews</a>
-            <a href="#faq" className="text-gray-600 hover:text-red-600 font-medium transition-colors">FAQ</a>
+            <a href="#features" className="text-muted-foreground hover:text-red-600 font-medium transition-colors">Features</a>
+            <a href="#pricing" className="text-muted-foreground hover:text-red-600 font-medium transition-colors">Pricing</a>
+            <a href="#testimonials" className="text-muted-foreground hover:text-red-600 font-medium transition-colors">Reviews</a>
+            <a href="#faq" className="text-muted-foreground hover:text-red-600 font-medium transition-colors">FAQ</a>
           </div>
 
           {/* CTA Buttons */}
@@ -350,8 +350,11 @@ export default function CRMPage() {
 
           {/* Mobile Menu Button */}
           <button 
-            className="md:hidden p-2 hover:bg-gray-100 rounded-lg"
+            type="button"
+            className="md:hidden p-2 hover:bg-muted rounded-lg"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            aria-label={isMobileMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMobileMenuOpen}
           >
             {isMobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
@@ -360,10 +363,10 @@ export default function CRMPage() {
         {/* Mobile Menu */}
         {isMobileMenuOpen && (
           <div className="md:hidden absolute top-full left-0 right-0 bg-card border-t shadow-xl p-6 space-y-4">
-            <a href="#features" className="block py-2 text-gray-600 hover:text-red-600 font-medium">Features</a>
-            <a href="#pricing" className="block py-2 text-gray-600 hover:text-red-600 font-medium">Pricing</a>
-            <a href="#testimonials" className="block py-2 text-gray-600 hover:text-red-600 font-medium">Reviews</a>
-            <a href="#faq" className="block py-2 text-gray-600 hover:text-red-600 font-medium">FAQ</a>
+            <a href="#features" className="block py-2 text-muted-foreground hover:text-red-600 font-medium">Features</a>
+            <a href="#pricing" className="block py-2 text-muted-foreground hover:text-red-600 font-medium">Pricing</a>
+            <a href="#testimonials" className="block py-2 text-muted-foreground hover:text-red-600 font-medium">Reviews</a>
+            <a href="#faq" className="block py-2 text-muted-foreground hover:text-red-600 font-medium">FAQ</a>
             <hr className="my-4" />
             <Button variant="outline" className="w-full" onClick={() => navigate('/login')}>
               Sign In
@@ -383,7 +386,7 @@ export default function CRMPage() {
   const Hero = () => (
     <div className="relative min-h-screen flex items-center pt-32 pb-20 overflow-hidden">
       {/* Background */}
-      <div className="absolute inset-0 bg-gradient-to-br from-red-50 via-white to-orange-50" />
+      <div className="absolute inset-0 bg-gradient-to-br from-red-500/5 via-background to-orange-500/5" />
       
       {/* Floating Elements */}
       <div className="absolute top-20 left-10 w-72 h-72 bg-red-400/30 rounded-full blur-3xl animate-pulse" />
@@ -403,21 +406,21 @@ export default function CRMPage() {
           {/* Left Content */}
           <div className="lg:w-1/2 text-center lg:text-left">
             {/* Badge */}
-            <div className="inline-flex items-center gap-2 px-4 py-2 bg-card/80 backdrop-blur-sm border border-gray-200 rounded-full shadow-sm mb-8">
+            <div className="inline-flex items-center gap-2 px-4 py-2 bg-card/80 backdrop-blur-sm border border-border rounded-full shadow-sm mb-8">
               <span className="text-lg">🍁</span>
-              <span className="text-sm font-medium text-gray-600">Built for Canadian Businesses</span>
+              <span className="text-sm font-medium text-muted-foreground">Built for Canadian Businesses</span>
               <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-bold rounded-full">NEW</span>
             </div>
             
             {/* Heading */}
-            <h1 className="text-5xl md:text-6xl font-bold text-gray-900 leading-[1.1] mb-6">
+            <h1 className="text-5xl md:text-6xl font-bold text-foreground leading-[1.1] mb-6">
               The All-in-One
               <span className="block mt-2 text-transparent bg-clip-text bg-gradient-to-r from-red-600 via-rose-600 to-orange-500">
                 CRM Platform
               </span>
             </h1>
             
-            <p className="text-xl text-gray-500 mb-8 leading-relaxed">
+            <p className="text-xl text-muted-foreground mb-8 leading-relaxed">
               Manage clients, track projects, send invoices, and grow your business — all from one powerful dashboard.
             </p>
             
@@ -427,14 +430,14 @@ export default function CRMPage() {
                 Start 14-Day Free Trial
                 <ArrowRight size={20} />
               </Button>
-              <Button variant="outline" size="lg">
+              <Button variant="outline" size="lg" onClick={() => document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' })}>
                 <Play size={20} className="fill-red-600 text-red-600" />
                 Watch Demo
               </Button>
             </div>
             
             {/* Trust */}
-            <div className="flex flex-col sm:flex-row items-center gap-6 text-sm text-gray-500">
+            <div className="flex flex-col sm:flex-row items-center gap-6 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
                 <CheckCircle2 size={18} className="text-green-500" />
                 No credit card required
@@ -485,7 +488,7 @@ export default function CRMPage() {
                           <span className="text-xs text-green-400">{stat.change}</span>
                         </div>
                         <div className="text-white text-xl font-bold">{stat.value}</div>
-                        <div className="text-gray-500 text-xs">{stat.label}</div>
+                        <div className="text-muted-foreground text-xs">{stat.label}</div>
                       </div>
                     ))}
                   </div>
@@ -515,7 +518,7 @@ export default function CRMPage() {
                           </div>
                           <div className="flex-1">
                             <div className="text-white text-sm">{item.action}</div>
-                            <div className="text-gray-500 text-xs">{item.time}</div>
+                            <div className="text-muted-foreground text-xs">{item.time}</div>
                           </div>
                         </div>
                       ))}
@@ -525,14 +528,14 @@ export default function CRMPage() {
               </div>
               
               {/* Floating Stats Card */}
-              <div className="absolute -bottom-6 -left-6 bg-card rounded-2xl shadow-2xl p-4 border border-gray-100">
+              <div className="absolute -bottom-6 -left-6 bg-card rounded-2xl shadow-2xl p-4 border border-border">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-xl bg-green-100 flex items-center justify-center">
                     <TrendingUp size={24} className="text-green-600" />
                   </div>
                   <div>
-                    <div className="text-xl sm:text-2xl font-bold text-gray-900">+127%</div>
-                    <div className="text-sm text-gray-500">Revenue Growth</div>
+                    <div className="text-xl sm:text-2xl font-bold text-foreground">+127%</div>
+                    <div className="text-sm text-muted-foreground">Revenue Growth</div>
                   </div>
                 </div>
               </div>
@@ -547,13 +550,13 @@ export default function CRMPage() {
   // TRUSTED BY SECTION
   // ==========================================
   const TrustedBy = () => (
-    <Section className="!py-16 bg-gray-50">
+    <Section className="!py-16 bg-muted">
       <div className="text-center mb-8">
-        <p className="text-gray-500 font-medium">Trusted by 500+ Canadian companies</p>
+        <p className="text-muted-foreground font-medium">Trusted by 500+ Canadian companies</p>
       </div>
       <div className="flex flex-wrap justify-center items-center gap-12 opacity-50 grayscale">
         {['Shopify', 'RBC', 'TD Bank', 'Bell', 'Rogers', 'Lululemon'].map((brand) => (
-          <span key={brand} className="text-xl sm:text-2xl font-bold text-gray-600">{brand}</span>
+          <span key={brand} className="text-xl sm:text-2xl font-bold text-muted-foreground">{brand}</span>
         ))}
       </div>
     </Section>
@@ -637,15 +640,15 @@ export default function CRMPage() {
           {features.map((feature, i) => (
             <div 
               key={i}
-              className="group bg-card p-6 rounded-2xl border border-gray-100 hover:border-red-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
+              className="group bg-card p-6 rounded-2xl border border-border hover:border-red-200 hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
             >
               <div className={`w-12 h-12 rounded-xl flex items-center justify-center mb-4 transition-all duration-300 ${colorClasses[feature.color]}`}>
                 <feature.icon size={24} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-2 group-hover:text-red-600 transition-colors">
+              <h3 className="text-lg font-bold text-foreground mb-2 group-hover:text-red-600 transition-colors">
                 {feature.title}
               </h3>
-              <p className="text-gray-500 text-sm leading-relaxed">
+              <p className="text-muted-foreground text-sm leading-relaxed">
                 {feature.description}
               </p>
             </div>
@@ -753,7 +756,7 @@ export default function CRMPage() {
                 <div className="aspect-video bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg flex items-center justify-center">
                   <div className="text-center">
                     <activeTabData.icon size={48} className="text-red-500 mx-auto mb-4" />
-                    <p className="text-gray-500">{activeTabData.title} Preview</p>
+                    <p className="text-muted-foreground">{activeTabData.title} Preview</p>
                   </div>
                 </div>
               </div>
@@ -847,7 +850,7 @@ export default function CRMPage() {
     ];
 
     return (
-      <Section id="pricing" className="bg-gray-50" pattern>
+      <Section id="pricing" className="bg-muted" pattern>
         <SectionHeader 
           badge="Pricing"
           title="Simple, Transparent Pricing"
@@ -856,14 +859,14 @@ export default function CRMPage() {
         
         {/* Billing Toggle */}
         <div className="flex items-center justify-center gap-4 mb-12">
-          <span className={`font-medium ${billingCycle === 'monthly' ? 'text-gray-900' : 'text-gray-500'}`}>Monthly</span>
+          <span className={`font-medium ${billingCycle === 'monthly' ? 'text-foreground' : 'text-muted-foreground'}`}>Monthly</span>
           <button 
             onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'yearly' : 'monthly')}
-            className="relative w-14 h-8 bg-gray-200 rounded-full transition-colors"
+            className="relative w-14 h-8 bg-muted rounded-full transition-colors"
           >
             <div className={`absolute top-1 w-6 h-6 bg-red-600 rounded-full transition-all ${billingCycle === 'yearly' ? 'left-7' : 'left-1'}`} />
           </button>
-          <span className={`font-medium ${billingCycle === 'yearly' ? 'text-gray-900' : 'text-gray-500'}`}>
+          <span className={`font-medium ${billingCycle === 'yearly' ? 'text-foreground' : 'text-muted-foreground'}`}>
             Yearly
             <span className="ml-2 px-2 py-0.5 bg-green-100 text-green-700 text-xs font-bold rounded-full">Save 10%</span>
           </span>
@@ -877,7 +880,7 @@ export default function CRMPage() {
                 relative p-8 rounded-3xl transition-all duration-300 hover:-translate-y-2
                 ${plan.popular 
                   ? 'bg-gradient-to-b from-red-600 to-red-700 text-white shadow-2xl shadow-red-500/30 scale-105' 
-                  : 'bg-card border border-gray-200 hover:border-red-200 hover:shadow-xl'
+                  : 'bg-card border border-border hover:border-red-200 hover:shadow-xl'
                 }
               `}
             >
@@ -887,10 +890,10 @@ export default function CRMPage() {
                 </span>
               )}
               
-              <h3 className={`text-xl sm:text-2xl font-bold mb-2 ${plan.popular ? 'text-white' : 'text-gray-900'}`}>
+              <h3 className={`text-xl sm:text-2xl font-bold mb-2 ${plan.popular ? 'text-white' : 'text-foreground'}`}>
                 {plan.name}
               </h3>
-              <p className={`text-sm mb-6 ${plan.popular ? 'text-red-200' : 'text-gray-500'}`}>
+              <p className={`text-sm mb-6 ${plan.popular ? 'text-red-200' : 'text-muted-foreground'}`}>
                 {plan.description}
               </p>
               
@@ -906,18 +909,18 @@ export default function CRMPage() {
                       </span>
                     </div>
                     <div>
-                      <span className={`text-5xl font-bold ${plan.popular ? 'text-white' : 'text-gray-900'}`}>
+                      <span className={`text-5xl font-bold ${plan.popular ? 'text-white' : 'text-foreground'}`}>
                         {plan.yearlyPrice}
                       </span>
-                      <span className={plan.popular ? 'text-red-200' : 'text-gray-500'}>/year</span>
+                      <span className={plan.popular ? 'text-red-200' : 'text-muted-foreground'}>/year</span>
                     </div>
                   </div>
                 ) : (
                   <div>
-                    <span className={`text-5xl font-bold ${plan.popular ? 'text-white' : 'text-gray-900'}`}>
+                    <span className={`text-5xl font-bold ${plan.popular ? 'text-white' : 'text-foreground'}`}>
                       {plan.monthlyPrice}
                     </span>
-                    <span className={plan.popular ? 'text-red-200' : 'text-gray-500'}>/month</span>
+                    <span className={plan.popular ? 'text-red-200' : 'text-muted-foreground'}>/month</span>
                   </div>
                 )}
               </div>
@@ -926,7 +929,7 @@ export default function CRMPage() {
                 {plan.features.map((feature, j) => (
                   <li key={j} className="flex items-start gap-3">
                     <CheckCircle2 size={20} className={plan.popular ? 'text-green-300 flex-shrink-0' : 'text-green-500 flex-shrink-0'} />
-                    <span className={plan.popular ? 'text-red-100' : 'text-gray-600'}>{feature}</span>
+                    <span className={plan.popular ? 'text-red-100' : 'text-muted-foreground'}>{feature}</span>
                   </li>
                 ))}
               </ul>
@@ -989,14 +992,14 @@ export default function CRMPage() {
                   <Star key={j} size={18} className="fill-yellow-400 text-yellow-400" />
                 ))}
               </div>
-              <p className="text-gray-700 text-lg mb-6 italic">"{testimonial.quote}"</p>
+              <p className="text-foreground text-lg mb-6 italic">"{testimonial.quote}"</p>
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-full bg-gradient-to-br from-red-500 to-rose-600 flex items-center justify-center text-white font-bold">
                   {testimonial.author.charAt(0)}
                 </div>
                 <div>
-                  <div className="font-bold text-gray-900">{testimonial.author}</div>
-                  <div className="text-sm text-gray-500">{testimonial.role} at {testimonial.company}</div>
+                  <div className="font-bold text-foreground">{testimonial.author}</div>
+                  <div className="text-sm text-muted-foreground">{testimonial.role} at {testimonial.company}</div>
                 </div>
               </div>
             </GlassCard>
@@ -1022,7 +1025,7 @@ export default function CRMPage() {
     ];
 
     return (
-      <Section className="bg-gray-50" pattern>
+      <Section className="bg-muted" pattern>
         <SectionHeader 
           badge="Integrations"
           title="Works With Your Favorite Tools"
@@ -1033,19 +1036,19 @@ export default function CRMPage() {
           {integrations.map((integration, i) => (
             <div 
               key={i}
-              className="bg-card p-6 rounded-2xl border border-gray-100 hover:border-red-200 hover:shadow-lg transition-all duration-300 group text-center"
+              className="bg-card p-6 rounded-2xl border border-border hover:border-red-200 hover:shadow-lg transition-all duration-300 group text-center"
             >
               <div className="text-4xl mb-3">{integration.icon}</div>
-              <div className="font-semibold text-gray-900 group-hover:text-red-600 transition-colors">
+              <div className="font-semibold text-foreground group-hover:text-red-600 transition-colors">
                 {integration.name}
               </div>
-              <div className="text-sm text-gray-500">{integration.category}</div>
+              <div className="text-sm text-muted-foreground">{integration.category}</div>
             </div>
           ))}
         </div>
         
         <div className="text-center mt-12">
-          <Button variant="outline">
+          <Button variant="outline" onClick={() => navigate('/integrations')}>
             View All Integrations
             <ArrowRight size={16} />
           </Button>
@@ -1093,7 +1096,7 @@ export default function CRMPage() {
           subtitle="Find answers to common questions about Yoursoft CRM."
         />
         
-        <div className="max-w-3xl mx-auto bg-card rounded-3xl shadow-xl border border-gray-100 p-8">
+        <div className="max-w-3xl mx-auto bg-card rounded-3xl shadow-xl border border-border p-8">
           {faqs.map((faq, i) => (
             <FAQItem 
               key={i}
@@ -1132,7 +1135,7 @@ export default function CRMPage() {
               Start Your Free Trial
               <ArrowRight size={20} />
             </Button>
-            <Button className="bg-white/10 hover:bg-white/20 text-white border-2 border-white/20" size="lg">
+            <Button className="bg-white/10 hover:bg-white/20 text-white border-2 border-white/20" size="lg" onClick={() => navigate('/contact')}>
               <Phone size={20} />
               Talk to Sales
             </Button>
@@ -1188,10 +1191,10 @@ export default function CRMPage() {
         </div>
         
         <div className="border-t border-gray-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-gray-500 text-sm">
+          <p className="text-muted-foreground text-sm">
             © 2024 Yoursoft Digital. All rights reserved. Made with 🍁 in Canada.
           </p>
-          <div className="flex gap-6 text-sm text-gray-500">
+          <div className="flex gap-6 text-sm text-muted-foreground">
             <a href="/privacy-policy" className="hover:text-white transition-colors">Privacy</a>
             <a href="/terms-of-service" className="hover:text-white transition-colors">Terms</a>
           </div>

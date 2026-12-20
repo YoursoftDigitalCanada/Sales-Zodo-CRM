@@ -1,6 +1,6 @@
 // src/pages/AddClient.tsx
 import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,7 @@ import { normalizeProvinceName } from "@/lib/address-utils";
 import { getClientById, createClient, updateClient } from "@/services/clientService";
 import { getEmployees } from "@/features/users";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import {
   getCanadianPhoneError,
   getCanadianPostalCodeError,
@@ -64,6 +65,9 @@ import {
 // ============================================
 // CANADIAN DATA
 // ============================================
+
+// Logos are stored inline as data URLs; 2 MB keeps the request well under the API's 10 MB body limit.
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 
 const provincesOfCanada = [
   "Alberta",
@@ -126,7 +130,7 @@ interface FormData {
   primaryContactName: string;
   primaryContactDesignation: string;
   primaryContactPhone: string;
-  creditLimit: number;
+  creditLimit: number | null;
   paymentTermsDays: number;
   currency: string;
   priceTier: string;
@@ -168,7 +172,7 @@ const initialFormState: FormData = {
   primaryContactName: "",
   primaryContactDesignation: "",
   primaryContactPhone: "",
-  creditLimit: 0,
+  creditLimit: null,
   paymentTermsDays: 0,
   currency: "CAD",
   priceTier: "Standard",
@@ -252,7 +256,7 @@ const mapApiClientToFormData = (data: any): FormData => {
     primaryContactDesignation:
       data.position || data.primaryContactDesignation || "",
     primaryContactPhone: data.directPhone || data.primaryContactPhone || "",
-    creditLimit: Number(data.creditLimit || 0),
+    creditLimit: data.creditLimit === null || data.creditLimit === undefined || data.creditLimit === "" ? null : Number(data.creditLimit),
     paymentTermsDays: Number.isFinite(paymentTermsDays) ? paymentTermsDays : 0,
     currency: data.currency || "CAD",
     priceTier: data.priceTier || "Standard",
@@ -309,7 +313,7 @@ const mapFormDataToApiPayload = (data: FormData) => {
     contactName: normalizeWhitespace(data.primaryContactName) || null,
     position: data.primaryContactDesignation.trim() || null,
     directPhone: data.primaryContactPhone.trim() || null,
-    creditLimit: Number.isFinite(data.creditLimit) ? data.creditLimit : 0,
+    creditLimit: typeof data.creditLimit === "number" && Number.isFinite(data.creditLimit) ? data.creditLimit : null,
     paymentTerms:
       data.paymentTermsDays > 0 ? `${data.paymentTermsDays} days` : null,
     currency: data.currency || "CAD",
@@ -479,7 +483,6 @@ const StyledSelect = ({
 
 const AddClientPage = () => {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { toast } = useToast();
   const { isMobile } = useIsMobile();
 
@@ -491,6 +494,17 @@ const AddClientPage = () => {
   const [isFetching, setIsFetching] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormState);
+  // Snapshot of the saved values, used to warn before leaving with unsaved edits.
+  const [baseline, setBaseline] = useState<string>(() => JSON.stringify(initialFormState));
+  const dirty = !isFetching && !isLoading && JSON.stringify(formData) !== baseline;
+  const { navigate, confirmLeave } = useUnsavedChangesGuard(dirty, {
+    message: "You have unsaved changes to this account. Leave without saving and discard them?",
+    onDiscard: () => setBaseline(JSON.stringify(formData)),
+  });
+  const leavePage = async () => {
+    if (dirty && !(await confirmLeave())) return;
+    void navigate("/client-list");
+  };
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [activeSection, setActiveSection] = useState<string>("basic");
   const [employeeOptions, setEmployeeOptions] = useState<{ value: string; label: string }[]>([]);
@@ -525,7 +539,9 @@ const AddClientPage = () => {
       const data = await getClientById(clientId) as any;
 
       if (data) {
-        setFormData(mapApiClientToFormData(data));
+        const mapped = mapApiClientToFormData(data);
+        setFormData(mapped);
+        setBaseline(JSON.stringify(mapped));
       }
 
       if (data?.clientLogo || data?.profileImage) {
@@ -563,7 +579,8 @@ const AddClientPage = () => {
 
   const handleNumberChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { id, value } = e.target;
-    setFormData((prev) => ({ ...prev, [id]: Number(value) }));
+    // An emptied field means "no value", not 0.
+    setFormData((prev) => ({ ...prev, [id]: value === "" ? null : Number(value) }));
     setFormErrors((prev) => {
       if (!prev[id as keyof FormData]) {
         return prev;
@@ -602,10 +619,10 @@ const AddClientPage = () => {
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 10 * 1024) {
+      if (file.size > LOGO_MAX_BYTES) {
         toast({
           title: "File too large",
-          description: "Please select an organization logo under 10KB.",
+          description: "Please select an organization logo under 2 MB.",
           variant: "destructive",
         });
         return;
@@ -687,7 +704,7 @@ const AddClientPage = () => {
   return (
     <TplPage root="lp-page add-client-page" testId="add-client-page">
         <div>
-          <button type="button" className="link-btn" onClick={() => navigate("/client-list")}>
+          <button type="button" className="link-btn" onClick={() => void leavePage()}>
             <TplIcon name="arrowLeft" size={14} /> Organizations
           </button>
         </div>
@@ -695,7 +712,7 @@ const AddClientPage = () => {
           eyebrow="Account management"
           title={isEditMode ? `Edit ${formData.clientName || "Account"}` : "Add new account"}
           sub={isEditMode
-            ? "Update the account information below. All changes will be saved automatically."
+            ? "Update the account information below, then press Update to save your changes."
             : "Register a new software sales account in your CRM system."}
         >
           {isEditMode ? (
@@ -706,7 +723,7 @@ const AddClientPage = () => {
           <NotificationBell iconSize={18} />
           {!isMobile ? (
             <>
-              <button type="button" className="btn outline" onClick={() => navigate("/client-list")}>
+              <button type="button" className="btn outline" onClick={() => void leavePage()}>
                 <TplIcon name="close" size={16} /> Cancel
               </button>
               <button type="button" className="btn accent" onClick={handleSubmit} disabled={isLoading}>
@@ -890,7 +907,7 @@ const AddClientPage = () => {
                       onClearError={() => clearFormError("pincode")}
                     />
                     <Field label="Country">
-                      <input className="input" value="Canada" disabled />
+                      <input className="input" value={formData.country || "Canada"} disabled aria-label="Country" />
                     </Field>
                   </div>
                 </div>
@@ -956,7 +973,7 @@ const AddClientPage = () => {
               <StyledCard delay={0.3}>
                 <StyledCardHeader title="Financial Settings" subtitle="Payment & credit terms" />
                 <div className="form">
-                  <StyledInput label="Credit Limit ($)" id="creditLimit" type="number" placeholder="0.00" value={formData.creditLimit} onChange={handleNumberChange} />
+                  <StyledInput label="Credit Limit ($)" id="creditLimit" type="number" placeholder="0.00" value={formData.creditLimit ?? ""} onChange={handleNumberChange} />
                   <StyledSelect
                     label="Payment Terms"
                     value={String(formData.paymentTermsDays)}
@@ -1064,7 +1081,7 @@ const AddClientPage = () => {
 
           {isMobile && (
             <div className="bulkbar lp-mobile-bulk">
-              <button type="button" className="btn outline" style={{ flex: 1 }} onClick={() => navigate("/client-list")}>
+              <button type="button" className="btn outline" style={{ flex: 1 }} onClick={() => void leavePage()}>
                 <TplIcon name="close" size={15} /> Cancel
               </button>
               <button type="submit" className="btn accent" style={{ flex: 1 }} disabled={isLoading}>

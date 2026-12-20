@@ -1,6 +1,6 @@
 // The public booking page (no sign-in): pick a free time, enter your details, get a confirmation. The same page, in
 // "manage" mode, lets the person who booked move or cancel their meeting. Phone first: one column, large tap targets.
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,19 +58,28 @@ export default function PublicBookingPage({ mode }: { mode: Mode }) {
 }
 
 // ── Pick a time ────────────────────────────────────────────────────────────
-function useSlots(load: (zone: string) => Promise<SlotsResponse>, zone: string) {
+/**
+ * Free times. `enabled` false waits (e.g. until the guest opens "Pick another time"); `zoneDependent`
+ * false stops a reload on every time-zone change when the server ignores the zone.
+ */
+function useSlots(load: (zone: string) => Promise<SlotsResponse>, zone: string, { enabled = true, zoneDependent = true }: { enabled?: boolean; zoneDependent?: boolean } = {}) {
   const [data, setData] = useState<SlotsResponse | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
+  const zoneRef = useRef(zone);
+  zoneRef.current = zone;
+  const zoneKey = zoneDependent ? zone : "";
   const run = useCallback(() => {
     setLoading(true);
     setError("");
-    load(zone)
+    load(zoneKey || zoneRef.current)
       .then((r) => setData(r))
       .catch((e) => setError(fail(e)))
       .finally(() => setLoading(false));
-  }, [load, zone]);
-  useEffect(run, [run]);
+  }, [load, zoneKey]);
+  useEffect(() => {
+    if (enabled) run();
+  }, [enabled, run]);
   return { data, error, loading, reload: run, replace: (slots: TimeSlot[]) => setData((d) => (d ? { ...d, slots } : { timezone: zone, slots })) };
 }
 
@@ -78,7 +87,10 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
   const days = useMemo(() => groupByDay(slots, zone), [slots, zone]);
   const [dayKey, setDayKey] = useState<string>("");
   const current = days.find((d) => d.key === dayKey) ?? days[0];
+  const baseId = useId();
   if (!current) return null;
+  const tabId = (key: string) => `${baseId}-tab-${key}`;
+  const panelId = `${baseId}-panel`;
   return (
     <div>
       <div
@@ -103,7 +115,7 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
           const s = dayShort(d.iso, zone);
           const active = d.key === current.key;
           return (
-            <button key={d.key} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => setDayKey(d.key)} className={`min-h-14 min-w-16 shrink-0 rounded-xl px-3 py-2 text-center text-sm font-semibold ${active ? "bg-pl-accent text-white" : "bg-muted text-foreground"}`}>
+            <button key={d.key} id={tabId(d.key)} type="button" role="tab" aria-selected={active} aria-controls={panelId} tabIndex={active ? 0 : -1} onClick={() => setDayKey(d.key)} className={`min-h-14 min-w-16 shrink-0 rounded-xl px-3 py-2 text-center text-sm font-semibold ${active ? "bg-pl-accent text-white" : "bg-muted text-foreground"}`}>
               <span className="block text-xs font-medium opacity-80">{s.weekday}</span>
               <span className="block text-base">{s.day}</span>
               <span className="block text-xs font-medium opacity-80">{s.month}</span>
@@ -111,6 +123,7 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
           );
         })}
       </div>
+      <div id={panelId} role="tabpanel" aria-labelledby={tabId(current.key)}>
       <p className="mt-3 text-sm font-semibold text-foreground">{dayLabel(current.iso, zone)}</p>
       <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
         {current.slots.map((s) => (
@@ -118,6 +131,7 @@ function TimePicker({ slots, zone, picked, onPick }: { slots: TimeSlot[]; zone: 
             {timeLabel(s.startsAt, zone)}
           </button>
         ))}
+      </div>
       </div>
     </div>
   );
@@ -256,7 +270,8 @@ function ManageView({ token }: { token: string }) {
   }, [token]);
 
   const load = useCallback(() => publicBookingApi.meetingSlots(token), [token]);
-  const slots = useSlots(load, zone);
+  // Only fetched once the guest asks to move, and not again on a zone change (these slots ignore the zone).
+  const slots = useSlots(load, zone, { enabled: moving, zoneDependent: false });
 
   if (loadError) return <Unavailable message={loadError.status === 404 ? "This link is not valid. Use the link in your confirmation message." : loadError.message} />;
   if (!meeting) return <Shell><Panel><p role="status" className="text-sm text-muted-foreground">Loading…</p></Panel></Shell>;
@@ -313,8 +328,8 @@ function ManageView({ token }: { token: string }) {
 
         <div className="mt-4 flex flex-col gap-2 sm:flex-row">
           <Button asChild variant="outline" size="lg"><a href={publicBookingApi.icsUrl(token)}>{cancelled ? "Download cancellation" : "Add to calendar"}</a></Button>
-          {meeting.canChange && meeting.bookingOpen ? <Button type="button" variant="outline" size="lg" onClick={() => setMoving((m) => !m)}>{moving ? "Keep this time" : "Pick another time"}</Button> : null}
-          {meeting.canChange && !confirmCancel ? <Button type="button" variant="outline" size="lg" onClick={() => setConfirmCancel(true)}>Cancel meeting</Button> : null}
+          {meeting.canChange && meeting.bookingOpen ? <Button type="button" variant="outline" size="lg" onClick={() => { setMoving((m) => !m); setPicked(null); setNotice(""); setError(""); }}>{moving ? "Keep this time" : "Pick another time"}</Button> : null}
+          {meeting.canChange && !confirmCancel ? <Button type="button" variant="outline" size="lg" onClick={() => { setConfirmCancel(true); setNotice(""); setError(""); }}>Cancel meeting</Button> : null}
         </div>
         {meeting.canChange && !meeting.bookingOpen ? <p className="mt-3 text-sm text-muted-foreground">New times are not being offered right now. You can still cancel.</p> : null}
 
@@ -333,7 +348,7 @@ function ManageView({ token }: { token: string }) {
             {slots.error ? <Notice action={<Button type="button" size="sm" variant="outline" onClick={slots.reload}>Try again</Button>}>Could not load the free times. {slots.error}</Notice> : null}
             {!slots.loading && !slots.error && (slots.data?.slots.length ?? 0) === 0 ? <Notice tone="info">There are no other free times right now.</Notice> : null}
             {slots.data && slots.data.slots.length > 0 ? <TimePicker slots={slots.data.slots} zone={zone} picked={picked} onPick={setPicked} /> : null}
-            {picked ? <Button type="button" size="lg" className="mt-4 w-full" disabled={busy} onClick={() => void move()}>{busy ? "Moving…" : `Move to ${timeLabel(picked.startsAt, zone)}`}</Button> : null}
+            {picked ? <Button type="button" size="lg" className="mt-4 w-full" disabled={busy} onClick={() => void move()}>{busy ? "Moving…" : `Move to ${dateTimeLabel(picked.startsAt, zone)}`}</Button> : null}
           </div>
         ) : null}
       </Panel>

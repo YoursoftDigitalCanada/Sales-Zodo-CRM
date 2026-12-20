@@ -292,16 +292,40 @@ export function getDefaultAuthorizedRoute(): string {
   const features = getEnabledFeatures();
   const enabledModules = getStoredTenant()?.enabledModules;
 
-  const firstAllowed = DASHBOARD_ROUTE_CANDIDATES.find((route) => (
-    hasFeatureAccess(route.featureId, features)
-    && (route.permissionCodes
-      ? route.permissionCodes.some((code) =>
-          hasPermissionCode(code, permissions, isAdmin)
-          && hasTenantAccessForPermissionCode(code, enabledModules)
-        )
-      : hasModulePermission(route.permissionModule, permissions, isAdmin, "view")
-        && hasTenantAccessForPermissionModule(route.permissionModule, enabledModules))
-  ));
+  const firstAllowed = DASHBOARD_ROUTE_CANDIDATES.find((route) => isCandidateAllowed(route, { isAdmin, permissions, features, enabledModules }));
 
   return firstAllowed?.path || "/login";
+}
+
+type RouteCandidate = (typeof DASHBOARD_ROUTE_CANDIDATES)[number];
+
+function isCandidateAllowed(
+  route: RouteCandidate,
+  ctx: { isAdmin: boolean; permissions: string[] | null; features: FeatureId[]; enabledModules: unknown },
+): boolean {
+  return hasFeatureAccess(route.featureId, ctx.features)
+    && (route.permissionCodes
+      ? route.permissionCodes.some((code) =>
+          hasPermissionCode(code, ctx.permissions, ctx.isAdmin)
+          && hasTenantAccessForPermissionCode(code, ctx.enabledModules)
+        )
+      : hasModulePermission(route.permissionModule, ctx.permissions, ctx.isAdmin, "view")
+        && hasTenantAccessForPermissionModule(route.permissionModule, ctx.enabledModules));
+}
+
+/**
+ * Whether the signed-in user can open a top-level route, by the same rules the
+ * default-route picker uses. Routes this list doesn't know about return true;
+ * their own guard still applies. Used to hide links that would only bounce.
+ */
+export function canOpenRoute(path: string): boolean {
+  const route = DASHBOARD_ROUTE_CANDIDATES.find((candidate) => candidate.path === path);
+  if (!route) return true;
+  const employee = getStoredEmployee();
+  return isCandidateAllowed(route, {
+    isAdmin: isStoredEmployeeAdmin(employee),
+    permissions: getStoredPermissions(),
+    features: getEnabledFeatures(),
+    enabledModules: getStoredTenant()?.enabledModules,
+  });
 }

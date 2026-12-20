@@ -26,6 +26,7 @@ import { hueOf } from "@/components/planora/tpl/format";
 import { KpiRow, SRC_COLORS, TplError, TplLoading, TplPage } from "../Leads/tpl-kit";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { API_BASE_URL } from "@/services/api/config";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 
 const FIELD_TYPES = [
   "text", "textarea", "email", "phone", "number", "url", "date", "time", "address",
@@ -85,6 +86,50 @@ const defaultField = (type: FormBuilderField["type"] = "text", index = 0): FormB
   order: index,
 });
 
+const NON_INPUT_FIELD_TYPES = ["section_heading", "divider"];
+
+/** Client-side checks before save/publish. Returns a list of problems (empty when valid). */
+export function validateFormForSave(form: Pick<FormBuilderForm, "name" | "fields">): string[] {
+  const problems: string[] = [];
+  if (!form.name?.trim()) problems.push("Give the form a name.");
+  const seen = new Map<string, string>();
+  for (const field of form.fields) {
+    if (NON_INPUT_FIELD_TYPES.includes(field.type)) continue;
+    const label = field.label?.trim() || "Untitled field";
+    const internal = field.internalName?.trim() || "";
+    if (!internal) problems.push(`"${label}" needs an internal name.`);
+    else if (seen.has(internal.toLowerCase())) problems.push(`"${label}" and "${seen.get(internal.toLowerCase())}" use the same internal name "${internal}".`);
+    else seen.set(internal.toLowerCase(), label);
+    if (isChoiceField(field.type) && !(field.options || []).length) problems.push(`"${label}" needs at least one choice.`);
+  }
+  return problems;
+}
+
+/** Labelled rows for a submission's stored data (falls back to the raw key). */
+function dataRows(data: unknown, labels: Map<string, string>): Array<[string, string]> {
+  if (!data || typeof data !== "object") return [];
+  return Object.entries(data as Record<string, unknown>)
+    .filter(([, value]) => value !== undefined && value !== null && value !== "")
+    .map(([key, value]) => [labels.get(key) || key.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2"), Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)]);
+}
+
+function buildPayload(form: FormBuilderForm) {
+  return {
+      name: form.name,
+      description: form.description || null,
+      leadSourceId: form.leadSourceId || null,
+      thankYouMessage: form.thankYouMessage,
+      redirectUrl: form.redirectUrl || null,
+      fields: form.fields,
+      settings: form.settings,
+      spamProtection: form.spamProtection,
+      notificationEmails: form.notificationEmails,
+      assignmentRules: form.assignmentRules,
+      duplicateHandling: form.duplicateHandling,
+      submissionLimit: form.submissionLimit || null,
+    };
+}
+
 function publicFormUrl(publicId: string) {
   return `${window.location.origin}/forms/${publicId}`;
 }
@@ -121,16 +166,25 @@ export default function FormBuilderPage() {
   // text itself keeps blank lines and spaces until the textarea loses focus.
   const [choiceDraft, setChoiceDraft] = useState<{ fieldId: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  // Payload as last loaded/saved; the builder is "dirty" when what's on screen differs.
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const canEditForm = isNew ? canCreate : canUpdate;
 
   const selectedField = useMemo(() => form?.fields.find((field) => field.id === selectedFieldId) || form?.fields[0], [form, selectedFieldId]);
+  const isBuilderView = Boolean((id || isNew) && !isSubmissions && !isAnalytics);
+  const dirty = Boolean(isBuilderView && canEditForm && form && savedSnapshot !== null && JSON.stringify(buildPayload(form)) !== savedSnapshot);
+  const { navigate: guardedNavigate } = useUnsavedChangesGuard(dirty, {
+    message: "You have unsaved changes to this form. Leave without saving and discard them?",
+    onDiscard: () => setSavedSnapshot(null),
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
     try {
       if (isNew) {
-        setForm({
+        const draft: FormBuilderForm = {
           id: "",
           name: "New Lead Capture Form",
           description: "",
@@ -155,13 +209,16 @@ export default function FormBuilderPage() {
           conversionRate: 0,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
-        });
+        };
+        setForm(draft);
+        setSavedSnapshot(JSON.stringify(buildPayload(draft)));
         setLoading(false);
         return;
       }
       if (id) {
         const nextForm = await getForm(id);
         setForm(nextForm);
+        setSavedSnapshot(JSON.stringify(buildPayload(nextForm)));
         setSelectedFieldId(nextForm.fields[0]?.id || null);
         if (isSubmissions) {
           const result = await getFormSubmissions(id);
@@ -267,32 +324,30 @@ export default function FormBuilderPage() {
     });
   }
 
-  function buildPayload(form: FormBuilderForm) {
-    return {
-        name: form.name,
-        description: form.description || null,
-        leadSourceId: form.leadSourceId || null,
-        thankYouMessage: form.thankYouMessage,
-        redirectUrl: form.redirectUrl || null,
-        fields: form.fields,
-        settings: form.settings,
-        spamProtection: form.spamProtection,
-        notificationEmails: form.notificationEmails,
-        assignmentRules: form.assignmentRules,
-        duplicateHandling: form.duplicateHandling,
-        submissionLimit: form.submissionLimit || null,
-      };
+
+  function reportProblems(problems: string[]) {
+    toast({
+      title: "Fix the form before saving",
+      description: problems.slice(0, 3).join(" ") + (problems.length > 3 ? ` (+${problems.length - 3} more)` : ""),
+      variant: "destructive",
+    });
   }
 
   async function save() {
     if (!form || !canEditForm) return;
+    const problems = validateFormForSave(form);
+    if (problems.length) {
+      reportProblems(problems);
+      return;
+    }
     setSaving(true);
     try {
       const payload = buildPayload(form);
       const saved = form.id ? await updateForm(form.id, payload) : await createForm(payload);
       setForm(saved);
+      setSavedSnapshot(JSON.stringify(buildPayload(saved)));
       toast({ title: "Form saved", description: "Your form builder changes are saved." });
-      if (!form.id) navigate(`/leads/sources/forms/${saved.id}/edit`, { replace: true });
+      if (!form.id) void guardedNavigate(`/leads/sources/forms/${saved.id}/edit`, { replace: true });
     } catch (error: any) {
       toast({ title: "Save failed", description: error?.response?.data?.message || "Could not save form.", variant: "destructive" });
     } finally {
@@ -301,15 +356,26 @@ export default function FormBuilderPage() {
   }
 
   async function publish() {
-    if (!form?.id || !canPublish) return;
+    if (!form?.id || !canPublish || publishing) return;
+    if (canEditForm) {
+      const problems = validateFormForSave(form);
+      if (problems.length) {
+        reportProblems(problems);
+        return;
+      }
+    }
+    setPublishing(true);
     try {
       // Publish what is on screen: save pending builder edits first, then publish.
       if (canEditForm) await updateForm(form.id, buildPayload(form));
       const saved = await publishForm(form.id);
       setForm(saved);
+      setSavedSnapshot(JSON.stringify(buildPayload(saved)));
       toast({ title: "Form published", description: "The hosted form and embed codes are active." });
     } catch (error: any) {
       toast({ title: "Publish failed", description: error?.response?.data?.message || "Could not publish form.", variant: "destructive" });
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -326,6 +392,13 @@ export default function FormBuilderPage() {
 
   async function archive() {
     if (!form?.id || !canUpdate) return;
+    const ok = await confirmDialog(
+      form.status === "PUBLISHED"
+        ? "Archive this form? It goes offline right away: the hosted page and every embed stop accepting submissions."
+        : "Archive this form? It can no longer be published or receive submissions.",
+      { title: "Archive form?", confirmLabel: "Archive form", destructive: true },
+    );
+    if (!ok) return;
     try {
       const saved = await archiveForm(form.id);
       setForm(saved);
@@ -502,7 +575,11 @@ export default function FormBuilderPage() {
                 {!forms.length && (
                   <tr>
                     <td colSpan={6}>
-                      <Empty icon="file" title="No forms yet." body="Create your first lead capture form." />
+                      {loadError ? (
+                        <TplError title="Forms could not be loaded." body={loadError} onRetry={() => void load()} />
+                      ) : (
+                        <Empty icon="file" title="No forms yet." body="Create your first lead capture form." />
+                      )}
                     </td>
                   </tr>
                 )}
@@ -574,9 +651,7 @@ export default function FormBuilderPage() {
                       {selectedSubmission?.id === item.id && (
                         <tr>
                           <td colSpan={7}>
-                            <pre className="lp-quote" style={{ margin: 0, maxHeight: 320, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word", fontSize: 12 }}>
-                              {JSON.stringify({ submittedData: item.submittedData, mappedLeadData: item.mappedLeadData, unmappedData: item.unmappedData, tracking: item.tracking }, null, 2)}
-                            </pre>
+                            <SubmissionDetails item={item} fields={form?.fields || []} />
                           </td>
                         </tr>
                       )}
@@ -669,7 +744,7 @@ export default function FormBuilderPage() {
           {form.status}
         </Chip>
         {canEditForm ? (
-          <button type="button" className="btn accent" onClick={save} disabled={saving}>
+          <button type="button" className="btn accent" onClick={save} disabled={saving || publishing}>
             <TplIcon name={saving ? "refresh" : "check"} size={16} stroke={2.4} className={saving ? "spin" : undefined} /> Save
           </button>
         ) : null}
@@ -811,6 +886,27 @@ export default function FormBuilderPage() {
                 <Field label="Placeholder">
                   <input className="input" disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} />
                 </Field>
+                {!NON_INPUT_FIELD_TYPES.includes(selectedField.type) && selectedField.type !== "hidden" ? (
+                  <>
+                    <Field label="Width">
+                      <Pick
+                        disabled={!canEditForm}
+                        label="Width"
+                        value={selectedField.width === "HALF" ? "HALF" : "FULL"}
+                        onChange={(value: "FULL" | "HALF") => updateField(selectedField.id, { width: value })}
+                        options={[{ value: "FULL", label: "Full width" }, { value: "HALF", label: "Half width" }]}
+                      />
+                    </Field>
+                    <Field label="Help text">
+                      <input className="input" disabled={!canEditForm} value={selectedField.helpText || ""} onChange={(e) => updateField(selectedField.id, { helpText: e.target.value || null })} placeholder="Shown under the field" />
+                    </Field>
+                  </>
+                ) : null}
+                {selectedField.type === "hidden" ? (
+                  <Field label="Value" hint="Hidden fields submit this value with every response, e.g. a campaign name.">
+                    <input className="input" disabled={!canEditForm} value={typeof selectedField.defaultValue === "string" ? selectedField.defaultValue : ""} onChange={(e) => updateField(selectedField.id, { defaultValue: e.target.value })} />
+                  </Field>
+                ) : null}
                 <Field label="CRM mapping">
                   <Pick
                     disabled={!canEditForm}
@@ -867,13 +963,13 @@ export default function FormBuilderPage() {
             <CardHead title="Publish" sub={form.publicId ? "Hosted page and embed codes" : "Save, then publish to get embed codes"} />
             <div className="form">
               {canEditForm ? (
-                <button type="button" className="btn accent" onClick={save} disabled={saving}>
+                <button type="button" className="btn accent" onClick={save} disabled={saving || publishing}>
                   <TplIcon name="check" size={16} stroke={2.4} /> Save
                 </button>
               ) : null}
               {canPublish ? (
-                <button type="button" className="btn outline" onClick={publish} disabled={!form.id || form.status === "PUBLISHED"}>
-                  <TplIcon name="upload" size={16} /> Publish
+                <button type="button" className="btn outline" onClick={() => void publish()} disabled={!form.id || form.status === "PUBLISHED" || publishing || saving} aria-busy={publishing || undefined}>
+                  <TplIcon name={publishing ? "refresh" : "upload"} size={16} className={publishing ? "spin" : undefined} /> {publishing ? "Publishing…" : "Publish"}
                 </button>
               ) : null}
               {form.publicId ? (
@@ -924,6 +1020,36 @@ function Header({ title, back, children }: { title: string; back: string; childr
         {children}
       </PageHead>
     </>
+  );
+}
+
+function SubmissionDetails({ item, fields }: { item: any; fields: FormBuilderField[] }) {
+  const fieldLabels = new Map(fields.map((field) => [field.internalName, field.label]));
+  const mappingLabels = new Map(CRM_MAPPINGS.map(([value, label]) => [value, label]));
+  const sections: Array<[string, Array<[string, string]>]> = [
+    ["Submitted answers", dataRows(item.submittedData, fieldLabels)],
+    ["Lead fields", dataRows(item.mappedLeadData, mappingLabels)],
+    ["Other answers", dataRows(item.unmappedData, fieldLabels)],
+    ["Tracking", dataRows(item.tracking, new Map())],
+  ];
+  const visible = sections.filter(([, rows]) => rows.length);
+  if (!visible.length) return <p className="lp-muted">No data was stored for this submission.</p>;
+  return (
+    <div style={{ display: "grid", gap: 14, maxHeight: 360, overflow: "auto" }}>
+      {visible.map(([title, rows]) => (
+        <div key={title}>
+          <strong style={{ display: "block", marginBottom: 6 }}>{title}</strong>
+          <dl className="lp-kv">
+            {rows.map(([label, value], index) => (
+              <div key={`${label}-${index}`}>
+                <dt style={{ textTransform: "capitalize" }}>{label}</dt>
+                <dd style={{ wordBreak: "break-word" }}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -432,29 +432,38 @@ export function DealModal({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [form, setForm] = useState<DealFormState>(emptyDealForm);
+  const [tab, setTab] = useState("organization");
+  const [errors, setErrors] = useState<Partial<Record<"clientId" | "email" | "dealValue" | "lostReason", string>>>({});
   const canSave = form.id ? canUpdate : canCreate;
 
   useEffect(() => {
     setForm(initialDeal ? readDealForm(initialDeal) : emptyDealForm);
+    setTab("organization");
+    setErrors({});
   }, [initialDeal, open]);
+
+  // On a validation error: open the tab that holds the field, mark the field, and explain why.
+  const fail = (field: keyof typeof errors, fieldTab: string, title: string, description: string) => {
+    setErrors({ [field]: description });
+    setTab(fieldTab);
+    toast({ title, description, variant: "destructive" });
+    return false;
+  };
 
   const validate = () => {
     if (!form.clientId) {
-      toast({ title: "Account required", description: "Every deal must belong to an Account.", variant: "destructive" });
-      return false;
+      return fail("clientId", "organization", "Account required", "Every deal must belong to an Account.");
     }
     if (!form.contactId && !isValidEmailAddress(form.email.trim())) {
-      toast({ title: "Valid contact email required", description: "Enter a valid email to link or create a Contact for this deal.", variant: "destructive" });
-      return false;
+      return fail("email", "contacts", "Valid contact email required", "Enter a valid email to link or create a Contact for this deal.");
     }
     if (form.dealStatus === "Won" && !toNumber(form.dealValue || form.total || form.expectedDealValue)) {
-      toast({ title: "Deal value required", description: "Won deals must have a value.", variant: "destructive" });
-      return false;
+      return fail("dealValue", "value", "Deal value required", "Won deals must have a value.");
     }
     if (form.dealStatus === "Lost" && !form.lostReason.trim()) {
-      toast({ title: "Lost reason required", description: "Add the reason before marking this deal Lost.", variant: "destructive" });
-      return false;
+      return fail("lostReason", "lost", "Lost reason required", "Add the reason before marking this deal Lost.");
     }
+    setErrors({});
     return true;
   };
 
@@ -477,7 +486,12 @@ export function DealModal({
     },
   });
 
-  const set = (key: keyof DealFormState, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: keyof DealFormState, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    if (key in errors) setErrors((current) => ({ ...current, [key]: undefined }));
+  };
+  const fieldError = (key: keyof typeof errors) =>
+    errors[key] ? <p id={`deal-${key}-error`} role="alert" className="text-xs text-destructive">{errors[key]}</p> : null;
 
   const selectLead = (id: string) => {
     const lead = leads.find((item) => item.id === id);
@@ -501,8 +515,8 @@ export function DealModal({
           <DialogDescription>Capture the account, contact, value, stage, owner, and next action for this sales opportunity.</DialogDescription>
         </DialogHeader>
 
-        <Tabs defaultValue="organization" className="mt-2">
-          <TabsList className="grid w-full grid-cols-5">
+        <Tabs value={tab} onValueChange={setTab} className="mt-2">
+          <TabsList className="flex w-full justify-start overflow-x-auto sm:grid sm:grid-cols-5">
             <TabsTrigger value="organization">Account</TabsTrigger>
             <TabsTrigger value="contacts">Contacts</TabsTrigger>
             <TabsTrigger value="lead">Lead</TabsTrigger>
@@ -513,11 +527,11 @@ export function DealModal({
           <TabsContent value="organization" className="mt-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label>Deal Name</Label>
-                <Input value={form.organization} onChange={(event) => set("organization", event.target.value)} placeholder="Account expansion, new subscription..." />
+                <Label htmlFor="deal-deal-name">Deal Name <span className="text-xs font-normal text-muted-foreground">(defaults to the account name)</span></Label>
+                <Input id="deal-deal-name" value={form.organization} onChange={(event) => set("organization", event.target.value)} placeholder="Account expansion, new subscription..." />
               </div>
               <div className="space-y-2">
-                <Label>Stage</Label>
+                <Label htmlFor="deal-stage">Stage</Label>
                 <Select
                   value={form.dealStatus}
                   onValueChange={(value) => {
@@ -525,14 +539,15 @@ export function DealModal({
                     setForm((current) => ({ ...current, dealStatus: value, probability: String(meta.probability) }));
                   }}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger id="deal-stage"><SelectValue /></SelectTrigger>
                   <SelectContent>{DEAL_STATUSES.map((status) => <SelectItem key={status.name} value={status.name}>{status.name}</SelectItem>)}</SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Account *</Label>
+                <Label htmlFor="deal-account">Account *</Label>
                 <Select value={form.clientId || "none"} onValueChange={(value) => setForm((current) => {
                   const clientId = value === "none" ? "" : value;
+                  if (clientId) setErrors((errs) => ({ ...errs, clientId: undefined }));
                   return current.clientId === clientId ? current : {
                     ...current,
                     clientId,
@@ -545,100 +560,101 @@ export function DealModal({
                     mobileNo: "",
                   };
                 })}>
-                  <SelectTrigger><SelectValue placeholder="Select account" /></SelectTrigger>
+                  <SelectTrigger id="deal-account" aria-invalid={errors.clientId ? true : undefined} className={errors.clientId ? "border-destructive" : undefined}><SelectValue placeholder="Select account" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Select account</SelectItem>
                     {clients.map((client) => <SelectItem key={client.id} value={client.id}>{client.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {fieldError("clientId")}
                 {clientsLoading && !clients.length ? <p className="text-xs text-muted-foreground">Loading accounts...</p> : null}
                 {clientsError ? <div role="alert" className="flex items-center gap-2 text-xs text-destructive">Accounts could not be loaded.<Button size="sm" variant="outline" onClick={onRetryClients}>Retry</Button></div> : null}
               </div>
-              <div className="space-y-2"><Label>Account Name</Label><Input value={form.organizationName} onChange={(event) => set("organizationName", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-account-name">Account Name</Label><Input id="deal-account-name" value={form.organizationName} onChange={(event) => set("organizationName", event.target.value)} /></div>
               <div className="space-y-2">
-                <Label>Owner</Label>
+                <Label htmlFor="deal-owner">Owner</Label>
                 <Select value={form.dealOwnerId || "unassigned"} onValueChange={(value) => set("dealOwnerId", value === "unassigned" ? "" : value)}>
-                  <SelectTrigger><SelectValue placeholder="Select owner" /></SelectTrigger>
+                  <SelectTrigger id="deal-owner"><SelectValue placeholder="Select owner" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="unassigned">Unassigned</SelectItem>
                     {owners.map((owner) => <SelectItem key={owner.id} value={String(owner.id)}>{owner.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Next Step</Label><Input value={form.nextStep} onChange={(event) => set("nextStep", event.target.value)} placeholder="Schedule demo, send proposal..." /></div>
-              <div className="space-y-2"><Label>Probability</Label><Input type="number" min="0" max="100" value={form.probability} onChange={(event) => set("probability", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Expected Close Date</Label><Input type="date" value={form.expectedClosureDate} onChange={(event) => set("expectedClosureDate", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-next-step">Next Step</Label><Input id="deal-next-step" value={form.nextStep} onChange={(event) => set("nextStep", event.target.value)} placeholder="Schedule demo, send proposal..." /></div>
+              <div className="space-y-2"><Label htmlFor="deal-probability">Probability</Label><Input id="deal-probability" type="number" min="0" max="100" value={form.probability} onChange={(event) => set("probability", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-expected-close-date">Expected Close Date</Label><Input id="deal-expected-close-date" type="date" value={form.expectedClosureDate} onChange={(event) => set("expectedClosureDate", event.target.value)} /></div>
             </div>
           </TabsContent>
 
           <TabsContent value="contacts" className="mt-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2"><Label>First Name</Label><Input value={form.firstName} onChange={(event) => set("firstName", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Last Name</Label><Input value={form.lastName} onChange={(event) => set("lastName", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Email</Label><Input type="email" value={form.email} onChange={(event) => set("email", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Phone</Label><Input value={form.phone} onChange={(event) => set("phone", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Mobile No.</Label><Input value={form.mobileNo} onChange={(event) => set("mobileNo", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Role / Title</Label><Input value={form.jobTitle} onChange={(event) => set("jobTitle", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Salutation</Label><Input value={form.salutation} onChange={(event) => set("salutation", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Gender</Label><Input value={form.gender} onChange={(event) => set("gender", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-first-name">First Name</Label><Input id="deal-first-name" value={form.firstName} onChange={(event) => set("firstName", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-last-name">Last Name</Label><Input id="deal-last-name" value={form.lastName} onChange={(event) => set("lastName", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-email">Email</Label><Input id="deal-email" aria-invalid={errors.email ? true : undefined} aria-describedby={errors.email ? "deal-email-error" : undefined} className={errors.email ? "border-destructive" : undefined} type="email" value={form.email} onChange={(event) => set("email", event.target.value)} />{fieldError("email")}</div>
+              <div className="space-y-2"><Label htmlFor="deal-phone">Phone</Label><Input id="deal-phone" value={form.phone} onChange={(event) => set("phone", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-mobile-no">Mobile No.</Label><Input id="deal-mobile-no" value={form.mobileNo} onChange={(event) => set("mobileNo", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-role-title">Role / Title</Label><Input id="deal-role-title" value={form.jobTitle} onChange={(event) => set("jobTitle", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-salutation">Salutation</Label><Input id="deal-salutation" value={form.salutation} onChange={(event) => set("salutation", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-gender">Gender</Label><Input id="deal-gender" value={form.gender} onChange={(event) => set("gender", event.target.value)} /></div>
             </div>
           </TabsContent>
 
           <TabsContent value="lead" className="mt-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <Label>Lead</Label>
+                <Label htmlFor="deal-lead">Lead</Label>
                 <Select value={form.leadId || "none"} onValueChange={(value) => value === "none" ? set("leadId", "") : selectLead(value)}>
-                  <SelectTrigger><SelectValue placeholder="Select lead" /></SelectTrigger>
+                  <SelectTrigger id="deal-lead"><SelectValue placeholder="Select lead" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No lead</SelectItem>
                     {leads.map((lead) => <SelectItem key={lead.id} value={lead.id}>{lead.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Lead Name</Label><Input value={form.leadName} onChange={(event) => set("leadName", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-lead-name">Lead Name</Label><Input id="deal-lead-name" value={form.leadName} onChange={(event) => set("leadName", event.target.value)} /></div>
               <div className="space-y-2">
-                <Label>Source</Label>
+                <Label htmlFor="deal-source">Source</Label>
                 <Select value={form.sourceId || "none"} onValueChange={(value) => set("sourceId", value === "none" ? "" : value)}>
-                  <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
+                  <SelectTrigger id="deal-source"><SelectValue placeholder="Select source" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No source</SelectItem>
                     {sources.map((source) => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Website</Label><Input value={form.website} onChange={(event) => set("website", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-website">Website</Label><Input id="deal-website" value={form.website} onChange={(event) => set("website", event.target.value)} /></div>
               <div className="space-y-2">
-                <Label>Company Size</Label>
+                <Label htmlFor="deal-company-size">Company Size</Label>
                 <Select value={form.noOfEmployees || "none"} onValueChange={(value) => set("noOfEmployees", value === "none" ? "" : value)}>
-                  <SelectTrigger><SelectValue placeholder="Select size" /></SelectTrigger>
+                  <SelectTrigger id="deal-company-size"><SelectValue placeholder="Select size" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Not set</SelectItem>
                     {EMPLOYEE_OPTIONS.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
-              <div className="space-y-2"><Label>Territory</Label><Input value={form.territory} onChange={(event) => set("territory", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Annual Revenue</Label><Input type="number" min="0" value={form.annualRevenue} onChange={(event) => set("annualRevenue", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-territory">Territory</Label><Input id="deal-territory" value={form.territory} onChange={(event) => set("territory", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-annual-revenue">Annual Revenue</Label><Input id="deal-annual-revenue" type="number" min="0" value={form.annualRevenue} onChange={(event) => set("annualRevenue", event.target.value)} /></div>
             </div>
           </TabsContent>
 
           <TabsContent value="value" className="mt-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2"><Label>Expected Deal Value</Label><Input type="number" min="0" value={form.expectedDealValue} onChange={(event) => set("expectedDealValue", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Deal Value</Label><Input type="number" min="0" value={form.dealValue} onChange={(event) => set("dealValue", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Currency</Label><Input value={form.currency} onChange={(event) => set("currency", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Exchange Rate</Label><Input type="number" min="0" value={form.exchangeRate} onChange={(event) => set("exchangeRate", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Total</Label><Input type="number" min="0" value={form.total} onChange={(event) => set("total", event.target.value)} /></div>
-              <div className="space-y-2"><Label>Net Total</Label><Input type="number" min="0" value={form.netTotal} onChange={(event) => set("netTotal", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-expected-deal-value">Expected Deal Value</Label><Input id="deal-expected-deal-value" type="number" min="0" value={form.expectedDealValue} onChange={(event) => set("expectedDealValue", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-deal-value">Deal Value</Label><Input id="deal-deal-value" aria-invalid={errors.dealValue ? true : undefined} aria-describedby={errors.dealValue ? "deal-dealValue-error" : undefined} className={errors.dealValue ? "border-destructive" : undefined} type="number" min="0" value={form.dealValue} onChange={(event) => set("dealValue", event.target.value)} />{fieldError("dealValue")}</div>
+              <div className="space-y-2"><Label htmlFor="deal-currency">Currency</Label><Input id="deal-currency" value={form.currency} onChange={(event) => set("currency", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-exchange-rate">Exchange Rate</Label><Input id="deal-exchange-rate" type="number" min="0" value={form.exchangeRate} onChange={(event) => set("exchangeRate", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-total">Total</Label><Input id="deal-total" type="number" min="0" value={form.total} onChange={(event) => set("total", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-net-total">Net Total</Label><Input id="deal-net-total" type="number" min="0" value={form.netTotal} onChange={(event) => set("netTotal", event.target.value)} /></div>
             </div>
             <Textarea value={form.description} onChange={(event) => set("description", event.target.value)} placeholder="Package, seats, requirements, or notes" rows={4} />
           </TabsContent>
 
           <TabsContent value="lost" className="mt-5 space-y-4">
             <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-2"><Label>Lost Reason</Label><Input value={form.lostReason} onChange={(event) => set("lostReason", event.target.value)} placeholder="Price, timing, no fit..." /></div>
-              <div className="space-y-2"><Label>Closed Date</Label><Input type="date" value={form.closedDate} onChange={(event) => set("closedDate", event.target.value)} /></div>
+              <div className="space-y-2"><Label htmlFor="deal-lost-reason">Lost Reason</Label><Input id="deal-lost-reason" aria-invalid={errors.lostReason ? true : undefined} aria-describedby={errors.lostReason ? "deal-lostReason-error" : undefined} className={errors.lostReason ? "border-destructive" : undefined} value={form.lostReason} onChange={(event) => set("lostReason", event.target.value)} placeholder="Price, timing, no fit..." />{fieldError("lostReason")}</div>
+              <div className="space-y-2"><Label htmlFor="deal-closed-date">Closed Date</Label><Input id="deal-closed-date" type="date" value={form.closedDate} onChange={(event) => set("closedDate", event.target.value)} /></div>
             </div>
             <Textarea value={form.lostNotes} onChange={(event) => set("lostNotes", event.target.value)} placeholder="Lost notes" rows={4} />
           </TabsContent>

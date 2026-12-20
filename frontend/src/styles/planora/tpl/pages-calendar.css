@@ -138,7 +138,7 @@
   background: color-mix(in srgb, var(--soft) 70%, var(--card));
 }
 .pl-tpl .cl-mc.out .cl-num {
-  color: var(--faint);
+  color: var(--muted); /* faint failed contrast as text */
 }
 .pl-tpl .cl-mc.on {
   background: color-mix(in srgb, var(--accent) 6%, var(--card));

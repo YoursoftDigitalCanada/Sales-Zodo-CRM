@@ -573,7 +573,7 @@
   vertical-align: middle;
 }
 .pl-tpl .nt-sep {
-  color: var(--faint);
+  color: var(--muted); /* faint failed contrast as text */
   font-weight: 400;
   margin: 0 3px;
 }
@@ -921,7 +921,7 @@
 .pl-tpl .wd small {
   font-size: 11px;
   font-weight: 600;
-  color: var(--faint);
+  color: var(--muted); /* faint failed contrast as text */
 }
 .pl-tpl .wd strong {
   width: 32px;
@@ -1462,7 +1462,7 @@
 }
 .pl-tpl .mt-when em {
   font-style: normal;
-  color: var(--faint);
+  color: var(--muted); /* faint failed contrast as text */
 }
 .pl-tpl .meeting.accepted .mt-when i {
   background: var(--green);

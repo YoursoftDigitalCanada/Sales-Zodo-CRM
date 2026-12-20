@@ -1,6 +1,6 @@
 // src/pages/Quotes.tsx
 import { useState, useMemo, useEffect, useCallback, type CSSProperties } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 // import { Sidebar } from "@/components/Sidebar"; // Removed: global sidebar in App.tsx
 import { Avatar, Card, Segmented } from "@/components/planora/tpl/ui";
@@ -84,6 +84,26 @@ const downloadBlob = (blob: Blob, filename: string) => {
 const csvCell = (value: unknown) => {
   const text = String(value ?? "");
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+const round2 = (value: number) => Math.round((Number(value) || 0) * 100) / 100;
+
+/** Page numbers to show with "…" gaps, e.g. 1 … 4 5 6 … 20. */
+const pagerItems = (current: number, total: number): Array<number | "gap"> => {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const pages = new Set([1, total, current - 1, current, current + 1].filter((page) => page >= 1 && page <= total));
+  const sorted = [...pages].sort((a, b) => a - b);
+  const items: Array<number | "gap"> = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) items.push("gap");
+    items.push(page);
+  });
+  return items;
+};
+
+const quoteStatusLabel = (quote: Quote) => {
+  const expiredOpen = isExpired(quote.validUntil, quote.status) && !isSignedQuote(quote.status) && !isRejectedQuote(quote.status);
+  return expiredOpen ? "Expired" : quote.status.charAt(0).toUpperCase() + quote.status.slice(1);
 };
 
 type LinkedQuote = Quote & { contactId?: string; contactName?: string; contactEmail?: string };
@@ -175,7 +195,7 @@ const QuoteRow = ({ quote, isSelected, onSelect, onView, onEdit, onDelete, onSen
       </td>
       <td className="num">
         <div className="person-text">
-          <strong>{formatCurrency(quote.total)}</strong>
+          <strong>{formatCurrency(quote.total, quote.currency)}</strong>
           <small>{quote.items.length} items</small>
         </div>
       </td>
@@ -209,7 +229,7 @@ const QuoteRow = ({ quote, isSelected, onSelect, onView, onEdit, onDelete, onSen
               {permissions.delete && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive focus:bg-destructive" onClick={onDelete}>
+                  <DropdownMenuItem className="rounded-md text-destructive focus:text-destructive focus:bg-destructive/10" onClick={onDelete}>
                     <Trash2 size={14} className="mr-2" />Delete
                   </DropdownMenuItem>
                 </>
@@ -240,7 +260,17 @@ const QuoteCard = ({ quote, isSelected, onSelect, onView, onEdit, onDelete, onSe
       className={cn("co-card fin-svc-card", isSelected && "hl")}
       d={240}
       style={{ "--lc": toneVar } as CSSProperties}
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${quote.quoteNumber}`}
       onClick={onView}
+      onKeyDown={(event: React.KeyboardEvent) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onView();
+        }
+      }}
     >
       <span className="co-band" aria-hidden="true" />
       <div className="co-top rv" style={{ "--i": 0 } as CSSProperties}>
@@ -277,7 +307,7 @@ const QuoteCard = ({ quote, isSelected, onSelect, onView, onEdit, onDelete, onSe
         </div>
       </div>
       <p className="fin-svc-price rv" style={{ "--i": 1 } as CSSProperties}>
-        <strong>{formatCurrency(quote.total)}</strong>
+        <strong>{formatCurrency(quote.total, quote.currency)}</strong>
       </p>
       <dl className="co-stats rv" style={{ "--i": 2 } as CSSProperties}>
         <div>
@@ -344,7 +374,6 @@ const MobileQuoteCard = ({
   permissions: QuoteActionPermissions;
 }) => {
   const expired = isExpired(quote.validUntil, quote.status);
-  const recipientLabel = quote.leadId ? "Lead" : "Client";
   const quickLabel =
     permissions.update && canSendForSignature(quote.status)
       ? "Send"
@@ -375,20 +404,20 @@ const MobileQuoteCard = ({
           <h4>{quote.quoteNumber}</h4>
           <small>{quote.leadId ? quote.leadName || quote.clientName : quote.clientName}</small>
         </div>
-        <FinChip tone={statusTone(quote.status)} className="fin-svc-menu">{quote.status}</FinChip>
+        <FinChip tone={isExpired(quote.validUntil, quote.status) && !isSignedQuote(quote.status) && !isRejectedQuote(quote.status) ? "amber" : statusTone(quote.status)} className="fin-svc-menu">{quoteStatusLabel(quote)}</FinChip>
       </div>
       <dl className="co-stats">
         <div>
           <dt>Amount</dt>
-          <dd>{formatCurrency(quote.total)}</dd>
+          <dd>{formatCurrency(quote.total, quote.currency)}</dd>
         </div>
         <div>
           <dt>Valid Until</dt>
           <dd className={cn(expired && "fin-text-amber")}>{formatDate(quote.validUntil)}</dd>
         </div>
         <div>
-          <dt>{recipientLabel}</dt>
-          <dd>Created {formatDate(quote.createdAt)}</dd>
+          <dt>Created</dt>
+          <dd>{formatDate(quote.createdAt)}</dd>
         </div>
       </dl>
       <div className="co-foot">
@@ -418,7 +447,7 @@ const emptyQuoteForm = () => ({
   description: "", notes: "", terms: "Subscription billing starts after acceptance unless otherwise agreed. Setup fees are due on the first invoice. Proposal valid for 30 days unless otherwise noted.",
   validUntil: "", priority: "medium" as Quote["priority"], status: "draft" as Quote["status"],
   items: [{ id: "new-1", description: "", quantity: 1, rate: 0, amount: 0 }] as QuoteItem[],
-  discount: 0, tax: 13,
+  discount: 0, tax: 13, currency: "CAD",
 });
 
 const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
@@ -435,19 +464,26 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
   const [leads, setLeads] = useState<LeadEntity[]>([]);
   const [deals, setDeals] = useState<ProjectEntity[]>([]);
   const [recipientSearch, setRecipientSearch] = useState("");
+  const [lookupErrors, setLookupErrors] = useState({ clients: false, leads: false, deals: false });
+  const [initialSnapshot, setInitialSnapshot] = useState("");
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
-      getAllClients().then(setClients).catch(() => { });
-      getLeads().then(setLeads).catch(() => { });
-      getDeals({ limit: 100 }).then(setDeals).catch(() => { });
+      setLookupErrors({ clients: false, leads: false, deals: false });
+      getAllClients().then(setClients).catch(() => setLookupErrors((current) => ({ ...current, clients: true })));
+      getLeads().then(setLeads).catch(() => setLookupErrors((current) => ({ ...current, leads: true })));
+      getDeals({ limit: 100 }).then(setDeals).catch(() => setLookupErrors((current) => ({ ...current, deals: true })));
     }
   }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
+    setShowErrors(false);
+    setDiscardOpen(false);
     if (quote) {
-      setFormData({
+      const loaded = {
         title: quote.title, clientId: quote.clientId || "", clientName: quote.clientName,
         contactId: (quote as LinkedQuote).contactId || "", contactName: (quote as LinkedQuote).contactName || "", contactEmail: (quote as LinkedQuote).contactEmail || "",
         clientEmail: quote.clientEmail || "", clientCompany: quote.clientCompany || "",
@@ -457,11 +493,15 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
         validUntil: quote.validUntil ? new Date(quote.validUntil).toISOString().split("T")[0] : "",
         priority: quote.priority, status: quote.status,
         items: quote.items.length > 0 ? quote.items : [{ id: "new-1", description: "", quantity: 1, rate: 0, amount: 0 }],
-        discount: quote.discount, tax: getQuoteTaxRate(quote),
-      });
+        discount: quote.discount, tax: getQuoteTaxRate(quote), currency: quote.currency || "CAD",
+      };
+      setFormData(loaded);
+      setInitialSnapshot(JSON.stringify(loaded));
       setRecipientType(quote.leadId ? "lead" : "client");
     } else {
-      setFormData(emptyQuoteForm());
+      const empty = emptyQuoteForm();
+      setFormData(empty);
+      setInitialSnapshot(JSON.stringify(empty));
       setRecipientType("client");
     }
     setRecipientSearch("");
@@ -473,7 +513,8 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
     getDealById(initialDealId).then((deal) => {
       if (!active) return;
       setDeals((current) => current.some((entry) => entry.id === deal.id) ? current : [deal, ...current]);
-      setFormData((current) => ({
+      setFormData((current) => {
+        const next = {
         ...current,
         linkedProjectId: deal.id,
         projectName: deal.name,
@@ -485,7 +526,10 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
         leadId: deal.client?.id || deal.clientId ? "" : deal.leadId || "",
         leadName: deal.client?.id || deal.clientId ? "" : [deal.lead?.firstName, deal.lead?.lastName].filter(Boolean).join(" "),
         contactId: dealContactId(deal),
-      }));
+        };
+        setInitialSnapshot(JSON.stringify(next));
+        return next;
+      });
       setRecipientType(deal.client?.id || deal.clientId ? "client" : "lead");
     }).catch(() => {
       if (!active) return;
@@ -528,7 +572,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
       // Copy the edited row so cancelling the dialog never mutates the loaded proposal.
       const nextItem = { ...prev.items[index], [field]: value } as QuoteItem;
       if (field === "quantity" || field === "rate") {
-        nextItem.amount = Number(nextItem.quantity) * Number(nextItem.rate);
+        nextItem.amount = round2(Number(nextItem.quantity) * Number(nextItem.rate));
       }
       const newItems = prev.items.map((item, i) => (i === index ? nextItem : item));
       return { ...prev, items: newItems };
@@ -547,12 +591,35 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
     setFormData(prev => ({ ...prev, items: prev.items.filter((_, i) => i !== index) }));
   };
 
-  const subtotal = formData.items.reduce((sum, item) => sum + item.amount, 0);
-  const taxAmount = subtotal * (formData.tax / 100);
-  const total = subtotal + taxAmount - formData.discount;
+  const subtotal = round2(formData.items.reduce((sum, item) => sum + item.amount, 0));
+  const taxAmount = round2(subtotal * (formData.tax / 100));
+  const total = round2(subtotal + taxAmount - formData.discount);
+  const hasRecipient = recipientType === "client" ? !!formData.clientId : !!formData.leadId;
+  const recipientError = hasRecipient ? ""
+    : (recipientType === "client" ? formData.clientName : formData.leadName).trim()
+      ? `Choose the ${recipientType === "client" ? "account" : "lead"} from the search results so the proposal is linked to a record.`
+      : `Search for and choose ${recipientType === "client" ? "an account" : "a lead"}.`;
+  const itemsError = formData.items.some((item) => !String(item.description || "").trim())
+    ? "Every line item needs a description. Remove empty rows."
+    : formData.items.some((item) => !(Number(item.quantity) > 0) || Number(item.rate) < 0)
+      ? "Line item quantities must be above 0 and rates cannot be negative."
+      : subtotal <= 0 ? "Add a rate to at least one line item." : "";
+  const totalsError = formData.discount < 0 ? "Discount cannot be negative."
+    : total < 0 ? "Discount cannot be more than the subtotal plus tax." : "";
+  const formErrors = [!formData.title.trim() ? "Enter a proposal title." : "", recipientError, itemsError, totalsError].filter(Boolean);
+  const isDirty = isOpen && initialSnapshot !== "" && JSON.stringify(formData) !== initialSnapshot;
+  const requestClose = () => {
+    if (isSubmitting) return;
+    if (isDirty) setDiscardOpen(true);
+    else onClose();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (formErrors.length > 0) {
+      setShowErrors(true);
+      return;
+    }
     const validUntilDate = formData.validUntil || new Date(Date.now() + 30 * 86400000).toISOString();
     setIsSubmitting(true);
     try {
@@ -569,8 +636,8 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
         contactId: formData.contactId || undefined,
         description: formData.description, notes: formData.notes, terms: formData.terms,
         validUntil: validUntilDate, priority: formData.priority, status: formData.status,
-        items: formData.items, subtotal, taxRate: formData.tax, tax: taxAmount, discount: formData.discount, total,
-        currency: "CAD",
+        items: formData.items, subtotal, taxRate: formData.tax, tax: taxAmount, discount: round2(formData.discount), total,
+        currency: formData.currency || "CAD",
       });
       if (saved) onClose();
     } finally {
@@ -578,10 +645,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
     }
   };
 
-  const hasRecipient = recipientType === "client" ? !!formData.clientId : !!formData.leadId;
-
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <DialogContent className="w-[calc(100vw-1rem)] max-w-[700px] rounded-md p-0 overflow-hidden max-h-[92dvh] overflow-y-auto sm:max-w-[700px]">
         <div className={cn("border-b border-border", isMobile ? "p-4" : "p-6")}>
           <DialogHeader>
@@ -597,18 +663,19 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
           <div className={cn("space-y-5", isMobile ? "p-4" : "p-6")}>
             {/* Account & Deal Info */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div><Label className="text-xs text-muted-foreground">Proposal Title *</Label>
-                <Input value={formData.title} onChange={e => setFormData(p => ({ ...p, title: e.target.value }))}
+              <div><Label htmlFor="quote-title" className="text-xs text-muted-foreground">Proposal Title *</Label>
+                <Input id="quote-title" value={formData.title} onChange={e => setFormData(p => ({ ...p, title: e.target.value }))}
                   placeholder="e.g. Professional Services Plan" className="mt-1 rounded-md" required />
               </div>
-              <div><Label className="text-xs text-muted-foreground">Deal</Label>
+              <div><Label htmlFor="quote-deal" className="text-xs text-muted-foreground">Deal</Label>
                 <Select value={formData.linkedProjectId || 'none'} onValueChange={(value) => { void selectDeal(value); }}>
-                  <SelectTrigger className="mt-1 rounded-md"><SelectValue placeholder="Select a deal" /></SelectTrigger>
+                  <SelectTrigger id="quote-deal" className="mt-1 rounded-md"><SelectValue placeholder="Select a deal" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">No deal</SelectItem>
                     {deals.map((deal) => <SelectItem key={deal.id} value={deal.id}>{deal.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {lookupErrors.deals && <p role="alert" className="mt-1 text-xs text-destructive">Deals could not be loaded. Close and reopen the form to try again.</p>}
               </div>
             </div>
 
@@ -638,11 +705,13 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
             {/* Account / Lead Selector */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <Label className="text-xs text-muted-foreground">
+                <Label htmlFor="quote-recipient" className="text-xs text-muted-foreground">
                   {recipientType === "client" ? "Account Name *" : "Lead Name *"}
                 </Label>
                 <div className="relative mt-1">
                   <Input
+                    id="quote-recipient"
+                    aria-describedby={showErrors && recipientError ? "quote-recipient-error" : undefined}
                     value={recipientSearch || (recipientType === "client" ? formData.clientName : formData.leadName)}
                     onChange={e => {
                       setRecipientSearch(e.target.value);
@@ -684,7 +753,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                               );
                             })}
                           {clients.filter(c => String(c.clientName || "").toLowerCase().includes(recipientSearch.toLowerCase())).length === 0 && (
-                            <p className="px-3 py-2 text-sm text-muted-foreground">No accounts found</p>
+                            lookupErrors.clients
+                              ? <p role="alert" className="px-3 py-2 text-sm text-destructive">Accounts could not be loaded. Close and reopen the form to try again.</p>
+                              : <p className="px-3 py-2 text-sm text-muted-foreground">No accounts found</p>
                           )}
                         </>
                       ) : (
@@ -717,16 +788,21 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                             const name = [l.firstName, l.lastName].filter(Boolean).join(" ") || String(l.companyName || "");
                             return name.toLowerCase().includes(recipientSearch.toLowerCase());
                           }).length === 0 && (
-                              <p className="px-3 py-2 text-sm text-muted-foreground">No leads found</p>
+                            lookupErrors.leads
+                              ? <p role="alert" className="px-3 py-2 text-sm text-destructive">Leads could not be loaded. Close and reopen the form to try again.</p>
+                              : <p className="px-3 py-2 text-sm text-muted-foreground">No leads found</p>
                             )}
                         </>
                       )}
                     </div>
                   )}
                 </div>
+                {(showErrors || (!hasRecipient && (recipientType === "client" ? formData.clientName : formData.leadName).trim() && !recipientSearch)) && recipientError && (
+                  <p id="quote-recipient-error" className="mt-1 text-xs text-destructive">{recipientError}</p>
+                )}
               </div>
-              <div><Label className="text-xs text-muted-foreground">Email</Label>
-                <Input value={formData.clientEmail} readOnly
+              <div><Label htmlFor="quote-email" className="text-xs text-muted-foreground">Email</Label>
+                <Input id="quote-email" value={formData.clientEmail} readOnly
                   placeholder="From the selected account or lead" type="email" className="mt-1 rounded-md"
                   title="The proposal is emailed to the selected account, lead, or linked contact" />
               </div>
@@ -735,12 +811,12 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
               <p className="text-sm text-muted-foreground">Linked contact: {formData.contactName || formData.contactEmail || "Deal primary contact"}</p>
             )}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
-              <div><Label className="text-xs text-muted-foreground">Company</Label>
-                <Input value={formData.clientCompany} readOnly
+              <div><Label htmlFor="quote-company" className="text-xs text-muted-foreground">Company</Label>
+                <Input id="quote-company" value={formData.clientCompany} readOnly
                   placeholder="From the selected account or lead" className="mt-1 rounded-md" />
               </div>
-              <div><Label className="text-xs text-muted-foreground">Valid Until</Label>
-                <Input type="date" value={formData.validUntil} onChange={e => setFormData(p => ({ ...p, validUntil: e.target.value }))}
+              <div><Label htmlFor="quote-valid-until" className="text-xs text-muted-foreground">Valid Until</Label>
+                <Input id="quote-valid-until" type="date" value={formData.validUntil} onChange={e => setFormData(p => ({ ...p, validUntil: e.target.value }))}
                   className="mt-1 rounded-md" />
               </div>
             </div>
@@ -763,6 +839,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                           <button
                             type="button"
                             onClick={() => removeItem(idx)}
+                            aria-label={`Remove line item ${idx + 1}`}
                             className="rounded p-1 text-muted-foreground hover:bg-destructive/15 hover:text-destructive"
                           >
                             <X size={14} />
@@ -771,8 +848,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                       </div>
                       <div className="space-y-3">
                         <div>
-                          <Label className="text-xs text-muted-foreground">Description</Label>
+                          <Label htmlFor={`quote-item-${idx}-description`} className="text-xs text-muted-foreground">Description</Label>
                           <Input
+                            id={`quote-item-${idx}-description`}
                             value={item.description}
                             onChange={e => updateItem(idx, "description", e.target.value)}
                             placeholder="Implementation, onboarding, license, support, or professional services"
@@ -781,8 +859,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           <div>
-                            <Label className="text-xs text-muted-foreground">Qty</Label>
+                            <Label htmlFor={`quote-item-${idx}-qty`} className="text-xs text-muted-foreground">Qty</Label>
                             <Input
+                              id={`quote-item-${idx}-qty`}
                               type="number"
                               value={item.quantity}
                               onChange={e => updateItem(idx, "quantity", Number(e.target.value))}
@@ -792,8 +871,9 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                             />
                           </div>
                           <div>
-                            <Label className="text-xs text-muted-foreground">Rate</Label>
+                            <Label htmlFor={`quote-item-${idx}-rate`} className="text-xs text-muted-foreground">Rate</Label>
                             <Input
+                              id={`quote-item-${idx}-rate`}
                               type="number"
                               value={item.rate}
                               onChange={e => updateItem(idx, "rate", Number(e.target.value))}
@@ -805,7 +885,7 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                         </div>
                         <div className="flex items-center justify-between rounded-md bg-background px-3 py-2">
                           <span className="text-xs font-medium text-muted-foreground">Amount</span>
-                          <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">{formatCurrency(item.amount)}</span>
+                          <span className="whitespace-nowrap text-sm font-semibold tabular-nums text-foreground">{formatCurrency(item.amount, formData.currency)}</span>
                         </div>
                       </div>
                     </div>
@@ -824,16 +904,16 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
                     <tbody>
                       {formData.items.map((item, idx) => (
                         <tr key={item.id} className="border-t border-border">
-                          <td className="px-3 py-2"><Input value={item.description} onChange={e => updateItem(idx, "description", e.target.value)}
+                          <td className="px-3 py-2"><Input aria-label={`Line item ${idx + 1} description`} value={item.description} onChange={e => updateItem(idx, "description", e.target.value)}
                             placeholder="Implementation, onboarding, license, support, or professional services" className="h-8 rounded-md text-sm" /></td>
-                          <td className="px-3 py-2"><Input type="number" value={item.quantity} onChange={e => updateItem(idx, "quantity", Number(e.target.value))}
+                          <td className="px-3 py-2"><Input aria-label={`Line item ${idx + 1} quantity`} type="number" value={item.quantity} onChange={e => updateItem(idx, "quantity", Number(e.target.value))}
                             className="h-8 rounded-md text-sm text-center" min={0.01} step="any" /></td>
-                          <td className="px-3 py-2"><Input type="number" value={item.rate} onChange={e => updateItem(idx, "rate", Number(e.target.value))}
+                          <td className="px-3 py-2"><Input aria-label={`Line item ${idx + 1} rate`} type="number" value={item.rate} onChange={e => updateItem(idx, "rate", Number(e.target.value))}
                             className="h-8 rounded-md text-sm text-right tabular-nums" min={0} step="0.01" /></td>
-                          <td className="px-3 py-2 text-right font-medium text-foreground whitespace-nowrap tabular-nums">{formatCurrency(item.amount)}</td>
+                          <td className="px-3 py-2 text-right font-medium text-foreground whitespace-nowrap tabular-nums">{formatCurrency(item.amount, formData.currency)}</td>
                           <td className="px-2 py-2">
                             {formData.items.length > 1 && (
-                              <button type="button" onClick={() => removeItem(idx)} className="p-1 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive"><X size={14} /></button>
+                              <button type="button" onClick={() => removeItem(idx)} aria-label={`Remove line item ${idx + 1}`} className="p-1 rounded hover:bg-destructive/15 text-muted-foreground hover:text-destructive"><X size={14} /></button>
                             )}
                           </td>
                         </tr>
@@ -845,20 +925,21 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
               {/* Totals */}
               <div className="mt-3 flex justify-end">
                 <div className="w-full space-y-2 sm:w-64">
-                  <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span className="font-medium">{formatCurrency(subtotal)}</span></div>
+                  <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span className="font-medium">{formatCurrency(subtotal, formData.currency)}</span></div>
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-muted-foreground">Tax (%)</span>
-                    <Input type="number" value={formData.tax} onChange={e => setFormData(p => ({ ...p, tax: Number(e.target.value) }))}
+                    <label htmlFor="quote-tax" className="text-muted-foreground">Tax (%)</label>
+                    <Input id="quote-tax" type="number" value={formData.tax} onChange={e => setFormData(p => ({ ...p, tax: Number(e.target.value) }))}
                       className="w-16 h-7 text-xs text-center rounded-md" min={0} max={100} />
-                    <span className="font-medium w-20 text-right">{formatCurrency(taxAmount)}</span>
+                    <span className="font-medium w-20 text-right">{formatCurrency(taxAmount, formData.currency)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3 text-sm">
-                    <span className="text-muted-foreground">Discount</span>
-                    <Input type="number" value={formData.discount} onChange={e => setFormData(p => ({ ...p, discount: Number(e.target.value) }))}
-                      className="w-20 h-7 text-xs text-center rounded-md" min={0} />
+                    <label htmlFor="quote-discount" className="text-muted-foreground">Discount</label>
+                    <Input id="quote-discount" type="number" value={formData.discount} onChange={e => setFormData(p => ({ ...p, discount: Number(e.target.value) }))}
+                      className="w-20 h-7 text-xs text-center rounded-md" min={0} max={round2(subtotal + taxAmount)} aria-invalid={Boolean(totalsError)} />
                   </div>
+                  {totalsError && <p role="alert" className="text-xs text-destructive">{totalsError}</p>}
                   <div className="flex justify-between text-base font-bold pt-2 border-t border-border">
-                    <span>Total</span><span className="text-primary">{formatCurrency(total)}</span>
+                    <span>Total</span><span className="text-primary">{formatCurrency(total, formData.currency)}</span>
                   </div>
                 </div>
               </div>
@@ -866,19 +947,27 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
 
             {/* Notes & Terms */}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div><Label className="text-xs text-muted-foreground">Notes</Label>
-                <Textarea value={formData.notes} onChange={e => setFormData(p => ({ ...p, notes: e.target.value }))}
+              <div><Label htmlFor="quote-notes" className="text-xs text-muted-foreground">Notes</Label>
+                <Textarea id="quote-notes" value={formData.notes} onChange={e => setFormData(p => ({ ...p, notes: e.target.value }))}
                   placeholder="Internal notes about stakeholders, budget, timeline, or next steps..." className="mt-1 rounded-md h-20" />
               </div>
-              <div><Label className="text-xs text-muted-foreground">Terms & Conditions</Label>
-                <Textarea value={formData.terms} onChange={e => setFormData(p => ({ ...p, terms: e.target.value }))}
+              <div><Label htmlFor="quote-terms" className="text-xs text-muted-foreground">Terms & Conditions</Label>
+                <Textarea id="quote-terms" value={formData.terms} onChange={e => setFormData(p => ({ ...p, terms: e.target.value }))}
                   placeholder="Payment schedule, approval terms, renewal conditions, and legal notes..." className="mt-1 rounded-md h-20" />
               </div>
             </div>
           </div>
+          {showErrors && formErrors.length > 0 && (
+            <div role="alert" className={cn("fin-alert danger", isMobile ? "mx-4 mb-4" : "mx-6 mb-4")}>
+              <ul className="list-disc pl-4 text-sm">{formErrors.map((message) => <li key={message}>{message}</li>)}</ul>
+            </div>
+          )}
+          {!showErrors && formErrors.length > 0 && (
+            <p id="quote-submit-hint" className={cn("text-xs text-muted-foreground", isMobile ? "px-4 pb-2" : "px-6 pb-3 text-right")}>To save: {formErrors[0]}</p>
+          )}
           <DialogFooter className={cn("gap-3 border-t border-border", isMobile ? "p-4 pt-4 flex-col" : "p-6 pt-0")}>
-            <Button type="button" variant="outline" onClick={onClose} className={cn("rounded-md", isMobile && "w-full")}>Cancel</Button>
-            <Button type="submit" disabled={!formData.title || !hasRecipient || isSubmitting}
+            <Button type="button" variant="outline" onClick={requestClose} className={cn("rounded-md", isMobile && "w-full")}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting} aria-describedby={!showErrors && formErrors.length > 0 ? "quote-submit-hint" : undefined}
               className={cn("bg-primary hover:bg-brand-active text-primary-foreground rounded-md", isMobile && "w-full")}>
               {isSubmitting ? "Saving..." : quote ? <><CheckCircle2 size={16} className="mr-2" />Update Proposal</> : <><Plus size={16} className="mr-2" />Create Proposal</>}
             </Button>
@@ -886,6 +975,19 @@ const QuoteFormDialog = ({ isOpen, onClose, quote, initialDealId, onSubmit }: {
         </form>
       </DialogContent>
     </Dialog>
+    <AlertDialog open={discardOpen} onOpenChange={setDiscardOpen}>
+      <AlertDialogContent className="rounded-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard proposal changes?</AlertDialogTitle>
+          <AlertDialogDescription>Your unsaved changes to this proposal will be lost.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="rounded-md">Keep editing</AlertDialogCancel>
+          <AlertDialogAction onClick={() => { setDiscardOpen(false); onClose(); }} className="bg-destructive hover:bg-destructive rounded-md">Discard changes</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+    </>
   );
 };
 
@@ -905,7 +1007,9 @@ const QuoteDetailDialog = ({
   onCreateContract,
   onCreateInvoice,
   permissions,
+  busy,
 }: {
+  busy?: { sending: boolean; converting: boolean };
   isOpen: boolean; onClose: () => void; quote: Quote | null;
   onEdit: () => void; onDelete: () => void; onSend: () => void; onConvert: () => void; onDownload: () => void;
   onCreateContract: () => void; onCreateInvoice: () => void; onViewDeal: (dealId: string) => void;
@@ -920,18 +1024,18 @@ const QuoteDetailDialog = ({
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
         <div className="p-6 border-b border-border bg-gradient-to-r from-primary/5 to-transparent">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <h2 className="text-xl font-bold text-foreground">{quote.quoteNumber}</h2>
                 <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold", statusConfig.bg, statusConfig.text)}>
                   <StatusIcon size={12} />{quote.status.charAt(0).toUpperCase() + quote.status.slice(1)}
                 </span>
                 {quote.priority === "high" && <span className="px-2 py-0.5 bg-destructive/10 text-destructive rounded-full text-xs font-semibold">High Priority</span>}
               </div>
-              {quote.title && quote.title !== quote.quoteNumber && <p className="text-sm text-muted-foreground">{quote.title}</p>}
+              {quote.title && quote.title !== quote.quoteNumber && <p className="break-words text-sm text-muted-foreground">{quote.title}</p>}
             </div>
-            <p className="text-xl sm:text-2xl font-bold text-primary">{formatCurrency(quote.total)}</p>
+            <p className="shrink-0 whitespace-nowrap text-xl sm:text-2xl font-bold text-primary">{formatCurrency(quote.total, quote.currency)}</p>
           </div>
         </div>
         <div className="p-6 space-y-5">
@@ -947,7 +1051,7 @@ const QuoteDetailDialog = ({
           </div>
           {linkedQuote.contactId && (
             <div className="text-sm text-muted-foreground">
-              Contact: <a className="font-medium text-primary hover:underline" href={`/contacts?contactId=${encodeURIComponent(linkedQuote.contactId)}`}>{linkedQuote.contactName || linkedQuote.contactEmail || "Open contact"}</a>
+              Contact: <Link className="font-medium text-primary hover:underline" to={`/contacts?contactId=${encodeURIComponent(linkedQuote.contactId)}`}>{linkedQuote.contactName || linkedQuote.contactEmail || "Open contact"}</Link>
               {linkedQuote.contactEmail && <span className="ml-2">{linkedQuote.contactEmail}</span>}
             </div>
           )}
@@ -973,7 +1077,8 @@ const QuoteDetailDialog = ({
           <div>
             <p className="text-sm font-semibold text-foreground mb-2">Line Items ({quote.items.length})</p>
             <div className="border border-border rounded-md overflow-hidden">
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[420px] text-sm">
                 <thead><tr className="bg-background text-muted-foreground">
                   <th className="text-left px-3 py-2 text-xs font-medium">Description</th>
                   <th className="text-center px-3 py-2 text-xs font-medium">Qty</th>
@@ -983,19 +1088,20 @@ const QuoteDetailDialog = ({
                 <tbody>
                   {quote.items.map(item => (
                     <tr key={item.id} className="border-t border-border">
-                      <td className="px-3 py-2 text-foreground">{item.description}</td>
+                      <td className="px-3 py-2 break-words text-foreground">{item.description}</td>
                       <td className="px-3 py-2 text-center text-muted-foreground">{item.quantity}</td>
-                      <td className="px-3 py-2 text-right text-muted-foreground">{formatCurrency(item.rate)}</td>
-                      <td className="px-3 py-2 text-right font-medium text-foreground">{formatCurrency(item.amount)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-right text-muted-foreground">{formatCurrency(item.rate, quote.currency)}</td>
+                      <td className="px-3 py-2 whitespace-nowrap text-right font-medium text-foreground">{formatCurrency(item.amount, quote.currency)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
               <div className="px-3 py-2 bg-background space-y-1">
-                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span>{formatCurrency(quote.subtotal)}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tax</span><span>{formatCurrency(quote.tax)}</span></div>
-                {quote.discount > 0 && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Discount</span><span className="text-success">-{formatCurrency(quote.discount)}</span></div>}
-                <div className="flex justify-between text-base font-bold pt-1 border-t border-border"><span>Total</span><span className="text-primary">{formatCurrency(quote.total)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Subtotal</span><span>{formatCurrency(quote.subtotal, quote.currency)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Tax</span><span>{formatCurrency(quote.tax, quote.currency)}</span></div>
+                {quote.discount > 0 && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Discount</span><span className="text-success">-{formatCurrency(quote.discount, quote.currency)}</span></div>}
+                <div className="flex justify-between text-base font-bold pt-1 border-t border-border"><span>Total</span><span className="text-primary">{formatCurrency(quote.total, quote.currency)}</span></div>
               </div>
             </div>
           </div>
@@ -1033,8 +1139,8 @@ const QuoteDetailDialog = ({
               )}
             </>
           )}
-          {permissions.update && canSendForSignature(quote.status) && <Button onClick={onSend} className="rounded-md bg-primary hover:bg-brand-active text-primary-foreground"><Send size={16} className="mr-2" />Send for Signature</Button>}
-          {permissions.createDeal && isSignedQuote(quote.status) && !quote.linkedProjectId && <Button onClick={onConvert} className="rounded-md bg-success hover:bg-success text-success-foreground"><ArrowRight size={16} className="mr-2" />Convert to Deal</Button>}
+          {permissions.update && canSendForSignature(quote.status) && <Button onClick={onSend} disabled={busy?.sending} className="rounded-md bg-primary hover:bg-brand-active text-primary-foreground"><Send size={16} className="mr-2" />Send for Signature</Button>}
+          {permissions.createDeal && isSignedQuote(quote.status) && !quote.linkedProjectId && <Button onClick={onConvert} disabled={busy?.converting} className="rounded-md bg-success hover:bg-success text-success-foreground"><ArrowRight size={16} className="mr-2" />{busy?.converting ? "Converting..." : "Convert to Deal"}</Button>}
           {permissions.update && !isSignedQuote(quote.status) && <Button onClick={onEdit} className="rounded-md bg-primary hover:bg-brand-active text-primary-foreground"><Pencil size={16} className="mr-2" />Edit</Button>}
         </DialogFooter>
       </DialogContent>
@@ -1143,6 +1249,10 @@ const QuotesPage = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [dismissedInsights, setDismissedInsights] = useState<string[]>([]);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [sendingQuoteIds, setSendingQuoteIds] = useState<Set<string>>(new Set());
+  const [sendConfirm, setSendConfirm] = useState<{ ids: string[]; label: string; recipient?: string; bulk?: boolean } | null>(null);
+  const [duplicatingId, setDuplicatingId] = useState<string | null>(null);
+  const [convertingId, setConvertingId] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
     typeof window !== "undefined" ? !window.navigator.onLine : false
   );
@@ -1159,8 +1269,16 @@ const QuotesPage = () => {
     try {
       setLoading(true);
       setLoadError(false);
-      const result = await getQuotes({ limit: 200 });
-      setQuotes(result.data.map(mapApiQuote));
+      // Load every page so totals, KPIs and the list are not silently capped.
+      const first = await getQuotes({ limit: 200, page: 1 });
+      const all = [...first.data];
+      const totalPages = Math.min(Number(first.meta?.totalPages) || 1, 50);
+      for (let page = 2; page <= totalPages; page += 1) {
+        const next = await getQuotes({ limit: 200, page });
+        all.push(...next.data);
+        if (next.data.length === 0) break;
+      }
+      setQuotes(all.map(mapApiQuote));
     } catch (err) {
       setLoadError(true);
       console.error("Failed to load proposals:", err);
@@ -1260,6 +1378,9 @@ const QuotesPage = () => {
   // Stats
   const stats = useMemo(() => {
     const totalValue = quotes.reduce((s, q) => s + q.total, 0);
+    const activeValue = quotes
+      .filter(q => !isRejectedQuote(q.status) && q.status !== "expired" && !(isExpired(q.validUntil, q.status) && !isSignedQuote(q.status)))
+      .reduce((s, q) => s + q.total, 0);
     const acceptedValue = quotes.filter(q => isSignedQuote(q.status)).reduce((s, q) => s + q.total, 0);
     const pendingValue = quotes.filter(q => ["draft", "sent", "viewed"].includes(q.status)).reduce((s, q) => s + q.total, 0);
     const conversionRate = quotes.length > 0 ? Math.round(((quotes.filter(q => isSignedQuote(q.status)).length) / quotes.length) * 100) : 0;
@@ -1268,7 +1389,7 @@ const QuotesPage = () => {
       const d = getDaysUntilExpiry(q.validUntil);
       return d !== null && d >= 0 && d <= 7 && !isSignedQuote(q.status) && !isRejectedQuote(q.status) && q.status !== "expired";
     }).length;
-    return { totalValue, acceptedValue, pendingValue, conversionRate, avgValue, expiringSoonCount, totalCount: quotes.length };
+    return { totalValue, activeValue, acceptedValue, pendingValue, conversionRate, avgValue, expiringSoonCount, totalCount: quotes.length };
   }, [quotes]);
   const failedInitialLoad = loadError && quotes.length === 0;
 
@@ -1315,6 +1436,11 @@ const QuotesPage = () => {
   useEffect(() => {
     setCurrentPage(1);
   }, [dateFilter, mobileStatusTab, searchQuery, statusFilter]);
+
+  // Bulk actions must only act on rows the user can see.
+  useEffect(() => {
+    setSelectedQuotes((current) => current.size ? new Set() : current);
+  }, [currentPage, dateFilter, mobileStatusTab, searchQuery, statusFilter, viewMode]);
 
   const totalPages = Math.ceil(filteredQuotes.length / itemsPerPage);
   const paginatedQuotes = filteredQuotes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -1425,11 +1551,20 @@ const QuotesPage = () => {
     }
   };
 
-  const handleSendQuote = async (quoteId: string) => {
+  /** Ask before emailing the customer; the actual send happens in confirmSend. */
+  const handleSendQuote = (quoteId: string) => {
     if (!canUpdateQuotes) {
       showPermissionDenied("send proposals");
       return;
     }
+    if (sendingQuoteIds.has(quoteId)) return;
+    const quote = quotes.find(q => q.id === quoteId);
+    setSendConfirm({ ids: [quoteId], label: quote?.quoteNumber || "this proposal", recipient: quote?.clientEmail || undefined });
+  };
+
+  const sendOne = async (quoteId: string) => {
+    if (sendingQuoteIds.has(quoteId)) return;
+    setSendingQuoteIds((current) => new Set(current).add(quoteId));
     try {
       await sendQuoteEmail(quoteId);
       await fetchQuotes();
@@ -1437,6 +1572,8 @@ const QuotesPage = () => {
     } catch (err) {
       console.error("Failed to send proposal:", err);
       toast({ title: "Error", description: apiErrorMessage(err, "Failed to send signature request"), variant: "destructive" });
+    } finally {
+      setSendingQuoteIds((current) => { const next = new Set(current); next.delete(quoteId); return next; });
     }
   };
 
@@ -1445,6 +1582,8 @@ const QuotesPage = () => {
       showPermissionDenied("create deals");
       return;
     }
+    if (convertingId) return;
+    setConvertingId(quoteId);
     try {
       const project = await createProjectFromQuote(quoteId);
       setQuotes(prev => prev.map(q => q.id === quoteId ? { ...q, linkedProjectId: project.id } : q));
@@ -1453,6 +1592,8 @@ const QuotesPage = () => {
     } catch (err) {
       console.error("Failed to convert proposal into deal:", err);
       toast({ title: "Error", description: apiErrorMessage(err, "Failed to convert proposal into a deal"), variant: "destructive" });
+    } finally {
+      setConvertingId(null);
     }
   };
 
@@ -1508,7 +1649,8 @@ const QuotesPage = () => {
       return;
     }
     const original = quotes.find(q => q.id === quoteId);
-    if (!original) return;
+    if (!original || duplicatingId) return;
+    setDuplicatingId(quoteId);
     try {
       const apiPayload: Record<string, unknown> = {
         ...buildQuoteMutationPayload(
@@ -1523,6 +1665,8 @@ const QuotesPage = () => {
     } catch (err) {
       console.error("Failed to duplicate proposal:", err);
       toast({ title: "Error", description: apiErrorMessage(err, "Failed to duplicate proposal"), variant: "destructive" });
+    } finally {
+      setDuplicatingId(null);
     }
   };
 
@@ -1561,6 +1705,12 @@ const QuotesPage = () => {
       toast({ title: "Nothing to send", description: "Signed or expired proposals cannot be sent for signature.", variant: "destructive" });
       return;
     }
+    setSendConfirm({ ids: sendableIds, label: `${sendableIds.length} proposal${sendableIds.length === 1 ? "" : "s"}`, bulk: true });
+  };
+
+  const sendMany = async (sendableIds: string[]) => {
+    if (sendableIds.some((id) => sendingQuoteIds.has(id))) return;
+    setSendingQuoteIds((current) => new Set([...current, ...sendableIds]));
     try {
       const results = await Promise.allSettled(sendableIds.map(id => sendQuoteEmail(id)));
       const failed = countRejectedOperations(results);
@@ -1576,7 +1726,17 @@ const QuotesPage = () => {
     } catch (err) {
       console.error("Failed to bulk send:", err);
       toast({ title: "Error", description: "Failed to send some signature requests", variant: "destructive" });
+    } finally {
+      setSendingQuoteIds((current) => { const next = new Set(current); sendableIds.forEach((id) => next.delete(id)); return next; });
     }
+  };
+
+  const confirmSend = () => {
+    if (!sendConfirm) return;
+    const { ids, bulk } = sendConfirm;
+    setSendConfirm(null);
+    if (bulk) void sendMany(ids);
+    else void sendOne(ids[0]);
   };
 
   const handleExport = () => {
@@ -1661,9 +1821,11 @@ const QuotesPage = () => {
           <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} aria-label="Previous page">
             <Icon name="chevLeft" size={15} />
           </Button>
-          {!isMobile && Array.from({ length: totalPages }, (_, i) => (
-            <Button key={i} variant={currentPage === i + 1 ? "default" : "outline"} size="sm" onClick={() => setCurrentPage(i + 1)} aria-current={currentPage === i + 1 ? "page" : undefined}>
-              {i + 1}
+          {!isMobile && pagerItems(currentPage, totalPages).map((item, index) => item === "gap" ? (
+            <span key={`gap-${index}`} className="muted" aria-hidden="true">…</span>
+          ) : (
+            <Button key={item} variant={currentPage === item ? "default" : "outline"} size="sm" onClick={() => setCurrentPage(item)} aria-current={currentPage === item ? "page" : undefined}>
+              {item}
             </Button>
           ))}
           <Button variant="outline" size="sm" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => Math.min(totalPages, page + 1))} aria-label="Next page">
@@ -1694,7 +1856,7 @@ const QuotesPage = () => {
 
           <FinHead
             page="/proposals"
-            sub={failedInitialLoad ? "Proposal data is unavailable." : `${stats.totalCount} proposals connected to your sales pipeline with ${formatCurrency(stats.totalValue)} in active value.`}
+            sub={failedInitialLoad ? "Proposal data is unavailable." : `${stats.totalCount} proposals connected to your sales pipeline with ${formatCurrency(stats.activeValue)} in active value.`}
           >
             <Button variant="outline" onClick={() => fetchQuotes()} disabled={loading}>
               <Icon name="refresh" size={16} className={loading ? "fin-spin" : undefined} />Refresh
@@ -1803,7 +1965,12 @@ const QuotesPage = () => {
                 {loading ? (
                   <FinLoading label="Loading proposals..." />
                 ) : failedInitialLoad ? null : filteredQuotes.length === 0 ? (
-                  <FinEmpty icon="file" title="No proposals found" body="Create a proposal to start building your pipeline." />
+                  (searchQuery || mobileStatusTab !== "all" || dateFilter !== "all") ? (
+                    <FinEmpty icon="file" title="No matching proposals" body="Try a different search or clear the filters."
+                      action={<Button variant="outline" size="sm" onClick={() => { setSearchQuery(""); setMobileStatusTab("all"); setDateFilter("all"); }}>Clear filters</Button>} />
+                  ) : (
+                    <FinEmpty icon="file" title="No proposals found" body={canCreateQuotes ? "Create a proposal to start building your pipeline." : "No proposals are available to view."} />
+                  )
                 ) : (
                   <div className="fin-m-list">
                     {paginatedQuotes.map((quote) => {
@@ -1925,7 +2092,7 @@ const QuotesPage = () => {
                       <tr>
                         <th className="td-menu">
                           {canSelectQuotes && (
-                            <Checkbox checked={selectedQuotes.size === paginatedQuotes.length && paginatedQuotes.length > 0}
+                            <Checkbox checked={paginatedQuotes.length > 0 && paginatedQuotes.every(q => selectedQuotes.has(q.id))}
                               onCheckedChange={toggleSelectAll}
                               aria-label="Select all proposals on this page" />
                           )}
@@ -2035,13 +2202,31 @@ const QuotesPage = () => {
       <QuoteDetailDialog isOpen={isDetailOpen && canViewQuotes} onClose={closeQuoteDetail} quote={currentQuote}
         onEdit={() => { if (currentQuote) { setIsDetailOpen(false); openEditQuote(currentQuote); } }}
         onDelete={() => { if (currentQuote) { setIsDetailOpen(false); requestQuoteDelete(currentQuote.id); } }}
-        onSend={() => { if (currentQuote) handleSendQuote(currentQuote.id); setIsDetailOpen(false); }}
+        onSend={() => { if (currentQuote) handleSendQuote(currentQuote.id); }}
+        busy={{ sending: Boolean(currentQuote && sendingQuoteIds.has(currentQuote.id)), converting: Boolean(currentQuote && convertingId === currentQuote.id) }}
         onConvert={() => { if (currentQuote) handleConvertToJob(currentQuote.id); }}
         onDownload={() => { if (currentQuote) handleDownloadQuotePdf(currentQuote); }}
         onCreateContract={() => { if (currentQuote) handleCreateContract(currentQuote); }}
         onCreateInvoice={() => { if (currentQuote) handleCreateInvoice(currentQuote); }}
         onViewDeal={(dealId) => { closeQuoteDetail(); navigate(`/deals?dealId=${encodeURIComponent(dealId)}`); }}
         permissions={actionPermissions} />
+
+      <AlertDialog open={!!sendConfirm} onOpenChange={(open) => { if (!open) setSendConfirm(null); }}>
+        <AlertDialogContent className="rounded-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Send {sendConfirm?.label} for signature?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {!sendConfirm?.bulk
+                ? `The signing link will be emailed to ${sendConfirm?.recipient || "the proposal recipient"}.`
+                : "A signing link will be emailed to the recipient of each selected proposal."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmSend} className="rounded-md">Send</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={canDeleteQuotes && !!deleteQuoteId} onOpenChange={() => setDeleteQuoteId(null)}>
         <AlertDialogContent className="rounded-md">

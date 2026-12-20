@@ -2,13 +2,32 @@
 // names follow the Planora template's Analytics page (pages/Analytics.jsx and
 // pages/analytics/Parts.jsx); the numbers always come from the CRM.
 /* eslint-disable react-refresh/only-export-components */
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import Icon from "@/components/planora/tpl/Icon";
 import { Donut } from "@/components/planora/tpl/Charts";
 import { Avatar, Card, CardHead, CountUp, Empty, Progress, Ring } from "@/components/planora/tpl/ui";
 import { compact, cx, hueOf } from "@/components/planora/tpl/format";
 
 export const SERIES_COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
+
+/** Template colours first; past six slices, distinct hues so no two slices share a colour. */
+export const seriesColor = (i: number) =>
+  i < SERIES_COLORS.length ? SERIES_COLORS[i] : `hsl(${(i * 137.5 + 20) % 360} 62% 58%)`;
+
+/** Enter or Space runs a clickable table row's action (rows are focusable). */
+const rowKeys = (run?: () => void) =>
+  run
+    ? {
+        tabIndex: 0,
+        onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            run();
+          }
+        },
+      }
+    : {};
 
 export const toNumber = (value: unknown) => {
   const n = Number(value);
@@ -114,7 +133,7 @@ export function TableCard({
             </thead>
             <tbody>
               {rows.map((row, index) => (
-                <tr key={row.key} className={row.onClick ? "click" : undefined} style={{ "--i": index }} onClick={row.onClick}>
+                <tr key={row.key} className={row.onClick ? "click" : undefined} style={{ "--i": index }} onClick={row.onClick} {...rowKeys(row.onClick)}>
                   {row.cells.map((cell, cellIndex) => (
                     <td key={cellIndex} className={cx(columns[cellIndex]?.num && "num", columns[cellIndex]?.hide && "lb-hide")}>
                       {cell}
@@ -199,7 +218,13 @@ export function Leaderboard({
           {rows.map((row, i) => {
             const att = Math.max(0, Math.min(1, row.rate / 100));
             return (
-              <tr key={row.id || `${row.name}-${i}`} className={onRow ? "click" : undefined} style={{ "--i": i }} onClick={onRow ? () => onRow(row) : undefined}>
+              <tr
+                key={row.id || `${row.name}-${i}`}
+                className={onRow ? "click" : undefined}
+                style={{ "--i": i }}
+                onClick={onRow ? () => onRow(row) : undefined}
+                {...rowKeys(onRow ? () => onRow(row) : undefined)}
+              >
                 <td>
                   <span className={cx("lb-rank", i < 3 && row.value > 0 && `top${i + 1}`)}>{i < 3 && row.value > 0 ? <Icon name="trophy" size={14} /> : i + 1}</span>
                 </td>
@@ -287,9 +312,10 @@ export function DonutLegend({
   size?: number;
 }) {
   const total = items.reduce((sum, item) => sum + item.v, 0);
+  const colors = items.map((_, i) => seriesColor(i));
   return (
     <div className="ind-body">
-      <Donut data={items} colors={SERIES_COLORS} size={size} stroke={24} active={active} onActive={onActive}>
+      <Donut data={items} colors={colors} size={size} stroke={24} active={active} onActive={onActive}>
         <span key={active ?? "all"} className="ind-center">
           <small>{active != null ? items[active].name : centerLabel}</small>
           <strong>{format(active != null ? items[active].v : total)}</strong>
@@ -298,8 +324,20 @@ export function DonutLegend({
       </Donut>
       <ul className="ind-legend">
         {items.map((item, i) => (
-          <li key={item.name} className={cx(active === i && "on", active != null && active !== i && "dim")} onMouseEnter={() => onActive(i)} onMouseLeave={() => onActive(null)} style={{ "--i": i }}>
-            <i className="sw" style={{ background: SERIES_COLORS[i % SERIES_COLORS.length] }} />
+          <li
+            key={item.name}
+            className={cx(active === i && "on", active != null && active !== i && "dim")}
+            onMouseEnter={() => onActive(i)}
+            onMouseLeave={() => onActive(null)}
+            // Focus and tap show the same value and share as hover.
+            onFocus={() => onActive(i)}
+            onBlur={() => onActive(null)}
+            onClick={() => onActive(active === i ? null : i)}
+            tabIndex={0}
+            aria-label={`${item.name}: ${format(item.v)}${total ? `, ${Math.round((item.v / total) * 100)}% of total` : ""}`}
+            style={{ "--i": i }}
+          >
+            <i className="sw" style={{ background: colors[i] }} />
             <span>{item.name}</span>
             <b>{format(item.v)}</b>
           </li>

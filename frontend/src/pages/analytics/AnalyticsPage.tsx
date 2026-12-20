@@ -4,7 +4,7 @@
 // pipeline, revenue, subscriptions, reps, sources, forecast) are built from the
 // same template parts and reached through the section switcher.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import Icon from "@/components/planora/tpl/Icon";
 import { AreaChart, Bars, Heatmap } from "@/components/planora/tpl/Charts";
@@ -29,9 +29,26 @@ import "./analytics-page.css";
 
 type Section = "overview" | "leads" | "pipeline" | "revenue" | "subscriptions" | "reps" | "sources" | "forecast";
 
-const STAGES = ["Qualification", "Demo Scheduled", "Proposal Sent", "Negotiation", "Won", "Lost"];
+// Base options: the Deals page's stage list, known plan names and the client
+// status values. Stages and plans found in the tenant's own data are added to these.
+const STAGES = ["Qualification", "Demo Scheduled", "Demo Completed", "Proposal Sent", "Negotiation", "Won", "Lost"];
 const PLANS = ["Starter", "Professional", "Enterprise", "Sales CRM"];
-const ACCOUNT_STATUSES = ["ACTIVE", "PROSPECT", "INACTIVE", "CHURNED"];
+const ACCOUNT_STATUSES = [
+  { value: "ACTIVE", label: "Active" },
+  { value: "PROSPECT", label: "Prospect" },
+  { value: "INACTIVE", label: "Inactive" },
+  { value: "CHURNED", label: "Churned" },
+];
+
+/** Adds new names to a list, keeping order and skipping blanks and duplicates. */
+function mergeNames(base: string[], extra: unknown[]) {
+  const out = [...base];
+  extra.forEach((value) => {
+    const name = String(value ?? "").trim();
+    if (name && !out.includes(name)) out.push(name);
+  });
+  return out;
+}
 
 const RANGES = [
   { value: "7d", label: "7D" },
@@ -120,6 +137,8 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
 
   const analytics = useQuery({
     queryKey: ["sales-analytics", forecastOnly ? "forecast-only" : "workspace", filters],
+    // Keep the current numbers on screen while a new range or filter loads.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       if (forecastOnly) {
         const forecast = await getSalesForecast(filters);
@@ -158,6 +177,39 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
   const reps: any[] = useMemo(() => data?.reps || [], [data?.reps]);
   const sources: any[] = useMemo(() => data?.sources || [], [data?.sources]);
   const forecast: any = data?.forecast || {};
+
+  /* Filter options are remembered across loads: the API returns only the chosen
+     rep or source when one is selected, so the lists must not shrink to it. */
+  const [repOptions, setRepOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [sourceOptions, setSourceOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [stageOptions, setStageOptions] = useState<string[]>(STAGES);
+  const [planOptions, setPlanOptions] = useState<string[]>(PLANS);
+  useEffect(() => {
+    if (!data || analytics.isPlaceholderData) return;
+    const addById = (list: Array<{ id: string; name: string }>, rows: Array<{ id: unknown; name: unknown }>) => {
+      const next = [...list];
+      rows.forEach((row) => {
+        const id = String(row.id ?? "");
+        if (!id) return;
+        const name = String(row.name || "Unknown");
+        const at = next.findIndex((item) => item.id === id);
+        if (at < 0) next.push({ id, name });
+        else if (next[at].name !== name) next[at] = { id, name };
+      });
+      return next.length === list.length && next.every((item, i) => item === list[i]) ? list : next;
+    };
+    setRepOptions((list) => addById(list, reps.map((item) => ({ id: item.id, name: item.name }))));
+    setSourceOptions((list) => addById(list, sources.map((item) => ({ id: item.sourceId, name: item.sourceName }))));
+    setStageOptions((list) => {
+      const next = mergeNames(list, (deals.byStage || []).map((row: any) => row.stage));
+      return next.length === list.length ? list : next;
+    });
+    setPlanOptions((list) => {
+      const next = mergeNames(list, (subscriptions.byPlan || []).map((row: any) => row.planName));
+      return next.length === list.length ? list : next;
+    });
+  }, [data, analytics.isPlaceholderData, reps, sources, deals.byStage, subscriptions.byPlan]);
+  const updating = analytics.isFetching && analytics.isPlaceholderData;
 
   const filterCount = [rep, source, stage, plan, accountStatus].filter((value) => value !== "all").length;
   const rangeLabel = RANGE_LABEL[range];
@@ -200,6 +252,8 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
     [forecast.byMonth],
   );
   const closingNext7 = forecast.dealsClosingNext7Days || [];
+  const thisMonthLabel = `${MONTHS[new Date().getMonth()]} ${new Date().getFullYear()}`;
+  const thisMonthForecast = forecastMonths.find((row) => row.month === thisMonthLabel)?.value ?? 0;
   const forecastByRep = [...(forecast.byRep || [])].sort((a: any, b: any) => toNumber(b.forecast) - toNumber(a.forecast));
 
   const stageItems = useMemo(
@@ -265,11 +319,13 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
     }
     push("Forecast", "Weighted forecast", toNumber(forecast.weightedForecast));
     forecastMonths.forEach((row) => push("Forecast", row.month, row.value));
-    downloadCsv(`zodo-${forecastOnly ? "forecast" : "analytics"}-${range}`, rows, [
+    const fileName = `zodo-${forecastOnly ? "forecast" : "analytics"}-${range}`;
+    downloadCsv(fileName, rows, [
       { label: "Section", get: (r: any) => r.section },
       { label: "Metric", get: (r: any) => r.metric },
       { label: "Value", get: (r: any) => r.value },
     ]);
+    toast({ title: "Report exported", description: `${rows.length} rows saved to ${fileName}.csv` });
   };
 
   /* The top bar's "Export Report" action on /forecast runs the same export as the page button. */
@@ -407,7 +463,12 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
       <div className="an-kpis">
         <AnKpi label="Weighted forecast" value={toNumber(forecast.weightedForecast)} format={(n) => usd(n)} icon="trend" color="var(--accent)" note="Value × probability, open deals" d={140} />
         <AnKpi label="Closing next 7 days" value={closingNext7.length} format={(n) => num(Math.round(n))} icon="clock" color="var(--amber)" note="Open deals with a close date this week" d={220} />
-        <AnKpi label="Renewal risk" value={forecastOnly ? 0 : toNumber(summary.renewalRevenueAtRisk)} format={forecastOnly ? () => "—" : (n) => usd(n)} icon="refresh" color="var(--red)" note={forecastOnly ? "Shown in the full analytics workspace" : "ARR renewing within 30 days"} d={300} />
+        {forecastOnly ? (
+          // The forecast-only page does not load the subscription summary, so it shows this month's forecast instead of an empty tile.
+          <AnKpi label="This month" value={thisMonthForecast} format={(n) => usd(n)} icon="calendar" color="var(--red)" note="Weighted forecast closing this month" d={300} />
+        ) : (
+          <AnKpi label="Renewal risk" value={toNumber(summary.renewalRevenueAtRisk)} format={(n) => usd(n)} icon="refresh" color="var(--red)" note="ARR renewing within 30 days" d={300} />
+        )}
         <AnKpi label="Top forecast rep" value={toNumber(forecastByRep[0]?.forecast)} format={(n) => usd(n)} icon="trophy" color="var(--green)" note={forecastByRep[0]?.repName || "No rep forecast yet"} d={380} />
       </div>
       <div className="an-row r2">
@@ -811,13 +872,13 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
                 <Field label="Rep">
                   <select className="input" value={rep} onChange={(event) => setRep(event.target.value)} aria-label="Rep">
                     <option value="all">All reps</option>
-                    {reps.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    {repOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </Field>
                 <Field label="Source">
                   <select className="input" value={source} onChange={(event) => setSource(event.target.value)} aria-label="Source">
                     <option value="all">All sources</option>
-                    {sources.filter((item) => item.sourceId).map((item) => <option key={item.sourceId} value={item.sourceId}>{item.sourceName}</option>)}
+                    {sourceOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
                   </select>
                 </Field>
               </div>
@@ -826,14 +887,14 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
               <Field label="Stage">
                 <select className="input" value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Stage">
                   <option value="all">All stages</option>
-                  {STAGES.map((item) => <option key={item} value={item}>{item}</option>)}
+                  {stageOptions.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </Field>
               {!forecastOnly ? (
                 <Field label="Plan">
                   <select className="input" value={plan} onChange={(event) => setPlan(event.target.value)} aria-label="Plan">
                     <option value="all">All plans</option>
-                    {PLANS.map((item) => <option key={item} value={item}>{item}</option>)}
+                    {planOptions.map((item) => <option key={item} value={item}>{item}</option>)}
                   </select>
                 </Field>
               ) : null}
@@ -842,7 +903,7 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
               <Field label="Account status">
                 <select className="input" value={accountStatus} onChange={(event) => setAccountStatus(event.target.value)} aria-label="Account status">
                   <option value="all">All accounts</option>
-                  {ACCOUNT_STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}
+                  {ACCOUNT_STATUSES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
                 </select>
               </Field>
             ) : null}
@@ -874,7 +935,10 @@ export default function AnalyticsPage({ initialTab = "overview" }: AnalyticsPage
             action={<button type="button" className="btn accent sm" onClick={() => void analytics.refetch()}>Retry</button>}
           />
         ) : (
-          bodies[forecastOnly ? "forecast" : section]
+          <div className={cx("an-body", updating && "updating")} aria-busy={updating}>
+            {updating ? <AnNote icon="refresh">Updating for the new range and filters…</AnNote> : null}
+            {bodies[forecastOnly ? "forecast" : section]}
+          </div>
         )}
       </div>
     </div>

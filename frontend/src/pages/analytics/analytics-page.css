@@ -93,3 +93,40 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* report / analytics body kept on screen while new filters load */
+.pl-tpl .an-body {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.pl-tpl .an-body > .an-note {
+  margin: 0;
+}
+.pl-tpl .an-body.updating > :not(.an-note) {
+  opacity: 0.55;
+  transition: opacity 0.2s var(--ease);
+  pointer-events: none;
+}
+.pl-tpl .an-note .link-btn {
+  display: inline;
+  font-size: inherit;
+}
+
+/* reversed custom date range */
+.pl-tpl .an-range-error {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--red);
+}
+
+/* keyboard focus on clickable rows and legend items */
+.pl-tpl .an-table tr.click:focus-visible,
+.pl-tpl .lb-table tr.click:focus-visible,
+.pl-tpl .ind-legend li:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pl-tpl .ind-legend li {
+  cursor: pointer;
+}

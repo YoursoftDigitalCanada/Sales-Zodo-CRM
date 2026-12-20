@@ -50,6 +50,38 @@ export async function getCalendarEvents(
     return extractApiArray<CalendarEventEntity>(response.data);
 }
 
+/** Largest page the calendar API accepts. */
+const CALENDAR_PAGE_SIZE = 200;
+/** Stop after this many events so a huge calendar cannot hang the page. */
+export const CALENDAR_LOAD_CAP = 5000;
+
+/**
+ * Every event on the calendar (or meetings) surface, page by page, up to `cap`.
+ * `capped` is true when the server has more than `cap` events, so the page can say so
+ * instead of silently showing empty days.
+ */
+export async function getAllCalendarEvents(
+    params: Record<string, unknown> = {},
+    surface: CalendarApiSurface = "calendar",
+    cap = CALENDAR_LOAD_CAP,
+): Promise<{ items: CalendarEventEntity[]; capped: boolean }> {
+    const items: CalendarEventEntity[] = [];
+    for (let page = 1; ; page += 1) {
+        const query: Record<string, unknown> = { ...params, page, limit: CALENDAR_PAGE_SIZE };
+        const response = await requestWithMeetingsFallback(surface, (path, usedFallback) =>
+            api.get(path, {
+                params: usedFallback && !query.eventType ? { ...query, eventType: MEETINGS_EVENT_TYPE } : query,
+            }),
+        );
+        const batch = extractApiArray<CalendarEventEntity>(response.data);
+        items.push(...batch);
+        const meta = response.data?.meta || response.data?.data?.meta;
+        const hasNextPage = typeof meta?.hasNextPage === "boolean" ? meta.hasNextPage : batch.length === CALENDAR_PAGE_SIZE;
+        if (!hasNextPage || batch.length === 0) return { items, capped: false };
+        if (items.length >= cap) return { items: items.slice(0, cap), capped: true };
+    }
+}
+
 export async function getCalendarEventById(
     id: string | number,
     surface: CalendarApiSurface = "calendar",

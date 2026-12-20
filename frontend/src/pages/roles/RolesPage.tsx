@@ -269,6 +269,10 @@ function isSystemBypass(role?: ApiRole): boolean {
 // MAIN COMPONENT
 // ============================================
 
+type PendingUserChange =
+    | { kind: "role"; employeeId: string; roleId: string }
+    | { kind: "status"; employeeId: string };
+
 export default function RolesPage() {
     const { toast } = useToast();
     const { isMobile } = useIsMobile();
@@ -310,6 +314,11 @@ export default function RolesPage() {
     const [moduleSearch, setModuleSearch] = useState("");
     const [roleToDelete, setRoleToDelete] = useState<ApiRole | null>(null);
     const [deletingRole, setDeletingRole] = useState(false);
+    const [creatingRole, setCreatingRole] = useState(false);
+    const [duplicatingRoleId, setDuplicatingRoleId] = useState<string | null>(null);
+    // Role and status changes affect a live account, so they are confirmed first and locked while in flight.
+    const [pendingUserChange, setPendingUserChange] = useState<PendingUserChange | null>(null);
+    const [busyEmployeeId, setBusyEmployeeId] = useState<string | null>(null);
     const [userSearch, setUserSearch] = useState("");
     const [userRoleFilter, setUserRoleFilter] = useState("all");
     const [auditLoading, setAuditLoading] = useState(false);
@@ -322,9 +331,12 @@ export default function RolesPage() {
     // DATA FETCHING
     // ============================================
 
-    const loadData = useCallback(async () => {
-        setLoading(true);
-        setLoadError(null);
+    // A background reload (after a row action) keeps the page on screen instead of swapping in the full-page spinner.
+    const loadData = useCallback(async ({ background = false }: { background?: boolean } = {}) => {
+        if (!background) {
+            setLoading(true);
+            setLoadError(null);
+        }
         setEmployeesError(null);
         try {
             const [rolesData, permsData, employeeResult] = await Promise.all([
@@ -343,11 +355,15 @@ export default function RolesPage() {
             ));
         } catch (err) {
             console.error("Failed to load roles data:", err);
-            setLoadError("Roles or the permission catalog could not be loaded. Try again.");
+            if (background) {
+                toast({ title: "Refresh Failed", description: "The latest roles could not be loaded. Showing the last loaded data.", variant: "destructive" });
+            } else {
+                setLoadError("Roles or the permission catalog could not be loaded. Try again.");
+            }
         } finally {
-            setLoading(false);
+            if (!background) setLoading(false);
         }
-    }, []);
+    }, [toast]);
 
     useEffect(() => { loadData(); }, [loadData]);
 
@@ -387,6 +403,8 @@ export default function RolesPage() {
             toast({ title: "Error", description: "Role name is required.", variant: "destructive" });
             return;
         }
+        if (creatingRole) return;
+        setCreatingRole(true);
         try {
             const dashboardViewPermission = allPermissions.find((permission) => (
                 permission.module === "dashboard" && permission.action === "view"
@@ -409,6 +427,8 @@ export default function RolesPage() {
             toast({ title: "Role Created", description: `"${created.name}" has been created. Review its permissions before assigning users.` });
         } catch (err) {
             toast({ title: "Error", description: getApiErrorMessage(err, "Failed to create role."), variant: "destructive" });
+        } finally {
+            setCreatingRole(false);
         }
     };
 
@@ -453,6 +473,8 @@ export default function RolesPage() {
             toast({ title: "Permission Required", description: "Copying a role requires role creation access and every permission in the copy to be available and grantable by you.", variant: "destructive" });
             return;
         }
+        if (duplicatingRoleId) return;
+        setDuplicatingRoleId(role.id);
         try {
             const permIds = (role.permissions || []).map((p) => p.id);
             const created = await createRole({ name: `${role.name} (Copy)`, description: role.description || undefined, permissionIds: permIds });
@@ -460,6 +482,8 @@ export default function RolesPage() {
             toast({ title: "Role Duplicated", description: `Copy of "${role.name}" created.` });
         } catch (err) {
             toast({ title: "Error", description: getApiErrorMessage(err, "Failed to duplicate role."), variant: "destructive" });
+        } finally {
+            setDuplicatingRoleId(null);
         }
     };
 
@@ -553,12 +577,16 @@ export default function RolesPage() {
             toast({ title: "User Not Linked", description: "This employee does not have a linked user account.", variant: "destructive" });
             return;
         }
+        if (busyEmployeeId) return;
+        setBusyEmployeeId(employeeId);
         try {
             await updateUserRole(employee.user.id, roleId);
             toast({ title: "Role Updated", description: "User role has been changed." });
-            await loadData();
+            await loadData({ background: true });
         } catch (err) {
             toast({ title: "Error", description: getApiErrorMessage(err, "Failed to update role."), variant: "destructive" });
+        } finally {
+            setBusyEmployeeId(null);
         }
     };
 
@@ -577,14 +605,42 @@ export default function RolesPage() {
             toast({ title: "User Not Linked", description: "This employee does not have a linked user account.", variant: "destructive" });
             return;
         }
+        if (busyEmployeeId) return;
+        setBusyEmployeeId(employeeId);
         try {
             await updateUserStatus(emp.user.id, emp.isActive ? "SUSPENDED" : "ACTIVE");
             const action = emp.isActive ? "suspended" : "activated";
             toast({ title: `User ${action.charAt(0).toUpperCase() + action.slice(1)}`, description: `${emp.user?.firstName} ${emp.user?.lastName} has been ${action}.` });
-            await loadData();
+            await loadData({ background: true });
         } catch (err) {
             toast({ title: "Error", description: getApiErrorMessage(err, "Failed to update status."), variant: "destructive" });
+        } finally {
+            setBusyEmployeeId(null);
         }
+    };
+
+    const confirmPendingUserChange = async () => {
+        const change = pendingUserChange;
+        if (!change) return;
+        if (change.kind === "role") await handleChangeUserRole(change.employeeId, change.roleId);
+        else await handleToggleUserStatus(change.employeeId);
+        setPendingUserChange(null);
+    };
+
+    const describePendingUserChange = (change: PendingUserChange | null) => {
+        if (!change) return { title: "", body: "" };
+        const emp = employees.find((item) => item.id === change.employeeId);
+        const name = `${emp?.user?.firstName || ""} ${emp?.user?.lastName || ""}`.trim() || emp?.user?.email || "this user";
+        if (change.kind === "role") {
+            const roleName = roles.find((role) => role.id === change.roleId)?.name || "the selected role";
+            return {
+                title: `Change ${name}'s role?`,
+                body: `${name} will move from ${emp?.role?.name || "no role"} to ${roleName}. Their access changes right away.`,
+            };
+        }
+        return emp?.isActive
+            ? { title: `Suspend ${name}?`, body: `${name} will be signed out and cannot sign in until the account is activated again.` }
+            : { title: `Activate ${name}?`, body: `${name} will be able to sign in again with their current role.` };
     };
 
     const handleExportRoles = () => {
@@ -812,24 +868,26 @@ export default function RolesPage() {
                                 {showRoleForm && (
                                     <Card d={120}>
                                         <CardHead title="Create New Role" sub="Name the role, then configure it in Permission Matrix." />
+                                        <form onSubmit={(event) => { event.preventDefault(); void handleCreateRole(); }}>
                                         <div className="wtp-form">
                                             <div>
-                                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Role Name *</label>
-                                                <input className="input" placeholder="e.g. Account Executive" value={newRoleName} onChange={(e) => setNewRoleName(e.target.value)} />
+                                                <label htmlFor="create-role-name" className="text-xs font-medium text-muted-foreground mb-1 block">Role Name <span className="text-destructive">*</span></label>
+                                                <input id="create-role-name" className="input" placeholder="e.g. Account Executive" value={newRoleName} onChange={(e) => setNewRoleName(e.target.value)} required aria-required="true" maxLength={100} />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-medium text-muted-foreground mb-1 block">Description</label>
-                                                <input className="input" placeholder="Brief role description" value={newRoleDesc} onChange={(e) => setNewRoleDesc(e.target.value)} />
+                                                <label htmlFor="create-role-description" className="text-xs font-medium text-muted-foreground mb-1 block">Description</label>
+                                                <input id="create-role-description" className="input" placeholder="Brief role description" value={newRoleDesc} onChange={(e) => setNewRoleDesc(e.target.value)} />
                                             </div>
                                         </div>
                                         <div className="flex gap-2 mt-4">
-                                            <button type="button" onClick={handleCreateRole} disabled={!canCreateRoles} className="btn accent">
-                                                <Plus size={14} /> Create Role
+                                            <button type="submit" disabled={!canCreateRoles || creatingRole || !newRoleName.trim()} title={!newRoleName.trim() ? "Enter a role name first" : undefined} className="btn accent">
+                                                {creatingRole ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} {creatingRole ? "Creating…" : "Create Role"}
                                             </button>
-                                            <button type="button" onClick={() => setShowRoleForm(false)} className="btn outline">
+                                            <button type="button" onClick={() => setShowRoleForm(false)} disabled={creatingRole} className="btn outline">
                                                 Cancel
                                             </button>
                                         </div>
+                                        </form>
                                         <p className="mt-3 flex items-center gap-1.5 text-[10px] text-muted-foreground">
                                             <Info size={11} />
                                             {canAssignRolePermissions && allPermissions.some((permission) => permission.module === "dashboard" && permission.action === "view" && canGrantCode(permission.code))
@@ -879,7 +937,7 @@ export default function RolesPage() {
                                                     <button
                                                         type="button"
                                                         onClick={() => handleDuplicateRole(role)}
-                                                        disabled={!canDuplicate}
+                                                        disabled={!canDuplicate || Boolean(duplicatingRoleId)}
                                                         title={canDuplicate ? "Duplicate this role and its permissions" : "Copy requires available permissions you hold"}
                                                         className="btn sm outline"
                                                     >
@@ -1040,9 +1098,9 @@ export default function RolesPage() {
                                     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                                         <div className="relative w-full sm:w-auto">
                                             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-                                            <input className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 sm:w-52" placeholder="Search users…" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
+                                            <input className="h-9 w-full pl-9 pr-3 rounded-lg border border-border bg-background text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 sm:w-52" placeholder="Search users…" aria-label="Search users" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} />
                                         </div>
-                                        <select className="h-9 w-full px-3 rounded-lg border border-border bg-background text-xs text-muted-foreground focus:outline-none sm:w-auto" value={userRoleFilter} onChange={(e) => setUserRoleFilter(e.target.value)}>
+                                        <select className="h-9 w-full px-3 rounded-lg border border-border bg-background text-xs text-muted-foreground focus:outline-none sm:w-auto" value={userRoleFilter} onChange={(e) => setUserRoleFilter(e.target.value)} aria-label="Filter by role">
                                             <option value="all">All Roles</option>
                                             {roles.map((r) => <option key={r.id} value={r.name}>{r.name}</option>)}
                                         </select>
@@ -1087,7 +1145,7 @@ export default function RolesPage() {
                                                                     <p className="text-xs text-muted-foreground">{emp.user?.email}</p>
                                                                 </div>
                                                             </div>
-                                                            <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-semibold",
+                                                            <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold",
                                                                 status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                                                             )}>
                                                                 {status === "active" ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
@@ -1108,16 +1166,18 @@ export default function RolesPage() {
                                                             <select
                                                                 className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                                                                 value={emp.role?.id || ""}
-                                                                disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount}
+                                                                aria-label={`Role for ${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim()}
+                                                                disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount || busyEmployeeId === emp.id}
                                                                 title={ownerOnlyAccount ? "Only the Owner can change this account" : canAssignUserRoles ? "Assign a role to this user" : "Requires users.update and roles.assign-permissions permissions"}
-                                                                onChange={(e) => handleChangeUserRole(emp.id, e.target.value)}
+                                                                onChange={(e) => { if (e.target.value) setPendingUserChange({ kind: "role", employeeId: emp.id, roleId: e.target.value }); }}
                                                             >
+                                                                {!emp.role?.id && <option value="" disabled>No role assigned</option>}
                                                                 {roles.map((r) => <option key={r.id} value={r.id} disabled={!isSystemOwner && isSystemBypass(r)}>{r.name}</option>)}
                                                             </select>
-                                                            <button disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => handleToggleUserStatus(emp.id)} className={cn("w-full rounded-xl px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
+                                                            <button type="button" disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount || busyEmployeeId === emp.id} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => setPendingUserChange({ kind: "status", employeeId: emp.id })} className={cn("w-full rounded-xl px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
                                                                 emp.isActive ? "text-destructive border border-destructive/20 hover:bg-destructive/5" : "text-success border border-success/20 hover:bg-success/5"
                                                             )}>
-                                                                {emp.isActive ? "Suspend" : "Activate"}
+                                                                {busyEmployeeId === emp.id ? "Saving…" : emp.isActive ? "Suspend" : "Activate"}
                                                             </button>
                                                         </div>
                                                     </div>
@@ -1149,24 +1209,26 @@ export default function RolesPage() {
                                                                     <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">{initials}</div>
                                                                     <div>
                                                                         <p className="font-medium text-foreground">{emp.user?.firstName} {emp.user?.lastName}</p>
-                                                                        <p className="text-[10px] text-muted-foreground">{emp.user?.email}</p>
+                                                                        <p className="text-xs text-muted-foreground">{emp.user?.email}</p>
                                                                     </div>
                                                                 </div>
                                                             </td>
                                                             <td className="py-3 px-4 text-muted-foreground">{emp.department || emp.position || "—"}</td>
                                                             <td className="py-3 px-4 text-center">
                                                                 <select
-                                                                    className="h-7 px-2 rounded border border-border bg-background text-[10px] text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                                                                    className="h-8 px-2 rounded border border-border bg-background text-xs text-muted-foreground focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                                                                     value={emp.role?.id || ""}
-                                                                    disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount}
+                                                                    aria-label={`Role for ${emp.user?.firstName || ""} ${emp.user?.lastName || ""}`.trim()}
+                                                                    disabled={!canAssignUserRoles || !emp.user?.id || ownerOnlyAccount || busyEmployeeId === emp.id}
                                                                     title={ownerOnlyAccount ? "Only the Owner can change this account" : canAssignUserRoles ? "Assign a role to this user" : "Requires users.update and roles.assign-permissions permissions"}
-                                                                    onChange={(e) => handleChangeUserRole(emp.id, e.target.value)}
+                                                                    onChange={(e) => { if (e.target.value) setPendingUserChange({ kind: "role", employeeId: emp.id, roleId: e.target.value }); }}
                                                                 >
+                                                                    {!emp.role?.id && <option value="" disabled>No role assigned</option>}
                                                                     {roles.map((r) => <option key={r.id} value={r.id} disabled={!isSystemOwner && isSystemBypass(r)}>{r.name}</option>)}
                                                                 </select>
                                                             </td>
                                                             <td className="py-3 px-4 text-center">
-                                                                <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold",
+                                                                <span className={cn("inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold",
                                                                     status === "active" ? "bg-success/10 text-success" : "bg-destructive/10 text-destructive"
                                                                 )}>
                                                                     {status === "active" ? <CheckCircle2 size={10} /> : <XCircle size={10} />}
@@ -1177,10 +1239,10 @@ export default function RolesPage() {
                                                                 {emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt).toLocaleDateString() : "Never"}
                                                             </td>
                                                             <td className="py-3 px-4 text-center">
-                                                                <button disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => handleToggleUserStatus(emp.id)} className={cn("px-2.5 py-1 rounded-lg text-[10px] font-medium disabled:cursor-not-allowed disabled:opacity-50",
+                                                                <button type="button" disabled={!canManageUserStatus || !emp.user?.id || ownerOnlyAccount || busyEmployeeId === emp.id} title={ownerOnlyAccount ? "Only the Owner can change this account" : canManageUserStatus ? `${emp.isActive ? "Suspend" : "Activate"} this user account` : "Requires users.manage-status permission"} onClick={() => setPendingUserChange({ kind: "status", employeeId: emp.id })} className={cn("px-2.5 py-1 rounded-lg text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50",
                                                                     emp.isActive ? "text-destructive border border-destructive/20 hover:bg-destructive/5" : "text-success border border-success/20 hover:bg-success/5"
                                                                 )}>
-                                                                    {emp.isActive ? "Suspend" : "Activate"}
+                                                                    {busyEmployeeId === emp.id ? "Saving…" : emp.isActive ? "Suspend" : "Activate"}
                                                                 </button>
                                                             </td>
                                                         </tr>
@@ -1332,6 +1394,31 @@ export default function RolesPage() {
                         <AlertDialogCancel disabled={savingMatrix}>Cancel</AlertDialogCancel>
                         <button onClick={() => void handleSaveMatrix()} disabled={savingMatrix} className="inline-flex h-10 items-center justify-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-brand-active disabled:opacity-50">
                             {savingMatrix ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Confirm Save
+                        </button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
+            <AlertDialog open={Boolean(pendingUserChange)} onOpenChange={(open) => { if (!open && !busyEmployeeId) setPendingUserChange(null); }}>
+                <AlertDialogContent className="mx-4 w-[calc(100%-2rem)] rounded-md sm:mx-0">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>{describePendingUserChange(pendingUserChange).title}</AlertDialogTitle>
+                        <AlertDialogDescription>{describePendingUserChange(pendingUserChange).body}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={Boolean(busyEmployeeId)}>Cancel</AlertDialogCancel>
+                        <button
+                            type="button"
+                            onClick={() => void confirmPendingUserChange()}
+                            disabled={Boolean(busyEmployeeId)}
+                            className={cn(
+                                "inline-flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:opacity-50",
+                                pendingUserChange?.kind === "status" && employees.find((item) => item.id === pendingUserChange.employeeId)?.isActive
+                                    ? "bg-destructive text-destructive-foreground hover:bg-destructive"
+                                    : "bg-primary text-primary-foreground hover:bg-brand-active",
+                            )}
+                        >
+                            {busyEmployeeId ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />} Confirm
                         </button>
                     </AlertDialogFooter>
                 </AlertDialogContent>

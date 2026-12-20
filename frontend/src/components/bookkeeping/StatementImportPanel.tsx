@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   BookkeepingRecord,
   createImportSession,
@@ -24,8 +25,34 @@ import {
 
 type StatementMode = "BANK" | "CREDIT_CARD";
 
-const money = (value: unknown, currency = "CAD") =>
-  new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(Number(value || 0));
+/** Formats money, falling back to CAD when a statement row carries a blank or non-ISO currency such as "$". */
+export const money = (value: unknown, currency?: unknown) => {
+  const code = typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency.trim()) ? currency.trim().toUpperCase() : "CAD";
+  try {
+    return new Intl.NumberFormat("en-CA", { style: "currency", currency: code }).format(Number(value || 0));
+  } catch {
+    return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
+  }
+};
+
+/** Bodies are sent as JSON text and the API caps requests at 10 MB, so keep the CSV well under that. */
+export const MAX_STATEMENT_CSV_BYTES = 5 * 1024 * 1024;
+
+export function statementCsvError(file: File) {
+  const name = file.name.toLowerCase();
+  const csvType = ["text/csv", "application/csv", "application/vnd.ms-excel", "text/plain", ""].includes(file.type);
+  if (!name.endsWith(".csv") || !csvType) return "Choose a .csv statement file.";
+  if (file.size === 0) return "This CSV file is empty.";
+  if (file.size > MAX_STATEMENT_CSV_BYTES) return "Statement CSV files must be 5 MB or smaller. Split larger statements by month.";
+  return null;
+}
+
+/** Money-out rows get a "-" in red: expenses, and transfers that leave the account (debits). */
+export function isStatementMoneyOut(transactionType: string, normalizedType: unknown) {
+  if (transactionType === "EXPENSE") return true;
+  if (transactionType === "TRANSFER") return String(normalizedType || "").toUpperCase() !== "CREDIT";
+  return false;
+}
 
 const dateLabel = (value: unknown) => {
   const text = String(value || "");
@@ -103,6 +130,8 @@ export function StatementImportPanel({
   const [accountId, setAccountId] = useState("");
   const [directionSide, setDirectionSide] = useState<"DEBIT" | "CREDIT" | "">("");
   const [busy, setBusy] = useState(false);
+  const [loadingRows, setLoadingRows] = useState(true);
+  const [confirmPostOpen, setConfirmPostOpen] = useState(false);
   const [exporting, setExporting] = useState<"csv" | "pdf" | null>(null);
   const [filterDate, setFilterDate] = useState("");
   const [filterMonth, setFilterMonth] = useState("ALL");
@@ -130,21 +159,31 @@ export function StatementImportPanel({
       setRows([]);
       return;
     }
-    const [details, raw] = await Promise.all([
-      getImportSession(id),
-      getRawImportTransactions(id, { limit: 5000 }),
-    ]);
-    setSession(details);
-    setRows(raw.data || []);
+    setLoadingRows(true);
+    try {
+      const [details, raw] = await Promise.all([
+        getImportSession(id),
+        getRawImportTransactions(id, { limit: 5000 }),
+      ]);
+      setSession(details);
+      setRows(raw.data || []);
+    } finally {
+      setLoadingRows(false);
+    }
   };
 
   const loadSessions = async (preferredId?: string) => {
-    const result = await getImportSessions({ limit: 100 });
-    const matching = (result.data || []).filter((item) => String(item.name || "").startsWith(prefix));
-    setSessions(matching);
-    const nextId = [preferredId, activeSessionId].find((id) => matching.some((item) => item.id === id)) || matching[0]?.id || "";
-    setActiveSessionId(nextId);
-    await loadSession(nextId);
+    setLoadingRows(true);
+    try {
+      const result = await getImportSessions({ limit: 100 });
+      const matching = (result.data || []).filter((item) => String(item.name || "").startsWith(prefix));
+      setSessions(matching);
+      const nextId = [preferredId, activeSessionId].find((id) => matching.some((item) => item.id === id)) || matching[0]?.id || "";
+      setActiveSessionId(nextId);
+      await loadSession(nextId);
+    } finally {
+      setLoadingRows(false);
+    }
   };
 
   useEffect(() => {
@@ -224,6 +263,13 @@ export function StatementImportPanel({
       toast.error("Choose the statement account and transaction direction before uploading.");
       return;
     }
+    // Check the file before an import session is created, so rejected files don't leave empty sessions behind.
+    const fileProblem = statementCsvError(file);
+    if (fileProblem) {
+      toast.error(fileProblem);
+      if (inputRef.current) inputRef.current.value = "";
+      return;
+    }
     try {
       setBusy(true);
       const created = await createImportSession(`${prefix} - ${file.name}`);
@@ -261,7 +307,8 @@ export function StatementImportPanel({
   };
 
   const finalize = async () => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || busy) return;
+    setConfirmPostOpen(false);
     try {
       setBusy(true);
       const result = await finalizeImportSession(activeSessionId);
@@ -335,20 +382,20 @@ export function StatementImportPanel({
           </div>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-56 space-y-1">
-            <Label className="text-xs text-muted-foreground">Statement account</Label>
+          <div className="w-full space-y-1 sm:w-auto sm:min-w-56">
+            <Label id={`${mode}-statement-account-label`} className="text-xs text-muted-foreground">Statement account</Label>
             <Select value={accountId} onValueChange={setAccountId}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select account" /></SelectTrigger>
+              <SelectTrigger aria-labelledby={`${mode}-statement-account-label`} className="h-10 rounded-xl"><SelectValue placeholder="Select account" /></SelectTrigger>
               <SelectContent>
                 {eligibleAccounts.map((account) => <SelectItem key={account.id} value={account.id}>{account.name}</SelectItem>)}
               </SelectContent>
             </Select>
             {!eligibleAccounts.length && <p className="text-xs text-warning">Create a {mode === "BANK" ? "bank" : "credit-card"} account in Accounts first.</p>}
           </div>
-          <div className="min-w-64 space-y-1">
-            <Label className="text-xs text-muted-foreground">{mode === "BANK" ? "Deposits appear as" : "Card charges appear as"}</Label>
+          <div className="w-full space-y-1 sm:w-auto sm:min-w-64">
+            <Label id={`${mode}-statement-direction-label`} className="text-xs text-muted-foreground">{mode === "BANK" ? "Deposits appear as" : "Card charges appear as"}</Label>
             <Select value={directionSide} onValueChange={(value) => setDirectionSide(value as "DEBIT" | "CREDIT")}>
-              <SelectTrigger className="h-10 rounded-xl"><SelectValue placeholder="Select statement direction" /></SelectTrigger>
+              <SelectTrigger aria-labelledby={`${mode}-statement-direction-label`} className="h-10 rounded-xl"><SelectValue placeholder="Select statement direction" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="CREDIT">Credit column or positive amount</SelectItem>
                 <SelectItem value="DEBIT">Debit column or negative amount</SelectItem>
@@ -356,7 +403,7 @@ export function StatementImportPanel({
             </Select>
           </div>
           <Button onClick={() => inputRef.current?.click()} disabled={busy || !accountId || !directionSide} className="h-10 rounded-xl bg-primary hover:bg-brand-active">
-            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}Upload CSV
+            {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}Upload CSV (max 5 MB)
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -377,16 +424,16 @@ export function StatementImportPanel({
       </div>
 
       <div className="flex flex-col gap-3 border-y border-border py-4 md:flex-row md:items-end">
-        <div className="min-w-72 space-y-1">
-          <Label className="text-xs text-muted-foreground">Import session</Label>
+        <div className="w-full space-y-1 md:w-auto md:min-w-72">
+          <Label id={`${mode}-import-session-label`} className="text-xs text-muted-foreground">Import session</Label>
           <Select value={activeSessionId || "NONE"} onValueChange={(value) => {
             const id = value === "NONE" ? "" : value;
             setActiveSessionId(id);
             loadSession(id).catch((error) => toast.error(errorMessage(error, "Could not load the import session.")));
           }}>
-            <SelectTrigger className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-labelledby={`${mode}-import-session-label`} className="h-10 rounded-xl"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="NONE">No imports yet</SelectItem>
+              <SelectItem value="NONE">{sessions.length ? "No session selected" : "No imports yet"}</SelectItem>
               {sessions.map((item) => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}
             </SelectContent>
           </Select>
@@ -401,10 +448,29 @@ export function StatementImportPanel({
         <Button variant="outline" size="icon" title="Refresh import" disabled={!activeSessionId || busy} onClick={() => loadSession(activeSessionId).catch((error) => toast.error(errorMessage(error, "Could not refresh the import session.")))}>
           <RefreshCw className="h-4 w-4" />
         </Button>
-        <Button onClick={finalize} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-brand-active hover:bg-success">
+        <Button onClick={() => setConfirmPostOpen(true)} disabled={!activeSessionId || busy || sessionClosed || postableCount === 0} className="rounded-xl bg-brand-active hover:bg-success">
           <Check className="mr-2 h-4 w-4" />Post ready transactions
         </Button>
       </div>
+
+      <AlertDialog open={confirmPostOpen} onOpenChange={(open) => { if (!busy) setConfirmPostOpen(open); }}>
+        <AlertDialogContent className="rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-foreground">Post {postableCount} transaction{postableCount === 1 ? "" : "s"} to the ledger?</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
+              This posts every ready row in this statement session ({postableCount}), not only the rows shown.
+              {hasFilters && postableCount !== readyCount ? ` Your filters currently show ${readyCount} ready row${readyCount === 1 ? "" : "s"}; the rest will be posted too.` : ""}
+              {" "}Rows that need review or look like duplicates are skipped. Posted rows update account balances.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="rounded-xl" disabled={busy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction className="rounded-xl" disabled={busy} onClick={(event) => { event.preventDefault(); void finalize(); }}>
+              Post {postableCount} transaction{postableCount === 1 ? "" : "s"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {rows.length ? (
         <div className="flex flex-col gap-3 rounded-xl bg-background p-3 sm:flex-row sm:flex-wrap sm:items-end">
@@ -453,11 +519,16 @@ export function StatementImportPanel({
         </div>
       ) : null}
 
-      {!rows.length ? (
+      {!rows.length && loadingRows ? (
+        <div role="status" className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background p-8 text-center">
+          <Loader2 className="mb-3 h-8 w-8 animate-spin text-primary" />
+          <p className="font-medium text-foreground">Loading statement imports...</p>
+        </div>
+      ) : !rows.length ? (
         <div className="flex min-h-48 flex-col items-center justify-center rounded-xl border border-dashed border-border bg-background p-8 text-center">
           <FileSpreadsheet className="mb-3 h-9 w-9 text-primary" />
-          <p className="font-medium text-foreground">No statement rows yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">Upload a CSV to create an AI-assisted review list.</p>
+          <p className="font-medium text-foreground">{!activeSessionId && sessions.length ? "No import session selected" : "No statement rows yet"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{!activeSessionId && sessions.length ? "Pick a previous import above, or upload a new CSV." : "Upload a CSV to create an AI-assisted review list."}</p>
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
@@ -519,8 +590,8 @@ export function StatementImportPanel({
                           </SelectContent>
                         </Select>
                       </TableCell>
-                      <TableCell className={`text-right font-semibold ${transactionType === "EXPENSE" ? "text-destructive" : "text-success"}`}>
-                        {transactionType === "EXPENSE" ? "-" : "+"}{money(normalized.amount, normalized.currency)}
+                      <TableCell className={`text-right font-semibold ${isStatementMoneyOut(transactionType, normalized.type) ? "text-destructive" : "text-success"}`}>
+                        {isStatementMoneyOut(transactionType, normalized.type) ? "-" : "+"}{money(Math.abs(Number(normalized.amount || 0)), normalized.currency)}
                       </TableCell>
                       <TableCell>
                         <Badge className={statusTone[row.status] || "bg-sunken text-body-text"}>{row.status}</Badge>

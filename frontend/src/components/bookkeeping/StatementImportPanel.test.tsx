@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StatementImportPanel } from "./StatementImportPanel";
+import { StatementImportPanel, isStatementMoneyOut, money, statementCsvError } from "./StatementImportPanel";
 
 const { getImportSessions, getImportSession, getRawImportTransactions } = vi.hoisted(() => ({
   getImportSessions: vi.fn(),
@@ -66,5 +66,36 @@ describe("statement import workspace", () => {
     const postButton = [...container.querySelectorAll("button")]
       .find((button) => button.textContent?.includes("Post ready transactions"));
     expect(postButton?.disabled).toBe(true);
+  });
+
+  it("formats rows with blank or non-ISO currencies instead of crashing", () => {
+    expect(money(12, "")).toBe(money(12, "CAD"));
+    expect(money(12, "$")).toBe(money(12, "CAD"));
+    expect(money(12, "usd")).toContain("12.00");
+  });
+
+  it("rejects non-CSV, empty and oversized statement files before upload", () => {
+    expect(statementCsvError(new File(["a,b"], "statement.pdf", { type: "application/pdf" }))).toMatch(/\.csv/);
+    expect(statementCsvError(new File([], "statement.csv", { type: "text/csv" }))).toMatch(/empty/);
+    const big = new File(["x"], "big.csv", { type: "text/csv" });
+    Object.defineProperty(big, "size", { value: 6 * 1024 * 1024 });
+    expect(statementCsvError(big)).toMatch(/5 MB/);
+    expect(statementCsvError(new File(["a,b"], "ok.csv", { type: "text/csv" }))).toBeNull();
+  });
+
+  it("shows outgoing transfers as money out", () => {
+    expect(isStatementMoneyOut("TRANSFER", "DEBIT")).toBe(true);
+    expect(isStatementMoneyOut("TRANSFER", "CREDIT")).toBe(false);
+    expect(isStatementMoneyOut("EXPENSE", "CREDIT")).toBe(true);
+    expect(isStatementMoneyOut("INCOME", "CREDIT")).toBe(false);
+  });
+
+  it("asks for confirmation before posting ready rows", async () => {
+    await act(async () => root.render(<StatementImportPanel accounts={[]} categories={[]} vendors={[]} onPosted={vi.fn()} mode="BANK" />));
+    const postButton = [...container.querySelectorAll("button")]
+      .find((button) => button.textContent?.includes("Post ready transactions"));
+    expect(postButton?.disabled).toBe(false);
+    await act(async () => postButton?.click());
+    expect(document.body.textContent).toContain("Post 1 transaction to the ledger?");
   });
 });

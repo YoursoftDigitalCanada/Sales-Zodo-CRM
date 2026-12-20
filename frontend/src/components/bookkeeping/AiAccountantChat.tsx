@@ -32,9 +32,9 @@ export function AiAccountantChat() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    // The Radix ScrollArea root is overflow-hidden; the element that actually scrolls is its viewport.
+    const viewport = scrollRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]");
+    if (viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [messages, isLoading]);
 
   const sendMessage = async (text: string) => {
@@ -51,14 +51,17 @@ export function AiAccountantChat() {
         ...prev,
         { id: (Date.now() + 1).toString(), role: "assistant", content: response },
       ]);
-    } catch (error) {
+    } catch (error: any) {
       console.error("AI Chat Error:", error);
+      const reason = String(error?.response?.data?.message || error?.response?.data?.error?.message || "").trim();
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: "assistant",
-          content: "I'm sorry, I encountered an error while trying to process your request. Please try again.",
+          content: reason
+            ? `I couldn't answer that: ${reason}`
+            : "I'm sorry, I encountered an error while trying to process your request. Please try again.",
         },
       ]);
     } finally {
@@ -67,7 +70,7 @@ export function AiAccountantChat() {
   };
 
   return (
-    <div className="flex flex-col h-[600px] bg-card rounded-2xl border border-border shadow-sm overflow-hidden">
+    <div className="flex flex-col h-[min(600px,calc(100dvh-10rem))] min-h-[22rem] bg-card rounded-2xl border border-border shadow-sm overflow-hidden">
       <div className="p-4 border-b border-border bg-background flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
           <Bot className="h-5 w-5" />
@@ -161,12 +164,14 @@ export function AiAccountantChat() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask your AI Accountant anything..."
+            aria-label="Message the AI Accountant"
             className="rounded-xl h-12 border-border focus-visible:ring-primary/20"
             disabled={isLoading}
           />
           <Button
             type="submit"
             size="icon"
+            aria-label="Send message"
             disabled={!input.trim() || isLoading}
             className="h-12 w-12 rounded-xl bg-primary hover:bg-brand-active text-primary-foreground shrink-0"
           >

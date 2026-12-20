@@ -1,7 +1,7 @@
 import api from "@/lib/axios";
 import { withPaymentIntent } from "@/lib/payment-intent";
 import { extractApiArray, extractApiData } from "@/types/api";
-import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto } from "@contracts/invoice";
+import type { CreateInvoiceDto, UpdateInvoiceDto, InvoiceQueryDto, RecurringFrequency } from "@contracts/invoice";
 import type { Currency } from "@contracts/enums";
 
 export interface InvoiceEntity {
@@ -37,6 +37,11 @@ export interface InvoiceDetailEntity extends InvoiceEntity {
   clientPhone?: string | null;
   clientAddress?: Record<string, string | null> | null;
   clientGstHstNumber?: string | null;
+  sendReminder?: boolean;
+  isRecurring?: boolean;
+  recurringFrequency?: RecurringFrequency | null;
+  nextRecurringAt?: string | null;
+  recurringParentId?: string | null;
   client?: {
     id: string;
     clientName: string;

@@ -42,6 +42,7 @@ vi.mock("@/services/invoiceService", () => ({
 vi.mock("@/features/projects/services/projects-service", () => ({ getProjectById: mocks.getProjectById }));
 vi.mock("@/features/clients/services/clients-service", () => ({
   getClients: mocks.getClients,
+  getAllClients: mocks.getClients,
   createClient: mocks.createClient,
 }));
 vi.mock("@/features/settings/services/settings-service", () => ({ getCompanyProfile: mocks.getCompanyProfile }));
@@ -206,6 +207,10 @@ describe("CreateInvoice write target", () => {
     expect(mocks.updateInvoice).toHaveBeenCalledOnce();
     expect(mocks.updateInvoice.mock.calls[0][0]).toBe(DRAFT_ID);
     expect(mocks.createInvoice).not.toHaveBeenCalled();
+    // The Deal review screen hides the schedule controls, so it must not overwrite the saved settings.
+    expect(mocks.updateInvoice.mock.calls[0][1]).not.toHaveProperty("sendReminder");
+    expect(mocks.updateInvoice.mock.calls[0][1]).not.toHaveProperty("isRecurring");
+    expect(mocks.updateInvoice.mock.calls[0][1]).not.toHaveProperty("recurringFrequency");
   });
 
   it("does not fall back to another Deal invoice when the requested ID is absent", async () => {
@@ -275,5 +280,83 @@ describe("CreateInvoice write target", () => {
 
     expect(mocks.createInvoice).toHaveBeenCalledOnce();
     expect(mocks.updateInvoice).not.toHaveBeenCalled();
+  });
+
+  const clickCheckbox = async (label: string) => {
+    const checkbox = container.querySelector<HTMLButtonElement>(`[role="checkbox"][aria-label="${label}"]`);
+    expect(checkbox, `missing checkbox ${label}`).not.toBeNull();
+    await act(async () => checkbox!.click());
+    return checkbox!;
+  };
+
+  it("sends reminders on and recurring off by default when saving a new invoice", async () => {
+    await render();
+    await setInput("billedTo.businessName", "Acme Co");
+    await setInput("billedTo.email", "billing@acme.test");
+    await setInput("items.0.name", "New work");
+    await clickButton("Save Draft");
+
+    expect(mocks.createInvoice).toHaveBeenCalledOnce();
+    expect(mocks.createInvoice.mock.calls[0][0]).toMatchObject({
+      sendReminder: true,
+      isRecurring: false,
+      recurringFrequency: null,
+    });
+  });
+
+  it("saves the Payment Reminders and Recurring Invoice choices in the payload", async () => {
+    await render();
+    await setInput("billedTo.businessName", "Acme Co");
+    await setInput("billedTo.email", "billing@acme.test");
+    await setInput("items.0.name", "New work");
+    const reminders = await clickCheckbox("Send payment reminders");
+    expect(reminders.getAttribute("aria-checked")).toBe("false");
+    const recurring = await clickCheckbox("Make this a recurring invoice");
+    expect(recurring.getAttribute("aria-checked")).toBe("true");
+    expect(container.textContent).toContain("Frequency");
+    await clickButton("Save Draft");
+
+    expect(mocks.createInvoice).toHaveBeenCalledOnce();
+    expect(mocks.createInvoice.mock.calls[0][0]).toMatchObject({
+      sendReminder: false,
+      isRecurring: true,
+      recurringFrequency: "monthly",
+    });
+  });
+
+  it("loads the saved reminder and recurring settings when editing an invoice", async () => {
+    mocks.route.invoiceId = DRAFT_ID;
+    mocks.getInvoiceById.mockResolvedValue({
+      id: DRAFT_ID,
+      status: "DRAFT",
+      invoiceNumber: "DRAFT-001",
+      issueDate: "2026-09-24T00:00:00.000Z",
+      dueDate: "2026-10-24T00:00:00.000Z",
+      currency: "CAD",
+      clientId: CLIENT_ID,
+      client: { id: CLIENT_ID, clientName: "Acme Co", primaryEmail: "billing@acme.test", province: "ON" },
+      clientBusinessName: "Acme Co",
+      clientEmail: "billing@acme.test",
+      items: [{ itemName: "Draft work", quantity: 1, unitPrice: 80 }],
+      sendReminder: false,
+      isRecurring: true,
+      recurringFrequency: "quarterly",
+    });
+    mocks.updateInvoice.mockResolvedValue({ id: DRAFT_ID, status: "DRAFT" });
+    await render();
+
+    const reminders = container.querySelector('[role="checkbox"][aria-label="Send payment reminders"]');
+    const recurring = container.querySelector('[role="checkbox"][aria-label="Make this a recurring invoice"]');
+    expect(reminders?.getAttribute("aria-checked")).toBe("false");
+    expect(recurring?.getAttribute("aria-checked")).toBe("true");
+
+    await clickButton("Save Changes");
+    expect(mocks.updateInvoice).toHaveBeenCalledOnce();
+    expect(mocks.updateInvoice.mock.calls[0][0]).toBe(DRAFT_ID);
+    expect(mocks.updateInvoice.mock.calls[0][1]).toMatchObject({
+      sendReminder: false,
+      isRecurring: true,
+      recurringFrequency: "quarterly",
+    });
   });
 });

@@ -3555,7 +3555,7 @@ const mapApiLead = (apiLead: any): Lead => ({
     : apiLead.leadOwnerEmployee?.user
       ? `${apiLead.leadOwnerEmployee.user.firstName || ""} ${apiLead.leadOwnerEmployee.user.lastName || ""}`.trim()
       : "Unclassified",
-  leadSourceId: apiLead.leadSourceId || "",
+  leadSourceId: apiLead.leadSourceId || apiLead.leadSource?.id || "",
   tags: apiLead.tags?.map((t: any) => t.name) || [],
   notes: apiLead.notes,
   converted: apiLead.converted || false,
@@ -4981,7 +4981,10 @@ const AllLeads = () => {
   leads.forEach((lead) => {
     if (lead.leadSourceName && lead.leadSourceId && !sourceIdByName.has(lead.leadSourceName)) sourceIdByName.set(lead.leadSourceName, lead.leadSourceId);
   });
-  const sourceIdForName = (name: string) => sourceIdByName.get(name) || leadSources.find((source) => source.name === name)?.id;
+  // leadSourceName is a slug ("website"), while lead sources keep their display name ("Website").
+  const toSourceSlug = (value: string) => value.toLowerCase().replace(/\s+/g, "_");
+  const sourceIdForName = (name: string) =>
+    sourceIdByName.get(name) || leadSources.find((source) => source.name === name || toSourceSlug(source.name) === name)?.id;
   const filterBySourceName = (name: string) => {
     const sourceId = sourceIdForName(name);
     if (sourceId) setSelectedSource(sourceId);

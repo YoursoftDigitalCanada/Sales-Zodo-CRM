@@ -1595,8 +1595,15 @@ const CreateInvoicePage = () => {
     formState: { errors, isDirty },
   } = methods;
 
+  // A new invoice that autosave already stored as a DRAFT stays in the invoice list when the user
+  // leaves; say so instead of implying everything is discarded (UX-419).
+  const autoSavedDraftTime = !requestedInvoiceId && linkedInvoiceId && lastAutoSavedAt
+    ? lastAutoSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : null;
   const { navigate: guardedNavigate, confirmLeave } = useUnsavedChangesGuard(isDirty && !hasCompletedSave, {
-    message: "You have unsaved changes to this invoice. Leave without saving and discard them?",
+    message: autoSavedDraftTime
+      ? `A draft of this invoice was autosaved at ${autoSavedDraftTime} and stays in your invoice list. Changes made after that are not saved. Leave this page?`
+      : "You have unsaved changes to this invoice. Leave without saving and discard them?",
   });
   const backTarget = linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice";
   const leavePage = async () => {
@@ -2334,7 +2341,14 @@ const CreateInvoicePage = () => {
       const savedInvoice = updateTarget
         ? await updateInvoice(updateTarget.id, { ...apiPayload, status: "DRAFT" })
         : await createInvoice(apiPayload);
-      if (!updateTarget) rememberCreatedDraft(savedInvoice);
+      if (!updateTarget) {
+        rememberCreatedDraft(savedInvoice);
+        // The first autosave creates a real invoice record; announce it at every width.
+        toast({
+          title: "Draft saved",
+          description: "This invoice was saved as a draft and now appears in your invoice list. Changes keep autosaving.",
+        });
+      }
 
       lastAutoSaveSignatureRef.current = signature;
       setLastAutoSavedAt(new Date());
@@ -2617,7 +2631,11 @@ const CreateInvoicePage = () => {
                 <TplIcon name="arrowLeft" size={17} />
               </Button>
               {!requestedInvoiceId && !linkedProjectId && canUpdateInvoices && (
-                <div className="fin-autosave" role="status" title={autoSaveState === "error" ? autoSaveError : undefined}>
+                <div
+                  className="fin-autosave max-lg:!inline-flex max-lg:!h-10 max-lg:!px-3"
+                  role="status"
+                  title={autoSaveState === "error" ? autoSaveError : "Autosaves drafts for existing organizations"}
+                >
                   {autoSaveState === "saving" ? <Loader2 size={14} className="animate-spin text-primary" /> : null}
                   {autoSaveState === "saved" ? <CheckCircle2 size={14} className="text-success" /> : null}
                   {autoSaveState === "error" ? <AlertCircle size={14} className="text-destructive" /> : null}
@@ -2629,7 +2647,12 @@ const CreateInvoicePage = () => {
                         ? `Draft saved${lastAutoSavedAt ? ` ${lastAutoSavedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}`
                         : autoSaveState === "error"
                           ? "Autosave failed"
-                          : "Autosaves drafts for existing organizations"}
+                          : (
+                            <>
+                              <span className="max-lg:hidden">Autosaves drafts for existing organizations</span>
+                              <span className="lg:hidden">Autosave on</span>
+                            </>
+                          )}
                   </span>
                 </div>
               )}
@@ -2792,10 +2815,11 @@ const CreateInvoicePage = () => {
                             aria-describedby="invoice-tax-province-help"
                           >
                             <HelpCircle size={12} className="text-muted-foreground cursor-help" />
+                            {/* Planora solid/on-solid tokens: --card here is a hex token, so hsl(var(--card)) is invalid. */}
                             <span
                               id="invoice-tax-province-help"
                               role="tooltip"
-                              className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 mb-2 px-2 py-1 bg-foreground text-card text-xs rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap"
+                              className="pointer-events-none absolute bottom-full left-1/2 z-10 -translate-x-1/2 mb-2 px-2 py-1 bg-[color:var(--pl-solid)] text-[color:var(--pl-on-solid)] shadow-md text-xs rounded-md opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity whitespace-nowrap"
                             >
                               Province used for tax calculation
                             </span>

@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   getCompanyProfile: vi.fn(),
   getServices: vi.fn(),
+  confirmDialog: vi.fn(),
 }));
 
 vi.mock("react-router-dom", async (importOriginal) => ({
@@ -31,6 +32,7 @@ vi.mock("react-router-dom", async (importOriginal) => ({
 vi.mock("@/hooks/usePermissionAccess", () => ({
   useCanPerformAction: () => mocks.permissions.canUpdate,
 }));
+vi.mock("@/components/ui/confirm-dialog", () => ({ confirmDialog: mocks.confirmDialog }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock("@/services/invoiceService", () => ({
   createInvoice: mocks.createInvoice,
@@ -270,6 +272,37 @@ describe("CreateInvoice write target", () => {
     expect(mocks.updateInvoice).toHaveBeenCalledOnce();
     expect(mocks.updateInvoice.mock.calls[0][0]).toBe(NEW_ID);
     expect(mocks.updateInvoice.mock.calls[0][1]).toMatchObject({ status: "DRAFT" });
+  });
+
+  it("announces the autosaved draft and says on leave that it is kept, not discarded", async () => {
+    mocks.confirmDialog.mockResolvedValue(false);
+    await render();
+    await setInput("billedTo.businessName", "Acme Co");
+    await setInput("billedTo.email", "billing@acme.test");
+    await act(async () => vi.advanceTimersByTimeAsync(2600));
+
+    expect(mocks.createInvoice).toHaveBeenCalledOnce();
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Draft saved" }));
+    expect(container.querySelector(".fin-autosave")?.textContent).toContain("Draft saved");
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click());
+    expect(mocks.confirmDialog).toHaveBeenCalledOnce();
+    const message = mocks.confirmDialog.mock.calls[0][0] as string;
+    expect(message).toContain("stays in your invoice list");
+    expect(message).not.toContain("discard");
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it("still warns that unsaved changes are discarded when nothing was autosaved", async () => {
+    mocks.confirmDialog.mockResolvedValue(false);
+    await render();
+    await setInput("billedTo.businessName", "Brand New Ltd");
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click());
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+    expect(mocks.confirmDialog).toHaveBeenCalledOnce();
+    expect(mocks.confirmDialog.mock.calls[0][0]).toContain("discard");
   });
 
   it("does not PUT or create again after a non-draft create response", async () => {

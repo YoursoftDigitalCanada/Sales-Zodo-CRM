@@ -329,10 +329,11 @@ export function DonutLegend({
             className={cx(active === i && "on", active != null && active !== i && "dim")}
             onMouseEnter={() => onActive(i)}
             onMouseLeave={() => onActive(null)}
-            // Focus and tap show the same value and share as hover.
+            // Focus and tap show the same value and share as hover. A tap focuses the row first, so the
+            // click only selects (a toggle here switched it straight back off); tapping elsewhere clears it.
             onFocus={() => onActive(i)}
             onBlur={() => onActive(null)}
-            onClick={() => onActive(active === i ? null : i)}
+            onClick={() => onActive(i)}
             tabIndex={0}
             aria-label={`${item.name}: ${format(item.v)}${total ? `, ${Math.round((item.v / total) * 100)}% of total` : ""}`}
             style={{ "--i": i }}

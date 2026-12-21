@@ -66,6 +66,7 @@ import { editorHtmlToText } from "@/features/emails/utils/editor-text";
 import {
   invalidAddresses,
   normalizeLinkUrl,
+  parseRecipients,
   validateMailboxForm,
   type MailboxFormErrors,
 } from "@/features/emails/utils/mail-validation";
@@ -399,13 +400,6 @@ const getInitialForwardedAttachments = (forwardEmail?: Email, preset?: unknown):
       }))
     : [];
 
-const splitAddresses = (value: string) =>
-  value
-    .split(/[,;]/)
-    .map((email) => email.trim())
-    .filter(Boolean)
-    .map((email) => ({ email }));
-
 const toLocalInputValue = (date: Date) => {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -535,9 +529,10 @@ const ComposeEmailDialog = ({
     const currentBodyHtml = (editorRef.current?.innerHTML || bodyHtml || "").trim();
     return {
       mailAccountId,
-      toAddresses: splitAddresses(to),
-      ccAddresses: cc ? splitAddresses(cc) : undefined,
-      bccAddresses: bcc ? splitAddresses(bcc) : undefined,
+      // "Name <a@b>" is sent as { email: "a@b", name: "Name" }; the API rejects the raw string (UX-531).
+      toAddresses: parseRecipients(to),
+      ccAddresses: cc ? parseRecipients(cc) : undefined,
+      bccAddresses: bcc ? parseRecipients(bcc) : undefined,
       subject,
       bodyHtml: currentBodyHtml,
       bodyText: htmlToPlainText(currentBodyHtml).trim(),

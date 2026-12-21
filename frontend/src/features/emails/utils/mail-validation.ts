@@ -18,6 +18,24 @@ export const invalidAddresses = (value: string): string[] =>
     .filter(Boolean)
     .filter((entry) => !isValidEmailAddress(bareAddress(entry)));
 
+/**
+ * Recipients for the API from a comma/semicolon separated field (UX-531):
+ * `Ana Diaz <ana@x.com>` becomes { email: "ana@x.com", name: "Ana Diaz" } and a bare
+ * `ana@x.com` becomes { email: "ana@x.com" }. The API only accepts a bare address in email.
+ */
+export const parseRecipients = (value: string): { email: string; name?: string }[] =>
+  value
+    .split(/[,;]/)
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => {
+      const angled = entry.match(/^(.*?)<([^>]*)>\s*$/);
+      if (!angled) return { email: entry };
+      const email = angled[2].trim();
+      const name = angled[1].trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+      return name ? { email, name } : { email };
+    });
+
 export const isValidPort = (value: string | number) => {
   const text = String(value).trim();
   if (!/^\d+$/.test(text)) return false;

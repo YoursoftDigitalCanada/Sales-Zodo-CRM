@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invalidAddresses, isValidPort, normalizeLinkUrl, validateMailboxForm } from "./mail-validation";
+import { invalidAddresses, isValidPort, normalizeLinkUrl, parseRecipients, validateMailboxForm } from "./mail-validation";
 
 const baseForm = {
   smtpHost: "smtp.example.com",
@@ -67,5 +67,25 @@ describe("normalizeLinkUrl", () => {
     expect(normalizeLinkUrl("javascript:alert(1)")).toBeNull();
     expect(normalizeLinkUrl("hello world")).toBeNull();
     expect(normalizeLinkUrl("")).toBeNull();
+  });
+});
+
+describe("parseRecipients (UX-531)", () => {
+  it("splits Name <email> into the bare address and the name", () => {
+    expect(parseRecipients("QA Person <qa-bcomms-dest@example.test>")).toEqual([
+      { email: "qa-bcomms-dest@example.test", name: "QA Person" },
+    ]);
+  });
+
+  it("keeps bare addresses and handles several entries, quotes and empty names", () => {
+    expect(parseRecipients(' ana@x.com ; "Bo Li" <bo@x.com>, <cy@x.com>,, ')).toEqual([
+      { email: "ana@x.com" },
+      { email: "bo@x.com", name: "Bo Li" },
+      { email: "cy@x.com" },
+    ]);
+  });
+
+  it("returns nothing for an empty field", () => {
+    expect(parseRecipients("")).toEqual([]);
   });
 });

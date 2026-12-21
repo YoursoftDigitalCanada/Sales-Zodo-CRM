@@ -65,6 +65,7 @@ import {
 } from "@/services/invoiceService";
 import { printInvoiceDocument } from "@/features/invoices/utils/invoice-print";
 import { buildDuplicateInvoicePayload } from "@/features/invoices/utils/invoice-duplicate";
+import { DuplicateInvoiceDialog, duplicateInvoiceDraftPath } from "@/components/invoices/DuplicateInvoiceDialog";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
   PullToRefreshIndicator,
@@ -1902,7 +1903,18 @@ const InvoicePage = () => {
     }
   });
 
-  const handleDuplicate = (invoice: Invoice) => runInvoiceAction(invoice.id, "duplicate", async () => {
+  /** Invoice whose Duplicate choice dialog is open (UX-399). */
+  const [duplicateTarget, setDuplicateTarget] = useState<Invoice | null>(null);
+  const handleDuplicate = (invoice: Invoice) => {
+    if (!canCreateInvoices) {
+      showPermissionDenied("You no longer have permission to create invoices.");
+      return;
+    }
+    setDuplicateTarget(invoice);
+  };
+  const openDuplicateDraft = (invoice: Invoice) => navigate(duplicateInvoiceDraftPath(invoice.id));
+
+  const duplicateInvoiceNow = (invoice: Invoice) => runInvoiceAction(invoice.id, "duplicate", async () => {
     if (!canCreateInvoices) {
       showPermissionDenied("You no longer have permission to create invoices.");
       return;
@@ -3321,6 +3333,20 @@ const InvoicePage = () => {
           open={importDialogOpen}
           onOpenChange={setImportDialogOpen}
           onImported={loadInvoices}
+        />
+
+        <DuplicateInvoiceDialog
+          open={duplicateTarget !== null}
+          invoiceNumber={duplicateTarget?.invoiceNumber}
+          onOpenChange={(open) => {
+            if (!open) setDuplicateTarget(null);
+          }}
+          onSaveNow={() => {
+            if (duplicateTarget) void duplicateInvoiceNow(duplicateTarget);
+          }}
+          onOpenDraft={() => {
+            if (duplicateTarget) openDuplicateDraft(duplicateTarget);
+          }}
         />
 
         {/* Delete Confirmation Dialog */}

@@ -511,6 +511,90 @@ const readInvoiceScheduleSettings = (
   };
 };
 
+/**
+ * Map a saved invoice (GET /invoices/:id) to the editor's form values. Used to edit an invoice and
+ * to prefill "Open as draft to review" duplicates.
+ */
+const mapInvoiceToFormValues = (
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  invoice: any,
+  currentValues: InvoiceFormData,
+): { values: InvoiceFormData; clientId: string | null } => {
+  const client = invoice?.client && typeof invoice.client === "object" ? invoice.client : null;
+  const businessAddress = invoice?.businessAddress && typeof invoice.businessAddress === "object" ? invoice.businessAddress : null;
+  const clientAddress = invoice?.clientAddress && typeof invoice.clientAddress === "object" ? invoice.clientAddress : null;
+  const parsedBusinessAddress = parseCompanyAddress([
+    businessAddress?.address,
+    businessAddress?.city,
+    businessAddress?.province,
+    businessAddress?.postalCode,
+    businessAddress?.country,
+  ].filter(Boolean).join(", "));
+  const invoiceDateValue = toDateInputValue(invoice?.issueDate || invoice?.invoiceDate);
+  const dueDateValue = toDateInputValue(invoice?.dueDate);
+  const provinceCode = getProvinceCode(invoice?.taxProvince || clientAddress?.province || client?.province || currentValues.billedTo.province);
+  const provinceTax = canadianProvinces.find((entry) => entry.code === provinceCode) || canadianProvinces.find((entry) => entry.code === "ON")!;
+  const savedTaxRows = Array.isArray(invoice?.taxRates) ? invoice.taxRates : null;
+  const savedTaxRateByName = (pattern: RegExp) => {
+    const match = savedTaxRows?.find((row: any) => pattern.test(readText(row?.name)));
+    return match ? toNumber(match.rate) : 0;
+  };
+  const savedGstRate = savedTaxRows ? savedTaxRateByName(/gst/i) : provinceTax.gst;
+  const savedPstRate = savedTaxRows ? savedTaxRateByName(/pst|qst/i) : provinceTax.pst;
+  const savedHstRate = savedTaxRows ? savedTaxRateByName(/hst/i) : provinceTax.hst;
+  const reviewItems = mapInvoiceItemsToFormItems(
+    Array.isArray(invoice?.items) ? invoice.items : [],
+    { gst: savedHstRate > 0 ? 0 : savedGstRate, pst: savedHstRate > 0 ? 0 : savedPstRate, hst: savedHstRate },
+  );
+
+  return {
+    clientId: readText(client?.id) || null,
+    values: {
+      ...currentValues,
+      invoiceNumber: readText(invoice?.invoiceNumber) || currentValues.invoiceNumber,
+      invoiceDate: invoiceDateValue,
+      dueDate: dueDateValue,
+      paymentTerms: readText(invoice?.paymentTerms) || inferPaymentTerms(invoiceDateValue, dueDateValue),
+      currency: readText(invoice?.currency) || currentValues.currency,
+      clientProvince: provinceCode,
+      gstEnabled: savedHstRate > 0 ? false : savedGstRate > 0,
+      gstRate: savedHstRate > 0 ? 0 : savedGstRate,
+      pstEnabled: savedHstRate > 0 ? false : savedPstRate > 0,
+      pstRate: savedHstRate > 0 ? 0 : savedPstRate,
+      hstEnabled: savedHstRate > 0,
+      hstRate: savedHstRate,
+      billedBy: {
+        businessName: readText(invoice?.businessName) || currentValues.billedBy.businessName,
+        email: readText(invoice?.businessEmail) || currentValues.billedBy.email,
+        phone: readText(invoice?.businessPhone) || currentValues.billedBy.phone,
+        address: parsedBusinessAddress.address || currentValues.billedBy.address,
+        city: readText(businessAddress?.city) || parsedBusinessAddress.city || currentValues.billedBy.city,
+        province: getProvinceCode(businessAddress?.province || parsedBusinessAddress.province || currentValues.billedBy.province),
+        postalCode: readText(businessAddress?.postalCode) || parsedBusinessAddress.postalCode || currentValues.billedBy.postalCode,
+        country: readText(businessAddress?.country) || parsedBusinessAddress.country || currentValues.billedBy.country,
+        gstNumber: readText(invoice?.businessGstHstNumber) || currentValues.billedBy.gstNumber,
+      },
+      billedTo: {
+        businessName: readText(invoice?.clientBusinessName || client?.clientName || client?.companyName) || currentValues.billedTo.businessName,
+        email: readText(invoice?.clientEmail || client?.primaryEmail) || currentValues.billedTo.email,
+        phone: readText(invoice?.clientPhone || client?.primaryPhone) || currentValues.billedTo.phone,
+        address: readText(clientAddress?.address || client?.streetAddress) || currentValues.billedTo.address,
+        city: readText(clientAddress?.city || client?.city) || currentValues.billedTo.city,
+        province: getProvinceCode(clientAddress?.province || client?.province || provinceCode),
+        postalCode: readText(clientAddress?.postalCode || client?.postalCode) || currentValues.billedTo.postalCode,
+        country: readText(clientAddress?.country || client?.country) || currentValues.billedTo.country,
+        gstNumber: readText(invoice?.clientGstHstNumber) || currentValues.billedTo.gstNumber,
+      },
+      items: reviewItems.length > 0 ? reviewItems : currentValues.items,
+      notes: readText(invoice?.notes) || currentValues.notes || "",
+      terms: readText(invoice?.terms) || currentValues.terms || "",
+      discount: toNumber(invoice?.discountAmount),
+      discountType: "fixed",
+      ...readInvoiceScheduleSettings(invoice, currentValues),
+    },
+  };
+};
+
 const getProjectInvoice = (project: ProjectEntity, invoiceId: string) =>
   (project.invoices || []).find((invoice) => readText(invoice.id) === invoiceId) || null;
 
@@ -1483,9 +1567,17 @@ const CreateInvoicePage = () => {
   const requestedInvoiceId = searchParams.get("invoiceId") || routeInvoiceId;
   const isProjectReviewMode = Boolean(linkedProjectId && requestedInvoiceId);
   const isEditMode = Boolean(requestedInvoiceId) && !isProjectReviewMode;
-  const pageTitle = isProjectReviewMode ? "Review Deal Invoice" : isEditMode ? "Edit Invoice" : linkedProjectId ? "Create Deal Invoice" : "Create Invoice";
+  /** "Open as draft to review" duplicate (UX-399): prefilled from this invoice, nothing is saved until the user saves. */
+  const duplicateSourceId = !requestedInvoiceId && !linkedProjectId ? searchParams.get("duplicateOf") : null;
+  const pageTitle = isProjectReviewMode
+    ? "Review Deal Invoice"
+    : isEditMode
+      ? "Edit Invoice"
+      : duplicateSourceId
+        ? "Duplicate Invoice"
+        : linkedProjectId ? "Create Deal Invoice" : "Create Invoice";
   const canUpdateInvoices = useCanPerformAction("invoices", "update");
-  const invoiceContextKey = JSON.stringify([linkedProjectId, linkedLeadId, linkedContactId, linkedQuoteId, linkedContractId, requestedInvoiceId]);
+  const invoiceContextKey = JSON.stringify([linkedProjectId, linkedLeadId, linkedContactId, linkedQuoteId, linkedContractId, requestedInvoiceId, duplicateSourceId]);
 
   // State
   const [user, setUser] = useState<AppUser | null>(null);
@@ -1498,6 +1590,7 @@ const CreateInvoicePage = () => {
   const [products, setProducts] = useState<Product[]>([]);
   const [linkedProjectName, setLinkedProjectName] = useState("");
   const [linkedInvoiceId, setLinkedInvoiceId] = useState<string | null>(null);
+  const [duplicateSourceNumber, setDuplicateSourceNumber] = useState("");
   const [autoSaveState, setAutoSaveState] = useState<AutoSaveState>("idle");
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<Date | null>(null);
   const [autoSaveError, setAutoSaveError] = useState("");
@@ -1681,7 +1774,8 @@ const CreateInvoicePage = () => {
   }, []);
 
   useEffect(() => {
-    if (requestedInvoiceId) return;
+    // Duplicates load the creation defaults together with the source invoice (below).
+    if (requestedInvoiceId || duplicateSourceId) return;
     let cancelled = false;
     const initialNumber = getValues("invoiceNumber");
     const initialDueDate = getValues("dueDate");
@@ -1714,10 +1808,10 @@ const CreateInvoicePage = () => {
       });
 
     return () => { cancelled = true; };
-  }, [getValues, requestedInvoiceId, setValue, toast]);
+  }, [duplicateSourceId, getValues, requestedInvoiceId, setValue, toast]);
 
   useEffect(() => {
-    if (!companyProfile || isEditMode) {
+    if (!companyProfile || isEditMode || duplicateSourceId) {
       return;
     }
 
@@ -1745,7 +1839,7 @@ const CreateInvoicePage = () => {
     if (tenantInvoiceFooter && (!currentTerms || currentTerms === DEFAULT_INVOICE_TERMS)) {
       setValue("terms", tenantInvoiceFooter);
     }
-  }, [companyProfile, getValues, isEditMode, setValue]);
+  }, [companyProfile, duplicateSourceId, getValues, isEditMode, setValue]);
 
   useEffect(() => {
     const storedUser = localStorage.getItem("user");
@@ -1754,7 +1848,7 @@ const CreateInvoicePage = () => {
         const parsed = JSON.parse(storedUser);
         setUser(parsed);
         // Legacy fallback for older workspaces without company profile data yet.
-        if (parsed.businessName && !companyProfile && !isEditMode) {
+        if (parsed.businessName && !companyProfile && !isEditMode && !duplicateSourceId) {
           setValue("billedBy.businessName", parsed.businessName);
           setValue("billedBy.email", parsed.email || "");
           setValue("billedBy.phone", parsed.phone || "");
@@ -1768,7 +1862,7 @@ const CreateInvoicePage = () => {
         console.error("Failed to parse user data");
       }
     }
-  }, [companyProfile, isEditMode, setValue]);
+  }, [companyProfile, duplicateSourceId, isEditMode, setValue]);
 
   useEffect(() => {
     if (!linkedProjectId) return;
@@ -1878,83 +1972,14 @@ const CreateInvoicePage = () => {
           throw new Error("Requested invoice did not match the loaded invoice");
         }
 
-        const currentValues = getValues();
-        const client = invoice?.client && typeof invoice.client === "object" ? invoice.client : null;
-        const businessAddress = invoice?.businessAddress && typeof invoice.businessAddress === "object" ? invoice.businessAddress : null;
-        const clientAddress = invoice?.clientAddress && typeof invoice.clientAddress === "object" ? invoice.clientAddress : null;
-        const parsedBusinessAddress = parseCompanyAddress([
-          businessAddress?.address,
-          businessAddress?.city,
-          businessAddress?.province,
-          businessAddress?.postalCode,
-          businessAddress?.country,
-        ].filter(Boolean).join(", "));
-        const invoiceDateValue = toDateInputValue(invoice?.issueDate || invoice?.invoiceDate);
-        const dueDateValue = toDateInputValue(invoice?.dueDate);
-        const provinceCode = getProvinceCode(invoice?.taxProvince || clientAddress?.province || client?.province || currentValues.billedTo.province);
-        const provinceTax = canadianProvinces.find((entry) => entry.code === provinceCode) || canadianProvinces.find((entry) => entry.code === "ON")!;
-        const savedTaxRows = Array.isArray(invoice?.taxRates) ? invoice.taxRates : null;
-        const savedTaxRateByName = (pattern: RegExp) => {
-          const match = savedTaxRows?.find((row: any) => pattern.test(readText(row?.name)));
-          return match ? toNumber(match.rate) : 0;
-        };
-        const savedGstRate = savedTaxRows ? savedTaxRateByName(/gst/i) : provinceTax.gst;
-        const savedPstRate = savedTaxRows ? savedTaxRateByName(/pst|qst/i) : provinceTax.pst;
-        const savedHstRate = savedTaxRows ? savedTaxRateByName(/hst/i) : provinceTax.hst;
-        const reviewItems = mapInvoiceItemsToFormItems(
-          Array.isArray(invoice?.items) ? invoice.items : [],
-          { gst: savedHstRate > 0 ? 0 : savedGstRate, pst: savedHstRate > 0 ? 0 : savedPstRate, hst: savedHstRate },
-        );
-
-        selectedClientIdRef.current = readText(client?.id) || null;
+        const { values, clientId } = mapInvoiceToFormValues(invoice, getValues());
+        selectedClientIdRef.current = clientId;
         linkedInvoiceIdRef.current = requestedInvoiceId;
         loadedInvoiceIdRef.current = requestedInvoiceId;
         setLinkedInvoiceId(requestedInvoiceId);
 
         isHydratingInvoiceRef.current = true;
-        reset({
-          ...currentValues,
-          invoiceNumber: readText(invoice?.invoiceNumber) || currentValues.invoiceNumber,
-          invoiceDate: invoiceDateValue,
-          dueDate: dueDateValue,
-          paymentTerms: readText(invoice?.paymentTerms) || inferPaymentTerms(invoiceDateValue, dueDateValue),
-          currency: readText(invoice?.currency) || currentValues.currency,
-          clientProvince: provinceCode,
-          gstEnabled: savedHstRate > 0 ? false : savedGstRate > 0,
-          gstRate: savedHstRate > 0 ? 0 : savedGstRate,
-          pstEnabled: savedHstRate > 0 ? false : savedPstRate > 0,
-          pstRate: savedHstRate > 0 ? 0 : savedPstRate,
-          hstEnabled: savedHstRate > 0,
-          hstRate: savedHstRate,
-          billedBy: {
-            businessName: readText(invoice?.businessName) || currentValues.billedBy.businessName,
-            email: readText(invoice?.businessEmail) || currentValues.billedBy.email,
-            phone: readText(invoice?.businessPhone) || currentValues.billedBy.phone,
-            address: parsedBusinessAddress.address || currentValues.billedBy.address,
-            city: readText(businessAddress?.city) || parsedBusinessAddress.city || currentValues.billedBy.city,
-            province: getProvinceCode(businessAddress?.province || parsedBusinessAddress.province || currentValues.billedBy.province),
-            postalCode: readText(businessAddress?.postalCode) || parsedBusinessAddress.postalCode || currentValues.billedBy.postalCode,
-            country: readText(businessAddress?.country) || parsedBusinessAddress.country || currentValues.billedBy.country,
-            gstNumber: readText(invoice?.businessGstHstNumber) || currentValues.billedBy.gstNumber,
-          },
-          billedTo: {
-            businessName: readText(invoice?.clientBusinessName || client?.clientName || client?.companyName) || currentValues.billedTo.businessName,
-            email: readText(invoice?.clientEmail || client?.primaryEmail) || currentValues.billedTo.email,
-            phone: readText(invoice?.clientPhone || client?.primaryPhone) || currentValues.billedTo.phone,
-            address: readText(clientAddress?.address || client?.streetAddress) || currentValues.billedTo.address,
-            city: readText(clientAddress?.city || client?.city) || currentValues.billedTo.city,
-            province: getProvinceCode(clientAddress?.province || client?.province || provinceCode),
-            postalCode: readText(clientAddress?.postalCode || client?.postalCode) || currentValues.billedTo.postalCode,
-            country: readText(clientAddress?.country || client?.country) || currentValues.billedTo.country,
-            gstNumber: readText(invoice?.clientGstHstNumber) || currentValues.billedTo.gstNumber,
-          },
-          items: reviewItems.length > 0 ? reviewItems : currentValues.items,
-          notes: readText(invoice?.notes) || currentValues.notes || "",
-          terms: readText(invoice?.terms) || currentValues.terms || "",
-          discount: toNumber(invoice?.discountAmount),
-          discountType: "fixed",
-          ...readInvoiceScheduleSettings(invoice, currentValues),
-        });
+        reset(values);
         window.setTimeout(() => {
           isHydratingInvoiceRef.current = false;
         }, 0);
@@ -1980,6 +2005,64 @@ const CreateInvoicePage = () => {
       cancelled = true;
     };
   }, [getValues, linkedProjectId, navigate, requestedInvoiceId, reset, toast]);
+
+  useEffect(() => {
+    if (!duplicateSourceId) return;
+
+    let cancelled = false;
+    setIsLoadingLinkedInvoice(true);
+
+    Promise.all([getInvoiceById(duplicateSourceId), getInvoiceCreationDefaults().catch(() => null)])
+      .then(([invoice, defaults]) => {
+        if (cancelled) return;
+        if (readText(invoice?.id) !== duplicateSourceId) {
+          throw new Error("Requested invoice did not match the loaded invoice");
+        }
+        const { values, clientId } = mapInvoiceToFormValues(invoice, getValues());
+        // Same rules as "Save copy now" (buildDuplicateInvoicePayload): dated today, the source's
+        // payment window, the tenant's next number, its reminder setting, and no recurrence.
+        const sourceIssued = new Date(`${values.invoiceDate}T00:00:00`).getTime();
+        const sourceDue = new Date(`${values.dueDate}T00:00:00`).getTime();
+        const termDays = Number.isFinite(sourceDue - sourceIssued) && sourceDue > sourceIssued
+          ? Math.round((sourceDue - sourceIssued) / 86400000)
+          : 30;
+        const invoiceDateValue = todayLocalDate();
+        const dueDateValue = calculateDueDate(invoiceDateValue, termDays);
+
+        selectedClientIdRef.current = clientId;
+        setDuplicateSourceNumber(readText(invoice?.invoiceNumber));
+        isHydratingInvoiceRef.current = true;
+        reset({
+          ...values,
+          invoiceNumber: defaults?.nextInvoiceNumber || generateInvoiceNumber(defaults?.invoicePrefix || "INV-"),
+          invoiceDate: invoiceDateValue,
+          dueDate: dueDateValue,
+          paymentTerms: inferPaymentTerms(invoiceDateValue, dueDateValue),
+          isRecurring: false,
+        });
+        window.setTimeout(() => {
+          isHydratingInvoiceRef.current = false;
+        }, 0);
+      })
+      .catch((error) => {
+        console.error("Failed to load invoice to duplicate:", error);
+        if (!cancelled) {
+          toast({
+            title: "Invoice unavailable",
+            description: "The invoice to duplicate could not be loaded right now.",
+            variant: "destructive",
+          });
+          navigate("/invoice");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingLinkedInvoice(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [duplicateSourceId, getValues, navigate, reset, toast]);
 
   useEffect(() => {
     if (!linkedLeadId || isEditMode || linkedProjectId) return;
@@ -2280,7 +2363,7 @@ const CreateInvoicePage = () => {
   };
 
   const saveInvoiceDraftSilently = async (rawData: InvoiceFormData) => {
-    if (requestedInvoiceId || linkedProjectId || !canUpdateInvoices || isSavingRef.current || hasCompletedSaveRef.current || autoSaveInFlightRef.current) {
+    if (requestedInvoiceId || linkedProjectId || duplicateSourceId || !canUpdateInvoices || isSavingRef.current || hasCompletedSaveRef.current || autoSaveInFlightRef.current) {
       return;
     }
     if (!canAutoSaveInvoiceDraft(rawData)) {
@@ -2374,7 +2457,8 @@ const CreateInvoicePage = () => {
   saveInvoiceDraftSilentlyRef.current = saveInvoiceDraftSilently;
 
   useEffect(() => {
-    if (requestedInvoiceId || linkedProjectId || !canUpdateInvoices) {
+    // A duplicate opened for review is never saved until the user clicks Save (UX-399).
+    if (requestedInvoiceId || linkedProjectId || duplicateSourceId || !canUpdateInvoices) {
       return undefined;
     }
 
@@ -2400,7 +2484,7 @@ const CreateInvoicePage = () => {
       }
       subscription.unsubscribe();
     };
-  }, [canUpdateInvoices, linkedProjectId, requestedInvoiceId, watch]);
+  }, [canUpdateInvoices, duplicateSourceId, linkedProjectId, requestedInvoiceId, watch]);
 
   const persistInvoice = async (data: InvoiceFormData, options?: { send?: boolean }) => {
     if (isSavingRef.current) return;
@@ -2616,6 +2700,8 @@ const CreateInvoicePage = () => {
                           ? "Review the selected deal invoice and send when ready."
                           : isEditMode
                             ? "Update the existing invoice details and keep the same billing pattern."
+                            : duplicateSourceId
+                              ? `Review the copy${duplicateSourceNumber ? ` of ${duplicateSourceNumber}` : ""}. Nothing is saved until you click Save Draft or Save & Send.`
                             : linkedProjectId
                               ? "Fill in the details for a new invoice linked to this deal."
                             : "Fill in the details to generate a new invoice"
@@ -2630,7 +2716,7 @@ const CreateInvoicePage = () => {
               >
                 <TplIcon name="arrowLeft" size={17} />
               </Button>
-              {!requestedInvoiceId && !linkedProjectId && canUpdateInvoices && (
+              {!requestedInvoiceId && !linkedProjectId && !duplicateSourceId && canUpdateInvoices && (
                 <div
                   className="fin-autosave max-lg:!inline-flex max-lg:!h-10 max-lg:!px-3"
                   role="status"

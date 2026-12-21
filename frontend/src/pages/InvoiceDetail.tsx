@@ -46,6 +46,7 @@ import {
 } from "@/services/invoiceService";
 import type { InvoiceDetailEntity, RecordInvoicePaymentPayload } from "@/features/invoices/services/invoice-service";
 import { buildDuplicateInvoicePayload } from "@/features/invoices/utils/invoice-duplicate";
+import { DuplicateInvoiceDialog, duplicateInvoiceDraftPath } from "@/components/invoices/DuplicateInvoiceDialog";
 import { parseCalendarDate } from "@/features/invoices/utils/invoice-print";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import {
@@ -195,6 +196,7 @@ const InvoiceDetailPage = () => {
   const [invoice, setInvoice] = useState<InvoiceData | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
   const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
   const [paymentAmount, setPaymentAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("BANK_TRANSFER");
@@ -306,7 +308,7 @@ const InvoiceDetailPage = () => {
     }
   };
 
-  const handleDuplicate = async () => {
+  const handleDuplicate = () => {
     if (!invoice) return;
     if (!invoice.items?.length) {
       toast({
@@ -316,11 +318,15 @@ const InvoiceDetailPage = () => {
       });
       return;
     }
-    const confirmed = await confirmDialog(
-      `Create a new draft invoice copied from ${invoice.invoiceNumber}? The draft is saved right away and opened for editing; delete it from the invoice list if you don't need it.`,
-      { title: "Duplicate invoice", confirmLabel: "Create draft copy" },
-    );
-    if (!confirmed) return;
+    setDuplicateDialogOpen(true);
+  };
+
+  const openDuplicateDraft = () => {
+    if (invoice) navigate(duplicateInvoiceDraftPath(invoice.id));
+  };
+
+  const duplicateInvoiceNow = async () => {
+    if (!invoice) return;
     setActionLoading("duplicate");
     try {
       const defaults = await getInvoiceCreationDefaults().catch(() => null);
@@ -989,6 +995,14 @@ const InvoiceDetailPage = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <DuplicateInvoiceDialog
+        open={duplicateDialogOpen}
+        invoiceNumber={invoice.invoiceNumber}
+        onOpenChange={setDuplicateDialogOpen}
+        onSaveNow={() => void duplicateInvoiceNow()}
+        onOpenDraft={openDuplicateDraft}
+      />
     </>
   );
 };

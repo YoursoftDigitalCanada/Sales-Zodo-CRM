@@ -305,6 +305,58 @@ describe("CreateInvoice write target", () => {
     expect(mocks.confirmDialog.mock.calls[0][0]).toContain("discard");
   });
 
+  it("opens a duplicate for review without creating anything until Save (UX-399)", async () => {
+    mocks.route.search = `?duplicateOf=${SENT_ID}`;
+    mocks.getInvoiceCreationDefaults.mockResolvedValue({
+      invoicePrefix: "INV-", nextInvoiceNumber: "INV-00042", paymentTermsDays: 30, terms: null, currency: "CAD",
+    });
+    mocks.getInvoiceById.mockResolvedValue({
+      id: SENT_ID,
+      status: "SENT",
+      invoiceNumber: "SENT-001",
+      issueDate: "2026-09-01T00:00:00.000Z",
+      dueDate: "2026-09-15T00:00:00.000Z",
+      currency: "CAD",
+      clientId: CLIENT_ID,
+      client: { id: CLIENT_ID, clientName: "Acme Co", primaryEmail: "billing@acme.test", province: "ON" },
+      clientBusinessName: "Acme Co",
+      clientEmail: "billing@acme.test",
+      items: [{ itemName: "Sent work", quantity: 2, unitPrice: 50 }],
+      sendReminder: false,
+      isRecurring: true,
+      recurringFrequency: "monthly",
+    });
+    await render();
+    await act(async () => vi.advanceTimersByTimeAsync(10));
+
+    expect(mocks.getInvoiceById).toHaveBeenCalledWith(SENT_ID);
+    expect(container.textContent?.replace(/\u00a0/g, " ")).toContain("Duplicate Invoice");
+    expect((container.querySelector('input[name="invoiceNumber"]') as HTMLInputElement).value).toBe("INV-00042");
+    expect([...container.querySelectorAll<HTMLInputElement>('input[name="items.0.name"]')].at(-1)?.value).toBe("Sent work");
+    expect(container.querySelector('[role="checkbox"][aria-label="Send payment reminders"]')?.getAttribute("aria-checked")).toBe("false");
+    expect(container.querySelector('[role="checkbox"][aria-label="Make this a recurring invoice"]')?.getAttribute("aria-checked")).toBe("false");
+    expect(container.querySelector(".fin-autosave")).toBeNull();
+
+    // Editing must not autosave a copy.
+    await setInput("items.0.name", "Reviewed work");
+    await act(async () => vi.advanceTimersByTimeAsync(5000));
+    expect(mocks.createInvoice).not.toHaveBeenCalled();
+    expect(mocks.updateInvoice).not.toHaveBeenCalled();
+
+    await clickButton("Save Draft");
+    expect(mocks.createInvoice).toHaveBeenCalledOnce();
+    expect(mocks.updateInvoice).not.toHaveBeenCalled();
+    expect(mocks.createInvoice.mock.calls[0][0]).toMatchObject({
+      invoiceNumber: "INV-00042",
+      clientId: CLIENT_ID,
+      sendReminder: false,
+      isRecurring: false,
+      items: [{ itemName: "Reviewed work", quantity: 2 }],
+    });
+    // Dated today with the source's 14-day payment window.
+    expect(mocks.createInvoice.mock.calls[0][0].dueDate).toContain("2026-10-13");
+  });
+
   it("does not PUT or create again after a non-draft create response", async () => {
     mocks.createInvoice.mockResolvedValue({ id: NEW_ID, status: "SENT" });
     await render();

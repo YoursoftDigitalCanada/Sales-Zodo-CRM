@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Drawer, Modal, SearchInput } from "./ui";
@@ -24,6 +24,26 @@ afterEach(() => {
 });
 
 describe("layered dialogs", () => {
+
+  it("returns focus to the opener after Escape, even when a field autofocuses", () => {
+    const opener = document.createElement("button");
+    opener.textContent = "New sequence";
+    document.body.appendChild(opener);
+    opener.focus();
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return open ? (
+        <Modal open onClose={() => setOpen(false)} title="New sequence">
+          <input autoFocus aria-label="Name" />
+        </Modal>
+      ) : null;
+    }
+    act(() => root.render(<Harness />));
+    expect((document.activeElement as HTMLElement | null)?.getAttribute("aria-label")).toBe("Name");
+    escape();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
   it("Escape closes only the top dialog when a modal sits over a drawer", () => {
     const closeDrawer = vi.fn();
     const closeModal = vi.fn();

@@ -342,3 +342,14 @@ UX-726,/security,"""roofing teams"" -> ""sales teams"" in data/trustContent.ts s
 QA-B-01,/time-tracking,"day header row is colSpan 3 + total + empty Actions cell, so the total sits under Duration",e30dd4b3,2026-12-21,"Regression from ff088cce, found by QA B"
 QA-B-02,/security (public header),"Book a demo shows from xl up, links tighter between lg and xl, Sign in no-wrap; no sideways scroll at 1024px (scrollWidth = 1024)",72011806,2026-12-21,Found by QA B; caused by the larger desktop scale
 QA-B-03,/tasks,"the min-width:0 select rule from 113f29d0 now only applies to form fields and modal/drawer bodies, so toolbar selects keep their width and wrap; no overflow at 690px",47d6ed01,2026-12-21,"Regression from 113f29d0, found by QA B"
+UX-103-shared,"shared (lib/workspace-currency.ts, tpl/format.ts)",New workspace currency store set from Settings > General; tpl money/usd/compact use its symbol; useWorkspaceCurrency() hook; shell redraws pages when it loads,81371362,2026-12-21,"For Developer A: UX-103, UX-299, UX-450, UX-681, UX-691 can now use getWorkspaceCurrency/currencySymbol/formatWorkspaceMoney"
+UX-203-shared,/calendar,"?create=1 now opens the form (a mount reset closed it) and title, contactId, clientId, leadId from the link prefill it",e1cd33e4,2026-12-21,For Developer A UX-203; checked in the browser
+UX-402-shared,components/Layout.tsx,No nested <main> and no overflow-hidden wrapper,79fd33c1,2026-12-21,For Developer A UX-402
+UX-678-shared,top bar /reports,Export CSV hidden without reports.export,79fd33c1,2026-12-21,For Developer A UX-678
+UX-682-shared,/reports/expenses,"Goes to Bookkeeping reports when allowed, otherwise back to Reports with an explanation toast",79fd33c1,2026-12-21,For Developer A UX-682
+UX-686-shared,top bar /analytics,"Own entry: ""Export Report"" (fires the page export, hidden without analytics.export) instead of generic Create",79fd33c1,2026-12-21,For Developer A UX-686
+UX-037-shared,components/forms/FieldErrorMessage.tsx,"Compact inline error line under the field, no box or dismiss button",d0f9c7c1,2026-12-21,For Developer A UX-037
+UX-036-shared,shared toasts,Already covered: toasts move to the top while a dialog is open (113f29d0),113f29d0,2026-12-21,For Developer A UX-036
+UX-278-shared,components/planora/tpl/ui.tsx,Already covered: Modal/Drawer focus trap and focus return (60304ca2),60304ca2,2026-12-21,For Developer A UX-278
+UX-041-shared,mobile FABs,"Already covered: page FABs (.fin-fab, .wtp-fab, mobile-create-fab) sit above the AI button and dock on phones (113f29d0)",113f29d0,2026-12-21,For Developer A UX-041; please re-check after merge
+UX-213-shared,/crm,Not changed: the rules say keep every route; redirecting /crm or removing its marketing content is a product decision for the user,-,2026-12-21,won't fix here: needs the user's decision

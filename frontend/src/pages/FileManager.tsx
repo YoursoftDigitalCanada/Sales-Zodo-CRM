@@ -2642,8 +2642,8 @@ const FileManagerPage = () => {
 
 
         <div className="file-manager-body fw-legacy fw-fm">
-          {/* Left Sidebar — hidden on mobile */}
-          <aside className="file-manager-control-panel card hidden md:flex flex-col">
+          {/* Left side panel from 1024px; below that the compact nav row above the list takes its place, so file names keep their room at 768 (UX-591) */}
+          <aside className="file-manager-control-panel card hidden lg:flex flex-col">
             {/* Upload Button */}
             <Button
               onClick={handleUploadClick}
@@ -2793,7 +2793,7 @@ const FileManagerPage = () => {
           {/* Main Content */}
           <div className="file-manager-main card flex-1 flex flex-col overflow-hidden">
             {/* Mobile-only nav tabs + upload */}
-            <div className="flex md:hidden items-center gap-2 px-3 py-2 bg-card border-b border-border overflow-x-auto">
+            <div className="flex lg:hidden items-center gap-2 px-3 py-2 bg-card border-b border-border overflow-x-auto">
               <Button
                 onClick={handleUploadClick}
                 size="sm"

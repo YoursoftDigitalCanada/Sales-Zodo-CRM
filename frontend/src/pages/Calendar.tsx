@@ -23,6 +23,7 @@ import {
 import { getEmployees } from "@/features/users";
 import { getAllClients, loadAllPages } from "@/features/clients/services/clients-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import api from "@/lib/axios";
 import Icon from "@/components/planora/tpl/Icon";
 import {
   Avatar,
@@ -474,6 +475,40 @@ function RecordPicker({
   );
 }
 
+/** Display name for a contact record, or "" when it has none. */
+function contactDisplayName(contact: Record<string, unknown> | null | undefined): string {
+  if (!contact) return "";
+  const text = (key: string) => (typeof contact[key] === "string" ? (contact[key] as string).trim() : "");
+  return text("contactName") || [text("firstName"), text("lastName")].filter(Boolean).join(" ") || text("name") || text("email");
+}
+
+/**
+ * Calendar links store a contact by ID (like deals do), but people should see the name.
+ * Looks the contact up once; returns "" while loading, when not found, or for other types.
+ */
+function useReferenceContactName(doctype: string, docname: string): string {
+  const [names, setNames] = useState<Record<string, string>>({});
+  const id = doctype === "Contact" ? docname.trim() : "";
+  useEffect(() => {
+    if (!id || id in names) return undefined;
+    let cancelled = false;
+    api
+      .get(`/contacts/${encodeURIComponent(id)}`)
+      .then((response) => {
+        const record = (response.data?.data || response.data) as Record<string, unknown>;
+        if (!cancelled) setNames((current) => ({ ...current, [id]: contactDisplayName(record) }));
+      })
+      .catch(() => {
+        // Not an ID (a typed name) or no access: keep showing what was entered.
+        if (!cancelled) setNames((current) => ({ ...current, [id]: "" }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [id, names]);
+  return id ? names[id] || "" : "";
+}
+
 function EventFormModal({
   open,
   onClose,
@@ -506,6 +541,7 @@ function EventFormModal({
     return { ...blank, category: defaultCategory, color: categoryOf(defaultCategory).color };
   });
   const [form, setForm] = useState<FormState>(initialForm);
+  const referenceContactName = useReferenceContactName(form.referenceDoctype || "", form.referenceDocname);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -780,7 +816,8 @@ function EventFormModal({
           >
             <input
               className="input"
-              value={form.referenceDocname}
+              value={referenceContactName || form.referenceDocname}
+              title={referenceContactName ? `Contact ID ${form.referenceDocname}` : undefined}
               onChange={(e) => set("referenceDocname", e.target.value)}
               placeholder={form.referenceDoctype ? `${form.referenceDoctype.replace(/^CRM /, "")} ID or name` : "No reference"}
               disabled={!form.referenceDoctype && !form.referenceDocname}

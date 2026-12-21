@@ -15,7 +15,6 @@ import { deleteCall, getCalls, logCall, updateCall } from "@/features/engagement
 import { getLeadById } from "@/features/leads/services/leads-service";
 import { getDealById } from "@/features/projects/services/projects-service";
 import { loadAllPages } from "@/features/clients/services/clients-service";
-import { getAIContacts } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
@@ -47,9 +46,10 @@ function pickerRecords<T extends Record<string, unknown>>(records: T[], term: st
   const q = term.trim().toLowerCase();
   const matches = q ? records.filter((record) => label(record).toLowerCase().includes(q)) : records;
   const shown = matches.slice(0, PICKER_LIMIT);
+  const hidden = matches.length - shown.length;
   const selected = selectedId ? records.find((record) => String(record.id) === selectedId) : undefined;
   if (selected && !shown.includes(selected)) shown.unshift(selected);
-  return { shown, total: matches.length, selectedMissing: Boolean(selectedId) && !selected };
+  return { shown, total: matches.length, hidden, selectedMissing: Boolean(selectedId) && !selected };
 }
 
 function textValue(record: Record<string, unknown>, key: string) {
@@ -141,17 +141,17 @@ export default function CallsPage() {
   const callsQuery = useQuery({ queryKey: ["sales-calls"], queryFn: () => getCalls() });
   const leadsQuery = useQuery({
     queryKey: ["sales-calls", "lead-options"],
-    queryFn: async () => (await loadAllPages<Record<string, unknown>>("/leads")).items,
+    queryFn: () => loadAllPages<Record<string, unknown>>("/leads"),
     enabled: canManageCalls && (open || Boolean(contextualLeadId)),
   });
   const dealsQuery = useQuery({
     queryKey: ["sales-calls", "deal-options"],
-    queryFn: async () => (await loadAllPages<Record<string, unknown>>("/projects/pipeline/deals")).items,
+    queryFn: () => loadAllPages<Record<string, unknown>>("/projects/pipeline/deals"),
     enabled: canManageCalls && (open || Boolean(contextualDealId)),
   });
   const contactsQuery = useQuery({
     queryKey: ["sales-calls", "contact-options"],
-    queryFn: getAIContacts,
+    queryFn: () => loadAllPages<Record<string, unknown>>("/contacts"),
     enabled: canManageCalls && (open || Boolean(contextualContactId)),
   });
   const linkedDealQuery = useQuery({
@@ -266,9 +266,9 @@ export default function CallsPage() {
   };
 
   const calls = useMemo(() => callsQuery.data || [], [callsQuery.data]);
-  const leadOptions = useMemo(() => [...(leadsQuery.data || []), ...(linkedLeadQuery.data && !(leadsQuery.data || []).some((lead) => String(lead.id) === contextualLeadId) ? [linkedLeadQuery.data] : [])], [contextualLeadId, leadsQuery.data, linkedLeadQuery.data]);
-  const dealOptions = useMemo(() => [...(dealsQuery.data || []), ...(linkedDealQuery.data && !(dealsQuery.data || []).some((deal) => String(deal.id) === contextualDealId) ? [linkedDealQuery.data] : [])], [contextualDealId, dealsQuery.data, linkedDealQuery.data]);
-  const contactOptions = useMemo(() => [...(contactsQuery.data || []), ...(linkedContactQuery.data && !(contactsQuery.data || []).some((contact) => String(contact.id) === contextualContactId) ? [linkedContactQuery.data] : [])], [contextualContactId, contactsQuery.data, linkedContactQuery.data]);
+  const leadOptions = useMemo(() => [...(leadsQuery.data?.items || []), ...(linkedLeadQuery.data && !(leadsQuery.data?.items || []).some((lead) => String(lead.id) === contextualLeadId) ? [linkedLeadQuery.data] : [])], [contextualLeadId, leadsQuery.data, linkedLeadQuery.data]);
+  const dealOptions = useMemo(() => [...(dealsQuery.data?.items || []), ...(linkedDealQuery.data && !(dealsQuery.data?.items || []).some((deal) => String(deal.id) === contextualDealId) ? [linkedDealQuery.data] : [])], [contextualDealId, dealsQuery.data, linkedDealQuery.data]);
+  const contactOptions = useMemo(() => [...(contactsQuery.data?.items || []), ...(linkedContactQuery.data && !(contactsQuery.data?.items || []).some((contact) => String(contact.id) === contextualContactId) ? [linkedContactQuery.data] : [])], [contextualContactId, contactsQuery.data, linkedContactQuery.data]);
   const leadPicker = pickerRecords(leadOptions as Record<string, unknown>[], leadSearch, leadOptionLabel, form.leadId || "");
   const dealPicker = pickerRecords(dealOptions as Record<string, unknown>[], dealSearch, dealOptionLabel, form.projectId || "");
   const contactPicker = pickerRecords(contactOptions as Record<string, unknown>[], contactSearch, contactOptionLabel, form.contactId || "");
@@ -376,7 +376,7 @@ export default function CallsPage() {
                   <tbody>
                     {visibleCalls.map((call, i) => (
                       <tr key={call.id} style={{ "--i": i } as CSSProperties}>
-                        <td style={{ maxWidth: 360 }}><div className="person"><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div style={{ minWidth: 0, overflow: "hidden" }}><strong title={call.nextAction || undefined}>{call.nextAction || "Sales call"}</strong><small title={call.callNotes || undefined}>{call.callNotes || "No notes"}</small></div></div></td>
+                        <td><div className="person" style={{ maxWidth: 360, minWidth: 0 }}><span className="ct-kpi-ic" style={{ width: 36, height: 36, borderRadius: 12, "--kc": call.direction === "Inbound" ? "var(--green)" : "var(--blue)" } as CSSProperties}><Icon name="phone" size={16} /></span><div style={{ minWidth: 0, overflow: "hidden", flex: 1 }}><strong title={call.nextAction || undefined}>{call.nextAction || "Sales call"}</strong><small title={call.callNotes || undefined}>{call.callNotes || "No notes"}</small></div></div></td>
                         <td><span className={cx("chip sm", call.direction === "Inbound" ? "green" : "accent")}>{call.direction}</span>{aiCallBySalesCall.has(String(call.id)) ? <span className="chip sm muted" style={{ marginLeft: 6 }} title="Placed by the AI Sales Rep">AI</span> : null}</td>
                         <td><span className={cx("chip sm", outcomeTone(call.outcome))}>{call.outcome}</span></td>
                         <td className="muted">{dateLabel(call.followUpDate)}</td>
@@ -419,7 +419,8 @@ export default function CallsPage() {
                   <SelectItem value="none">No lead</SelectItem>
                   {leadPicker.selectedMissing && <SelectItem value={form.leadId}>Linked lead ({form.leadId})</SelectItem>}
                   {leadPicker.shown.map((lead) => <SelectItem key={String(lead.id)} value={String(lead.id)}>{leadOptionLabel(lead)}</SelectItem>)}
-                  {leadPicker.total > leadPicker.shown.length && <SelectItem value="more-leads" disabled>{leadPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {leadPicker.hidden > 0 && <SelectItem value="more-leads" disabled>{leadPicker.hidden} more. Search to narrow.</SelectItem>}
+                  {leadsQuery.data?.capped && <SelectItem value="capped-leads" disabled>Only the first 5,000 leads are loaded.</SelectItem>}
                   {!leadsQuery.isLoading && !leadsQuery.isError && leadOptions.length > 0 && !leadPicker.total && <SelectItem value="no-lead-match" disabled>No leads match</SelectItem>}
                   {!leadsQuery.isLoading && !leadsQuery.isError && !leadOptions.length && <SelectItem value="no-leads" disabled>No leads available</SelectItem>}
                   {leadsQuery.isError && <SelectItem value="lead-error" disabled>Unable to load leads</SelectItem>}
@@ -437,7 +438,8 @@ export default function CallsPage() {
                   <SelectItem value="none">No deal</SelectItem>
                   {dealPicker.selectedMissing && <SelectItem value={form.projectId}>Linked deal ({form.projectId})</SelectItem>}
                   {dealPicker.shown.map((deal) => <SelectItem key={String(deal.id)} value={String(deal.id)}>{dealOptionLabel(deal)}</SelectItem>)}
-                  {dealPicker.total > dealPicker.shown.length && <SelectItem value="more-deals" disabled>{dealPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {dealPicker.hidden > 0 && <SelectItem value="more-deals" disabled>{dealPicker.hidden} more. Search to narrow.</SelectItem>}
+                  {dealsQuery.data?.capped && <SelectItem value="capped-deals" disabled>Only the first 5,000 deals are loaded.</SelectItem>}
                   {!dealsQuery.isLoading && !dealsQuery.isError && dealOptions.length > 0 && !dealPicker.total && <SelectItem value="no-deal-match" disabled>No deals match</SelectItem>}
                   {!dealsQuery.isLoading && !dealsQuery.isError && !dealOptions.length && <SelectItem value="no-deals" disabled>No deals available</SelectItem>}
                   {dealsQuery.isError && <SelectItem value="deal-error" disabled>Unable to load deals</SelectItem>}
@@ -455,7 +457,8 @@ export default function CallsPage() {
                   <SelectItem value="none">No contact</SelectItem>
                   {contactPicker.selectedMissing && <SelectItem value={form.contactId}>Linked contact ({form.contactId})</SelectItem>}
                   {contactPicker.shown.map((contact) => <SelectItem key={String(contact.id)} value={String(contact.id)}>{contactOptionLabel(contact)}</SelectItem>)}
-                  {contactPicker.total > contactPicker.shown.length && <SelectItem value="more-contacts" disabled>{contactPicker.total - PICKER_LIMIT} more. Search to narrow.</SelectItem>}
+                  {contactPicker.hidden > 0 && <SelectItem value="more-contacts" disabled>{contactPicker.hidden} more. Search to narrow.</SelectItem>}
+                  {contactsQuery.data?.capped && <SelectItem value="capped-contacts" disabled>Only the first 5,000 contacts are loaded.</SelectItem>}
                   {!contactsQuery.isLoading && !contactsQuery.isError && contactOptions.length > 0 && !contactPicker.total && <SelectItem value="no-contact-match" disabled>No contacts match</SelectItem>}
                   {!contactsQuery.isLoading && !contactsQuery.isError && !contactOptions.length && <SelectItem value="no-contacts" disabled>No contacts available</SelectItem>}
                   {contactsQuery.isError && <SelectItem value="contact-error" disabled>Unable to load contacts</SelectItem>}

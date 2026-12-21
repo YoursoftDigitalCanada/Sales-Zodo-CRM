@@ -177,7 +177,9 @@ describe("deal detail states", () => {
   it("does not submit a new deal without a valid contact email", async () => {
     await renderModal("not-an-email");
     expect(createDeal).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Valid contact email required" }));
+    // Shown inline, not as a toast that covers the Save button on phones.
+    expect(toast).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Enter a valid email to link or create a Contact for this deal.");
     // The Contacts tab (where the email field lives) opens and the field is marked.
     const contactsTab = [...document.body.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === "Contacts");
     expect(contactsTab?.getAttribute("aria-selected")).toBe("true");

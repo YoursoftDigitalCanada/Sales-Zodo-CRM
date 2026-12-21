@@ -442,26 +442,26 @@ export function DealModal({
     setErrors({});
   }, [initialDeal, open]);
 
-  // On a validation error: open the tab that holds the field, mark the field, and explain why.
-  const fail = (field: keyof typeof errors, fieldTab: string, title: string, description: string) => {
+  // On a validation error: open the tab that holds the field, mark the field, and explain why
+  // inline. No toast here: on phones it covered the Save Deal button (UX-036).
+  const fail = (field: keyof typeof errors, fieldTab: string, description: string) => {
     setErrors({ [field]: description });
     setTab(fieldTab);
-    toast({ title, description, variant: "destructive" });
     return false;
   };
 
   const validate = () => {
     if (!form.clientId) {
-      return fail("clientId", "organization", "Account required", "Every deal must belong to an Account.");
+      return fail("clientId", "organization", "Every deal must belong to an Account.");
     }
     if (!form.contactId && !isValidEmailAddress(form.email.trim())) {
-      return fail("email", "contacts", "Valid contact email required", "Enter a valid email to link or create a Contact for this deal.");
+      return fail("email", "contacts", "Enter a valid email to link or create a Contact for this deal.");
     }
     if (form.dealStatus === "Won" && !toNumber(form.dealValue || form.total || form.expectedDealValue)) {
-      return fail("dealValue", "value", "Deal value required", "Won deals must have a value.");
+      return fail("dealValue", "value", "Won deals must have a value.");
     }
     if (form.dealStatus === "Lost" && !form.lostReason.trim()) {
-      return fail("lostReason", "lost", "Lost reason required", "Add the reason before marking this deal Lost.");
+      return fail("lostReason", "lost", "Add the reason before marking this deal Lost.");
     }
     setErrors({});
     return true;
@@ -509,19 +509,20 @@ export function DealModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{form.id ? "Edit Deal" : "Create Deal"}</DialogTitle>
           <DialogDescription>Capture the account, contact, value, stage, owner, and next action for this sales opportunity.</DialogDescription>
         </DialogHeader>
 
-        <Tabs value={tab} onValueChange={setTab} className="mt-2">
-          <TabsList className="flex w-full justify-start overflow-x-auto sm:grid sm:grid-cols-5">
-            <TabsTrigger value="organization">Account</TabsTrigger>
-            <TabsTrigger value="contacts">Contacts</TabsTrigger>
-            <TabsTrigger value="lead">Lead</TabsTrigger>
-            <TabsTrigger value="value">Value</TabsTrigger>
-            <TabsTrigger value="lost">Lost Details</TabsTrigger>
+        {/* min-w-0 lets the tab strip scroll inside the dialog on phones instead of widening it. */}
+        <Tabs value={tab} onValueChange={setTab} className="mt-2 min-w-0">
+          <TabsList className="flex w-full min-w-0 max-w-full justify-start overflow-x-auto sm:grid sm:grid-cols-5">
+            <TabsTrigger className="shrink-0" value="organization">Account</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="contacts">Contacts</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="lead">Lead</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="value">Value</TabsTrigger>
+            <TabsTrigger className="shrink-0" value="lost">Lost Details</TabsTrigger>
           </TabsList>
 
           <TabsContent value="organization" className="mt-5 space-y-4">

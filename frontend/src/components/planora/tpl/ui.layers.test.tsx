@@ -80,6 +80,15 @@ describe("layered dialogs", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("caps a wide modal and drawer to the screen so Save stays reachable on phones (UX-134)", () => {
+    act(() => root.render(<><Modal open onClose={() => {}} title="Edit my profile" width={640}><input /></Modal><Drawer open onClose={() => {}} title="Details" width={520}>x</Drawer></>));
+    const modal = document.querySelector<HTMLElement>(".modal")!;
+    const drawer = document.querySelector<HTMLElement>(".drawer")!;
+    expect(modal.style.width).toBe("640px");
+    expect(modal.style.maxWidth).toBe("calc(100vw - 24px)");
+    expect(drawer.style.maxWidth).toBe("100vw");
+  });
 });
 
 describe("SearchInput", () => {

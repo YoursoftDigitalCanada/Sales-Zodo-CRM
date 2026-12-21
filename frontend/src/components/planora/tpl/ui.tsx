@@ -551,7 +551,7 @@ export function Modal({ open, onClose, title, sub, icon, width = 480, children, 
   if (!present) return null
   return createPortal(
     <div className={cx('veil', !open && 'out')} onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div ref={box} tabIndex={-1} className={cx('modal', className)} style={{ width }} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
+      <div ref={box} tabIndex={-1} className={cx('modal', className)} style={{ width, maxWidth: 'calc(100vw - 24px)' }} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <header className="modal-head">
           {icon ? (
             <span className="modal-ic">
@@ -583,7 +583,7 @@ export function Drawer({ open, onClose, title, children, footer, width = 460, he
   if (!present) return null
   return createPortal(
     <div className={cx('veil drawer-veil', !open && 'out')} onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <aside ref={box} tabIndex={-1} className="drawer" style={{ width }} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
+      <aside ref={box} tabIndex={-1} className="drawer" style={{ width, maxWidth: '100vw' }} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <header className="drawer-head">
           {head ?? <h3>{title}</h3>}
           <button type="button" className="icon-btn" onClick={close} aria-label="Close">

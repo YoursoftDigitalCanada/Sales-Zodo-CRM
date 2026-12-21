@@ -3995,6 +3995,10 @@ const AllLeads = () => {
     const apiData: Record<string, any> = {
       firstName: normalizeWhitespace(data.firstName),
       lastName: normalizeWhitespace(data.lastName),
+      // Sent as null when cleared so editing a lead can remove them; omitted when not in the form data.
+      ...("middleName" in data ? { middleName: normalizeWhitespace(data.middleName) || null } : {}),
+      ...("salutation" in data ? { salutation: data.salutation?.trim() || null } : {}),
+      ...("gender" in data ? { gender: data.gender?.trim() || null } : {}),
       email: data.email ? normalizeEmailAddress(data.email) : undefined,
       phone: data.phone?.trim() || undefined,
       // Omitted (not "") when blank, so editing a lead that never had a company still saves.

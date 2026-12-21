@@ -878,3 +878,20 @@
     font-size: 15px;
   }
 }
+
+/* /settings/team at 980-1180 px (UX-489): the side tab list and two cards side by side left each
+   card about 250 px, so pending invite rows ran past the card and the page scrolled sideways.
+   Stack the Seats and Pending invites cards there, keep every grid child shrinkable, and keep
+   Revoke at its own size so the email ellipsises instead. */
+.pl-tpl .st-layout > *,
+.pl-tpl .st-two > * {
+  min-width: 0;
+}
+.pl-tpl .st-invites .st-revoke {
+  flex: none;
+}
+@media (max-width: 1180px) {
+  .pl-tpl .st-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -383,7 +383,7 @@
   .pl-tpl .an-row.r1,
   .pl-tpl .an-row.r2,
   .pl-tpl .an-row.r3 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pl-tpl .an-funnel .funnel li {
     grid-template-columns: 120px 1fr 56px;
@@ -417,11 +417,11 @@
     flex-wrap: wrap;
   }
   .pl-tpl .fc-sum {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .pl-tpl .ind-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     justify-items: center;
   }
   .pl-tpl .ind-legend {

@@ -90,7 +90,7 @@
 @media (max-width: 1017px) {
   .pl-tpl .an-row.half,
   .pl-tpl .an-kpis.three {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -163,4 +163,17 @@
   font-size: clamp(18px, 14cqi, 28px);
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* An implicit (auto) grid track grows to its widest child's min-content (charts, long KPI
+   values), which pushed /reports and /analytics to 908-953px at 768. Pin the body to one
+   shrinkable column. */
+.pl-tpl .analytics,
+.pl-tpl .an-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pl-tpl .analytics > *,
+.pl-tpl .an-body > *,
+.pl-tpl .an-row > * {
+  min-width: 0;
 }

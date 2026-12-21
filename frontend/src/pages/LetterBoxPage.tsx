@@ -2942,11 +2942,10 @@ const LetterBoxPage = () => {
 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (filteredEmails.length === 0) return;
-        // Only when nothing else has focus or focus is in the email list: buttons, menus
-        // and the page keep their own arrow-key behaviour.
+        // Only when focus is in the email list. With nothing focused the arrow keys scroll
+        // the page as usual; buttons and menus keep their own arrow-key behaviour.
         const target = event.target as HTMLElement | null;
-        const inList = Boolean(target?.closest?.(".ib-items"));
-        if (!inList && target !== document.body && target !== document.documentElement) return;
+        if (!target?.closest?.(".ib-items")) return;
 
         event.preventDefault();
 

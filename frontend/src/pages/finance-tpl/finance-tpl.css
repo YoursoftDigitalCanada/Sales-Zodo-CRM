@@ -392,6 +392,21 @@
 }
 .pl-tpl .fin-page .ct-kpi > div {
   flex: 1 1 auto;
+  min-width: 0;
+}
+/* KPI tiles with a sparkline (/payments): the text block may shrink and wrap, and the
+   sparkline hides when the tile is too narrow to hold it, so tiles never run past the page. */
+.pl-tpl .fin-page .ct-kpi {
+  min-width: 0;
+  container-type: inline-size;
+}
+.pl-tpl .fin-page .ct-kpi > div strong {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 300px) {
+  .pl-tpl .fin-page .ct-kpi .fin-kpi-spark {
+    display: none;
+  }
 }
 
 /* Filters header inside a table card */

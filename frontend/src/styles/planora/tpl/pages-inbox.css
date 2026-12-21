@@ -291,7 +291,7 @@
   border-radius: 9px;
   display: grid;
   place-items: center;
-  color: var(--faint);
+  color: var(--muted);
   transition:
     color 0.2s,
     background-color 0.2s;
@@ -455,7 +455,7 @@
 .pl-tpl .ib-from time em {
   display: block;
   font-style: normal;
-  color: var(--faint);
+  color: var(--muted);
 }
 .pl-tpl .ib-text {
   margin-top: 16px;
@@ -624,7 +624,7 @@
 }
 .pl-tpl .ib-box-tools small {
   font-size: 11px;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 .pl-tpl .ib-none {

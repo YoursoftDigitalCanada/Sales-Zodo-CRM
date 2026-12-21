@@ -69,7 +69,7 @@
   color: var(--accent);
 }
 .pl-tpl .ch-flag.muted {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* per-conversation menu, shown on hover in place of the time */

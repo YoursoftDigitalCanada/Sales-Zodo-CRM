@@ -24,7 +24,7 @@
 }
 .pl-tpl .st-tab-out {
   margin-left: auto;
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* Company logo in the template's avatar column. */

@@ -330,7 +330,7 @@
 }
 .pl-tpl .ib-editor[data-empty]::before {
   content: attr(data-placeholder);
-  color: var(--faint);
+  color: var(--muted);
   pointer-events: none;
 }
 .pl-tpl .ib-editor:focus[data-empty]::before {

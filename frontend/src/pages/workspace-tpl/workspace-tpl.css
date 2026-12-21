@@ -777,7 +777,7 @@
 .pl-tpl .agx-hello .ms-hello-btns button:disabled { opacity: .5; }
 .pl-tpl .agx-context { display: flex; justify-content: center; margin-bottom: 12px; }
 .pl-tpl .agx-full { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 10px; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 13px; }
-.pl-tpl .agx-hint { margin: -8px 20px 12px; font-size: 11px; color: var(--faint); text-align: center; }
+.pl-tpl .agx-hint { margin: -8px 20px 12px; font-size: 11px; color: var(--muted); text-align: center; }
 .pl-tpl .wtp-ai-chat .ms-composer textarea,
 .pl-tpl .wtp-ai-chat .ms-composer textarea:focus,
 .pl-tpl .wtp-ai-chat .ms-composer textarea:focus-visible {

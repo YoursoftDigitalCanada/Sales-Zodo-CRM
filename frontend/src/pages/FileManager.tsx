@@ -753,18 +753,18 @@ const FileCard = ({
           <p className="text-sm text-muted-foreground">{getFileTypeLabel(file)} • {file.sizeFormatted}</p>
         </div>
 
-        <div className="hidden sm:block text-sm text-muted-foreground whitespace-nowrap">{file.modified}</div>
+        <div className="hidden lg:block text-sm text-muted-foreground whitespace-nowrap">{file.modified}</div>
         <div className="hidden xl:block text-sm text-muted-foreground whitespace-nowrap" title="Uploaded by">{file.owner}</div>
 
         <div className={cn("flex items-center gap-1 flex-shrink-0", HOVER_REVEAL)} onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" className="hidden h-8 w-8 rounded-md sm:inline-flex" onClick={onDownload} aria-label={`Download ${file.name}`}>
+          <Button variant="ghost" size="icon" className="hidden h-8 w-8 rounded-md lg:inline-flex" onClick={onDownload} aria-label={`Download ${file.name}`}>
             <Download size={16} className="text-muted-foreground" />
           </Button>
           {!inTrash ? (
             <Button
               variant="ghost"
               size="icon"
-              className="hidden h-8 w-8 rounded-md sm:inline-flex"
+              className="hidden h-8 w-8 rounded-md lg:inline-flex"
               onClick={onStar}
               aria-label={`${file.starred ? "Unstar" : "Star"} ${file.name}`}
               aria-pressed={file.starred}
@@ -801,7 +801,7 @@ const FileCard = ({
                 </>
               ) : (
                 <>
-                  <DropdownMenuItem onClick={onStar} className="rounded-md sm:hidden">
+                  <DropdownMenuItem onClick={onStar} className="rounded-md lg:hidden">
                     <Star size={14} className="mr-2" /> {file.starred ? "Unstar" : "Star"}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={onShare} className="rounded-md">

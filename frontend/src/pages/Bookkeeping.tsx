@@ -1,3 +1,4 @@
+import { LedgerTopScrollbar } from "./bookkeeping/LedgerTopScrollbar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -1330,9 +1331,7 @@ function TransactionTable({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showBulkConfirm, setShowBulkConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const topScrollRef = useRef<HTMLDivElement>(null);
   const tableScrollRef = useRef<HTMLDivElement>(null);
-  const [tableWidth, setTableWidth] = useState(1200);
   const [uploadingReceiptId, setUploadingReceiptId] = useState<string | null>(null);
   const navigate = useNavigate();
   const selectableRows = canDelete ? rows.filter((tx) =>
@@ -1344,35 +1343,6 @@ function TransactionTable({
   useEffect(() => {
     setSelectedIds((current) => new Set(Array.from(current).filter((id) => rows.some((row) => row.id === id))));
   }, [rows]);
-
-  // Keep the top mirror scrollbar's travel equal to the 70vh box's, including after window/container
-  // resizes. The box can lose width to its own vertical scrollbar, so add that back to the mirror.
-  useEffect(() => {
-    const element = tableScrollRef.current;
-    if (!element) return;
-    const measure = () => setTableWidth(element.scrollWidth + Math.max(0, element.offsetWidth - element.clientWidth));
-    measure();
-    if (typeof ResizeObserver === "undefined") {
-      window.addEventListener("resize", measure);
-      return () => window.removeEventListener("resize", measure);
-    }
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    return () => observer.disconnect();
-  }, [rows.length, loading]);
-
-  const handleTopScroll = (e: any) => {
-    if (tableScrollRef.current && e.currentTarget) {
-      tableScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
-    }
-  };
-
-  const handleTableScroll = (e: any) => {
-    if (topScrollRef.current && e.currentTarget) {
-      topScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
-    }
-  };
 
   if (loading) return <EmptyState title="Loading transactions..." />;
   if (!rows.length) return <EmptyState title="No transactions found." />;
@@ -1438,19 +1408,13 @@ function TransactionTable({
       </AlertDialog>
 
       <div className="rounded-card border border-border bg-card shadow-sm overflow-hidden">
-        {/* Top Synchronized Scrollbar */}
-        <div 
-          ref={topScrollRef} 
-          onScroll={handleTopScroll} 
-          className="always-visible-scrollbar overflow-x-scroll w-full sticky top-0 z-20 bg-subtle border-b border-sunken hidden md:block"
-        >
-          <div style={{ width: tableWidth, height: '1px' }}></div>
-        </div>
+        {/* Drawn scrollbar above the table: draggable even with macOS overlay scrollbars (UX-445) */}
+        <LedgerTopScrollbar target={tableScrollRef} className="sticky top-0 z-20 hidden bg-subtle border-b border-sunken px-2 py-1.5 md:block" />
 
         {/* Main Table Container */}
         <div 
           ref={tableScrollRef}
-          onScroll={handleTableScroll}
+          id="ledger-table-scroller"
           className="overflow-auto max-h-[70vh] relative"
         >
           {/* A plain table (not the shared <Table>, which adds its own overflow-auto wrapper) so this

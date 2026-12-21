@@ -535,6 +535,10 @@
 }
 .pl-tpl .fin-alert.warn {
   background: var(--amber-bg);
+  /* amber-800: the amber accent is only 1.8:1 on its soft background in light mode */
+  color: #92400e;
+}
+.dark .pl-tpl .fin-alert.warn {
   color: var(--amber);
 }
 .pl-tpl .fin-alert.danger {

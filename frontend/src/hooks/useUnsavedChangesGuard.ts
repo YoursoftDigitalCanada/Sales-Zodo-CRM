@@ -30,6 +30,9 @@ export const UNSAVED_CHANGES_DIALOG = {
 export interface UnsavedChangesGuardOptions {
   /** Message shown in the confirm dialog. */
   message?: string;
+  /** Dialog title and leave-button label, when the default "discard" wording doesn't fit (e.g. a draft was autosaved). */
+  title?: string;
+  confirmLabel?: string;
   /** Called after the user confirms leaving, before navigation (e.g. clear the dirty flag). */
   onDiscard?: () => void;
 }
@@ -91,7 +94,12 @@ export function useUnsavedChangesGuard(dirty: boolean, options: UnsavedChangesGu
   const confirmLeave = useCallback(async () => {
     askingRef.current = true;
     try {
-      return await confirmDialog(optionsRef.current.message || DEFAULT_MESSAGE, { ...UNSAVED_CHANGES_DIALOG });
+      const { message, title, confirmLabel } = optionsRef.current;
+      return await confirmDialog(message || DEFAULT_MESSAGE, {
+        ...UNSAVED_CHANGES_DIALOG,
+        ...(title ? { title } : {}),
+        ...(confirmLabel ? { confirmLabel } : {}),
+      });
     } finally {
       askingRef.current = false;
     }

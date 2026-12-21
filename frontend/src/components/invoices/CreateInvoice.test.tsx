@@ -290,6 +290,7 @@ describe("CreateInvoice write target", () => {
     const message = mocks.confirmDialog.mock.calls[0][0] as string;
     expect(message).toContain("stays in your invoice list");
     expect(message).not.toContain("discard");
+    expect(mocks.confirmDialog.mock.calls[0][1]).toMatchObject({ title: "Leave this invoice?", confirmLabel: "Leave page" });
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 

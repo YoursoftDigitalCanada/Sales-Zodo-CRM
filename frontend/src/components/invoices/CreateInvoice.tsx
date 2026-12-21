@@ -1697,6 +1697,7 @@ const CreateInvoicePage = () => {
     message: autoSavedDraftTime
       ? `A draft of this invoice was autosaved at ${autoSavedDraftTime} and stays in your invoice list. Changes made after that are not saved. Leave this page?`
       : "You have unsaved changes to this invoice. Leave without saving and discard them?",
+    ...(autoSavedDraftTime ? { title: "Leave this invoice?", confirmLabel: "Leave page" } : {}),
   });
   const backTarget = linkedProjectId ? `/deals?dealId=${encodeURIComponent(linkedProjectId)}` : "/invoice";
   const leavePage = async () => {

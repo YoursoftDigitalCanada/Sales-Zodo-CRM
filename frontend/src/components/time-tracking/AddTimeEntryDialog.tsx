@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Project, Task, TimeEntry } from "./types";
-import { formatCurrency, formatDuration, getTimeTrackingCurrency, localDateKey } from "./utils";
+import { currencySymbol, formatCurrency, formatDuration, getTimeTrackingCurrency, localDateKey } from "./utils";
 
 interface AddTimeEntryDialogProps {
   open: boolean;
@@ -283,7 +283,9 @@ export function AddTimeEntryDialog({
             <div className="space-y-2">
               <Label htmlFor="hourlyRate">Hourly Rate ({currency})</Label>
               <div className="relative">
-                <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                  {currencySymbol()}
+                </span>
                 <Input
                   id="hourlyRate"
                   type="number"

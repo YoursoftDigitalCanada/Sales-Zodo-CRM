@@ -105,10 +105,12 @@ export function TimeEntriesTable({
               return (
                 <TableBody key={date}>
                   <TableRow className="bg-background hover:bg-background">
-                    <TableCell colSpan={hasRowActions ? 4 : 3} className="py-3">
+                    <TableCell colSpan={3} className="py-3">
                       <div className="flex items-center gap-3"><span className="font-medium text-foreground">{date}</span><span className="text-sm text-muted-foreground">({dateEntries.length} {dateEntries.length === 1 ? "entry" : "entries"})</span></div>
                     </TableCell>
                     <TableCell className="py-3 text-right font-semibold text-foreground">{formatDuration(totalDuration)}</TableCell>
+                    {/* the day total sits under Duration; the Actions column stays empty */}
+                    {hasRowActions && <TableCell className="py-3" />}
                   </TableRow>
                   <AnimatePresence>
                     {dateEntries.map((entry, index) => {

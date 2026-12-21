@@ -142,3 +142,25 @@
 .pl-tpl .lb-table .lb-rank.top3 {
   color: color-mix(in srgb, #d97a3a 50%, var(--ink));
 }
+
+/* KPI tiles on /reports and /analytics: at tablet widths the content area is much narrower
+   than the viewport (sidebar), so a tile can be ~170px wide. Size the value to the tile
+   itself instead of the viewport, let long values wrap rather than be clipped, and let the
+   label row wrap under its delta chip. */
+.pl-tpl .an-kpis > .an-kpi {
+  min-width: 0;
+  container-type: inline-size;
+}
+.pl-tpl .an-kpis > .an-kpi .an-kpi-top {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pl-tpl .an-kpis > .an-kpi .an-kpi-top > span:not(.an-kpi-ic) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pl-tpl .an-kpis > .an-kpi .an-kpi-val {
+  font-size: clamp(18px, 14cqi, 28px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

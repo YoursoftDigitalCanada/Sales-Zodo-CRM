@@ -1,4 +1,6 @@
 // Ported from the Planora template (lib/format.js). Keep in step with the template; app data comes in through props.
+import { currencySymbol } from '@/lib/workspace-currency'
+
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -21,11 +23,13 @@ const two = (n) => String(n).padStart(2, '0')
 export const num = (n, dp = 0) =>
   n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })
 
-export const money = (n, dp = 2) => `${n < 0 ? '-' : ''}$${num(Math.abs(n), dp)}`
+// Money uses the workspace currency symbol (Settings > General > Currency); see lib/workspace-currency.ts.
+// Pages should call useWorkspaceCurrency() so they redraw once the currency has loaded.
+export const money = (n, dp = 2) => `${n < 0 ? '-' : ''}${currencySymbol()}${num(Math.abs(n), dp)}`
 
 export const usd = (n) => money(n, 0)
 
-export const compact = (n, prefix = '$') => {
+export const compact = (n, prefix = currencySymbol()) => {
   const a = Math.abs(n)
   const sign = n < 0 ? '-' : ''
   if (a >= 1e6) return `${sign}${prefix}${(a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '')}m`

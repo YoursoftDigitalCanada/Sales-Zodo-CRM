@@ -25,6 +25,7 @@ import {
 import { getCurrentAccessContext } from "@/features/auth/services/access-context-service";
 import { WorkspaceBrandingProvider } from "@/features/settings/context/workspace-branding";
 import { getGeneralSettings } from "@/features/settings/services/settings-service";
+import { setWorkspaceCurrency } from "@/lib/workspace-currency";
 import { canOpenRoute, canPerformAction } from "@/lib/access-control";
 import { isMacPlatform } from "@/lib/shortcuts";
 import { isOnboardingRequired } from "@/lib/enabled-features";
@@ -291,7 +292,10 @@ const WorkspaceThemeSync = () => {
     const loadWorkspaceTheme = async () => {
       try {
         const general = await getGeneralSettings();
-        if (cancelled || isDeviceFollowingSystemTheme()) return;
+        if (cancelled) return;
+        // Home currency for dashboards, reports and other money shown without a record currency.
+        setWorkspaceCurrency(general.currency);
+        if (isDeviceFollowingSystemTheme()) return;
 
         const nextTheme = normalizeWorkspaceTheme(general.theme);
         setTheme(nextTheme);

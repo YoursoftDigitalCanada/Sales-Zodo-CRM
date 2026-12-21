@@ -2,7 +2,7 @@ ID,page,what you changed,commit,date,notes
 UX-014,/contracts/new and /contracts/:id/edit,(P1 from the audit session; reopened by QA A),08171d25,2026-12-21,"fixed: shared confirmDialog fixed by Dev B (6df34b3b), merged in 08171d25; earlier note: needs Dev B; shared components/ui/confirm-dialog.tsx never resolves true (onOpenChange overwrites the result); the page guard is wired; fix sent to Dev B"
 UX-030,/dashboard,Invoice request uses limit 100 (API max); failed loads now show error/partial-failure notices instead of silent zeros,ff1d3348,2026-12-21,fixed
 UX-036,/deals,Missing Account marks the field with inline error and opens its tab; Deal Name shows it defaults to the account name,1724dc83 06ab5565,2026-12-21,"fixed; needs Dev B: toast position covering dialog buttons is the shared toaster. Native date input display follows browser locale, not workspace format; reopened by QA: validation errors are inline only, no toast over Save Deal on phones. Native date format left as is"
-UX-037,/leads Add Lead,Close/Cancel/Escape asks before discarding changes; form no longer resets visibly while closing; Mobile counts as the phone; neutral subtitle,92cec11c,2026-12-21,fixed; large dismissible error box is the shared FieldErrorMessage (needs Dev B if it should change); Canadian-only phone is enforced by the shared contract (product decision)
+UX-037,/leads Add Lead,Close/Cancel/Escape asks before discarding changes; form no longer resets visibly while closing; Mobile counts as the phone; neutral subtitle,92cec11c a357eaf1,2026-12-21,fixed; large dismissible error box is the shared FieldErrorMessage (needs Dev B if it should change); Canadian-only phone is enforced by the shared contract (product decision); QA round 6 reopen: lead form dirty baseline taken after the form is filled; untouched Add/Edit closes with no prompt
 UX-041,/invoice/create (mobile),"Invoice Details grid is 1 column on phones (2 on sm, 4 on md) so number/currency are not cut; title tooltips on number/currency; tax box spans correctly",46785691,2026-12-21,fixed; currency default already follows tenant settings (USD only when the tenant currency is USD); floating AI button overlap is app-shell (needs Dev B if still an issue)
 UX-042,/dashboard,Open notification card makes room for the tray (margin) instead of sliding past the panel edge; board card opens the task,ff1d3348 54c3a3f3,2026-12-21,fixed (board click part same as UX-104); reopened by QA: rows overflowed at 375 px; min-width fix in dashboard.css
 UX-100,/dashboard,Summary load failure shows an error card with Retry; KPIs show a dash and 'Couldn't load'; pipeline says unavailable; failed secondary cards are listed with Retry,ff1d3348 396d6c2c,2026-12-21,fixed (test added); reopened by QA: API-down fallback hid the error; now throws when every request fails
@@ -26,7 +26,7 @@ UX-146,/leads,No more meet.google.com/new default; empty link is sent as none an
 UX-147,/leads,Default meeting date built from local date parts in AllLeads and Pipeline,92cec11c,2026-12-21,fixed; Pipeline part in 04d858c1
 UX-148,/leads,"Add, duplicate, delete and bulk delete adjust the total and refetch the KPI statistics",92cec11c,2026-12-21,fixed
 UX-149,/leads,When editing a lead that never had phone/email/company those fields may stay blank (blank company now omitted from the payload); still required for new leads,92cec11c,2026-12-21,fixed; NANP-only phone format is enforced by the shared contract (product decision)
-UX-150,/leads,Enter on an earlier tab validates and moves to the next tab,92cec11c,2026-12-21,fixed
+UX-150,/leads,Enter on an earlier tab validates and moves to the next tab,92cec11c a357eaf1,2026-12-21,fixed; QA round 6 reopen: primary footer button is type=submit; Enter moves to next tab / saves; double-submit guarded
 UX-151,/leads,Table rows are focusable and open on Enter/Space,92cec11c,2026-12-21,fixed
 UX-152,/leads,Dialog field grids are single-column on phones (grid-cols-1 sm:grid-cols-2/3),92cec11c,2026-12-21,fixed
 UX-154,/leads/pipeline,Board loads every lead page by page (cap 5000) and the header says when it is partial,04d858c1,2026-12-21,fixed
@@ -70,7 +70,7 @@ UX-197,/client-list/:id,Header Create Deal goes to /deals?create=1&clientId=,66d
 UX-198,/client-list/:id,"Create Deal (projects.create), Add Note and Edit Organization (clients.update), Add Task (tasks.create), Create Invoice (invoices.create) gated by permission",66d1d300 9c5fb907,2026-12-21,fixed; reopened by QA: card Edit links and tasks Add New Task now also hidden without permission
 UX-199,/client-list/:id,"Add Task disabled until a title is typed, with tooltip; handler toasts if title empty",66d1d300,2026-12-21,fixed
 UX-200,/client-list/:id → /invoice/create,New invoice reads ?clientId and preselects that organization once clients load (create only),46785691,2026-12-21,fixed
-UX-202,/contacts,No change,,2026-12-21,won't fix: Canada-only phone validation is product scope; backend contacts.validators.ts enforces it too
+UX-202,/contacts,"user decision: phones accept Canadian, US and Indian numbers in frontend and backend (shared helper in packages/contracts/contact.ts); examples in placeholders and errors",5422ef5d 18417e27 1ce66f14,2026-12-21,"fixed: user decided to accept Canadian, US and Indian numbers (was won't fix); shared helper also used by Dev B's employees form"
 UX-203,/contacts,"Drawer Meeting link passes contactId, clientId and a title",cfbf1c55 08171d25 556eeef1,2026-12-21,"fixed by Dev B in shared code, merged in 08171d25; earlier note: needs Dev B: Calendar.tsx only reads ?create and ?date; it must read contactId/clientId/title to prefill; Dev B fixed the shared part on fix/ui-ux-team-b (e1cd33e4), not merged here; contact name instead of ID: Dev B a107a4fb, merged in 556eeef1"
 UX-205,/clients/groups,"Form awaits the save, stays open with typed values on failure, Save disabled while saving, shows API error",a61fc8dc,2026-12-21,fixed
 UX-206,/clients/groups,Auto-update toggle disabled with note that rule-based membership is not available yet,a61fc8dc,2026-12-21,"fixed (made honest); needs product decision on a rules engine, backend has autoUpdateEnabled/autoUpdateRules fields but nothing applies them"
@@ -210,7 +210,7 @@ UX-385,/invoice,"Labels tied to inputs/selects with htmlFor/id in Record Payment
 UX-386,/invoice,Table rows and grid cards are focusable and open with Enter/Space,a02b1770,2026-12-21,fixed
 UX-387,/invoice,View History opens /invoice/:id#activity; detail page has id=activity on the always-visible Activity section and scrolls to it after data loads; rail link renamed 'All notifications' since there is no invoice activity page,435e45d6,2026-12-21,"fixed (reopened by QA: anchor + scroll now committed, link renamed)"
 UX-388,/invoice,List dates use en-CA like the detail page and print,a02b1770,2026-12-21,fixed
-UX-389,/invoice,Each weekly bar is a focusable list item with an aria-label of day and amount,a02b1770,2026-12-21,fixed; touch users still rely on the title tooltip
+UX-389,/invoice,Each weekly bar is a focusable list item with an aria-label of day and amount,a02b1770 6b90e338,2026-12-21,"fixed; touch users still rely on the title tooltip; QA round 6 reopen: weekly bars show the day amount on tap and keyboard focus, not only hover"
 UX-390,/invoice/:id,Load errors other than 404 show 'Could not load invoice' with Retry; only 404 shows Not Found,435e45d6,2026-12-21,fixed
 UX-391,/invoice/:id,Dates parsed as local calendar dates (shared parseCalendarDate); overdue only after the due date has passed,435e45d6,2026-12-21,fixed
 UX-392,/invoice/:id,Drafts are never shown as Overdue,435e45d6,2026-12-21,fixed
@@ -220,7 +220,7 @@ UX-395,/invoice/:id,"Payment cap uses amountDue or total - amountPaid and reject
 UX-396,/invoice/:id,Payment drawer labels tied to Amount/Method/Reference/Notes with htmlFor/id,435e45d6,2026-12-21,fixed
 UX-397,/invoice/:id,"Partial refund uses an in-app dialog with inline validation and accepts amounts like 1,000",435e45d6,2026-12-21,fixed
 UX-398,/invoice/:id,"Related records card always shows, so View Bookkeeping and View Documents are available on standalone invoices",435e45d6,2026-12-21,fixed
-UX-399,/invoice/:id,Duplicate asks for confirmation explaining a draft copy is saved and opened,435e45d6,2026-12-21,"fixed (confirmation added); the copy is still saved as a draft before the editor opens, as before"
+UX-399,/invoice/:id,Duplicate asks for confirmation explaining a draft copy is saved and opened,435e45d6 9e0e90d5 2a2eeb00,2026-12-21,"fixed: user decision: Duplicate asks ""Save copy now"" or ""Open as draft to review""; draft creates nothing until saved; both keep the reminder setting; earlier note: fixed (confirmation added); the copy is still saved as a draft before the editor opens, as before"
 UX-400,/invoice/:id,Empty line items show a 'No line items' state with an Edit button,435e45d6,2026-12-21,fixed
 UX-401,/invoice/:id,formatCurrency formats missing values as 0 in the invoice currency,435e45d6,2026-12-21,fixed
 UX-402,/invoice/list,,08171d25,2026-12-21,"fixed by Dev B in shared code, merged in 08171d25; earlier note: needs Dev B: components/Layout.tsx (used by App.tsx for /invoice/list, /invoice/create and others) adds a nested <main> and an overflow-hidden wrapper; change its <main> to a <div> and drop overflow-hidden; Dev B fixed the shared part on fix/ui-ux-team-b (79fd33c1), not merged here"
@@ -237,7 +237,7 @@ UX-412,Print / duplicate utilities,Duplicate (list and detail) now uses the next
 UX-416,/invoice/create and /invoice/:id/edit,Add New Organization menu item now calls the same handler as the New Organization button,46785691,2026-12-21,fixed
 UX-417,/invoice/create and /invoice/:id/edit,Org search input stops key propagation (except Esc/Tab/arrows) so Radix typeahead no longer steals letters; added aria-label,46785691,2026-12-21,fixed
 UX-418,/invoice/create and /invoice/:id/edit,"Signature card reworded as a print signature line (no fake 'Sign here'), says digital signing is not available yet; stacks on phones",46785691,2026-12-21,fixed; real e-signature would need a product decision
-UX-419,/invoice/create and /invoice/:id/edit,"Autosave never creates organizations (only drafts for a selected/matching existing org), only starts after the user edits a field, shows reason on failure plus a one-time toast (visible on mobile)",46785691,2026-12-21,"fixed; chip still hidden on small screens by shared finance-tpl.css, toast covers it"
+UX-419,/invoice/create and /invoice/:id/edit,"Autosave never creates organizations (only drafts for a selected/matching existing org), only starts after the user edits a field, shows reason on failure plus a one-time toast (visible on mobile)",46785691 3f5c966f,2026-12-21,"fixed; chip still hidden on small screens by shared finance-tpl.css, toast covers it; QA round 6 reopen: autosave chip shown below 1024 px, ""Draft saved"" toast on first autosave, leave prompt says the autosaved draft is kept (dialog title still ""Discard unsaved changes?"" from the shared hook)"
 UX-420,/invoice/create and /invoice/:id/edit,Live Preview subscribes to all fields via useWatch so every edit updates it,46785691,2026-12-21,fixed
 UX-421,/invoice/create and /invoice/:id/edit,"Preview side-by-side only at xl; preview internals responsive (padding, dates, addresses, totals width, items scroll)",46785691,2026-12-21,fixed
 UX-422,/invoice/create and /invoice/:id/edit,Line-item table min-width 760px and item column min-width so it scrolls instead of crushing inputs,46785691,2026-12-21,fixed
@@ -249,7 +249,7 @@ UX-427,/invoice/create and /invoice/:id/edit,Back and mobile Cancel ask before d
 UX-428,/invoice/create and /invoice/:id/edit,"All row, summary and preview amounts use the invoice currency; amount in words says Canadian/US Dollars",46785691,2026-12-21,fixed
 UX-429,/invoice/create and /invoice/:id/edit,Fake drag handle replaced by a line number,46785691,2026-12-21,fixed
 UX-430,/invoice/create and /invoice/:id/edit,'All services' picker lists every service when there are more than 5; removed unused per-row picker prop,46785691,2026-12-21,fixed
-UX-431,/invoice/create and /invoice/:id/edit,Tax Province help is a focusable button; tooltip shows on hover and focus/tap,46785691,2026-12-21,fixed
+UX-431,/invoice/create and /invoice/:id/edit,Tax Province help is a focusable button; tooltip shows on hover and focus/tap,46785691 3f5c966f,2026-12-21,"fixed; QA round 6 reopen: Tax Province tooltip uses Planora solid/on-solid colours (~17:1 light, 15:1 dark)"
 UX-432,/invoice/create and /invoice/:id/edit,"htmlFor/id on all labels (addresses, details, tax, discount, notes, frequency); aria-labels on line-item and rate inputs",46785691,2026-12-21,fixed
 UX-433,/invoice/create and /invoice/:id/edit,Address block is 1 column on phones and when the two cards sit side by side; 2 columns on wider cards,46785691,2026-12-21,fixed
 UX-434,/invoice/create and /invoice/:id/edit,"Backend /invoices/defaults returns nextInvoiceNumber (next free <prefix>00001-style); form uses it, fallback number less collision-prone",76904d8b 46785691,2026-12-21,fixed
@@ -263,7 +263,7 @@ UX-441,/bookkeeping,"Setup, Sync Finance and Run Due disable and show progress t
 UX-442,/bookkeeping,Reconciliation grid is one column below lg,6ab5eb2f,2026-12-21,fixed
 UX-443,/bookkeeping,"Quick-create dialogs mark required fields, validate required/number/min before saving, reset on every open, and scroll",6ab5eb2f,2026-12-21,fixed
 UX-444,/bookkeeping,Receipt inputs accept images/PDF only and reject files over 10 MB; row upload shows 'Uploading...' and is disabled while it runs,6ab5eb2f,2026-12-21,fixed
-UX-445,/bookkeeping,Ledger table uses overflow-auto (no forced scrollbars) with max-h 70vh; top mirror scrollbar width tracks resizes via ResizeObserver,6ab5eb2f,2026-12-21,fixed: table still scrolls inside its own box so the sticky header keeps working
+UX-445,/bookkeeping,Ledger table uses overflow-auto (no forced scrollbars) with max-h 70vh; top mirror scrollbar width tracks resizes via ResizeObserver,6ab5eb2f 41fe5ea9,2026-12-21,"fixed: table still scrolls inside its own box so the sticky header keeps working; QA round 6 reopen: ledger uses a plain table; the 70vh box is the only scroller, mirror bar synced, sticky header"
 UX-446,/bookkeeping,Default dates use the local calendar day,6ab5eb2f,2026-12-21,fixed
 UX-447,/bookkeeping,"From/To inputs get min/max, an inline error shows for an inverted range, and the reload is skipped until it is valid",6ab5eb2f,2026-12-21,fixed
 UX-448,/bookkeeping,Field wraps its control in a <label> so text names inputs/selects; ledger select-all and row checkboxes have aria-labels,6ab5eb2f,2026-12-21,fixed
@@ -284,14 +284,14 @@ UX-462,/bookkeeping?tab=bank,"Account, direction and session selects are full wi
 UX-463,/bookkeeping?tab=bank,Outgoing (debit) transfers show '-' in red; amounts shown as absolute values,3d2ef953,2026-12-21,fixed
 UX-469,"/quote, /proposal/sign, /estimate/sign",Line items table scrolls horizontally (min width) and amounts no longer wrap,cce65828,2026-12-21,fixed
 UX-470,"/quote, /proposal/sign, /estimate/sign","Signature canvas bitmap resizes on window resize/rotation (ResizeObserver), keeping the drawn strokes",cce65828,2026-12-21,fixed
-UX-471,"/quote, /proposal/sign, /estimate/sign",Signature canvas has a white background so the dark ink is visible in dark theme,cce65828,2026-12-21,fixed
-UX-472,"/quote, /proposal/sign, /estimate/sign","Status badge, alert boxes, reject buttons and error icon use theme tokens (success/destructive/warning/info) instead of fixed light palettes",cce65828,2026-12-21,fixed
+UX-471,"/quote, /proposal/sign, /estimate/sign",Signature canvas has a white background so the dark ink is visible in dark theme,cce65828 c3922a77 c0870d90,2026-12-21,fixed; QA round 6 reopen: quote/proposal/estimate signature pad stays white in dark mode (bg-[#FFFFFF]); sign buttons 7.95:1
+UX-472,"/quote, /proposal/sign, /estimate/sign","Status badge, alert boxes, reject buttons and error icon use theme tokens (success/destructive/warning/info) instead of fixed light palettes",cce65828 c3922a77,2026-12-21,"fixed; QA round 6 reopen: status chips and lines darker in light mode, 6.1-9.8:1 in both themes"
 UX-473,"/quote, /proposal/sign, /estimate/sign",Errors have role=alert and are also shown after the form is closed,cce65828,2026-12-21,fixed
 UX-474,"/quote, /proposal/sign, /estimate/sign",Typed-signature input has a visible label,cce65828,2026-12-21,fixed
 UX-475,"/quote, /proposal/sign, /estimate/sign",Expired banner only shows when the server also disallows signing (or status is expired),cce65828,2026-12-21,fixed
 UX-476,"/quote, /proposal/sign, /estimate/sign","Wording follows the variant (Estimate / Contract / Proposal); status card shows status, total and valid-until",cce65828,2026-12-21,fixed
 UX-477,/contract/sign,"Added a 'To sign, ...' hint under Agree and sign listing missing steps (name, signature, placement, unplaced date, agreement)",7e47571b,2026-12-21,fixed
-UX-478,/contract/sign,Signature pad uses a fixed dark ink colour and a white paper background in every theme (matches the white PDF it is stamped on),7e47571b,2026-12-21,fixed
+UX-478,/contract/sign,Signature pad uses a fixed dark ink colour and a white paper background in every theme (matches the white PDF it is stamped on),7e47571b ec055cfc,2026-12-21,fixed; QA round 6 reopen: contract signature pad stays white in dark mode; ink 17.85:1
 UX-479,/contract/sign,Removed role=img; canvas gets a label and a screen-reader hint to use Type instead,7e47571b,2026-12-21,fixed
 UX-480,/contract/sign,"Closed-state message now says 'Waiting for the customer to sign' for an owner link, 'link expired' when expired, catch-all otherwise",7e47571b,2026-12-21,fixed
 UX-481,/contract/sign,Width/height slider max can no longer drop below min,7e47571b,2026-12-21,fixed
@@ -314,8 +314,13 @@ UX-688,/analytics,"Clickable TableCard and Leaderboard rows are focusable and ru
 UX-689,/analytics,Donut legend items respond to focus and tap/click and have an aria-label with value and share; slices past 6 get distinct colours,2c5e1d8b 3db2a6a3,2026-12-21,fixed; reopened by QA: tap selects the legend row instead of toggling it straight back off
 UX-690,/analytics,Export report shows a success toast with row count and file name,2c5e1d8b,2026-12-21,fixed
 UX-691,/analytics,,08171d25 6ba1bab6,2026-12-21,"fixed after merging fix/ui-ux-team-b (08171d25): pages use lib/workspace-currency.ts; earlier note: needs Dev B: same shared workspace-currency formatter as UX-103 (usd/compact in planora tpl/format.ts and Leaderboard $); Dev B fixed the shared part on fix/ui-ux-team-b (81371362), not merged here; after merge, swap page ""$""/CAD hard-codes for lib/workspace-currency.ts"
-UX-720,/data-import,"Lead source/rep lookups show a loading value, and a failure shows an error banner with Retry instead of 0",d304ae7e,2026-12-21,fixed
+UX-720,/data-import,"Lead source/rep lookups show a loading value, and a failure shows an error banner with Retry instead of 0",d304ae7e f1c6005e,2026-12-21,"fixed; QA round 6 reopen: failed lookups show a dash with ""couldn't be loaded"" on the import KPI tiles"
 UX-721,/data-import,"Same KPI fix as UX-224; step text lists CSV, Excel, JSON and PDF",d304ae7e,2026-12-21,fixed
 UX-722,/data-import,Tags created for an import are deleted again (best effort) if the import request fails,d304ae7e,2026-12-21,fixed; delete needs tags.delete permission so cleanup is best effort
 UX-723,/data-import,Default source/rep and column-mapping labels have htmlFor and the Select triggers have ids,d304ae7e,2026-12-21,fixed
 UX-724,/data-import,Edit row panel scrolls into view and focuses its first input when a row is picked,d304ae7e,2026-12-21,fixed
+QA-R6-currency,/bookkeeping,Add Transaction currency follows the chosen account / books currency; ledger totals and KPIs show the books currency,41fe5ea9 1d97c2e6,2026-12-21,fixed: P2 regression from 6ba1bab6 found by QA round 6
+QA-R6-tags,"/data-import, /leads, /pipeline",new tags are created with hex colours (POST /tags only accepts hex),f1c6005e,2026-12-21,fixed: P2 found by QA round 6
+QA-R6-dup-reminder,/invoice,duplicate copies the reminder setting,2a2eeb00,2026-12-21,fixed: P3 found by QA round 6
+QA-R6-middlename,/leads,"lead form sends middleName, salutation and gender",ab2c97db,2026-12-21,fixed: P3 found by QA round 6
+QA-R6-sign-buttons,/contract/sign,"Agree and sign and Draw/Type toggles readable contrast (7.95:1 light, 8.1:1 dark)",c0870d90,2026-12-21,fixed: found while fixing UX-472

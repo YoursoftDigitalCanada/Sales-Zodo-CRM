@@ -195,6 +195,11 @@ export class AuthService {
       );
     }
 
+    // Same rule as /auth/signup: the email must have passed the emailed signup code first
+    // (POST /auth/signup/otp/send then /auth/signup/otp/verify). Without this, anyone could
+    // create a verified account and workspace for an email address they don't own.
+    signupOtpService.assertVerified(input.email);
+
     // Hash password
     const passwordHash = await hashPassword(input.password);
 
@@ -269,6 +274,8 @@ export class AuthService {
 
       return { user, employee, tenant };
     });
+
+    signupOtpService.consumeVerification(input.email);
 
     // Generate tokens (tenantId + role from DB)
     const tokens = await this.generateTokens(

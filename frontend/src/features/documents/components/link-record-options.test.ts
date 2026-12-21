@@ -40,15 +40,12 @@ describe("link record options", () => {
     expect(apiGet).toHaveBeenCalledWith("/quotes", { params: { search: "Q-9", limit: 8 } });
   });
 
-  it("searches payments, expenses and bookkeeping transactions too (UX-563)", async () => {
-    for (const type of ["Payment", "Expense", "BookkeepingTransaction"]) expect(SEARCHABLE_LINK_TYPES.has(type)).toBe(true);
+  it("searches payments and bookkeeping transactions too, and no longer offers Expense (UX-563)", async () => {
+    for (const type of ["Payment", "BookkeepingTransaction"]) expect(SEARCHABLE_LINK_TYPES.has(type)).toBe(true);
+    expect(SEARCHABLE_LINK_TYPES.has("Expense")).toBe(false);
     apiGet.mockResolvedValueOnce({ data: { success: true, data: [{ id: "p1", paymentNumber: "PAY-3", amount: "120.5", invoice: { invoiceNumber: "INV-7" }, client: { clientName: "Acme" }, paymentDate: "2026-12-01T10:00:00.000Z" }] } });
     await expect(searchRecords("Payment", "PAY")).resolves.toEqual([{ id: "p1", label: "PAY-3 · 120.50", detail: "Acme · 2026-12-01" }]);
     expect(apiGet).toHaveBeenCalledWith("/billing/payments", { params: { search: "PAY", limit: 8 } });
-
-    apiGet.mockResolvedValueOnce({ data: { success: true, data: [{ id: "e1", title: "Fuel", vendor: "Shell", amount: 40, currency: "CAD", paymentDate: "2026-11-30" }] } });
-    await expect(searchRecords("Expense", "fuel")).resolves.toEqual([{ id: "e1", label: "Fuel · CAD 40.00", detail: "Shell · 2026-11-30" }]);
-    expect(apiGet).toHaveBeenCalledWith("/expenses", { params: { search: "fuel", limit: 8 } });
 
     apiGet.mockResolvedValueOnce({ data: { success: true, data: { data: [{ id: "t1", transactionNumber: "TX-12", description: "Software", amount: 12.5, currency: "CAD", transactionDate: "2026-12-02" }] } } });
     await expect(searchRecords("BookkeepingTransaction", "TX")).resolves.toEqual([{ id: "t1", label: "TX-12 · Software · CAD 12.50", detail: "2026-12-02" }]);

@@ -5,8 +5,10 @@ import api from "@/lib/axios";
 
 export type LinkRecordOption = { id: string; label: string; detail?: string };
 
-/** Record types the Link dialog can search by name or number (every type it offers). */
-export const SEARCHABLE_LINK_TYPES = new Set(["Client", "Lead", "Deal", "Contact", "Proposal", "Quote", "Contract", "Invoice", "Payment", "Expense", "BookkeepingTransaction"]);
+/** Record types the Link dialog can search by name or number (every type it offers).
+ *  Expense is not offered any more: expenses are bookkeeping transactions now, and the old
+ *  /expenses API is not mounted. Documents already linked to an Expense still show it. */
+export const SEARCHABLE_LINK_TYPES = new Set(["Client", "Lead", "Deal", "Contact", "Proposal", "Quote", "Contract", "Invoice", "Payment", "BookkeepingTransaction"]);
 
 /** List endpoints that accept ?search= for the other searchable types. */
 const SEARCH_PATHS: Record<string, string> = {
@@ -16,7 +18,6 @@ const SEARCH_PATHS: Record<string, string> = {
   Contract: "/contracts",
   Invoice: "/invoices",
   Payment: "/billing/payments",
-  Expense: "/expenses",
   BookkeepingTransaction: "/bookkeeping/transactions",
 };
 

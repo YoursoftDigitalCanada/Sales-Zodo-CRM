@@ -483,8 +483,11 @@ function EventFormModal({
   onSubmit,
   meetingOnly = false,
   copyOf = null,
+  prefill = null,
 }: {
   open: boolean;
+  /** Fields to fill in on a new event, e.g. from a "Schedule meeting" link on a contact. */
+  prefill?: Partial<FormState> | null;
   onClose: () => void;
   event: CalendarEvent | null;
   /** Prefill a new event from this one (Duplicate). Nothing is saved until the user submits. */
@@ -498,7 +501,7 @@ function EventFormModal({
   const [initialForm] = useState<FormState>(() => {
     if (event) return formFromEvent(event);
     if (copyOf) return { ...formFromEvent(copyOf), title: `${copyOf.title} (copy)` };
-    const blank = blankForm(date, meetingOnly);
+    const blank = { ...blankForm(date, meetingOnly), ...(prefill || {}) };
     if (meetingOnly || defaultCategory === "work") return blank;
     return { ...blank, category: defaultCategory, color: categoryOf(defaultCategory).color };
   });
@@ -1159,6 +1162,7 @@ const CalendarPage = () => {
   const [copyEvent, setCopyEvent] = useState<CalendarEvent | null>(null);
   const [formDate, setFormDate] = useState(() => new Date());
   const [newEventCategory, setNewEventCategory] = useState("work");
+  const [newEventPrefill, setNewEventPrefill] = useState<Partial<FormState> | null>(null);
   const [formKey, setFormKey] = useState(0);
   const fetchRequestIdRef = useRef(0);
 
@@ -1180,8 +1184,9 @@ const CalendarPage = () => {
   }, [initial]);
 
   const openNewEvent = useCallback(
-    (category = "work", date?: Date) => {
+    (category = "work", date?: Date, prefill: Partial<FormState> | null = null) => {
       if (!canCreate) return;
+      setNewEventPrefill(prefill);
       setFormEvent(null);
       setCopyEvent(null);
       setNewEventCategory(category);
@@ -1196,9 +1201,22 @@ const CalendarPage = () => {
   const createRequested = searchParams.get("create") === "1";
   useEffect(() => {
     if (!createRequested) return;
-    openNewEvent(isMeetingsPage ? "meeting" : "work", initial ? fromIsoDay(initial) : undefined);
+    // Links such as "Schedule meeting" on a contact pass who and what the meeting is about.
+    const prefill: Partial<FormState> = {};
+    const title = searchParams.get("title")?.trim();
+    const contactId = searchParams.get("contactId")?.trim();
+    const clientId = searchParams.get("clientId")?.trim();
+    const leadId = searchParams.get("leadId")?.trim();
+    if (title) prefill.title = title.slice(0, 200);
+    if (clientId) prefill.clientId = clientId;
+    if (leadId) prefill.leadId = leadId;
+    if (contactId) {
+      prefill.referenceDoctype = "Contact";
+      prefill.referenceDocname = contactId;
+    }
+    openNewEvent(isMeetingsPage ? "meeting" : "work", initial ? fromIsoDay(initial) : undefined, prefill);
     const next = new URLSearchParams(searchParams);
-    next.delete("create");
+    ["create", "title", "contactId", "clientId", "leadId"].forEach((key) => next.delete(key));
     setSearchParams(next, { replace: true });
   }, [createRequested, initial, isMeetingsPage, openNewEvent, searchParams, setSearchParams]);
 
@@ -1280,14 +1298,20 @@ const CalendarPage = () => {
     }
   }, [apiSurface, isMeetingsPage, mapApiEvent, toast]);
 
+  // Switching between Calendar and Meetings closes whatever was open. On the first load there is
+  // nothing to close, and closing here would undo a form opened by ?create=1 in the same pass.
+  const surfaceResetReadyRef = useRef(false);
   useEffect(() => {
     setEvents([]);
-    setCurrentEvent(null);
-    setFormEvent(null);
-    setIsFormOpen(false);
-    setIsDetailsOpen(false);
-    setIsDeleteAlertOpen(false);
-    setIsRescheduleOpen(false);
+    if (surfaceResetReadyRef.current) {
+      setCurrentEvent(null);
+      setFormEvent(null);
+      setIsFormOpen(false);
+      setIsDetailsOpen(false);
+      setIsDeleteAlertOpen(false);
+      setIsRescheduleOpen(false);
+    }
+    surfaceResetReadyRef.current = true;
     fetchCalendarEvents();
     return () => {
       fetchRequestIdRef.current += 1;
@@ -2232,6 +2256,7 @@ const CalendarPage = () => {
           onClose={() => setIsFormOpen(false)}
           event={formEvent}
           copyOf={formEvent ? null : copyEvent}
+          prefill={formEvent ? null : newEventPrefill}
           date={formDate}
           defaultCategory={newEventCategory}
           onSubmit={(data) => (formEvent ? handleEditEvent(data, formEvent) : handleAddEvent(data))}

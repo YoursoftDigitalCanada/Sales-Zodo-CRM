@@ -2056,6 +2056,8 @@ const InvoicePage = () => {
     return { total, paid, pending, overdue, overdueCount, count: activeInvoices.length, otherCurrencyCount };
   }, [filteredInvoices, summaryCurrency]);
 
+  /** Weekly "Collected" bar whose amount is shown below the chart (hover, tap or focus). */
+  const [activeWeekBar, setActiveWeekBar] = useState<number | null>(null);
   const invoiceAnalytics = useMemo(() => {
     const isCurrentMonth = revenueMonth === new Date().getMonth() && revenueYear === new Date().getFullYear();
     const referenceDate = isCurrentMonth ? new Date() : new Date(revenueYear, revenueMonth + 1, 0);
@@ -3000,7 +3002,20 @@ const InvoicePage = () => {
                       tabIndex={0}
                       aria-label={`${entry.dayName}: ${formatSummary(entry.total)} collected`}
                       title={`${entry.dayName}: ${formatSummary(entry.total)}`}
-                      className={cn("fin-bars-col", index === 6 && "hl")}
+                      data-active={activeWeekBar === index ? "true" : undefined}
+                      // Hover, tap (click) and keyboard focus all show the day's amount below the bars.
+                      onMouseEnter={() => setActiveWeekBar(index)}
+                      onMouseLeave={(event) => {
+                        if (document.activeElement !== event.currentTarget) setActiveWeekBar(null);
+                      }}
+                      onFocus={() => setActiveWeekBar(index)}
+                      onClick={() => setActiveWeekBar(index)}
+                      onBlur={() => setActiveWeekBar((current) => (current === index ? null : current))}
+                      className={cn(
+                        "fin-bars-col cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--accent)]",
+                        index === 6 && "hl",
+                        activeWeekBar === index && "[&_i]:!bg-[color:var(--accent)]",
+                      )}
                     >
                       <span className="fin-bars-track" aria-hidden="true">
                         <i style={{ height: `${entry.height}%` }} />
@@ -3009,6 +3024,25 @@ const InvoicePage = () => {
                     </div>
                   ))}
                 </div>
+                {/* Visible readout for touch and keyboard users; screen readers get each bar's aria-label. */}
+                <p className="mt-2 min-h-[18px] text-xs text-[color:var(--muted)]" aria-hidden="true" data-testid="weekly-bars-readout">
+                  {activeWeekBar !== null && invoiceAnalytics.weeklyCollected[activeWeekBar] ? (
+                    <>
+                      {invoiceAnalytics.weeklyCollected[activeWeekBar].dayName}:{" "}
+                      <strong className="font-semibold text-[color:var(--ink)]">
+                        {formatSummary(invoiceAnalytics.weeklyCollected[activeWeekBar].total)}
+                      </strong>
+                    </>
+                  ) : (
+                    <>
+                      This week:{" "}
+                      <strong className="font-semibold text-[color:var(--ink)]">
+                        {formatSummary(invoiceAnalytics.weeklyCollected.reduce((sum, entry) => sum + entry.total, 0))}
+                      </strong>
+                      {" · Tap or focus a bar for the day"}
+                    </>
+                  )}
+                </p>
               </FinCard>
 
               {/* Canadian Tax Summary */}

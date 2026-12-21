@@ -324,3 +324,10 @@ QA-R6-tags,"/data-import, /leads, /pipeline",new tags are created with hex colou
 QA-R6-dup-reminder,/invoice,duplicate copies the reminder setting,2a2eeb00,2026-12-21,fixed: P3 found by QA round 6
 QA-R6-middlename,/leads,"lead form sends middleName, salutation and gender",ab2c97db,2026-12-21,fixed: P3 found by QA round 6
 QA-R6-sign-buttons,/contract/sign,"Agree and sign and Draw/Type toggles readable contrast (7.95:1 light, 8.1:1 dark)",c0870d90,2026-12-21,fixed: found while fixing UX-472
+UX-227,"/organizations, /notes, /contacts","Organizations, Notes and Contact dialogs confirm before discarding typed text on Escape/outside click/X/Cancel",60f90af1,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-060,/deals,Create/Edit Deal confirms before discarding typed text,60f90af1,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-058,/dashboard,banner names every failed source; KPIs from a failed source show a dash; banner 6.69:1 light,6e6cd9c5,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-059,/dashboard,"pages through tasks and invoices (100 per page, up to 5,000) with a notice if the cap is hit",6e6cd9c5,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-039,"/dashboard, /analytics, /bookkeeping","trend chip, due chips, rank badges and Synced chip at least 4.5:1 in both themes",6e6cd9c5 490c9f9d 41fe5ea9,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-055,"/dashboard, /analytics, /bookkeeping",same contrast fixes as UX-039,6e6cd9c5 490c9f9d 41fe5ea9,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"
+UX-674,"/reports, /analytics",deleted unused pages/reports/data.ts and pages/analytics/data.ts,b0f298dd,2026-12-21,"fixed: Dev A part of a cross-cutting row, reopened by QA A round 6 (handed over from QA B)"

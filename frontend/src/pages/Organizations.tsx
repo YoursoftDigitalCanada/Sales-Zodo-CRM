@@ -26,7 +26,7 @@ import {
   type ClientEntity,
 } from "@/features/clients";
 import { getEmployees } from "@/features/users";
-import { isValidEmailAddress } from "@contracts/contact";
+import { isValidEmailAddress, PHONE_PLACEHOLDER } from "@contracts/contact";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { FormSection } from "@/components/ui/form-section";
@@ -835,7 +835,7 @@ export default function OrganizationsPage() {
             </FormSection>
             <FormSection title="Contact & address">
               <Field label="Primary Email" error={formErrors.primaryEmail} type="email" required placeholder="hello@company.com" value={form.primaryEmail} onChange={(value) => setForm((current) => ({ ...current, primaryEmail: value }))} />
-              <Field label="Primary Phone" error={formErrors.primaryPhone} type="tel" required placeholder="(416) 555-0123" value={form.primaryPhone} onChange={(value) => setForm((current) => ({ ...current, primaryPhone: value }))} />
+              <Field label="Primary Phone" error={formErrors.primaryPhone} type="tel" required placeholder={PHONE_PLACEHOLDER} value={form.primaryPhone} onChange={(value) => setForm((current) => ({ ...current, primaryPhone: value }))} />
               <div className="space-y-2 md:col-span-2">
                 <Label>Preferred Contact</Label>
                 <Select value={form.preferredContactMethod || "none"} onValueChange={(value) => setForm({ ...form, preferredContactMethod: value === "none" ? "" : value })}>

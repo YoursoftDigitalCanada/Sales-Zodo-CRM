@@ -115,13 +115,14 @@ import AddressAutocompleteInput from "@/components/address/AddressAutocompleteIn
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
 import {
-  getCanadianPhoneError,
   getCanadianPostalCodeError,
   getEmailAddressError,
   getPersonNameError,
   normalizeCanadianPostalCode,
   normalizeEmailAddress,
   normalizeWhitespace,
+  getPhoneError,
+  PHONE_PLACEHOLDER,
 } from "@contracts/contact";
 import {
   ListCardSkeleton,
@@ -1101,9 +1102,9 @@ export const LeadFormDialog = ({
       case "email":
         return trimmed ? getEmailAddressError(trimmed, "Email") : null;
       case "phone":
-        return trimmed ? getCanadianPhoneError(trimmed, "Phone number") : null;
+        return trimmed ? getPhoneError(trimmed, "Phone number") : null;
       case "secondaryPhone":
-        return trimmed ? getCanadianPhoneError(trimmed, "Secondary phone") : null;
+        return trimmed ? getPhoneError(trimmed, "Secondary phone") : null;
       case "zipCode":
         return trimmed ? getCanadianPostalCodeError(trimmed, "Postal code") : null;
       case "website": {
@@ -1236,7 +1237,7 @@ export const LeadFormDialog = ({
         const phoneValue = formData.phone.trim() || formData.mobileNo.trim();
         const phoneOptional = Boolean(lead) && !lead?.phone?.trim() && !lead?.mobileNo?.trim();
         const phoneError = phoneValue
-          ? getCanadianPhoneError(phoneValue, "Phone number")
+          ? getPhoneError(phoneValue, "Phone number")
           : phoneOptional ? null : "Phone number is required.";
         if (phoneError) {
           nextErrors.phone = phoneError;
@@ -1254,7 +1255,7 @@ export const LeadFormDialog = ({
           nextErrors.email = emailError;
         }
 
-        const secondaryPhoneError = getCanadianPhoneError(formData.secondaryPhone, "Secondary phone");
+        const secondaryPhoneError = getPhoneError(formData.secondaryPhone, "Secondary phone");
         if (secondaryPhoneError) {
           nextErrors.secondaryPhone = secondaryPhoneError;
         }
@@ -1780,7 +1781,7 @@ export const LeadFormDialog = ({
                         setFieldValue("mobileNo", e.target.value);
                         if (!formData.phone) setFieldValue("phone", e.target.value);
                       }}
-                      placeholder="+1 (416) 555-0123"
+                      placeholder={PHONE_PLACEHOLDER}
                       className="h-11 pl-10 rounded-md"
                     />
                   </div>
@@ -1792,7 +1793,7 @@ export const LeadFormDialog = ({
                   <Input
                     value={formData.phone}
                     onChange={(e) => setFieldValue("phone", e.target.value)}
-                    placeholder="Office phone"
+                    placeholder={PHONE_PLACEHOLDER}
                     required
                     className={cn("h-11 rounded-md", getFieldErrorClass("phone"))}
                   />

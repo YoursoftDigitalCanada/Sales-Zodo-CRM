@@ -10,7 +10,7 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Label } from "@/components/ui/label";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
-import { getCanadianPhoneError, getEmailAddressError, getPersonNameError, normalizeWhitespace } from "@contracts/contact";
+import { getEmailAddressError, getPersonNameError, normalizeWhitespace, getPhoneError, PHONE_PLACEHOLDER } from "@contracts/contact";
 import { Briefcase, ChevronDown, Linkedin, Loader2, Mail, Phone, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -206,17 +206,17 @@ const ContactDialog = ({
       nextErrors.contactEmail = emailError;
     }
 
-    const officePhoneError = getCanadianPhoneError(formData.contactNo, "Phone number", { required: !formData.mobile?.trim() });
+    const officePhoneError = getPhoneError(formData.contactNo, "Phone number", { required: !formData.mobile?.trim() });
     if (officePhoneError) {
       nextErrors.contactNo = officePhoneError;
     }
 
-    const mobilePhoneError = getCanadianPhoneError(formData.mobile, "Mobile");
+    const mobilePhoneError = getPhoneError(formData.mobile, "Mobile");
     if (mobilePhoneError) {
       nextErrors.mobile = mobilePhoneError;
     }
 
-    const alternatePhoneError = getCanadianPhoneError(formData.alternatePhone, "Alternate phone");
+    const alternatePhoneError = getPhoneError(formData.alternatePhone, "Alternate phone");
     if (alternatePhoneError) {
       nextErrors.alternatePhone = alternatePhoneError;
     }
@@ -359,7 +359,7 @@ const ContactDialog = ({
                 <Input
                   value={formData.contactNo}
                   onChange={(e) => setFieldValue("contactNo", e.target.value)}
-                  placeholder="+1 (555) 000-0000"
+                  placeholder={PHONE_PLACEHOLDER}
                   className={cn(
                     "pl-10",
                     errors.contactNo && "border-pl-red focus-visible:border-pl-red"
@@ -585,7 +585,7 @@ const ContactDialog = ({
                   <Input
                     value={formData.alternatePhone}
                     onChange={(e) => setFieldValue("alternatePhone", e.target.value)}
-                    placeholder="+1 (555) 000-0000"
+                    placeholder={PHONE_PLACEHOLDER}
                     className={cn(errors.alternatePhone && "border-pl-red")}
                   />
                   {errors.alternatePhone ? (

@@ -53,7 +53,6 @@ import { getEmployees } from "@/features/users";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import {
-  getCanadianPhoneError,
   getCanadianPostalCodeError,
   getEmailAddressError,
   getPersonNameError,
@@ -61,6 +60,8 @@ import {
   normalizeCanadianPostalCode,
   normalizeEmailAddress,
   normalizeWhitespace,
+  getPhoneError,
+  PHONE_PLACEHOLDER,
 } from "@contracts/contact";
 
 // ============================================
@@ -353,7 +354,7 @@ const validateClientForm = (data: FormData): FormErrors => {
     errors.primaryEmail = primaryEmailError;
   }
 
-  const primaryPhoneError = getCanadianPhoneError(data.phone, "Primary phone", {
+  const primaryPhoneError = getPhoneError(data.phone, "Primary phone", {
     required: true,
   });
   if (primaryPhoneError) {
@@ -379,7 +380,7 @@ const validateClientForm = (data: FormData): FormErrors => {
     errors.primaryContactName = contactNameError;
   }
 
-  const contactPhoneError = getCanadianPhoneError(
+  const contactPhoneError = getPhoneError(
     data.primaryContactPhone,
     "Direct phone",
   );
@@ -387,7 +388,7 @@ const validateClientForm = (data: FormData): FormErrors => {
     errors.primaryContactPhone = contactPhoneError;
   }
 
-  const secondaryPhoneError = getCanadianPhoneError(
+  const secondaryPhoneError = getPhoneError(
     data.secondaryPhone,
     "Secondary phone",
   );
@@ -843,7 +844,7 @@ const AddClientPage = () => {
                       label="Primary Phone"
                       required
                       id="phone"
-                      placeholder="+1 (416) 555-0199"
+                      placeholder={PHONE_PLACEHOLDER}
                       value={formData.phone}
                       onChange={handleInputChange}
                       error={formErrors.phone}
@@ -1012,7 +1013,7 @@ const AddClientPage = () => {
                   <StyledInput
                     label="Direct Phone"
                     id="primaryContactPhone"
-                    placeholder="+1 (555) 123-4567"
+                    placeholder={PHONE_PLACEHOLDER}
                     value={formData.primaryContactPhone}
                     onChange={handleInputChange}
                     error={formErrors.primaryContactPhone}
@@ -1021,7 +1022,7 @@ const AddClientPage = () => {
                   <StyledInput
                     label="Secondary Phone"
                     id="secondaryPhone"
-                    placeholder="+1 (555) 123-4567"
+                    placeholder={PHONE_PLACEHOLDER}
                     value={formData.secondaryPhone}
                     onChange={handleInputChange}
                     error={formErrors.secondaryPhone}

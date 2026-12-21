@@ -1008,6 +1008,33 @@
   }
 }
 
+/* Phones: the dock's 8 group icons plus the avatar were 460px wide in a 355px dock, so
+   Settings and the account menu sat off-screen. Let the icons share the width instead
+   (32-48px each); the active tile follows each icon's real size (AppRail sets it). */
+@media (max-width: 560px) {
+  .pl-band-body {
+    gap: 0;
+    padding: 6px;
+  }
+
+  .pl-band-item {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 32px;
+    max-width: 48px;
+    height: 44px;
+  }
+
+  .pl-band-ind {
+    margin: 0;
+  }
+
+  .pl-band-user {
+    padding: 2px;
+  }
+
+}
+
 /* Phone overflow menu for the controls hidden below 560px. */
 .pl-top-actions .pl-more {
   display: none;

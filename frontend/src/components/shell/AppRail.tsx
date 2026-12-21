@@ -159,6 +159,10 @@ export function AppRail() {
       }
       indicator.style.opacity = "1";
       indicator.style.translate = `${item.offsetLeft}px ${item.offsetTop}px`;
+      // Icons share the dock's width on phones, so there the tile takes the active icon's size.
+      const phone = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 560px)").matches;
+      indicator.style.width = phone ? `${item.offsetWidth}px` : "";
+      indicator.style.height = phone ? `${item.offsetHeight}px` : "";
     };
 
     place();

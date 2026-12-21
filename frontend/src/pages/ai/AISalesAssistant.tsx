@@ -16,6 +16,7 @@ import { ActionCards } from "./agent/ActionCards";
 import { FinderTable } from "./agent/FinderTable";
 import { BriefingPanel } from "./agent/BriefingPanel";
 import { useVoice } from "./agent/useVoice";
+import { useFitToViewport } from "./agent/useFitToViewport";
 import "./ai-assistant.css";
 
 const AGENT_PROMPTS = [
@@ -120,6 +121,25 @@ export default function AISalesAssistantPage() {
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
+  /** UX-598: a dialog opened from a ⋯ menu returns focus to that menu's button (the menu item is gone by then). */
+  const returnFocusRef = useRef<string | null>(null);
+  const restoreMenuFocus = useCallback(() => {
+    const selector = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (!selector) return;
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>(selector);
+      target?.focus({ preventScroll: true });
+    });
+  }, []);
+  const closeRenaming = useCallback(() => {
+    setRenaming(null);
+    restoreMenuFocus();
+  }, [restoreMenuFocus]);
+  const closeDeleting = useCallback(() => {
+    setDeleting(null);
+    restoreMenuFocus();
+  }, [restoreMenuFocus]);
   const [contextDeal, setContextDeal] = useState<{ id: string; label: string } | null>(null);
   const [contextError, setContextError] = useState("");
   const handledContextRef = useRef("");
@@ -437,12 +457,17 @@ export default function AISalesAssistantPage() {
   const showChat = !narrow || !agentMode || Boolean(activeId) || draftOpen;
   const withInfo = wide && info && agentMode;
   const empty = !items.length && loadState === "idle";
+  const layoutRef = useRef<HTMLDivElement | null>(null);
+  // UX-600: on phones and small tablets the chat fills what is left of the screen, so only .ms-body scrolls.
+  useFitToViewport(layoutRef, narrow && showChat);
 
+  const rowMenuSelector = (id: string) => `[data-conv-menu="${typeof CSS !== "undefined" && CSS.escape ? CSS.escape(id) : id}"] button`;
+  const HEAD_MENU_SELECTOR = "[data-conv-head-menu] button";
   const rowMenu = (c: { id: string; title: string; pinned: boolean }) => [
-    { label: "Rename", icon: "edit", run: () => setRenaming({ id: c.id, title: c.title }) },
+    { label: "Rename", icon: "edit", run: () => { returnFocusRef.current = rowMenuSelector(c.id); setRenaming({ id: c.id, title: c.title }); } },
     { label: c.pinned ? "Unpin" : "Pin to top", icon: "pin", run: () => updateMutation.mutate({ id: c.id, pinned: !c.pinned }) },
     "divider",
-    { label: "Delete", icon: "trash", tone: "danger", run: () => setDeleting({ id: c.id, title: c.title }) },
+    { label: "Delete", icon: "trash", tone: "danger", run: () => { returnFocusRef.current = rowMenuSelector(c.id); setDeleting({ id: c.id, title: c.title }); } },
   ];
 
   const copyChat = async () => {
@@ -606,7 +631,7 @@ export default function AISalesAssistantPage() {
           Could not check whether the full Sales AI is available, so only the read-only assistant is shown: no saved chats or actions.
         </TplAlert>
       ) : null}
-      <div className={cx("ms", "agx-layout", withInfo && "with-info", !agentMode && "agx-solo")}>
+      <div ref={layoutRef} className={cx("ms", "agx-layout", withInfo && "with-info", !agentMode && "agx-solo")}>
         {showList ? (
           <Card className="ms-list agx-history" d={0}>
             <div className="agx-history-head rv" style={{ "--i": 0 } as React.CSSProperties}>
@@ -649,7 +674,7 @@ export default function AISalesAssistantPage() {
                             </span>
                           </span>
                         </button>
-                        <span className="agx-conv-menu"><Menu items={rowMenu(c)} size={16} label={`Actions for ${c.title}`} /></span>
+                        <span className="agx-conv-menu" data-conv-menu={c.id}><Menu items={rowMenu(c)} size={16} label={`Actions for ${c.title}`} /></span>
                       </li>
                     ))}
                   </ul>
@@ -714,17 +739,19 @@ export default function AISalesAssistantPage() {
                   </button>
                 ) : null}
                 {activeId ? (
-                  <Menu
-                    icon="dotsV"
-                    label="Conversation actions"
-                    items={[
-                      { label: "Rename", icon: "edit", run: () => setRenaming({ id: activeId, title }) },
-                      { label: pinned ? "Unpin" : "Pin to top", icon: "pin", run: () => updateMutation.mutate({ id: activeId, pinned: !pinned }) },
-                      { label: "Copy conversation", icon: "copy", run: copyChat },
-                      "divider",
-                      { label: "Delete", icon: "trash", tone: "danger", run: () => setDeleting({ id: activeId, title }) },
-                    ]}
-                  />
+                  <span className="agx-head-menu" data-conv-head-menu="" style={{ display: "contents" }}>
+                    <Menu
+                      icon="dotsV"
+                      label="Conversation actions"
+                      items={[
+                        { label: "Rename", icon: "edit", run: () => { returnFocusRef.current = HEAD_MENU_SELECTOR; setRenaming({ id: activeId, title }); } },
+                        { label: pinned ? "Unpin" : "Pin to top", icon: "pin", run: () => updateMutation.mutate({ id: activeId, pinned: !pinned }) },
+                        { label: "Copy conversation", icon: "copy", run: copyChat },
+                        "divider",
+                        { label: "Delete", icon: "trash", tone: "danger", run: () => { returnFocusRef.current = HEAD_MENU_SELECTOR; setDeleting({ id: activeId, title }); } },
+                      ]}
+                    />
+                  </span>
                 ) : !agentMode && items.length ? (
                   <button type="button" className="icon-btn sm" onClick={() => setConfirmClear(true)} aria-label="Clear chat" data-tip="Clear chat">
                     <Icon name="trash" size={18} />
@@ -862,10 +889,10 @@ export default function AISalesAssistantPage() {
       {renaming ? (
         <RenameDialog
           initial={renaming.title}
-          onClose={() => setRenaming(null)}
+          onClose={closeRenaming}
           onSave={(value) => {
             updateMutation.mutate({ id: renaming.id, title: value });
-            setRenaming(null);
+            closeRenaming();
           }}
         />
       ) : null}
@@ -898,19 +925,22 @@ export default function AISalesAssistantPage() {
       {deleting ? (
         <Modal
           open
-          onClose={() => setDeleting(null)}
+          onClose={closeDeleting}
           icon="trash"
           title="Delete conversation"
           sub={`Delete “${deleting.title}”? This removes the chat from your history. Leads, tasks and emails it created stay in your CRM.`}
           footer={(
             <>
-              <button type="button" className="btn ghost" onClick={() => setDeleting(null)}>Cancel</button>
+              <button type="button" className="btn ghost" onClick={closeDeleting}>Cancel</button>
               <button
                 type="button"
                 className="btn danger"
                 onClick={() => {
                   deleteMutation.mutate(deleting.id);
-                  setDeleting(null);
+                  // The row (or, for the open chat, the header menu) is about to go away:
+                  // land on the conversation search instead of <body>.
+                  returnFocusRef.current = ".ms-search input";
+                  closeDeleting();
                 }}
               >
                 Delete

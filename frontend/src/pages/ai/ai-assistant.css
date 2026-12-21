@@ -13,7 +13,8 @@
 /* Lead-finder import errors look like errors, not like a success line. */
 .pl-tpl .agx-result.agx-result-error { color: var(--red); display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 
-/* On narrow screens the chat fits the screen instead of forcing a 520px minimum, so the page and the chat body don't both scroll. */
+/* On narrow screens the chat fits the screen instead of forcing a 520px minimum, so the page and the chat body don't both scroll.
+   useFitToViewport writes --agx-fit-h: the height that ends the chat at the bottom of the screen (UX-600). */
 @media (max-width: 860px) {
-  .pl-tpl .wtp-ai-chat .ms.agx-layout.agx-layout { height: max(320px, calc(100dvh - 190px)); min-height: 0; }
+  .pl-tpl .wtp-ai-chat .ms.agx-layout.agx-layout { height: var(--agx-fit-h, max(320px, calc(100dvh - 190px))); min-height: 0; }
 }

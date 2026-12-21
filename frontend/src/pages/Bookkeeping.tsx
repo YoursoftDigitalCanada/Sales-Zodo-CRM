@@ -64,7 +64,7 @@ import {
   linkDocument,
   uploadDocument,
 } from "@/features/documents/services/documents-service";
-import { localDateInput, receiptFileError, simpleCreateFormError, type CreateDialogField } from "./bookkeeping-ui";
+import { localDateInput, receiptFileError, simpleCreateFormError, transactionCurrency, type CreateDialogField } from "./bookkeeping-ui";
 import { recurringAssetAccounts, recurringCategories, recurringPostingCurrency } from "./bookkeeping-recurring";
 import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
@@ -96,7 +96,7 @@ const BOOKKEEPING_TABS = ["overview", "transactions", "bank", "credit-cards", "a
 
 function syncStatusBadge(tx: BookkeepingRecord) {
   const syncStatus = String(tx.metadata?.syncStatus || tx.syncStatus || "").toLowerCase();
-  if (syncStatus === "synced") return <Badge className="bg-success">Synced</Badge>;
+  if (syncStatus === "synced") return <Badge className="bk-chip-synced">Synced</Badge>;
   if (syncStatus === "failed") return <Badge variant="destructive">Failed</Badge>;
   if (syncStatus === "needs_review") return <Badge className="bg-warning">Needs review</Badge>;
   if (syncStatus === "voided" || syncStatus === "reversed") return <Badge variant="secondary">{syncStatus === "voided" ? "Voided" : "Reversed"}</Badge>;
@@ -281,7 +281,8 @@ function normalizeVendorPayload(data: BookkeepingRecord) {
   };
 }
 
-const defaultTransactionForm = (): BookkeepingRecord => ({ type: "EXPENSE", description: "", amount: "", currency: getWorkspaceCurrency(), transactionDate: today(), status: "POSTED" });
+// A new transaction posts in its account's currency; before an account is picked, use the books' currency.
+const defaultTransactionForm = (accounts: BookkeepingRecord[] = []): BookkeepingRecord => ({ type: "EXPENSE", description: "", amount: "", currency: transactionCurrency(accounts, null, getWorkspaceCurrency()), transactionDate: today(), status: "POSTED" });
 
 function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: controlledOpen, onOpenChange, allowReceiptUpload = false }: { accounts: BookkeepingRecord[]; categories: BookkeepingRecord[]; vendors: BookkeepingRecord[]; onSaved: () => void; tx?: BookkeepingRecord; open?: boolean; onOpenChange?: (open: boolean) => void; allowReceiptUpload?: boolean; }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -291,7 +292,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<File | null>(null);
   
-  const [form, setForm] = useState<BookkeepingRecord>(defaultTransactionForm);
+  const [form, setForm] = useState<BookkeepingRecord>(() => defaultTransactionForm(accounts));
 
   useEffect(() => {
     if (open) {
@@ -303,9 +304,11 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
           transactionDate: tx.transactionDate ? new Date(tx.transactionDate).toISOString().slice(0, 10) : today()
         });
       } else {
-        setForm(defaultTransactionForm());
+        setForm(defaultTransactionForm(accounts));
       }
     }
+    // Only reset when the dialog opens or the edited row changes, not when accounts reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, tx]);
 
   const availableAccounts = accounts.filter((account) => account.isActive && (
@@ -344,7 +347,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         accountId: form.accountId || null,
         categoryId: form.categoryId || null,
         vendorId: form.vendorId || null,
-        currency: form.currency || getWorkspaceCurrency(),
+        currency: transactionCurrency(accounts, form.accountId, form.currency || getWorkspaceCurrency()),
         transactionDate: form.transactionDate || today(),
         // The backend only accepts PENDING/POSTED on create/update; omit any other ledger status.
         status: ["PENDING", "POSTED"].includes(String(form.status || "POSTED").toUpperCase()) ? String(form.status || "POSTED").toUpperCase() : undefined,
@@ -365,7 +368,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         toast.success("Transaction saved");
       }
       
-      setForm(defaultTransactionForm());
+      setForm(defaultTransactionForm(accounts));
       setReceipt(null);
       setOpen(false);
       onSaved();
@@ -386,7 +389,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         </DialogHeader>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Type"><Select value={form.type} onValueChange={(type) => setForm({ ...form, type, categoryId: null, accountId: type === "INCOME" || type === "REFUND" ? (accounts.some((account) => account.id === form.accountId && account.isActive && account.type === "ASSET") ? form.accountId : null) : form.accountId })}><SelectTrigger className="rounded-xl h-10 border-border"><SelectValue /></SelectTrigger><SelectContent className="rounded-xl">{["INCOME", "EXPENSE", "REFUND", ...(tx?.type === "ADJUSTMENT" ? ["ADJUSTMENT"] : [])].map((v) => <SelectItem key={v} value={v} className="rounded-xl">{v}</SelectItem>)}</SelectContent></Select></Field>
-          <Field label="Account" required><Select value={form.accountId || ""} onValueChange={(accountId) => setForm({ ...form, accountId })}><SelectTrigger className="rounded-xl h-10 border-border"><SelectValue placeholder="Select account" /></SelectTrigger><SelectContent className="rounded-xl">{availableAccounts.map((a) => <SelectItem key={a.id} value={a.id} className="rounded-xl">{a.name}</SelectItem>)}</SelectContent></Select></Field>
+          <Field label="Account" required><Select value={form.accountId || ""} onValueChange={(accountId) => setForm({ ...form, accountId, currency: transactionCurrency(accounts, accountId, form.currency || getWorkspaceCurrency()) })}><SelectTrigger className="rounded-xl h-10 border-border"><SelectValue placeholder="Select account" /></SelectTrigger><SelectContent className="rounded-xl">{availableAccounts.map((a) => <SelectItem key={a.id} value={a.id} className="rounded-xl">{a.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Category"><Select value={form.categoryId || ""} onValueChange={(categoryId) => setForm({ ...form, categoryId })}><SelectTrigger className="rounded-xl h-10 border-border"><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent className="rounded-xl">{categories.filter((c) => c.type === (form.type === "INCOME" ? "INCOME" : "EXPENSE")).map((c) => <SelectItem key={c.id} value={c.id} className="rounded-xl">{c.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Vendor"><Select value={form.vendorId || ""} onValueChange={(vendorId) => setForm({ ...form, vendorId })}><SelectTrigger className="rounded-xl h-10 border-border"><SelectValue placeholder="Optional vendor" /></SelectTrigger><SelectContent className="rounded-xl">{vendors.map((v) => <SelectItem key={v.id} value={v.id} className="rounded-xl">{v.name}</SelectItem>)}</SelectContent></Select></Field>
           <Field label="Amount" required><Input type="number" min="0" step="0.01" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} className="rounded-xl h-10 border-border focus-visible:ring-primary/20" /></Field>
@@ -1161,7 +1164,7 @@ export default function BookkeepingPage() {
                   { key: "name", label: "Name", required: true }, { key: "code", label: "Code" }, { key: "type", label: "Type", options: ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"], required: true }, { key: "subtype", label: "Subtype" }, { key: "currency", label: "Currency", options: Array.from(new Set([getWorkspaceCurrency(), ...ACCOUNT_CURRENCIES])), required: true }, { key: "openingBalance", label: "Opening Balance", type: "number" },
                 ]} initialValues={{ currency: getWorkspaceCurrency() }} onSubmit={async (data) => { await createAccount({ ...data, currency: data.currency || getWorkspaceCurrency() }); reload(); }} />}
               </div>
-              <DataTable columns={["Name", "Code", "Type", "Balance", "Bank", "Status"]} rows={accounts.map((a) => ({ Name: a.name, Code: a.code || "-", Type: a.type, Balance: money(a.currentBalance), Bank: a.isBankAccount ? "Yes" : "No", Status: a.isActive ? "Active" : "Inactive" }))} />
+              <DataTable columns={["Name", "Code", "Type", "Balance", "Bank", "Status"]} rows={accounts.map((a) => ({ Name: a.name, Code: a.code || "-", Type: a.type, Balance: money(a.currentBalance, a.currency || getWorkspaceCurrency()), Bank: a.isBankAccount ? "Yes" : "No", Status: a.isActive ? "Active" : "Inactive" }))} />
             </Panel>
           </TabsContent>
 
@@ -1338,11 +1341,12 @@ function TransactionTable({
     setSelectedIds((current) => new Set(Array.from(current).filter((id) => rows.some((row) => row.id === id))));
   }, [rows]);
 
-  // Keep the top mirror scrollbar as wide as the table, including after window/container resizes.
+  // Keep the top mirror scrollbar's travel equal to the 70vh box's, including after window/container
+  // resizes. The box can lose width to its own vertical scrollbar, so add that back to the mirror.
   useEffect(() => {
     const element = tableScrollRef.current;
     if (!element) return;
-    const measure = () => setTableWidth(element.scrollWidth);
+    const measure = () => setTableWidth(element.scrollWidth + Math.max(0, element.offsetWidth - element.clientWidth));
     measure();
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", measure);
@@ -1445,7 +1449,10 @@ function TransactionTable({
           onScroll={handleTableScroll}
           className="overflow-auto max-h-[70vh] relative"
         >
-          <Table className="min-w-[1500px]">
+          {/* A plain table (not the shared <Table>, which adds its own overflow-auto wrapper) so this
+              70vh box is the only scroller: it scrolls both ways, the mirror bar above tracks it, and
+              the sticky header stays pinned to its top. */}
+          <table className="w-full min-w-[1500px] caption-bottom border-separate border-spacing-0 text-[length:var(--pl-fs)] text-pl-ink">
             <TableHeader className="sticky top-0 z-10 bg-background shadow-card"><TableRow className="bg-background hover:bg-background">
             {canDelete && <TableHead className="w-12 bg-background"><Checkbox aria-label="Select all deletable transactions on this page" className="rounded shadow-none border-border data-[state=checked]:bg-primary data-[state=checked]:border-primary" disabled={!selectableRows.length} checked={selectedIds.size > 0 && selectedIds.size === selectableRows.length} onCheckedChange={toggleAll} /></TableHead>}
             {["Date", "Number", "Type", "Description", "Account", "Category", "Vendor", "Source", "Sync", "Receipt", "Amount", "Status", "Actions"].map((h) => <TableHead key={h} className="text-muted-foreground uppercase text-xs tracking-wide bg-background">{h}</TableHead>)}
@@ -1535,7 +1542,7 @@ function TransactionTable({
             </TableCell>
           </TableRow>
         ))}</TableBody>
-      </Table>
+      </table>
         </div>
       </div>
     </div>

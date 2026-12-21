@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localDateInput, receiptFileError, simpleCreateFormError } from "./bookkeeping-ui";
+import { localDateInput, receiptFileError, simpleCreateFormError, transactionCurrency } from "./bookkeeping-ui";
 
 describe("bookkeeping form helpers", () => {
   it("uses the local calendar day for date inputs", () => {
@@ -26,5 +26,21 @@ describe("bookkeeping form helpers", () => {
     expect(simpleCreateFormError(fields, { name: "Rent" })).toBe("Amount is required");
     expect(simpleCreateFormError(fields, { name: "Rent", amount: "-5" })).toBe("Amount must be greater than 0");
     expect(simpleCreateFormError(fields, { name: "Rent", amount: "1200" })).toBeNull();
+  });
+
+  it("posts a manual transaction in its account's currency, not the workspace currency", () => {
+    const accounts = [
+      { id: "chq", currency: "CAD", isActive: true },
+      { id: "visa", currency: "cad", isActive: true },
+      { id: "usd", currency: "USD", isActive: true },
+      { id: "old", currency: "EUR", isActive: false },
+    ];
+    expect(transactionCurrency(accounts, "usd", "USD")).toBe("USD");
+    expect(transactionCurrency(accounts, "visa", "USD")).toBe("CAD");
+    // No account picked yet: the books' (most common active) currency wins over the workspace one.
+    expect(transactionCurrency(accounts, null, "USD")).toBe("CAD");
+    expect(transactionCurrency(accounts, "missing", "USD")).toBe("CAD");
+    // No accounts at all: fall back to the workspace currency.
+    expect(transactionCurrency([], null, "USD")).toBe("USD");
   });
 });

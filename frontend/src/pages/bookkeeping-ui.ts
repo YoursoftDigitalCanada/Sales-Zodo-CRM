@@ -43,3 +43,24 @@ export function simpleCreateFormError(fields: CreateDialogField[], form: Bookkee
   }
   return null;
 }
+
+const isoCurrency = (value: unknown) =>
+  typeof value === "string" && /^[A-Za-z]{3}$/.test(value.trim()) ? value.trim().toUpperCase() : null;
+
+/**
+ * Currency a manual transaction should post in. The ledger can only balance a posting in the
+ * account's own currency, so: the chosen account's currency; else the books' currency (the most
+ * common currency among active accounts); else the given fallback (the workspace currency).
+ */
+export function transactionCurrency(accounts: BookkeepingRecord[], accountId: string | null | undefined, fallback: string) {
+  const chosen = accountId ? isoCurrency(accounts.find((account) => account.id === accountId)?.currency) : null;
+  if (chosen) return chosen;
+  const counts = new Map<string, number>();
+  for (const account of accounts) {
+    const code = account.isActive === false ? null : isoCurrency(account.currency);
+    if (code) counts.set(code, (counts.get(code) || 0) + 1);
+  }
+  let books: string | null = null;
+  for (const [code, count] of counts) if (!books || count > (counts.get(books) || 0)) books = code;
+  return books || fallback;
+}

@@ -1149,3 +1149,14 @@
 .pl-tpl .fin-page .fin-live-preview .card-head {
   margin-bottom: 12px;
 }
+
+/* Bookkeeping ledger "Synced" chip (UX-039/055): the solid green fill with white text was
+   2.4:1. A soft green fill with deep green text is 5.6:1 light and 8.2:1 dark. */
+.pl-tpl .fin-page .bk-chip-synced {
+  background: #e3f4ec;
+  color: #146c4e;
+}
+.dark .pl-tpl .fin-page .bk-chip-synced {
+  background: #12382c;
+  color: #7fe0bc;
+}

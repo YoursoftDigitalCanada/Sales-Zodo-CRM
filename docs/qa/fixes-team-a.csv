@@ -2,6 +2,7 @@ ID,page,what you changed,commit,date,notes
 UX-030,/dashboard,Invoice request uses limit 100 (API max); failed loads now show error/partial-failure notices instead of silent zeros,ff1d3348,2026-12-21,fixed
 UX-036,/deals,Missing Account marks the field with inline error and opens its tab; Deal Name shows it defaults to the account name,1724dc83,2026-12-21,"fixed; needs Dev B: toast position covering dialog buttons is the shared toaster. Native date input display follows browser locale, not workspace format"
 UX-037,/leads Add Lead,Close/Cancel/Escape asks before discarding changes; form no longer resets visibly while closing; Mobile counts as the phone; neutral subtitle,92cec11c,2026-12-21,fixed; large dismissible error box is the shared FieldErrorMessage (needs Dev B if it should change); Canadian-only phone is enforced by the shared contract (product decision)
+UX-041,/invoice/create (mobile),"Invoice Details grid is 1 column on phones (2 on sm, 4 on md) so number/currency are not cut; title tooltips on number/currency; tax box spans correctly",46785691,2026-12-21,fixed; currency default already follows tenant settings (USD only when the tenant currency is USD); floating AI button overlap is app-shell (needs Dev B if still an issue)
 UX-042,/dashboard,Open notification card makes room for the tray (margin) instead of sliding past the panel edge; board card opens the task,ff1d3348 54c3a3f3,2026-12-21,fixed (board click part same as UX-104); reopened by QA: rows overflowed at 375 px; min-width fix in dashboard.css
 UX-100,/dashboard,Summary load failure shows an error card with Retry; KPIs show a dash and 'Couldn't load'; pipeline says unavailable; failed secondary cards are listed with Retry,ff1d3348 396d6c2c,2026-12-21,fixed (test added); reopened by QA: API-down fallback hid the error; now throws when every request fails
 UX-101,/dashboard,Loading status line; KPI tiles show a dash and 'Loading...'; pipeline summary says loading,ff1d3348,2026-12-21,fixed (other cards still render their empty states while loading)
@@ -67,7 +68,7 @@ UX-195,/client-list/add,Credit limit empty field stores null instead of 0,5c085f
 UX-197,/client-list/:id,Header Create Deal goes to /deals?create=1&clientId=,66d1d300,2026-12-21,fixed
 UX-198,/client-list/:id,"Create Deal (projects.create), Add Note and Edit Organization (clients.update), Add Task (tasks.create), Create Invoice (invoices.create) gated by permission",66d1d300,2026-12-21,fixed
 UX-199,/client-list/:id,"Add Task disabled until a title is typed, with tooltip; handler toasts if title empty",66d1d300,2026-12-21,fixed
-UX-200,/client-list/:id,Create Invoice now passes ?clientId=,66d1d300,2026-12-21,needs Dev B: CreateInvoice.tsx must read ?clientId= to prefill Billed To (invoice page owned elsewhere)
+UX-200,/client-list/:id → /invoice/create,New invoice reads ?clientId and preselects that organization once clients load (create only),46785691,2026-12-21,fixed
 UX-202,/contacts,No change,,2026-12-21,won't fix: Canada-only phone validation is product scope; backend contacts.validators.ts enforces it too
 UX-203,/contacts,"Drawer Meeting link passes contactId, clientId and a title",cfbf1c55,2026-12-21,needs Dev B: Calendar.tsx only reads ?create and ?date; it must read contactId/clientId/title to prefill
 UX-205,/clients/groups,"Form awaits the save, stays open with typed values on failure, Save disabled while saving, shows API error",a61fc8dc,2026-12-21,fixed
@@ -182,7 +183,74 @@ UX-360,/payments,buildMonthlyTrend fills empty months with 0 (last 7 months),e35
 UX-361,/payments,Filter selects and Sort use the wrapping fin-filter-row,e35371f4,2026-12-21,fixed
 UX-362,/payments,Empty state has a Record Payment button; list is paged 25 per page with Previous/Next,e35371f4,2026-12-21,fixed
 UX-363,/payments,Rows are focusable and open details with Enter/Space,e35371f4,2026-12-21,fixed
+UX-364,/invoice,Amount cell checks amountPaid > 0 so no stray 0 renders,a02b1770,2026-12-21,fixed
+UX-365,/invoice,Record Payment only offered when status is open and balance > 0; dialog rejects any amount above the balance (including 0 balance); picker lists only payable invoices,a02b1770,2026-12-21,fixed; drafts with a balance still allow payments because the backend accepts them
+UX-366,/invoice,"Delete only shown on drafts never sent/paid with no payments (row menu, grid menu); swipe-left on non-drafts runs the quick action instead; bulk delete skips non-deletable and says how many",a02b1770,2026-12-21,fixed
+UX-367,/invoice,"Send hidden on Paid/Partial/Cancelled/Refunded or invoices with payments (row menu, grid button/menu, mobile quick action); bulk send skips them",a02b1770,2026-12-21,fixed
 UX-368,/invoice,"Bulk send now only sends invoices the backend accepts with a valid client email; paid/part-paid/cancelled and no-email invoices are skipped, with the skipped count and reason shown in the confirm dialog and result toast",a02b1770,2026-12-21,fixed (reopened by QA; skip logic added)
+UX-369,/invoice,Selection cleared on search/filter/sort/page/page-size change; select-all adds/removes only the current page and is checked only when every row on the page is selected,a02b1770,2026-12-21,fixed
+UX-370,/invoice,Failed load shows 'Could not load invoices' with the error and a Retry button instead of the first-run empty state,a02b1770,2026-12-21,fixed
+UX-371,/invoice,"When search/status/period filters match nothing, empty state says so and offers Clear filters",a02b1770,2026-12-21,fixed
+UX-372,/invoice,Amount Due label uses text-foreground instead of text-border,a02b1770,2026-12-21,fixed
+UX-373,/invoice,formatCurrency always shows 2 decimals and formats missing amounts as 0 in the invoice currency,a02b1770,2026-12-21,fixed
+UX-374,/invoice,KPIs and rail totals sum only the most common invoice currency and are labelled with it; other-currency invoice count shown in the Total tile note; activity amounts use each invoice's currency,a02b1770,2026-12-21,fixed
+UX-375,/invoice,Overdue KPI tile sets the mobile status tab on mobile and the status select on desktop,a02b1770,2026-12-21,fixed
+UX-376,/invoice,"Mobile filter drawer has a Status select with every status (Viewed, Partially Paid, Cancelled included)",a02b1770,2026-12-21,fixed
+UX-377,/invoice,"Per-invoice busy state for Duplicate/Download/Save to Documents/Print: repeated clicks ignored, menu items disabled with a spinner while running",a02b1770,2026-12-21,fixed
+UX-378,/invoice,Delete dialog stays open showing Deleting... until the request finishes; can't be dismissed meanwhile,a02b1770,2026-12-21,fixed
+UX-379,/invoice,Current page clamped to the last page after deletes,a02b1770,2026-12-21,fixed
+UX-380,/invoice,"CSV and PDF imports handled separately; a successful part is cleared right away, list refreshes, and a partial failure says what was imported so retry won't re-import the CSV",a02b1770,2026-12-21,fixed
+UX-381,/invoice,File inputs remount when their file is consumed so they never show a stale name; selected files listed; more than 10 PDFs rejected client-side,a02b1770,2026-12-21,fixed
+UX-382,/invoice,Record Payment resets method and notes on every open; Cancel and close disabled while submitting,a02b1770,2026-12-21,fixed
+UX-383,/invoice,"Amount prefilled only when the dialog opens or a different invoice is chosen, so list refreshes no longer overwrite typed amounts",a02b1770,2026-12-21,fixed
+UX-384,/invoice,"Send dialog validates the email format, shows an inline error and disables Send",a02b1770,2026-12-21,fixed
+UX-385,/invoice,"Labels tied to inputs/selects with htmlFor/id in Record Payment, Send and the mobile filter drawer; method buttons grouped with aria-pressed",a02b1770,2026-12-21,fixed
+UX-386,/invoice,Table rows and grid cards are focusable and open with Enter/Space,a02b1770,2026-12-21,fixed
+UX-387,/invoice,View History opens /invoice/:id#activity; detail page has id=activity on the always-visible Activity section and scrolls to it after data loads; rail link renamed 'All notifications' since there is no invoice activity page,435e45d6,2026-12-21,"fixed (reopened by QA: anchor + scroll now committed, link renamed)"
+UX-388,/invoice,List dates use en-CA like the detail page and print,a02b1770,2026-12-21,fixed
+UX-389,/invoice,Each weekly bar is a focusable list item with an aria-label of day and amount,a02b1770,2026-12-21,fixed; touch users still rely on the title tooltip
+UX-390,/invoice/:id,Load errors other than 404 show 'Could not load invoice' with Retry; only 404 shows Not Found,435e45d6,2026-12-21,fixed
+UX-391,/invoice/:id,Dates parsed as local calendar dates (shared parseCalendarDate); overdue only after the due date has passed,435e45d6,2026-12-21,fixed
+UX-392,/invoice/:id,Drafts are never shown as Overdue,435e45d6,2026-12-21,fixed
+UX-393,/invoice/:id,"Mobile bottom bar's 4th button is now a More menu with Edit, Save Document and Duplicate",435e45d6,2026-12-21,fixed
+UX-394,/invoice/:id,Send asks for confirmation showing the recipient; hidden/disabled on Partially Paid/Paid/Cancelled/Refunded or invoices with payments,435e45d6,2026-12-21,fixed
+UX-395,/invoice/:id,"Payment cap uses amountDue or total - amountPaid and rejects any amount above it, including when the balance is 0",435e45d6,2026-12-21,fixed
+UX-396,/invoice/:id,Payment drawer labels tied to Amount/Method/Reference/Notes with htmlFor/id,435e45d6,2026-12-21,fixed
+UX-397,/invoice/:id,"Partial refund uses an in-app dialog with inline validation and accepts amounts like 1,000",435e45d6,2026-12-21,fixed
+UX-398,/invoice/:id,"Related records card always shows, so View Bookkeeping and View Documents are available on standalone invoices",435e45d6,2026-12-21,fixed
+UX-399,/invoice/:id,Duplicate asks for confirmation explaining a draft copy is saved and opened,435e45d6,2026-12-21,"fixed (confirmation added); the copy is still saved as a draft before the editor opens, as before"
+UX-400,/invoice/:id,Empty line items show a 'No line items' state with an Edit button,435e45d6,2026-12-21,fixed
+UX-401,/invoice/:id,formatCurrency formats missing values as 0 in the invoice currency,435e45d6,2026-12-21,fixed
+UX-402,/invoice/list,,,2026-12-21,"needs Dev B: components/Layout.tsx (used by App.tsx for /invoice/list, /invoice/create and others) adds a nested <main> and an overflow-hidden wrapper; change its <main> to a <div> and drop overflow-hidden"
+UX-403,/invoice/list,Fetches every page (100 per request) instead of stopping at the first 100,2d4577b2,2026-12-21,fixed
+UX-404,/invoice/list,Delete only shown on drafts never sent/viewed/paid with no payments,2d4577b2,2026-12-21,fixed
+UX-405,/invoice/list,Invoice-number button keeps a focus-visible ring instead of all:unset,2d4577b2,2026-12-21,fixed
+UX-406,/invoice/list,"Status chip shows readable labels (Partially Paid, Sent...)",2d4577b2,2026-12-21,fixed
+UX-407,/invoice/list,Issue date parsed as a local calendar date and formatted en-CA,2d4577b2,2026-12-21,fixed
+UX-408,/invoice/list,Deep-link filters shown in a bar with Clear filter; filtered empty result says no invoices match and offers Show all,2d4577b2,2026-12-21,fixed
+UX-409,Print utils,"Print document defines the theme colour tokens it uses so backgrounds, primary total and header rule render",a02b1770,2026-12-21,fixed
+UX-410,Print utils,Print formatDate reads date-only/UTC-midnight values as local calendar dates,a02b1770,2026-12-21,fixed
+UX-411,Print utils,Printout adds Paid and Balance Due lines under Total when payments exist and uses the workspace logo,a02b1770,2026-12-21,fixed
+UX-412,Print / duplicate utilities,Duplicate (list and detail) now uses the nextInvoiceNumber from invoice creation defaults (added for UX-434); the timestamp number is only a fallback for older APIs,28aa6c7f,2026-12-21,fixed
+UX-416,/invoice/create and /invoice/:id/edit,Add New Organization menu item now calls the same handler as the New Organization button,46785691,2026-12-21,fixed
+UX-417,/invoice/create and /invoice/:id/edit,Org search input stops key propagation (except Esc/Tab/arrows) so Radix typeahead no longer steals letters; added aria-label,46785691,2026-12-21,fixed
+UX-418,/invoice/create and /invoice/:id/edit,"Signature card reworded as a print signature line (no fake 'Sign here'), says digital signing is not available yet; stacks on phones",46785691,2026-12-21,fixed; real e-signature would need a product decision
+UX-419,/invoice/create and /invoice/:id/edit,"Autosave never creates organizations (only drafts for a selected/matching existing org), only starts after the user edits a field, shows reason on failure plus a one-time toast (visible on mobile)",46785691,2026-12-21,"fixed; chip still hidden on small screens by shared finance-tpl.css, toast covers it"
+UX-420,/invoice/create and /invoice/:id/edit,Live Preview subscribes to all fields via useWatch so every edit updates it,46785691,2026-12-21,fixed
+UX-421,/invoice/create and /invoice/:id/edit,"Preview side-by-side only at xl; preview internals responsive (padding, dates, addresses, totals width, items scroll)",46785691,2026-12-21,fixed
+UX-422,/invoice/create and /invoice/:id/edit,Line-item table min-width 760px and item column min-width so it scrolls instead of crushing inputs,46785691,2026-12-21,fixed
+UX-423,/invoice/create and /invoice/:id/edit,Row tax/total rounded to cents; note under table when line totals differ from invoice total (discount or rounding),46785691,2026-12-21,fixed
+UX-424,/invoice/create and /invoice/:id/edit,"Validation: due date >= invoice date, tax rates <= 100%, percentage discount <= 100%; inline errors",46785691,2026-12-21,fixed
+UX-425,/invoice/create and /invoice/:id/edit,"Quantity accepts any value > 0 (e.g. 0.5, 2.5); inline row errors for name/qty/rate",46785691,2026-12-21,fixed
+UX-426,/invoice/create and /invoice/:id/edit,Default dates use the local day; due date maths uses local calendar days (no UTC/DST drift),46785691,2026-12-21,fixed
+UX-427,/invoice/create and /invoice/:id/edit,Back and mobile Cancel ask before discarding unsaved edits; tab close/links/browser back guarded (shared useUnsavedChangesGuard),46785691,2026-12-21,fixed
+UX-428,/invoice/create and /invoice/:id/edit,"All row, summary and preview amounts use the invoice currency; amount in words says Canadian/US Dollars",46785691,2026-12-21,fixed
+UX-429,/invoice/create and /invoice/:id/edit,Fake drag handle replaced by a line number,46785691,2026-12-21,fixed
+UX-430,/invoice/create and /invoice/:id/edit,'All services' picker lists every service when there are more than 5; removed unused per-row picker prop,46785691,2026-12-21,fixed
+UX-431,/invoice/create and /invoice/:id/edit,Tax Province help is a focusable button; tooltip shows on hover and focus/tap,46785691,2026-12-21,fixed
+UX-432,/invoice/create and /invoice/:id/edit,"htmlFor/id on all labels (addresses, details, tax, discount, notes, frequency); aria-labels on line-item and rate inputs",46785691,2026-12-21,fixed
+UX-433,/invoice/create and /invoice/:id/edit,Address block is 1 column on phones and when the two cards sit side by side; 2 columns on wider cards,46785691,2026-12-21,fixed
+UX-434,/invoice/create and /invoice/:id/edit,"Backend /invoices/defaults returns nextInvoiceNumber (next free <prefix>00001-style); form uses it, fallback number less collision-prone",76904d8b 46785691,2026-12-21,fixed
 UX-435,/bookkeeping,"Deep link now opens the ledger tab, clears ledger-only filters, jumps to the row's page, scrolls to and highlights the row (AI Timeline still in row menu); waits for load and shows a message when the ledger is empty or failed",6ab5eb2f,2026-12-21,fixed
 UX-436,/bookkeeping,Deep-link ids are removed from the URL after handling so the link works every time; expense rows' button is labelled 'Show the expense entry in the ledger' and highlights the row instead of reopening the timeline,6ab5eb2f,2026-12-21,"fixed: there is no separate expense page (/expenses redirects to bookkeeping), so the ledger row is the source record"
 UX-437,/bookkeeping,First load shows '...' in KPIs and ledger tiles and 'Loading...' instead of empty states,6ab5eb2f,2026-12-21,fixed

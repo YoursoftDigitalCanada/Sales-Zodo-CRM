@@ -3,7 +3,10 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 // Canvas cannot resolve CSS variables, and the PNG is stamped onto a white PDF page,
-// so the pad is always a white "paper" surface with dark ink in both themes.
+// so the pad is always a white "paper" surface with dark ink in both themes. It uses
+// bg-[#FFFFFF] rather than bg-white because the shared dark-mode rule for [class~="bg-white"]
+// repaints bg-white elements with the dark card colour. The exported PNG stays transparent
+// so it never covers PDF content when stamped.
 const SIGNATURE_INK = "#0F172A";
 
 export function ContractSignaturePad({ onChange }: { onChange: (dataUrl: string | null) => void }) {
@@ -61,7 +64,7 @@ export function ContractSignaturePad({ onChange }: { onChange: (dataUrl: string 
   return <div>
     <canvas ref={canvasRef} width={640} height={180} aria-label="Signature drawing area" aria-describedby="contract-signature-pad-hint"
       onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
-      className="block aspect-[32/9] w-full touch-none rounded-sm border border-border bg-white" />
+      className="block aspect-[32/9] w-full touch-none rounded-sm border border-border bg-[#FFFFFF]" />
     <p id="contract-signature-pad-hint" className="sr-only">Draw your signature with a mouse, finger or stylus. If you cannot draw, choose Type to use your typed name instead.</p>
     <div className="mt-2 flex justify-end"><Button type="button" variant="ghost" size="sm" onClick={clear}><RotateCcw className="mr-2 h-4 w-4" />Clear signature</Button></div>
   </div>;

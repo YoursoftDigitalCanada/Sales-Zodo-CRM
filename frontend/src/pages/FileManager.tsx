@@ -517,7 +517,7 @@ const FolderCard = ({
                     <RotateCcw size={14} className="mr-2" /> Restore
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete Permanently
                   </DropdownMenuItem>
                 </>
@@ -533,7 +533,7 @@ const FolderCard = ({
                     <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
                 </>
@@ -590,7 +590,7 @@ const FolderCard = ({
                   <RotateCcw size={14} className="mr-2" /> Restore
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                   <Trash2 size={14} className="mr-2" /> Delete Permanently
                 </DropdownMenuItem>
               </>
@@ -606,7 +606,7 @@ const FolderCard = ({
                   <Move size={14} className="mr-2" /> Move to
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                   <Trash2 size={14} className="mr-2" /> Delete
                 </DropdownMenuItem>
               </>
@@ -757,14 +757,14 @@ const FileCard = ({
         <div className="hidden xl:block text-sm text-muted-foreground whitespace-nowrap" title="Uploaded by">{file.owner}</div>
 
         <div className={cn("flex items-center gap-1 flex-shrink-0", HOVER_REVEAL)} onClick={(e) => e.stopPropagation()}>
-          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onDownload} aria-label={`Download ${file.name}`}>
+          <Button variant="ghost" size="icon" className="hidden h-8 w-8 rounded-md sm:inline-flex" onClick={onDownload} aria-label={`Download ${file.name}`}>
             <Download size={16} className="text-muted-foreground" />
           </Button>
           {!inTrash ? (
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-md"
+              className="hidden h-8 w-8 rounded-md sm:inline-flex"
               onClick={onStar}
               aria-label={`${file.starred ? "Unstar" : "Star"} ${file.name}`}
               aria-pressed={file.starred}
@@ -795,12 +795,15 @@ const FileCard = ({
                     <RotateCcw size={14} className="mr-2" /> Restore
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete Permanently
                   </DropdownMenuItem>
                 </>
               ) : (
                 <>
+                  <DropdownMenuItem onClick={onStar} className="rounded-md sm:hidden">
+                    <Star size={14} className="mr-2" /> {file.starred ? "Unstar" : "Star"}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={onShare} className="rounded-md">
                     <Share2 size={14} className="mr-2" /> Share
                   </DropdownMenuItem>
@@ -811,7 +814,7 @@ const FileCard = ({
                     <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
                 </>
@@ -900,7 +903,7 @@ const FileCard = ({
                     <RotateCcw size={14} className="mr-2" /> Restore
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete Permanently
                   </DropdownMenuItem>
                 </>
@@ -916,7 +919,7 @@ const FileCard = ({
                     <Move size={14} className="mr-2" /> Move to
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-destructive focus:text-destructive">
+                  <DropdownMenuItem onClick={onDelete} className="rounded-md text-[#af1d35] dark:text-destructive focus:text-[#af1d35] dark:focus:text-destructive">
                     <Trash2 size={14} className="mr-2" /> Delete
                   </DropdownMenuItem>
                 </>
@@ -939,7 +942,7 @@ const FileCard = ({
       {/* File Info */}
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-medium text-foreground truncate group-hover:text-primary transition-colors flex-1">
+          <h3 className="min-w-0 font-medium text-foreground truncate group-hover:text-primary transition-colors flex-1" title={file.name}>
             {file.name}
           </h3>
           {!inTrash ? (
@@ -1043,7 +1046,7 @@ const UploadProgress = ({
                   </span>
                 )}
                 {file.status === "error" && (
-                  <span className="flex items-start gap-1 text-xs text-destructive" title={file.error}>
+                  <span className="flex items-start gap-1 text-xs text-[#af1d35] dark:text-destructive" title={file.error}>
                     <AlertCircle size={12} className="mt-0.5 flex-shrink-0" />
                     <span className="break-words">Failed{file.error ? `: ${file.error}` : ""}</span>
                   </span>
@@ -1413,7 +1416,7 @@ const ShareDialog = ({
             className={cn(
               "rounded-md",
               privacy === "private"
-                ? "bg-destructive hover:bg-destructive text-destructive-foreground"
+                ? "bg-[#af1d35] hover:bg-[#961a2e] text-white"
                 : "bg-primary hover:bg-brand-active text-primary-foreground"
             )}
           >
@@ -1523,7 +1526,7 @@ const MoveDialog = ({
                 ))}
               </SelectContent>
             </Select>
-            {loadError ? <p className="text-xs text-destructive" role="alert">{loadError}</p> : null}
+            {loadError ? <p className="text-xs text-[#af1d35] dark:text-destructive" role="alert">{loadError}</p> : null}
           </div>
           <DialogFooter className="gap-3">
             <Button type="button" variant="outline" onClick={onClose} disabled={saving} className="rounded-md">
@@ -1643,7 +1646,7 @@ const FilePreviewDialog = ({
     if (previewError) {
       return (
         <div className="flex flex-col items-center justify-center py-16 gap-4">
-          <AlertCircle size={48} className="text-destructive" />
+          <AlertCircle size={48} className="text-[#af1d35] dark:text-destructive" />
           <p className="text-muted-foreground">{previewError}</p>
           <Button onClick={onDownload} className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md">
             <Download size={16} className="mr-2" /> Download Instead
@@ -2909,7 +2912,7 @@ const FileManagerPage = () => {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 rounded-md text-destructive hover:text-destructive hover:bg-destructive/15"
+                        className="h-8 rounded-md text-[#af1d35] hover:text-[#961a2e] hover:bg-destructive/15 dark:text-destructive dark:hover:text-destructive"
                         onClick={() => setShowBulkDeleteConfirm(true)}
                       >
                         <Trash2 size={14} className="mr-1" />
@@ -3001,7 +3004,7 @@ const FileManagerPage = () => {
                         "p-2 rounded-md transition-all",
                         viewMode === "grid"
                           ? "bg-card text-primary shadow-sm"
-                          : "text-muted-foreground hover:text-border"
+                          : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       <LayoutGrid size={18} />
@@ -3015,7 +3018,7 @@ const FileManagerPage = () => {
                         "p-2 rounded-md transition-all",
                         viewMode === "list"
                           ? "bg-card text-primary shadow-sm"
-                          : "text-muted-foreground hover:text-border"
+                          : "text-muted-foreground hover:text-foreground"
                       )}
                     >
                       <List size={18} />
@@ -3029,7 +3032,7 @@ const FileManagerPage = () => {
             <div className="file-manager-content flex-1 overflow-y-auto p-3 sm:p-6" aria-busy={loading}>
               {loadError ? (
                 <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/10 p-4">
-                  <AlertCircle size={18} className="text-destructive flex-shrink-0" />
+                  <AlertCircle size={18} className="text-[#af1d35] dark:text-destructive flex-shrink-0" />
                   <p className="flex-1 min-w-0 text-sm text-foreground">{loadError}</p>
                   <Button variant="outline" size="sm" className="rounded-md" onClick={() => void loadData()} disabled={loading}>
                     <RefreshCw size={14} className={cn("mr-2", loading && "animate-spin")} />
@@ -3066,7 +3069,7 @@ const FileManagerPage = () => {
                   </div>
 
                   {viewMode === "grid" ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-4">
                       {filteredFolders.map((folder, index) => (
                         <FolderCard
                           key={folder.id}
@@ -3118,7 +3121,7 @@ const FileManagerPage = () => {
                   </div>
 
                   {viewMode === "grid" ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,200px),1fr))] gap-4">
                       {filteredFiles.map((file, index) => (
                         <FileCard
                           key={file.id}
@@ -3290,7 +3293,7 @@ const FileManagerPage = () => {
                 setShowBulkDeleteConfirm(false);
                 void handleBulkDelete();
               }}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-md"
+              className="bg-[#af1d35] hover:bg-[#961a2e] text-white rounded-md"
             >
               <Trash2 size={16} className="mr-2" />
               {isTrashView ? "Delete Permanently" : "Delete"}
@@ -3316,7 +3319,7 @@ const FileManagerPage = () => {
             <AlertDialogCancel className="rounded-md">Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDelete}
-              className="bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-md"
+              className="bg-[#af1d35] hover:bg-[#961a2e] text-white rounded-md"
             >
               <Trash2 size={16} className="mr-2" />
               {isTrashView ? "Delete Permanently" : "Delete"}

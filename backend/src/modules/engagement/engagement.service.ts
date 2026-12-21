@@ -617,7 +617,7 @@ export class EngagementService {
     if (call.outcome === 'Callback Requested' && call.followUpDate) {
       try {
         await this.ensureFollowUpTask(tenantId, { leadId: call.leadId, clientId: call.clientId, projectId: call.projectId, ownerId: call.callerId, title: call.nextAction || 'Callback requested', key: `callback:${call.id}`, dueDate: call.followUpDate, priority: 'HIGH' });
-        await this.scheduleReminder(tenantId, call, userId);
+        await this.scheduleReminder(tenantId, call, actorEmployeeId);
       } catch (error) {
         logger.error('Call logged, but its follow-up task or reminder failed', { tenantId, callId: call.id, error });
         followUpWarning = 'The call was saved, but its follow-up reminder could not be created. Add the callback to your calendar or tasks yourself.';
@@ -836,11 +836,13 @@ export class EngagementService {
     });
   }
 
-  private async scheduleReminder(tenantId: string, call: any, userId?: string) {
+  // createdById points at Employee, not User: passing the login user id here made every
+  // callback reminder fail with "Related record not found".
+  private async scheduleReminder(tenantId: string, call: any, actorEmployeeId?: string) {
     const existing = await prisma.calendarEvent.findFirst({ where: { tenantId, referenceDoctype: 'SalesEngagement', referenceDocname: `callback:${call.id}` } });
     if (existing) return existing;
     return prisma.calendarEvent.create({
-      data: { tenantId, title: call.nextAction || 'Callback reminder', eventType: 'REMINDER', status: 'SCHEDULED', startTime: call.followUpDate, endTime: addDays(call.followUpDate, 0), timezone: 'UTC', createdById: userId || call.callerId || null, clientId: call.clientId || null, leadId: call.leadId || null, referenceDoctype: 'SalesEngagement', referenceDocname: `callback:${call.id}` } as any,
+      data: { tenantId, title: call.nextAction || 'Callback reminder', eventType: 'REMINDER', status: 'SCHEDULED', startTime: call.followUpDate, endTime: addDays(call.followUpDate, 0), timezone: 'UTC', createdById: actorEmployeeId || call.callerId || null, clientId: call.clientId || null, leadId: call.leadId || null, referenceDoctype: 'SalesEngagement', referenceDocname: `callback:${call.id}` } as any,
     });
   }
 

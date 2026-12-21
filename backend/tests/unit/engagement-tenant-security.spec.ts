@@ -327,6 +327,22 @@ describe('EngagementService tenant relationship validation', () => {
     expect(result).toMatchObject({ id: 'call-1', followUpWarning: null });
   });
 
+  it('records the callback reminder against the employee, not the login user id', async () => {
+    calendarFindFirst.mockResolvedValue(null);
+    calendarCreate.mockClear();
+
+    await engagementService.logCall('tenant-1', {
+      outcome: 'Callback Requested',
+      followUpDate: '2027-01-05T15:00:00.000Z',
+      leadId: 'lead-1',
+    }, 'user-1', 'employee-1');
+
+    expect(calendarCreate).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ createdById: 'employee-1' }),
+    }));
+    expect(calendarCreate.mock.calls[0][0].data.createdById).not.toBe('user-1');
+  });
+
   it('deletes only a call owned by the current tenant', async () => {
     callFindFirst.mockResolvedValue({
       id: 'call-1',

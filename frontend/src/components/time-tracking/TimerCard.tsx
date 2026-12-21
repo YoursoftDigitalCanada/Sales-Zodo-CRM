@@ -539,8 +539,8 @@ export function TimerCard({
                 </span>
               </div>
               {timerState.isBillable && (
-                <span className="text-sm text-primary font-medium">
-                  $75/hr
+                <span className="text-sm text-primary font-medium" title="Add the hourly rate when you edit the saved entry">
+                  Billable
                 </span>
               )}
             </div>

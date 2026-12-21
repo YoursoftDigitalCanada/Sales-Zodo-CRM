@@ -66,7 +66,7 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
     <div className="wtp-stack">
       <div className="wtp-row">
         <button type="button" className="btn accent" onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
-          <Icon name="sparkle" size={17} /> {mutation.isPending && mutation.variables === false ? "Scoring..." : result ? "Re-score Lead" : "Score Lead"}
+          <Icon name="target" size={17} /> {mutation.isPending && mutation.variables === false ? "Scoring..." : result ? "Re-score Lead" : "Score Lead"}
         </button>
         {!leadId ? <span className="wtp-muted">Select a lead above to score it.</span> : null}
       </div>

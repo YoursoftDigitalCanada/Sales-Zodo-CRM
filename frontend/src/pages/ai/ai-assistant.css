@@ -1,8 +1,14 @@
 /* Sales AI assistant page: small fixes on top of workspace-tpl.css. */
 
-/* The open conversation always shows its row menu, so Rename, Pin and Delete can be found without hovering. */
-.pl-tpl .agx-conv-li.is-active .agx-conv-menu { opacity: 1; }
-.pl-tpl .agx-conv-li.is-active .ms-conv-top time { visibility: hidden; }
+/* Every conversation shows its row menu, so Rename, Pin and Delete can be found without hovering.
+   Rows other than the open one show it dimmed; the time moves left so the menu never covers it. */
+.pl-tpl .agx-conv-li .agx-conv-menu { opacity: .55; }
+.pl-tpl .agx-conv-li.is-active .agx-conv-menu,
+.pl-tpl .agx-conv-li:hover .agx-conv-menu,
+.pl-tpl .agx-conv-li:focus-within .agx-conv-menu { opacity: 1; }
+.pl-tpl .agx-conv-li .ms-conv-top { padding-right: 30px; }
+.pl-tpl .agx-conv-li .ms-conv-top time,
+.pl-tpl .agx-conv-li.is-active .ms-conv-top time { visibility: visible; }
 
 /* Lead-finder import errors look like errors, not like a success line. */
 .pl-tpl .agx-result.agx-result-error { color: var(--red); display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }

@@ -84,7 +84,7 @@ export default function AIDealInsightsPage() {
         <div className="wtp-ai-pick" ref={pickerRef}>
           <AiRecordPicker label="Deal" value={dealId} options={dealOptions} onChange={(value) => { setDealId(value); setResult(null); setContextMessage(""); mutation.reset(); }} placeholder="Choose a deal to analyze" searchPlaceholder="Search deal or organization..." loading={dealsQuery.isLoading} />
           <button type="button" className="btn accent" onClick={() => mutation.mutate()} disabled={!dealId || mutation.isPending}>
-            <Icon name="sparkle" size={17} /> {mutation.isPending ? "Analyzing…" : "Analyze Deal"}
+            <Icon name="chart" size={17} /> {mutation.isPending ? "Analyzing…" : "Analyze Deal"}
           </button>
         </div>
         {dealsQuery.isError ? (

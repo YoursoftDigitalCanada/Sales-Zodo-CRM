@@ -380,7 +380,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       <DialogContent
         className={
           isMobile
-            ? "left-0 top-auto bottom-0 max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl px-4 pb-8 pt-6"
+            ? "left-0 top-auto bottom-0 w-full max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl px-4 pb-8 pt-6"
             : "max-h-[90vh] max-w-2xl overflow-y-auto"
         }
       >
@@ -406,7 +406,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
 
               void form.handleSubmit(handleSubmit, handleInvalidSubmit)(event);
             }}
-            className="space-y-6"
+            className="min-w-0 space-y-6"
           >
             <Tabs value={activeStep} onValueChange={(value) => { void goToStep(value as EmployeeFormStep); }} className="w-full">
               {/* Scrolls sideways on phones instead of squeezing five labels into a fixed grid. */}

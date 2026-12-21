@@ -1065,14 +1065,17 @@
 
 /* Template modal motion (shell.css .modal → modalIn / modalOut) for every Radix
    dialog: springs up from below on open, drops away quickly on close. The
-   keyframes keep the centring translate the dialog is positioned with. */
+   keyframes reuse the element's own Tailwind translate (--tw-translate-x/y), so
+   a centred dialog keeps translate(-50%, -50%) while a bottom sheet that sets
+   translate-x-0 translate-y-0 stays where its classes put it. A hard-coded
+   -50% here used to drag phone sheets off-screen (fill-mode both). */
 @keyframes pl-dialog-in {
-  from { opacity: 0; transform: translate(-50%, -50%) translateY(24px) scale(0.95); }
-  to { opacity: 1; transform: translate(-50%, -50%); }
+  from { opacity: 0; transform: translate(var(--tw-translate-x, -50%), var(--tw-translate-y, -50%)) translateY(24px) scale(0.95); }
+  to { opacity: 1; transform: translate(var(--tw-translate-x, -50%), var(--tw-translate-y, -50%)); }
 }
 @keyframes pl-dialog-out {
-  from { opacity: 1; transform: translate(-50%, -50%); }
-  to { opacity: 0; transform: translate(-50%, -50%) translateY(14px) scale(0.97); }
+  from { opacity: 1; transform: translate(var(--tw-translate-x, -50%), var(--tw-translate-y, -50%)); }
+  to { opacity: 0; transform: translate(var(--tw-translate-x, -50%), var(--tw-translate-y, -50%)) translateY(14px) scale(0.97); }
 }
 .pl-dialog[data-state="open"] { animation: pl-dialog-in 0.5s var(--pl-spring) both; }
 .pl-dialog[data-state="closed"] { animation: pl-dialog-out 0.22s cubic-bezier(0.55, 0, 0.75, 0.2) both; }

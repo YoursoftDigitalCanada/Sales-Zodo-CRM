@@ -121,7 +121,7 @@ export const AddDepartmentDialog: React.FC<AddDepartmentDialogProps> = ({
       <DialogContent
         className={
           isMobile
-            ? "left-0 top-auto bottom-0 max-h-[88vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl px-4 pb-8 pt-6"
+            ? "left-0 top-auto bottom-0 w-full max-h-[88vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl px-4 pb-8 pt-6"
             : "max-w-lg"
         }
       >

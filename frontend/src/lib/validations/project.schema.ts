@@ -1,10 +1,10 @@
 import { z } from "zod";
 import {
-  CANADIAN_PHONE_VALIDATION_MESSAGE,
+  PHONE_VALIDATION_MESSAGE,
   CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE,
   EMAIL_VALIDATION_MESSAGE,
   PERSON_NAME_VALIDATION_MESSAGE,
-  isValidCanadianPhoneNumber,
+  isValidPhoneNumber,
   isValidCanadianPostalCode,
   isValidEmailAddress,
   isValidPersonName,
@@ -378,8 +378,8 @@ export const projectWizardSchema = z
       }
       if (!values.newClientPhone) {
         ctx.addIssue({ path: ["newClientPhone"], code: z.ZodIssueCode.custom, message: "Phone is required" });
-      } else if (!isValidCanadianPhoneNumber(values.newClientPhone)) {
-        ctx.addIssue({ path: ["newClientPhone"], code: z.ZodIssueCode.custom, message: CANADIAN_PHONE_VALIDATION_MESSAGE });
+      } else if (!isValidPhoneNumber(values.newClientPhone)) {
+        ctx.addIssue({ path: ["newClientPhone"], code: z.ZodIssueCode.custom, message: PHONE_VALIDATION_MESSAGE });
       }
     }
 

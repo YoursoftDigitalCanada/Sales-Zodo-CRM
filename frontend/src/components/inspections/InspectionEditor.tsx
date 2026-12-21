@@ -22,6 +22,7 @@ import {
 } from "@/features/files/services/files-service";
 import InspectionPhotoSection from "@/pages/Inspections/InspectionPhotoSection";
 import type { PlaceDetailsResult } from "@/features/roof-estimator/services/roof-estimator-service";
+import { PHONE_PLACEHOLDER } from "@contracts/contact";
 
 type SourceType = "lead" | "client" | "manual";
 
@@ -70,6 +71,7 @@ interface BasicFieldProps {
     onChange: (field: string, value: any) => void;
     type?: string;
     required?: boolean;
+    placeholder?: string;
 }
 
 interface SelectFieldProps {
@@ -445,7 +447,7 @@ function buildSubmitPayload(
     return payload;
 }
 
-const BasicField = ({ label, field, value, onChange, type = "text", required = false }: BasicFieldProps) => (
+const BasicField = ({ label, field, value, onChange, type = "text", required = false, placeholder }: BasicFieldProps) => (
     <div className="space-y-1">
         <Label className="text-xs text-muted-foreground">
             {label}
@@ -462,6 +464,7 @@ const BasicField = ({ label, field, value, onChange, type = "text", required = f
                 type={type}
                 value={value ?? ""}
                 onChange={(e) => onChange(field, type === "number" ? (e.target.value ? Number(e.target.value) : undefined) : e.target.value)}
+                placeholder={placeholder}
                 className="text-sm"
             />
         )}
@@ -1053,7 +1056,7 @@ const InspectionEditor = ({
                     <div className="grid gap-4 sm:grid-cols-2">
                         <BasicField label="Name" field="manualClientName" value={form.manualClientName} onChange={setField} required />
                         <BasicField label="Email" field="manualClientEmail" value={form.manualClientEmail} onChange={setField} type="email" required />
-                        <BasicField label="Phone" field="manualClientPhone" value={form.manualClientPhone} onChange={setField} required />
+                        <BasicField label="Phone" field="manualClientPhone" value={form.manualClientPhone} onChange={setField} type="tel" placeholder={PHONE_PLACEHOLDER} required />
                         <BasicField label="Company" field="manualClientCompanyName" value={form.manualClientCompanyName} onChange={setField} />
                         <div className="sm:col-span-2">
                             <div className="space-y-1">

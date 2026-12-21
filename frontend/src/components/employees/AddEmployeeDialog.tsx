@@ -26,6 +26,7 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -51,11 +52,13 @@ import { Department, Employee, EmploymentType, EmployeeStatus } from './types';
 import { toast } from 'sonner';
 import { getStoredEmployee, updateStoredAccessContext } from '@/features/auth/lib/auth-storage';
 import {
-  CANADIAN_PHONE_VALIDATION_MESSAGE,
   CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE,
   EMAIL_VALIDATION_MESSAGE,
   PERSON_NAME_VALIDATION_MESSAGE,
-  isValidCanadianPhoneNumber,
+  PHONE_HINT,
+  PHONE_PLACEHOLDER,
+  PHONE_VALIDATION_MESSAGE,
+  isValidPhoneNumber,
   isValidCanadianPostalCode,
   isValidEmailAddress,
   isValidPersonName,
@@ -66,7 +69,7 @@ const employeeFormSchema = z.object({
   lastName: z.string().trim().min(2, 'Last name must be at least 2 characters').refine(isValidPersonName, `Last name ${PERSON_NAME_VALIDATION_MESSAGE}`),
   email: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE),
   // Phone and salary are optional so older records without them can still be edited.
-  phone: z.string().trim().refine((value) => !value || isValidCanadianPhoneNumber(value), CANADIAN_PHONE_VALIDATION_MESSAGE),
+  phone: z.string().trim().refine((value) => !value || isValidPhoneNumber(value), PHONE_VALIDATION_MESSAGE),
   position: z.string().min(2, 'Position is required'),
   departmentId: z.string().min(1, 'Department is required'),
   employmentType: z.enum(['full-time', 'part-time', 'contract', 'intern']),
@@ -80,7 +83,7 @@ const employeeFormSchema = z.object({
   country: z.string().optional(),
   emergencyName: z.string().optional().refine((value) => !value || isValidPersonName(value), `Emergency contact name ${PERSON_NAME_VALIDATION_MESSAGE}`),
   emergencyRelationship: z.string().optional(),
-  emergencyPhone: z.string().optional().refine((value) => !value || isValidCanadianPhoneNumber(value), CANADIAN_PHONE_VALIDATION_MESSAGE),
+  emergencyPhone: z.string().optional().refine((value) => !value || isValidPhoneNumber(value), PHONE_VALIDATION_MESSAGE),
   skills: z.string().optional(),
   portalEmail: z.string().optional().refine(
     (val) => !val || isValidEmailAddress(val),
@@ -90,14 +93,14 @@ const employeeFormSchema = z.object({
 
 type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
-/** Editing keeps an unchanged phone that predates the Canadian-format check instead of forcing a new one. */
+/** Editing keeps an unchanged phone that predates the phone-format check instead of forcing a new one. */
 const buildEmployeeFormSchema = (originalPhone?: string) => {
   const legacyPhone = (originalPhone || '').trim();
-  if (!legacyPhone || isValidCanadianPhoneNumber(legacyPhone)) return employeeFormSchema;
+  if (!legacyPhone || isValidPhoneNumber(legacyPhone)) return employeeFormSchema;
   return employeeFormSchema.extend({
     phone: z.string().trim().refine(
-      (value) => !value || value === legacyPhone || isValidCanadianPhoneNumber(value),
-      CANADIAN_PHONE_VALIDATION_MESSAGE,
+      (value) => !value || value === legacyPhone || isValidPhoneNumber(value),
+      PHONE_VALIDATION_MESSAGE,
     ),
   });
 };
@@ -513,9 +516,10 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormControl>
                         <div className="relative">
                           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <Input {...field} type="tel" autoComplete="tel" className="pl-10" placeholder="+1 (555) 123-4567" />
+                          <Input {...field} type="tel" autoComplete="tel" className="pl-10" placeholder={PHONE_PLACEHOLDER} />
                         </div>
                       </FormControl>
+                      <FormDescription>{PHONE_HINT}</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -811,9 +815,10 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
                       <FormControl>
                         <div className="relative">
                           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                          <Input {...field} className="pl-10" placeholder="+1 (555) 987-6543" />
+                          <Input {...field} type="tel" className="pl-10" placeholder={PHONE_PLACEHOLDER} />
                         </div>
                       </FormControl>
+                      <FormDescription>{PHONE_HINT}</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}

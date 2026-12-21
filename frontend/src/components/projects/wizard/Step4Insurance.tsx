@@ -1,5 +1,6 @@
 import { AlertCircle, Shield } from "lucide-react";
 import { useFormContext } from "react-hook-form";
+import { PHONE_PLACEHOLDER } from "@contracts/contact";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -131,7 +132,7 @@ export function Step4Insurance() {
                 </div>
                 <div>
                   <Label>Adjuster Phone</Label>
-                  <Input {...register("adjusterPhone")} placeholder="(555) 555-1234" />
+                  <Input {...register("adjusterPhone")} type="tel" placeholder={PHONE_PLACEHOLDER} />
                 </div>
                 <div className="md:col-span-2">
                   <Label>Adjuster Email</Label>

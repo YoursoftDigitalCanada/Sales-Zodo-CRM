@@ -1,5 +1,6 @@
 import { AlertCircle, MapPin, Search } from "lucide-react";
 import { Controller, useFormContext } from "react-hook-form";
+import { PHONE_HINT, PHONE_PLACEHOLDER } from "@contracts/contact";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -173,8 +174,12 @@ export function Step2ClientSite({
                 </div>
                 <div>
                   <Label>Phone *</Label>
-                  <Input {...register("newClientPhone")} placeholder="(555) 555-1234" />
-                  <FieldError message={errors.newClientPhone?.message} />
+                  <Input {...register("newClientPhone")} type="tel" placeholder={PHONE_PLACEHOLDER} />
+                  {errors.newClientPhone?.message ? (
+                    <FieldError message={errors.newClientPhone.message} />
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">{PHONE_HINT}</p>
+                  )}
                 </div>
               </div>
 

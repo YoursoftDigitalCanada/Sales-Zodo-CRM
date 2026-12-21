@@ -1036,6 +1036,7 @@ totalResults > pageSize ? (
       ]}
     />
   );
+  const showGrid = !loading && !loadError && paginatedServices.length > 0 && viewMode === "grid";
   const toolbar = (
     <FinToolbar>
       <FinSearch value={searchQuery} onChange={setSearchQuery} placeholder="Search services..." />
@@ -1118,18 +1119,15 @@ totalResults > pageSize ? (
           />
 
           {/* ── CONTENT ── */}
-          {/* Every branch is a fragment whose first child is the FinCard holding the toolbar, so React keeps
-              the search input mounted (and focused) when loading toggles, including in grid view. */}
-          {loading ? (
-            <><FinCard className="ct-table-card">{toolbar}<FinLoading label="Loading services..." /></FinCard></>
-          ) : loadError ? (
-            <><FinCard className="ct-table-card">
-              {toolbar}
+          {/* One FinCard always holds the toolbar and only its body changes, so the search input is never
+              remounted (it used to lose focus in grid view when a search toggled the loading state). */}
+          <FinCard className={showGrid ? "fin-toolbar-card" : "ct-table-card"}>
+            {toolbar}
+            {loading ? (
+              <FinLoading label="Loading services..." />
+            ) : loadError ? (
               <FinEmpty icon="info" title="Services could not be loaded." action={<Button variant="outline" size="sm" onClick={() => { void fetchServices(); }}>Retry</Button>} />
-            </FinCard></>
-          ) : paginatedServices.length === 0 ? (
-            <><FinCard className="ct-table-card">
-              {toolbar}
+            ) : paginatedServices.length === 0 ? (
               <FinEmpty
                 icon="layers"
                 title="No services found"
@@ -1140,11 +1138,8 @@ totalResults > pageSize ? (
                   </Button>
                 ) : null}
               />
-            </FinCard></>
-          ) : viewMode === "list" ? (
-            /* LIST VIEW */
-            <><FinCard className="ct-table-card">
-              {toolbar}
+            ) : viewMode === "list" ? (
+              <>
               <div className="table-wrap">
               <Table className="table min-w-[760px]">
                 <TableHeader>
@@ -1188,11 +1183,11 @@ totalResults > pageSize ? (
               </Table>
               </div>
               {pager}
-            </FinCard></>
-          ) : (
-            /* GRID VIEW */
+              </>
+            ) : null}
+          </FinCard>
+          {showGrid ? (
             <>
-            <FinCard className="fin-toolbar-card">{toolbar}</FinCard>
             <div className="co-grid">
               <AnimatePresence mode="popLayout">
                 {paginatedServices.map((service, i) => (
@@ -1215,7 +1210,7 @@ totalResults > pageSize ? (
             </div>
             {pager}
             </>
-          )}
+          ) : null}
 
         </FinPage>
 

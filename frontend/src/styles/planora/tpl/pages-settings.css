@@ -823,7 +823,7 @@
    ============================================================ */
 @media (max-width: 1050px) {
   .pl-tpl .st-groups {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 980px) {
@@ -845,13 +845,13 @@
 }
 @media (max-width: 860px) {
   .pl-tpl .st-profile {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pl-tpl .st-two {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pl-tpl .st-meters {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 560px) {
@@ -872,7 +872,7 @@
     margin-left: 52px;
   }
   .pl-tpl .st-plan-feat {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .pl-tpl .st-cc-num {
     font-size: 15px;
@@ -894,4 +894,12 @@
   .pl-tpl .st-two {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* The invites list is a grid with an implicit auto column, which grew to the full email width
+   (rows 493px in a ~300px card). One shrinkable column lets the email ellipsise. */
+.pl-tpl .st-invites {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pl-tpl .st-invites li {
+  min-width: 0;
 }

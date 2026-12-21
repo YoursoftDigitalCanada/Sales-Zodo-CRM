@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Request } from 'express';
 import { CreateLeadSchema } from '@contracts/lead';
+import { PHONE_VALIDATION_MESSAGE } from '@contracts/contact';
 import type { CreateLeadDto } from '@contracts/lead';
 import { CopilotResponse } from './copilot-intelligence.service';
 import { CopilotAccess } from './copilot-permission.guard';
@@ -136,11 +137,11 @@ export class CopilotDiscoveryChatService {
       if (candidate.phone && CreateLeadSchema.shape.phone.safeParse(candidate.phone).success) {
         details.phone = candidate.phone; return this.advance(tenant, employee, draft, snapshot);
       }
-      return this.saveAndReply(tenant, employee, draft, `What is the Canadian phone number for **${candidate.name}**?`);
+      return this.saveAndReply(tenant, employee, draft, `What is the phone number (Canada, US or India) for **${candidate.name}**?`);
     }
     if (draft.field === 'phone') {
       const valid = CreateLeadSchema.shape.phone.safeParse(message);
-      if (!valid.success) return reply('Please provide a valid Canadian phone number.');
+      if (!valid.success) return reply(PHONE_VALIDATION_MESSAGE);
       details.phone = valid.data;
       return this.advance(tenant, employee, draft, snapshot);
     }

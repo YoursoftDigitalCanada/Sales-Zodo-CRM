@@ -6,11 +6,11 @@ import {
   PipelineEntityTypeSchema,
 } from "./enums";
 import {
-  CANADIAN_PHONE_VALIDATION_MESSAGE,
+  PHONE_VALIDATION_MESSAGE,
   CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE,
   EMAIL_VALIDATION_MESSAGE,
   PERSON_NAME_VALIDATION_MESSAGE,
-  isValidCanadianPhoneNumber,
+  isValidPhoneNumber,
   isValidCanadianPostalCode,
   isValidEmailAddress,
   isValidPersonName,
@@ -52,7 +52,7 @@ export const CreateLeadSchema = z.object({
     .trim()
     .min(1, "Phone number is required.")
     .max(30)
-    .refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE),
+    .refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE),
   mobileNo: z.string().trim().max(30).optional().nullable(),
   location: z.string().max(255).optional().nullable(),
   organization: z.string().max(255).optional().nullable(),
@@ -152,7 +152,7 @@ export const CreateLeadSchema = z.object({
     .string()
     .trim()
     .max(30)
-    .refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE)
+    .refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE)
     .optional()
     .nullable(),
   adjusterEmail: z
@@ -189,7 +189,7 @@ export const ImportLeadSchema = CreateLeadSchema.extend({
   firstName: z.string().trim().min(1).max(100),
   lastName: z.string().trim().max(100),
   email: z.string().trim().refine((value) => !value || isValidEmailAddress(value), EMAIL_VALIDATION_MESSAGE),
-  phone: z.string().trim().max(30).refine((value) => !value || isValidCanadianPhoneNumber(value), CANADIAN_PHONE_VALIDATION_MESSAGE),
+  phone: z.string().trim().max(30).refine((value) => !value || isValidPhoneNumber(value), PHONE_VALIDATION_MESSAGE),
 }).superRefine((lead, ctx) => {
   const companyOnly = !lead.lastName && lead.firstName === lead.companyName;
   if (!companyOnly && (!isValidPersonName(lead.firstName) || !isValidPersonName(lead.lastName))) {

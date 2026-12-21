@@ -37,10 +37,10 @@ jest.mock('../../src/common/services/activity-logger.service', () => ({
 }));
 
 jest.mock('@contracts/contact', () => ({
-  CANADIAN_PHONE_VALIDATION_MESSAGE: 'Invalid phone',
+  PHONE_VALIDATION_MESSAGE: 'Invalid phone',
   EMAIL_VALIDATION_MESSAGE: 'Invalid email',
   PERSON_NAME_VALIDATION_MESSAGE: 'is invalid',
-  isValidCanadianPhoneNumber: (value?: string) => !value || /^\+?1?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/.test(value),
+  isValidPhoneNumber: (value?: string) => !value || /^\+?1?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/.test(value),
   isValidEmailAddress: (value?: string) => Boolean(value && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),
   isValidPersonName: (value?: string) => !value || /^[A-Za-z .'-]+$/.test(value),
 }), { virtual: true });

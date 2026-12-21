@@ -38,11 +38,11 @@ jest.mock('../../src/common/services/client-lifecycle.service', () => ({
 }));
 
 jest.mock('@contracts/contact', () => ({
-  CANADIAN_PHONE_VALIDATION_MESSAGE: 'Invalid phone',
+  PHONE_VALIDATION_MESSAGE: 'Invalid phone',
   CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE: 'Invalid postal code',
   EMAIL_VALIDATION_MESSAGE: 'Invalid email',
   PERSON_NAME_VALIDATION_MESSAGE: 'is invalid',
-  isValidCanadianPhoneNumber: (value?: string) => !value || /^\+?1?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/.test(value),
+  isValidPhoneNumber: (value?: string) => !value || /^\+?1?\s*\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}$/.test(value),
   isValidCanadianPostalCode: (value?: string) => !value || /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(value),
   isValidEmailAddress: (value?: string) => Boolean(value && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)),
   isValidPersonName: (value?: string) => !value || /^[A-Za-z .'-]+$/.test(value),

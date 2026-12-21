@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import {
-    CANADIAN_PHONE_VALIDATION_MESSAGE,
+    PHONE_VALIDATION_MESSAGE,
     CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE,
     EMAIL_VALIDATION_MESSAGE,
     PERSON_NAME_VALIDATION_MESSAGE,
-    isValidCanadianPhoneNumber,
+    isValidPhoneNumber,
     isValidCanadianPostalCode,
     isValidEmailAddress,
     isValidPersonName,
@@ -51,7 +51,7 @@ const createClientBodySchema = z.object({
         companyName: z.string().max(255).optional().nullable(),
         clientType: z.enum(['BUSINESS', 'INDIVIDUAL']).default('BUSINESS'),
         primaryEmail: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE),
-        primaryPhone: z.string().trim().min(1).max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE),
+        primaryPhone: z.string().trim().min(1).max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE),
         status: z.enum(['ACTIVE', 'INACTIVE', 'CHURNED', 'PROSPECT']).default('ACTIVE'),
         lifecycleStage: z.enum(['PROSPECT', 'NEW_CUSTOMER', 'ONBOARDING', 'ACTIVE', 'AT_RISK', 'CHURNED', 'RE_ENGAGED', 'VIP']).default('PROSPECT'),
         assignedOwner: z.string().uuid().optional().nullable(),
@@ -83,7 +83,7 @@ const createClientBodySchema = z.object({
         // 5️⃣ Primary Contact
         contactName: z.string().trim().max(255).refine(isValidPersonName, `Contact name ${PERSON_NAME_VALIDATION_MESSAGE}`).optional().nullable(),
         position: z.string().max(100).optional().nullable(),
-        directPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
+        directPhone: z.string().trim().max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE).optional().nullable(),
 
         // 6️⃣ Financial Settings
         creditLimit: z.number().min(0).optional().nullable(),
@@ -100,7 +100,7 @@ const createClientBodySchema = z.object({
         bestTimeToContact: z.string().max(50).optional().nullable(),
 
         // 9️⃣ Secondary Contact
-        secondaryPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
+        secondaryPhone: z.string().trim().max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE).optional().nullable(),
     })
     .superRefine((value, ctx) => {
         checkPostalCode(value, ctx);
@@ -124,7 +124,7 @@ const updateClientBodySchema = z.object({
         companyName: z.string().max(255).optional().nullable(),
         clientType: z.enum(['BUSINESS', 'INDIVIDUAL']).optional(),
         primaryEmail: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE).optional(),
-        primaryPhone: z.string().trim().min(1).max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional(),
+        primaryPhone: z.string().trim().min(1).max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE).optional(),
         status: z.enum(['ACTIVE', 'INACTIVE', 'CHURNED', 'PROSPECT']).optional(),
         lifecycleStage: z.enum(['PROSPECT', 'NEW_CUSTOMER', 'ONBOARDING', 'ACTIVE', 'AT_RISK', 'CHURNED', 'RE_ENGAGED', 'VIP']).optional(),
         assignedOwner: z.string().uuid().optional().nullable(),
@@ -156,7 +156,7 @@ const updateClientBodySchema = z.object({
         // 5️⃣ Primary Contact
         contactName: z.string().trim().max(255).refine(isValidPersonName, `Contact name ${PERSON_NAME_VALIDATION_MESSAGE}`).optional().nullable(),
         position: z.string().max(100).optional().nullable(),
-        directPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
+        directPhone: z.string().trim().max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE).optional().nullable(),
 
         // 6️⃣ Financial Settings
         creditLimit: z.number().min(0).optional().nullable(),
@@ -173,7 +173,7 @@ const updateClientBodySchema = z.object({
         bestTimeToContact: z.string().max(50).optional().nullable(),
 
         // 9️⃣ Secondary Contact
-        secondaryPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
+        secondaryPhone: z.string().trim().max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE).optional().nullable(),
     })
     .superRefine((value, ctx) => {
         checkPostalCode(value, ctx);

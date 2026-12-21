@@ -85,8 +85,8 @@ it('asks for a phone when source has none and refuses an invalid number', async 
   state = { lastCandidates: [{ snapshotId: snapshot.id }] };
   await service.tryHandle(req, 'select 1', access);
   await service.tryHandle(req, 'Jane Doe', access);
-  expect((await service.tryHandle(req, 'jane@example.ca', access))?.answer).toContain('Canadian phone');
-  expect((await service.tryHandle(req, '123', access))?.answer).toContain('valid Canadian phone');
+  expect((await service.tryHandle(req, 'jane@example.ca', access))?.answer).toContain('phone number (Canada, US or India)');
+  expect((await service.tryHandle(req, '123', access))?.answer).toContain('valid Canadian, US or Indian phone number');
   expect(leadsManager.createLead).not.toHaveBeenCalled();
 });
 it('does not repeat a confirmed import', async () => {

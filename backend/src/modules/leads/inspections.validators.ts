@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import {
-    CANADIAN_PHONE_VALIDATION_MESSAGE,
+    PHONE_VALIDATION_MESSAGE,
     CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE,
     EMAIL_VALIDATION_MESSAGE,
-    isValidCanadianPhoneNumber,
+    isValidPhoneNumber,
     isValidCanadianPostalCode,
     isValidEmailAddress,
 } from '@contracts/contact';
@@ -105,7 +105,7 @@ const inspectionFields = {
 const manualClientSchema = z.object({
     clientName: z.string().trim().min(1).max(255),
     primaryEmail: z.string().trim().refine(isValidEmailAddress, EMAIL_VALIDATION_MESSAGE),
-    primaryPhone: z.string().trim().min(1).max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE),
+    primaryPhone: z.string().trim().min(1).max(30).refine(isValidPhoneNumber, PHONE_VALIDATION_MESSAGE),
     streetAddress: z.string().trim().min(1).max(255),
     city: z.string().trim().max(100).optional().nullable(),
     province: z.string().trim().max(100).optional().nullable(),

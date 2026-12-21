@@ -5,7 +5,7 @@
 import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { ImportLeadSchema } from '@contracts/lead';
-import { isValidCanadianPhoneNumber } from '@contracts/contact';
+import { isValidPhoneNumber } from '@contracts/contact';
 import { prisma } from '../../../config/database';
 import { getRedisClient } from '../../../config/redis';
 import { mergeWhereWithAccess } from '../../../common/access/data-access';
@@ -204,7 +204,7 @@ export const leadFinderService = {
         for (const c of picked) {
             if (c.duplicateLeadIds.length) { skipped.push({ name: c.name, reason: 'Already in the CRM' }); continue; }
             const email = c.email && c.emailCheck?.verdict !== 'invalid' ? c.email : '';
-            const phone = c.phone && isValidCanadianPhoneNumber(c.phone) ? c.phone : '';
+            const phone = c.phone && isValidPhoneNumber(c.phone) ? c.phone : '';
             const noteLines = [
                 `Found by the AI lead finder on ${today} (Google Places search: "${search.query}" in ${search.location}).`,
                 c.mapsUrl ? `Google listing: ${c.mapsUrl}` : '',

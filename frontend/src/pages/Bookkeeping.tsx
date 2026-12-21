@@ -68,8 +68,11 @@ import { localDateInput, receiptFileError, simpleCreateFormError, transactionCur
 import { recurringAssetAccounts, recurringCategories, recurringPostingCurrency } from "./bookkeeping-recurring";
 import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
-// Amounts without their own currency use the workspace currency (Settings > General).
-const money = (value: unknown, currency: string = getWorkspaceCurrency()) =>
+// Ledger totals (KPIs, reports, reconciliation) are in the books' currency, i.e. the currency of
+// the accounts; the workspace currency (Settings > General) is only the fallback when there are none.
+// BookkeepingPage sets this from its accounts on every render, before any child formats an amount.
+let booksCurrency: string | null = null;
+const money = (value: unknown, currency: string = booksCurrency || getWorkspaceCurrency()) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(Number(value || 0));
 
 const today = () => localDateInput(new Date());
@@ -541,6 +544,7 @@ export default function BookkeepingPage() {
   const [type, setType] = useState<string>("");
   const [dashboard, setDashboard] = useState<BookkeepingRecord>({});
   const [accounts, setAccounts] = useState<BookkeepingRecord[]>([]);
+  booksCurrency = accounts.length ? transactionCurrency(accounts, null, getWorkspaceCurrency()) : null;
   const [categories, setCategories] = useState<BookkeepingRecord[]>([]);
   const [vendors, setVendors] = useState<BookkeepingRecord[]>([]);
   const [transactions, setTransactions] = useState<BookkeepingRecord[]>([]);

@@ -130,3 +130,15 @@
 .pl-tpl .ind-legend li {
   cursor: pointer;
 }
+
+/* Contrast (UX-039/055): leaderboard rank badges. Muted on soft was 4.27:1, and the
+   gold and bronze badges about 1.8:1 and 2.7:1 in light mode. */
+.pl-tpl .lb-table .lb-rank {
+  color: var(--ink-2);
+}
+.pl-tpl .lb-table .lb-rank.top1 {
+  color: color-mix(in srgb, var(--amber) 45%, var(--ink));
+}
+.pl-tpl .lb-table .lb-rank.top3 {
+  color: color-mix(in srgb, #d97a3a 50%, var(--ink));
+}

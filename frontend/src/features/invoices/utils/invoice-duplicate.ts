@@ -13,7 +13,7 @@ const optionalAddress = (value: unknown) =>
  *
  * Every billing field the backend uses to calculate totals (line items, discount, then tax at
  * `taxRate`) is copied so the duplicate's server-side totals match the source invoice. The new
- * invoice is dated today and keeps the source's issue -> due payment window.
+ * invoice is dated today, keeps the source's issue -> due payment window and its reminder setting.
  */
 export function buildDuplicateInvoicePayload(
   invoice: InvoiceDetailEntity,
@@ -59,6 +59,9 @@ export function buildDuplicateInvoicePayload(
     clientGstHstNumber: invoice.clientGstHstNumber ?? null,
     notes: invoice.notes ?? null,
     terms: invoice.terms ?? null,
+    // Keep the source's reminder choice; the backend defaults a missing value to "on". Recurrence
+    // is not copied on purpose: a duplicate is a one-off invoice, not a second schedule.
+    sendReminder: typeof invoice.sendReminder === "boolean" ? invoice.sendReminder : true,
     items: (invoice.items || []).map((item, index) => {
       const label = item.itemName || item.description || `Item ${index + 1}`;
       return {

@@ -47,4 +47,17 @@ describe("buildDuplicateInvoicePayload", () => {
     const payload = buildDuplicateInvoicePayload(source, { invoicePrefix: "AC-", invoiceNumber: "AC-00042" });
     expect(payload.invoiceNumber).toBe("AC-00042");
   });
+
+  it("copies the reminder setting instead of turning reminders back on", () => {
+    expect(buildDuplicateInvoicePayload({ ...source, sendReminder: false } as InvoiceDetailEntity).sendReminder).toBe(false);
+    expect(buildDuplicateInvoicePayload({ ...source, sendReminder: true } as InvoiceDetailEntity).sendReminder).toBe(true);
+    // Older invoices without the field keep the backend default (on).
+    expect(buildDuplicateInvoicePayload(source).sendReminder).toBe(true);
+  });
+
+  it("does not copy recurrence onto the duplicate", () => {
+    const payload = buildDuplicateInvoicePayload({ ...source, isRecurring: true, recurringFrequency: "monthly" } as InvoiceDetailEntity);
+    expect(payload).not.toHaveProperty("isRecurring");
+    expect(payload).not.toHaveProperty("recurringFrequency");
+  });
 });

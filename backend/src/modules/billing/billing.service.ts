@@ -8,6 +8,7 @@ import { domainEventOutbox } from '../../common/events/domain-event-outbox.servi
 import { logger } from '../../common/utils/logger';
 import { bookkeepingService } from '../accounting-engine';
 import { invoicesRepository } from '../invoices/invoices.repository';
+import { paymentSearchWhere } from './billing-payment-search';
 
 const prismaAny = prisma as any;
 
@@ -102,6 +103,7 @@ function nullableId(value: unknown): string | null | undefined {
   if (value === null || String(value).trim() === '') return null;
   return String(value).trim();
 }
+
 
 export class BillingService {
   private proposalHandlerInitialized = false;
@@ -644,6 +646,7 @@ export class BillingService {
         ...(query.clientId ? { clientId: query.clientId } : {}),
         ...(query.invoiceId ? { invoiceId: query.invoiceId } : {}),
         ...(query.status ? { status: String(query.status).toUpperCase() } : {}),
+        ...paymentSearchWhere(query.search),
       },
       include: {
         invoice: { select: { id: true, invoiceNumber: true, total: true, amountDue: true, status: true, projectId: true, quoteId: true } },

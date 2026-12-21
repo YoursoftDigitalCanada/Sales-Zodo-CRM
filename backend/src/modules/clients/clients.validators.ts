@@ -10,6 +10,36 @@ import {
     isValidPersonName,
 } from '@contracts/contact';
 
+/**
+ * Postal codes are checked for the organization's country: Canadian format for Canada (or no
+ * country, the default), ZIP / ZIP+4 for the United States, length only elsewhere.
+ */
+const isCanada = (country?: string | null) => !country || /^(ca|can|canada)$/i.test(country.trim());
+const isUnitedStates = (country?: string | null) =>
+    !!country && /^(us|usa|united states( of america)?)$/i.test(country.trim());
+
+export function postalCodeIssue(postalCode?: string | null, country?: string | null): string | null {
+    const value = postalCode?.trim();
+    if (!value) return null;
+    if (isCanada(country)) {
+        return isValidCanadianPostalCode(value) ? null : CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE;
+    }
+    if (isUnitedStates(country)) {
+        return /^\d{5}(-\d{4})?$/.test(value) ? null : 'Enter a valid US ZIP code (12345 or 12345-6789)';
+    }
+    return null;
+}
+
+const checkPostalCode = (
+    data: { postalCode?: string | null; country?: string | null },
+    ctx: z.RefinementCtx,
+) => {
+    const issue = postalCodeIssue(data.postalCode, data.country);
+    if (issue) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['postalCode'], message: issue });
+    }
+};
+
 // ============================================================================
 // CLIENTS - Add New Client
 // ============================================================================
@@ -44,7 +74,7 @@ const createClientBodySchema = z.object({
         suite: z.string().max(50).optional().nullable(),
         city: z.string().max(100).optional().nullable(),
         province: z.string().max(100).optional().nullable(),
-        postalCode: z.string().trim().max(20).refine(isValidCanadianPostalCode, CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE).optional().nullable(),
+        postalCode: z.string().trim().max(20).optional().nullable(), // format checked per country below
         country: z.string().max(100).optional().nullable(),
 
         // 4️⃣ Internal Notes
@@ -73,6 +103,7 @@ const createClientBodySchema = z.object({
         secondaryPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
     })
     .superRefine((value, ctx) => {
+        checkPostalCode(value, ctx);
         if (value.clientType === 'INDIVIDUAL' && !isValidPersonName(value.clientName)) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -116,7 +147,7 @@ const updateClientBodySchema = z.object({
         suite: z.string().max(50).optional().nullable(),
         city: z.string().max(100).optional().nullable(),
         province: z.string().max(100).optional().nullable(),
-        postalCode: z.string().trim().max(20).refine(isValidCanadianPostalCode, CANADIAN_POSTAL_CODE_VALIDATION_MESSAGE).optional().nullable(),
+        postalCode: z.string().trim().max(20).optional().nullable(), // format checked per country below
         country: z.string().max(100).optional().nullable(),
 
         // 4️⃣ Internal Notes
@@ -145,6 +176,7 @@ const updateClientBodySchema = z.object({
         secondaryPhone: z.string().trim().max(30).refine(isValidCanadianPhoneNumber, CANADIAN_PHONE_VALIDATION_MESSAGE).optional().nullable(),
     })
     .superRefine((value, ctx) => {
+        checkPostalCode(value, ctx);
         if (value.clientType === 'INDIVIDUAL' && value.clientName && !isValidPersonName(value.clientName)) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,

@@ -48,6 +48,7 @@ import { TplLoading, TplNotice, TplPage } from "./Leads/tpl-kit";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import { normalizeProvinceName } from "@/lib/address-utils";
 import { getClientById, createClient, updateClient } from "@/services/clientService";
+import { resolveClientLogoUrl, uploadClientLogo } from "@/features/clients";
 import { getEmployees } from "@/features/users";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
@@ -68,6 +69,11 @@ import {
 
 // Logos are stored inline as data URLs; 2 MB keeps the request well under the API's 10 MB body limit.
 const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+const COUNTRY_SUGGESTIONS = ["Canada", "United States", "United Kingdom", "Australia", "India", "Mexico"];
+// Canadian rules apply to Canada (the default when no country is set); US accounts use ZIP codes.
+const isCanadaCountry = (country?: string) => !country?.trim() || /^(ca|can|canada)$/i.test(country.trim());
+const isUsCountry = (country?: string) => !!country && /^(us|usa|united states( of america)?)$/i.test(country.trim());
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 const provincesOfCanada = [
   "Alberta",
@@ -307,8 +313,10 @@ const mapFormDataToApiPayload = (data: FormData) => {
     suite: data.billingAddressLine2.trim() || null,
     city: data.city.trim() || null,
     province: data.state.trim() || null,
-    postalCode: data.pincode.trim() ? normalizeCanadianPostalCode(data.pincode) : null,
-    country: data.country || null,
+    postalCode: data.pincode.trim()
+      ? isCanadaCountry(data.country) ? normalizeCanadianPostalCode(data.pincode) : data.pincode.trim().toUpperCase()
+      : null,
+    country: data.country.trim() || null,
     internalNotes: data.notes.trim() || null,
     contactName: normalizeWhitespace(data.primaryContactName) || null,
     position: data.primaryContactDesignation.trim() || null,
@@ -352,7 +360,13 @@ const validateClientForm = (data: FormData): FormErrors => {
     errors.phone = primaryPhoneError;
   }
 
-  const postalCodeError = getCanadianPostalCodeError(data.pincode, "Postal code");
+  const postalCodeError = isCanadaCountry(data.country)
+    ? getCanadianPostalCodeError(data.pincode, "Postal code")
+    : isUsCountry(data.country) && data.pincode.trim() && !/^\d{5}(-\d{4})?$/.test(data.pincode.trim())
+      ? "Enter a valid US ZIP code (12345 or 12345-6789)."
+      : data.pincode.trim().length > 20
+        ? "Postal code must be 20 characters or fewer."
+        : null;
   if (postalCodeError) {
     errors.pincode = postalCodeError;
   }
@@ -493,6 +507,8 @@ const AddClientPage = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  // Picked logo file; uploaded to POST /clients/:id/logo after the organization is saved.
+  const [logoFile, setLogoFile] = useState<File | null>(null);
   const [formData, setFormData] = useState<FormData>(initialFormState);
   // Snapshot of the saved values, used to warn before leaving with unsaved edits.
   const [baseline, setBaseline] = useState<string>(() => JSON.stringify(initialFormState));
@@ -545,7 +561,7 @@ const AddClientPage = () => {
       }
 
       if (data?.clientLogo || data?.profileImage) {
-        setPreviewImage(data.clientLogo || data.profileImage);
+        setPreviewImage(resolveClientLogoUrl(data.clientLogo || data.profileImage));
       }
     } catch (error: any) {
       console.error("Error fetching client:", error);
@@ -618,7 +634,16 @@ const AddClientPage = () => {
 
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (file) {
+      if (!LOGO_TYPES.includes(file.type)) {
+        toast({
+          title: "Unsupported file",
+          description: "Please choose a PNG, JPG or WEBP logo.",
+          variant: "destructive",
+        });
+        return;
+      }
       if (file.size > LOGO_MAX_BYTES) {
         toast({
           title: "File too large",
@@ -631,6 +656,7 @@ const AddClientPage = () => {
       reader.onloadend = () => {
         const base64String = reader.result as string;
         setPreviewImage(base64String);
+        setLogoFile(file);
         setFormData((prev) => ({ ...prev, profileImage: base64String }));
       };
       reader.readAsDataURL(file);
@@ -639,6 +665,7 @@ const AddClientPage = () => {
 
   const handleRemoveImage = () => {
     setPreviewImage(null);
+    setLogoFile(null);
     setFormData((prev) => ({ ...prev, profileImage: "" }));
   };
 
@@ -662,17 +689,29 @@ const AddClientPage = () => {
       const url = isEditMode ? `/clients/${id}` : "/clients";
       const payload = mapFormDataToApiPayload(formData);
 
-      if (isEditMode) {
-        await updateClient(id!, payload);
-      } else {
-        await createClient(payload);
+      const saved = isEditMode ? await updateClient(id!, payload) : await createClient(payload);
+      const savedId = isEditMode ? id! : saved?.id ?? saved?.Id;
+
+      // The logo is a file upload, sent once the organization exists.
+      let logoFailed = false;
+      if (logoFile && savedId) {
+        try {
+          await uploadClientLogo(savedId, logoFile);
+          setLogoFile(null);
+        } catch (logoError) {
+          console.error("Logo upload failed:", logoError);
+          logoFailed = true;
+        }
       }
 
       toast({
-        title: "Success!",
-        description: isEditMode
-          ? "Organization updated successfully."
-          : "Organization created successfully.",
+        title: logoFailed ? "Saved without the logo" : "Success!",
+        description: logoFailed
+          ? "The organization was saved, but the logo couldn't be uploaded. Open it again to retry."
+          : isEditMode
+            ? "Organization updated successfully."
+            : "Organization created successfully.",
+        variant: logoFailed ? "destructive" : undefined,
       });
       navigate("/client-list");
     } catch (error: any) {
@@ -747,7 +786,7 @@ const AddClientPage = () => {
                     ) : (
                       <TplIcon name="image" size={26} />
                     )}
-                    <input type="file" accept="image/*" onChange={handleImageChange} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} aria-label="Upload account logo" />
+                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageChange} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} aria-label="Upload account logo" />
                   </label>
                   <div>
                     <strong>Account Logo / Photo</strong>
@@ -887,19 +926,23 @@ const AddClientPage = () => {
                   />
                   <div className="field-row">
                     <StyledInput label="City" id="city" placeholder="Toronto" value={formData.city} onChange={handleInputChange} />
-                    <StyledSelect
-                      label="Province / Territory"
-                      value={formData.state}
-                      onValueChange={(val) => handleSelectChange("state", val)}
-                      placeholder="Select Province"
-                      options={provincesOfCanada.map((p) => ({ value: p, label: p }))}
-                    />
+                    {isCanadaCountry(formData.country) ? (
+                      <StyledSelect
+                        label="Province / Territory"
+                        value={formData.state}
+                        onValueChange={(val) => handleSelectChange("state", val)}
+                        placeholder="Select Province"
+                        options={provincesOfCanada.map((p) => ({ value: p, label: p }))}
+                      />
+                    ) : (
+                      <StyledInput label="State / Region" id="state" placeholder="State or region" value={formData.state} onChange={handleInputChange} />
+                    )}
                   </div>
                   <div className="field-row">
                     <StyledInput
                       label="Postal Code"
                       id="pincode"
-                      placeholder="M5V 2T6"
+                      placeholder={isCanadaCountry(formData.country) ? "M5V 2T6" : isUsCountry(formData.country) ? "90210" : "Postal code"}
                       value={formData.pincode}
                       onChange={handleInputChange}
                       style={{ textTransform: "uppercase" }}
@@ -907,7 +950,18 @@ const AddClientPage = () => {
                       onClearError={() => clearFormError("pincode")}
                     />
                     <Field label="Country">
-                      <input className="input" value={formData.country || "Canada"} disabled aria-label="Country" />
+                      <input
+                        id="country"
+                        className="input"
+                        list="add-client-countries"
+                        value={formData.country}
+                        onChange={handleInputChange}
+                        placeholder="Canada"
+                        aria-label="Country"
+                      />
+                      <datalist id="add-client-countries">
+                        {COUNTRY_SUGGESTIONS.map((country) => <option key={country} value={country} />)}
+                      </datalist>
                     </Field>
                   </div>
                 </div>
@@ -1066,7 +1120,7 @@ const AddClientPage = () => {
               <Card d={420}>
                 <CardHead title="Quick tips" />
                 <ul className="lp-rows">
-                  {["Fields marked with * are required", "GST/HST format: 12345 6789 RT0001", "Postal code format: A1A 1A1"].map((tip) => (
+                  {["Fields marked with * are required", "GST/HST format: 12345 6789 RT0001", "Canadian postal code format: A1A 1A1"].map((tip) => (
                     <li key={tip} className="lp-row">
                       <span className="lp-ic" style={{ "--kc": "var(--amber)", width: 26, height: 26, borderRadius: 8 } as React.CSSProperties}>
                         <TplIcon name="check" size={13} />

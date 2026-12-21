@@ -49,11 +49,12 @@ export const routeCopy = (pathname: string) => {
   if (path.startsWith("/pricing-plans")) return { placeholder: "Search pricing plans...", action: "New Plan", intent: "create" as const, primaryEvent: "zodo:pricing-plans-create", showPriority: false };
   if (path.startsWith("/mail")) return { placeholder: "Search emails, contacts, files...", action: "Compose", intent: "create" as const, primaryEvent: "zodo:mail-compose", showPriority: false };
   if (path.startsWith("/chats")) return { placeholder: "Search conversations, messages, contacts...", action: "New Chat", intent: "create" as const, primaryEvent: "zodo:chats-new", showPriority: false };
+  // The page header has its own Refresh (with a spinner); a second one in the top bar was a duplicate.
   if (path.startsWith("/notifications")) return {
     placeholder: "",
-    action: "Refresh",
+    action: "",
     intent: "refresh" as const,
-    primaryEvent: "zodo:notifications-refresh",
+    hideAction: true,
     hideSearch: true,
     showPriority: false,
   };
@@ -83,9 +84,9 @@ export const routeCopy = (pathname: string) => {
   };
   if (path.startsWith("/profile")) return { placeholder: "Search or type a command...", action: "", intent: "save" as const, hideAction: true, showPriority: false };
   if (path.startsWith("/settings")) {
-    // Appearance applies at once, and Billing, Email and Team save through their own
-    // buttons, so those tabs have no single form for "Save Changes" to save.
-    const noSave = /^\/settings\/(?:appearance|billing|email|team)(?:\/|$)/.test(path);
+    // Appearance applies at once, and Billing, Email, Team and Channels save through their
+    // own buttons, so those tabs have no single form for "Save Changes" to save.
+    const noSave = /^\/settings\/(?:appearance|billing|email|team|channels)(?:\/|$)/.test(path);
     return noSave
       ? { placeholder: "Search anything...", action: "", intent: "save" as const, hideAction: true, showPriority: false }
       : { placeholder: "Search anything...", action: "Save Changes", intent: "save" as const, primaryEvent: "zodo:settings-save", showPriority: false };
@@ -97,17 +98,21 @@ export const routeCopy = (pathname: string) => {
     placeholder: "Search by rep, deal, or company...",
     action: "Export CSV",
     intent: "export" as const,
+    // Hidden for people who can view reports but not export them.
+    actionPermission: { module: "reports", action: "export" },
     secondaryAction: "Refresh",
     secondaryEvent: "zodo:reports-refresh",
     showPriority: false,
   };
+  if (path.startsWith("/analytics")) return { placeholder: "Search reps, deals, sources...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:forecast-export", actionPermission: { module: "analytics", action: "export" }, showPriority: false };
   if (path.startsWith("/forecast")) return { placeholder: "Search forecasts, deals, reps...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:forecast-export", showPriority: false };
   if (path.startsWith("/website-analytics")) return { placeholder: "Search pages, campaigns, sources...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:website-analytics-export", showPriority: false };
+  // "Contact Support" lives in the Help page header; the top bar no longer repeats it.
   if (path.startsWith("/help")) return {
     placeholder: "Search help articles...",
-    action: "Contact Support",
+    action: "",
     intent: "create" as const,
-    primaryEvent: "zodo:help-contact",
+    hideAction: true,
     showPriority: false,
   };
   if (path.startsWith("/support")) return {

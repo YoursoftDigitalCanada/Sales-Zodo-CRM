@@ -3,7 +3,7 @@ import { Avatar, Card, Menu, Ring } from '@/components/planora/tpl/ui';
 import { hueFrom } from '@/components/planora/utils';
 import { Icon } from '@/pages/workspace-tpl/parts';
 import { Department } from './types';
-import { formatCurrency } from './utils';
+import { formatCurrency, formatCurrencyCompact } from './utils';
 
 // Department tile, copied from the Planora template's company card
 // (pages/contacts/Companies.jsx › `.co-card`): colour band, logo-style code
@@ -74,7 +74,7 @@ export const DepartmentCard: React.FC<DepartmentCardProps> = ({
         </div>
         <div>
           <dt>Budget</dt>
-          <dd>{formatCurrency(department.budget / 1000)}k</dd>
+          <dd title={formatCurrency(department.budget || 0)}>{formatCurrencyCompact(department.budget || 0)}</dd>
         </div>
         <div>
           <dt>Headcount share</dt>

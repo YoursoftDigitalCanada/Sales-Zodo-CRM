@@ -170,4 +170,51 @@ describe("role permission editing", () => {
         await click("Revoke direct View for Leads");
         expect(document.body.textContent).toContain("Pending revoke");
     });
+
+    it("confirms a suspend, locks the row while saving, and keeps the page on screen", async () => {
+        mocks.fetchEmployees.mockResolvedValue([{
+            id: "emp-1", employeeNumber: null, department: "Sales", position: null, isActive: true, createdAt: "2026-01-01T00:00:00.000Z",
+            user: { id: "user-1", email: "jo@example.com", firstName: "Jo", lastName: "", status: "ACTIVE", lastLoginAt: null },
+            role: null,
+        }]);
+        let resolveStatus: () => void = () => undefined;
+        mocks.updateUserStatus.mockImplementation(() => new Promise<void>((resolve) => { resolveStatus = resolve; }));
+        await act(async () => root.render(<RolesPage />));
+        await click("User Assignments");
+
+        const roleSelect = document.querySelector<HTMLSelectElement>('select[aria-label="Role for Jo"]');
+        expect(roleSelect?.value).toBe("");
+        expect(roleSelect?.selectedOptions[0]?.textContent).toBe("No role assigned");
+
+        await click("Suspend");
+        expect(mocks.updateUserStatus).not.toHaveBeenCalled();
+        expect(document.body.textContent).toContain("Suspend Jo?");
+
+        await click("Confirm");
+        expect(mocks.updateUserStatus).toHaveBeenCalledWith("user-1", "SUSPENDED");
+        expect(button("Saving…")?.disabled).toBe(true);
+
+        await act(async () => resolveStatus());
+        expect(mocks.fetchEmployees).toHaveBeenCalledTimes(2);
+        expect(document.body.textContent).not.toContain("Loading roles");
+        expect(document.querySelector('select[aria-label="Role for Jo"]')).not.toBeNull();
+    });
+
+    it("creates a role only once when Create is clicked twice", async () => {
+        let resolveCreate: (value: ApiRole) => void = () => undefined;
+        mocks.createRole.mockImplementation(() => new Promise<ApiRole>((resolve) => { resolveCreate = resolve; }));
+        await act(async () => root.render(<RolesPage />));
+        await click("New Role");
+        const nameInput = document.querySelector<HTMLInputElement>("#create-role-name")!;
+        expect(document.querySelector('label[for="create-role-name"]')).not.toBeNull();
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(nameInput, "Estimator");
+            nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await click("Create Role");
+        expect(button("Creating…")?.disabled).toBe(true);
+        await act(async () => button("Creating…")?.click());
+        expect(mocks.createRole).toHaveBeenCalledTimes(1);
+        await act(async () => resolveCreate(role("estimator", "Estimator", [])));
+    });
 });

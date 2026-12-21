@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { endOfDay, format, startOfYear } from 'date-fns';
 import { toast } from 'sonner';
-import { Card, CardHead, Chip } from '@/components/planora/tpl/ui';
+import { Card, CardHead, Chip, Field, Modal } from '@/components/planora/tpl/ui';
 import { Icon, TplEmpty, TplHead, TplKpis, TplLoading, TplPage } from '@/pages/workspace-tpl/parts';
 import { TplPhotoAvatar } from '@/components/employees/TplPhotoAvatar';
 import { EMPLOYEE_STATUS_TONE, LEAVE_STATUS_TONE } from '@/components/employees/tpl-tones';
 import {
-  AddEmployeeDialog,
   Department,
   Employee,
   EmployeeStatus,
@@ -16,7 +15,9 @@ import {
   getEmploymentTypeConfig,
   getInitials,
 } from '@/components/employees';
-import { getStoredEmployee, getStoredEmployeeRoleName } from '@/features/auth/lib/auth-storage';
+import { getStoredEmployee, getStoredEmployeeRoleName, updateStoredAccessContext } from '@/features/auth/lib/auth-storage';
+import api from '@/lib/axios';
+import { API_ORIGIN } from '@/services/api/config';
 import {
   AttendanceSummaryEntity,
   DepartmentEntity,
@@ -29,17 +30,13 @@ import {
   updateMyEmployeeProfile,
 } from '@/features/users';
 
+/* Only the fields PUT /employees/me accepts. Email, position, department,
+   employment type, join date and salary are managed by an administrator and
+   are shown read-only in the edit dialog. */
 type EmployeeFormPayload = {
   firstName: string;
   lastName: string;
-  email: string;
   phone: string;
-  position: string;
-  departmentId: string;
-  employmentType: EmploymentType;
-  status: EmployeeStatus;
-  joinDate: string;
-  salary: string;
   street?: string;
   city?: string;
   state?: string;
@@ -252,23 +249,20 @@ const buildMyProfilePayload = (data: EmployeeFormPayload) => ({
   },
 });
 
-const toDateInputValue = (value: Date) => {
-  const time = value.getTime();
-  return Number.isNaN(time) ? '' : value.toISOString().split('T')[0];
-};
-
-/** Fields shown in the edit dialog that only an administrator can change. */
-const getAdminManagedChanges = (data: EmployeeFormPayload, current: Employee): string[] => {
-  const changes: string[] = [];
-  if (data.email.trim().toLowerCase() !== current.email.trim().toLowerCase()) changes.push('email');
-  if (data.position.trim() !== current.position.trim()) changes.push('position');
-  if (data.departmentId !== current.departmentId) changes.push('department');
-  if (data.employmentType !== current.employmentType) changes.push('employment type');
-  if (data.status !== current.status) changes.push('status');
-  if (data.joinDate && data.joinDate !== toDateInputValue(current.joinDate)) changes.push('join date');
-  if (Number(data.salary || 0) !== Number(current.salary || 0)) changes.push('salary');
-  return changes;
-};
+const toFormValues = (employee: Employee): EmployeeFormPayload => ({
+  firstName: employee.firstName,
+  lastName: employee.lastName,
+  phone: employee.phone || '',
+  street: employee.address.street || '',
+  city: employee.address.city || '',
+  state: employee.address.state || '',
+  zipCode: employee.address.zipCode || '',
+  country: employee.address.country || '',
+  emergencyName: employee.emergencyContact.name || '',
+  emergencyRelationship: employee.emergencyContact.relationship || '',
+  emergencyPhone: employee.emergencyContact.phone || '',
+  skills: employee.skills.join(', '),
+});
 
 const persistProfileSession = (profile: EmployeeProfileEntity) => {
   try {
@@ -335,6 +329,8 @@ const ProfilePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
 
   const loadProfile = useCallback(async (showLoader: boolean) => {
     if (showLoader) {
@@ -345,20 +341,26 @@ const ProfilePage: React.FC = () => {
 
     try {
       const now = new Date();
-      const [profileData, leaveData, summaryData, departmentData] = await Promise.all([
+      // Leave and attendance are optional extras (a user may lack attendance
+      // access); only a failed profile request blanks the page.
+      const [profileResult, leaveResult, summaryResult, departmentResult] = await Promise.allSettled([
         getMyEmployeeProfile(),
         getMyLeaveRequests(),
         getMyAttendanceSummary({
           dateFrom: startOfYear(now).toISOString(),
           dateTo: endOfDay(now).toISOString(),
         }),
-        getMyDepartments().catch(() => []),
+        getMyDepartments(),
       ]);
 
+      if (profileResult.status === 'rejected') throw profileResult.reason;
+      const profileData = profileResult.value;
       setProfile(profileData);
-      setLeaveRequests(leaveData);
-      setAttendanceSummary(summaryData);
-      setDepartments(ensureDepartmentOption(mapDepartmentData(departmentData), profileData));
+      setLeaveRequests(leaveResult.status === 'fulfilled' ? leaveResult.value : []);
+      setLeaveError(leaveResult.status === 'rejected' ? getErrorMessage(leaveResult.reason, 'Leave requests could not be loaded.') : null);
+      setAttendanceSummary(summaryResult.status === 'fulfilled' ? summaryResult.value : EMPTY_SUMMARY);
+      setAttendanceError(summaryResult.status === 'rejected' ? getErrorMessage(summaryResult.reason, 'Attendance could not be loaded.') : null);
+      setDepartments(ensureDepartmentOption(mapDepartmentData(departmentResult.status === 'fulfilled' ? departmentResult.value : []), profileData));
       persistProfileSession(profileData);
     } catch (error) {
       console.error('Failed to load profile:', error);
@@ -403,19 +405,12 @@ const ProfilePage: React.FC = () => {
     : 0;
 
   const handleEditProfile = async (data: EmployeeFormPayload) => {
-    const adminManagedChanges = editableEmployee ? getAdminManagedChanges(data, editableEmployee) : [];
-
     try {
       const updatedProfile = await updateMyEmployeeProfile(buildMyProfilePayload(data));
       setProfile(updatedProfile);
       setDepartments((current) => ensureDepartmentOption(current, updatedProfile));
       persistProfileSession(updatedProfile);
       toast.success('Profile updated successfully');
-      if (adminManagedChanges.length > 0) {
-        toast.warning(
-          `Your ${adminManagedChanges.join(', ')} can only be changed by an administrator, so ${adminManagedChanges.length === 1 ? 'that change was' : 'those changes were'} not saved.`,
-        );
-      }
       return true;
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to update your profile'));
@@ -507,6 +502,13 @@ const ProfilePage: React.FC = () => {
           </div>
         </dl>
       </Card>
+
+      {attendanceError || leaveError ? (
+        <p className="wtp-muted" role="status" style={{ margin: '0 0 12px' }}>
+          {[attendanceError ? 'Attendance figures are unavailable right now.' : '', leaveError ? 'Leave requests are unavailable right now.' : ''].filter(Boolean).join(' ')}{' '}
+          <button type="button" className="link-btn" onClick={() => { void loadProfile(false); }}>Try again</button>
+        </p>
+      ) : null}
 
       <TplKpis
         tiles={[
@@ -620,16 +622,196 @@ const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-      <AddEmployeeDialog
+      <MyProfileDialog
         open={isEditDialogOpen}
-        onOpenChange={setIsEditDialogOpen}
-        departments={ensureDepartmentOption(departments, profile)}
+        onClose={() => setIsEditDialogOpen(false)}
+        employee={editableEmployee}
+        employmentLabel={employmentConfig.label}
         onSubmit={handleEditProfile}
-        editingEmployee={editableEmployee}
-        canManageStatus={false}
+        onAvatarChanged={(avatarUrl) => setProfile((current) => (
+          current ? { ...current, user: { ...(current.user || {}), avatar: avatarUrl } as EmployeeProfileEntity['user'] } : current
+        ))}
       />
     </TplPage>
   );
 };
+
+const PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+/* Self-service edit: only the fields the user can change are inputs; the
+   administrator-managed ones are listed read-only so nothing looks editable
+   that would be silently dropped. */
+function MyProfileDialog({
+  open,
+  onClose,
+  employee,
+  employmentLabel,
+  onSubmit,
+  onAvatarChanged,
+}: {
+  open: boolean;
+  onClose: () => void;
+  employee: Employee;
+  employmentLabel: string;
+  onSubmit: (data: EmployeeFormPayload) => Promise<boolean>;
+  onAvatarChanged: (avatarUrl: string) => void;
+}) {
+  const [values, setValues] = useState<EmployeeFormPayload>(() => toFormValues(employee));
+  const [initial, setInitial] = useState<EmployeeFormPayload>(() => toFormValues(employee));
+  const [submitted, setSubmitted] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const next = toFormValues(employee);
+    setValues(next);
+    setInitial(next);
+    setSubmitted(false);
+    // Reset only when the dialog opens, not on every profile refresh while editing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const dirty = (Object.keys(values) as Array<keyof EmployeeFormPayload>).some((key) => (values[key] || '') !== (initial[key] || ''));
+  const set = (key: keyof EmployeeFormPayload) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    const { value } = event.target;
+    setValues((current) => ({ ...current, [key]: value }));
+  };
+  const firstNameError = submitted && !values.firstName.trim() ? 'First name is required.' : undefined;
+  const lastNameError = submitted && !values.lastName.trim() ? 'Last name is required.' : undefined;
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (!values.firstName.trim() || !values.lastName.trim()) return;
+    setIsSaving(true);
+    const ok = await onSubmit(values);
+    setIsSaving(false);
+    if (ok) onClose();
+  };
+
+  const handlePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (!PHOTO_TYPES.includes(file.type)) {
+      toast.error('Please upload a PNG, JPG, or WEBP photo.');
+      return;
+    }
+    if (file.size > PHOTO_MAX_BYTES) {
+      toast.error('Please upload a photo smaller than 2MB.');
+      return;
+    }
+    setIsUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file);
+      const response = await api.post(`/employees/${employee.id}/avatar`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const avatarUrl = response.data?.data?.avatarUrl || response.data?.avatarUrl;
+      const normalized = typeof avatarUrl === 'string' && avatarUrl ? `${API_ORIGIN}${avatarUrl}` : '';
+      if (normalized) {
+        onAvatarChanged(normalized);
+        const storedEmployee = getStoredEmployee();
+        let storedUser: Record<string, unknown> | null = null;
+        try {
+          storedUser = JSON.parse(window.localStorage.getItem('user') || 'null');
+        } catch {
+          storedUser = null;
+        }
+        updateStoredAccessContext({
+          user: storedUser ? { ...storedUser, avatar: normalized } : undefined,
+          employee: storedEmployee ? { ...storedEmployee, avatar: normalized } : undefined,
+        });
+      }
+      toast.success('Photo updated');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Failed to upload your photo'));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const adminManaged: Array<[string, string]> = [
+    ['Email', employee.email || 'Not added yet'],
+    ['Position', employee.position || 'Not added yet'],
+    ['Department', employee.departmentName || 'Not added yet'],
+    ['Employment type', employmentLabel],
+    ['Join date', Number.isNaN(employee.joinDate.getTime()) ? 'Not added yet' : format(employee.joinDate, 'MMM d, yyyy')],
+    ['Salary', employee.salary > 0 ? formatCurrency(employee.salary) : 'Not added yet'],
+  ];
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => !isSaving && onClose()}
+      title="Edit my profile"
+      sub="Update your contact details, address, emergency contact and skills."
+      icon="pencil"
+      width={640}
+      dirty={dirty && !isSaving}
+      footer={(
+        <>
+          <button type="button" className="btn outline" onClick={onClose} disabled={isSaving}>Cancel</button>
+          <button type="submit" form="my-profile-form" className="btn accent" disabled={isSaving || isUploading}>
+            {isSaving ? 'Saving...' : 'Save changes'}
+          </button>
+        </>
+      )}
+    >
+      <form id="my-profile-form" noValidate onSubmit={(event) => { void handleSubmit(event); }} className="wtp-stack">
+        <div className="wtp-row" style={{ alignItems: 'center', gap: 14 }}>
+          <TplPhotoAvatar name={`${employee.firstName} ${employee.lastName}`.trim() || '?'} src={employee.avatar} size={56} />
+          <label className="btn outline sm" style={{ cursor: isUploading ? 'wait' : 'pointer' }}>
+            <Icon name="upload" size={14} /> {isUploading ? 'Uploading...' : 'Change photo'}
+            <input type="file" accept={PHOTO_TYPES.join(',')} onChange={(event) => { void handlePhoto(event); }} disabled={isUploading} hidden />
+          </label>
+          <small className="wtp-muted">PNG, JPG or WEBP, up to 2MB.</small>
+        </div>
+
+        <div className="wtp-form">
+          <Field label="First name *" hint={firstNameError} className={firstNameError ? 'invalid' : undefined}>
+            <input className="input" value={values.firstName} onChange={set('firstName')} autoComplete="given-name" aria-invalid={firstNameError ? true : undefined} maxLength={50} />
+          </Field>
+          <Field label="Last name *" hint={lastNameError} className={lastNameError ? 'invalid' : undefined}>
+            <input className="input" value={values.lastName} onChange={set('lastName')} autoComplete="family-name" aria-invalid={lastNameError ? true : undefined} maxLength={50} />
+          </Field>
+          <Field label="Phone">
+            <input className="input" type="tel" inputMode="tel" value={values.phone} onChange={set('phone')} autoComplete="tel" />
+          </Field>
+          <Field label="Skills" hint="Separate skills with commas.">
+            <input className="input" value={values.skills || ''} onChange={set('skills')} placeholder="Negotiation, CRM, Cold calling" />
+          </Field>
+          <div className="full">
+            <Field label="Street address">
+              <input className="input" value={values.street || ''} onChange={set('street')} autoComplete="street-address" />
+            </Field>
+          </div>
+          <Field label="City"><input className="input" value={values.city || ''} onChange={set('city')} autoComplete="address-level2" /></Field>
+          <Field label="State / Province"><input className="input" value={values.state || ''} onChange={set('state')} autoComplete="address-level1" /></Field>
+          <Field label="Postal code"><input className="input" value={values.zipCode || ''} onChange={set('zipCode')} autoComplete="postal-code" /></Field>
+          <Field label="Country"><input className="input" value={values.country || ''} onChange={set('country')} autoComplete="country-name" /></Field>
+          <Field label="Emergency contact name"><input className="input" value={values.emergencyName || ''} onChange={set('emergencyName')} /></Field>
+          <Field label="Relationship"><input className="input" value={values.emergencyRelationship || ''} onChange={set('emergencyRelationship')} /></Field>
+          <Field label="Emergency phone"><input className="input" type="tel" inputMode="tel" value={values.emergencyPhone || ''} onChange={set('emergencyPhone')} /></Field>
+        </div>
+
+        <div className="wtp-box">
+          <small className="wtp-muted">Managed by your administrator. Ask them to change these.</small>
+          <dl className="wtp-grid" style={{ gap: 8, marginTop: 8 }}>
+            {adminManaged.map(([label, value]) => (
+              <div key={label}>
+                <dt className="wtp-muted" style={{ fontSize: 12 }}>{label}</dt>
+                <dd style={{ margin: 0, fontWeight: 600 }}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 export default ProfilePage;

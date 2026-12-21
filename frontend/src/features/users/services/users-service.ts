@@ -1,5 +1,6 @@
 import api from "@/lib/axios";
 import { extractApiArray, extractApiData } from "@/types/api";
+import { loadAllPages, type LoadAllResult } from "@/features/clients/services/clients-service";
 
 export interface UserEntity {
     id: string | number;
@@ -204,6 +205,14 @@ export interface LeaveRequestEntity {
 export async function getUsers(params?: Record<string, unknown>): Promise<WorkspaceUserEntity[]> {
     const response = await api.get("/users", { params });
     return extractApiArray<WorkspaceUserEntity>(response.data);
+}
+
+/**
+ * Every workspace user, paged 100 at a time (the old single request stopped at 200).
+ * `capped` is true when the tenant has more users than `cap`.
+ */
+export function getAllUsers(params?: Record<string, unknown>, cap?: number): Promise<LoadAllResult<WorkspaceUserEntity>> {
+    return loadAllPages<WorkspaceUserEntity>("/users", { params, cap });
 }
 
 export async function createUser(data: Record<string, unknown>): Promise<WorkspaceUserEntity> {

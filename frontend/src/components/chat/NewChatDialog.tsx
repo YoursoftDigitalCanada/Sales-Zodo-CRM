@@ -26,7 +26,8 @@ interface NewChatDialogProps {
   users: User[];
   initialTab?: "direct" | "group";
   onCreateDirectChat: (user: User) => void;
-  onCreateGroupChat: (name: string, users: User[]) => void;
+  /** Resolves true when the group was created; on false the dialog keeps the typed name and picks. */
+  onCreateGroupChat: (name: string, users: User[]) => Promise<boolean> | boolean | void;
 }
 
 export function NewChatDialog({
@@ -41,6 +42,7 @@ export function NewChatDialog({
   const [groupName, setGroupName] = useState("");
   const [selectedUsers, setSelectedUsers] = useState<User[]>([]);
   const [activeTab, setActiveTab] = useState<"direct" | "group">(initialTab);
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -48,6 +50,7 @@ export function NewChatDialog({
       setSearchQuery("");
       setGroupName("");
       setSelectedUsers([]);
+      setCreating(false);
     }
   }, [initialTab, open]);
 
@@ -64,12 +67,19 @@ export function NewChatDialog({
     );
   };
 
-  const handleCreateGroup = () => {
-    if (groupName.trim() && selectedUsers.length > 0) {
-      onCreateGroupChat(groupName.trim(), selectedUsers);
+  // Keep the name and members until the API call succeeds, so a failure
+  // doesn't make the user start over. The parent closes the dialog on success.
+  const handleCreateGroup = async () => {
+    if (creating || !groupName.trim() || selectedUsers.length === 0) return;
+    setCreating(true);
+    try {
+      const created = await onCreateGroupChat(groupName.trim(), selectedUsers);
+      if (created === false) return;
       setGroupName("");
       setSelectedUsers([]);
       onOpenChange(false);
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -80,7 +90,7 @@ export function NewChatDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" dirty={!creating && (!!groupName.trim() || selectedUsers.length > 0)}>
         <DialogHeader>
           <DialogTitle>New Conversation</DialogTitle>
           <DialogDescription>
@@ -101,6 +111,7 @@ export function NewChatDialog({
               <Input
                 type="text"
                 placeholder="Search contacts..."
+                aria-label="Search contacts"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-10"
@@ -116,6 +127,7 @@ export function NewChatDialog({
                     <motion.button
                       key={user.id}
                       whileHover={{ x: 4 }}
+                      type="button"
                       onClick={() => handleSelectUser(user)}
                       className="w-full flex items-center gap-3 p-3 rounded-md hover:bg-subtle transition-all"
                     >
@@ -128,9 +140,9 @@ export function NewChatDialog({
                         </Avatar>
                         <StatusBadge status={user.status} size="sm" />
                       </div>
-                      <div className="flex-1 text-left">
-                        <p className="font-medium text-foreground">{user.name}</p>
-                        <p className="text-sm text-muted-foreground">{user.email}</p>
+                      <div className="flex-1 min-w-0 text-left">
+                        <p className="font-medium text-foreground truncate">{user.name}</p>
+                        <p className="text-sm text-muted-foreground truncate">{user.email}</p>
                       </div>
                     </motion.button>
                   ))
@@ -142,9 +154,14 @@ export function NewChatDialog({
           {/* Group Chat Tab */}
           <TabsContent value="group" className="mt-4">
             <div className="space-y-4">
+              <label htmlFor="new-chat-group-name" className="sr-only">
+                Group name
+              </label>
               <Input
+                id="new-chat-group-name"
                 type="text"
                 placeholder="Group name"
+                maxLength={255}
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
               />
@@ -159,7 +176,9 @@ export function NewChatDialog({
                     >
                       <span>{user.name.split(" ")[0]}</span>
                       <button
+                        type="button"
                         onClick={() => toggleUserSelection(user)}
+                        aria-label={`Remove ${user.name}`}
                         className="w-4 h-4 flex items-center justify-center hover:bg-primary/20 rounded-full"
                       >
                         ×
@@ -174,6 +193,7 @@ export function NewChatDialog({
                 <Input
                   type="text"
                   placeholder="Add participants..."
+                  aria-label="Search participants"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-10"
@@ -182,13 +202,20 @@ export function NewChatDialog({
 
               <ScrollArea className="h-48">
                 <div className="space-y-1">
+                  {filteredUsers.length === 0 ? (
+                    <div className="text-center py-8 text-muted-foreground">
+                      {users.length ? "No teammates match your search" : "No teammates in your directory yet"}
+                    </div>
+                  ) : null}
                   {filteredUsers.map((user) => {
                     const isSelected = selectedUsers.some((u) => u.id === user.id);
                     return (
                       <motion.button
                         key={user.id}
                         whileHover={{ x: 4 }}
+                        type="button"
                         onClick={() => toggleUserSelection(user)}
+                        aria-pressed={isSelected}
                         className={cn(
                           "w-full flex items-center gap-3 p-3 rounded-md transition-all",
                           isSelected ? "bg-primary/10" : "hover:bg-subtle"
@@ -202,8 +229,9 @@ export function NewChatDialog({
                             </AvatarFallback>
                           </Avatar>
                         </div>
-                        <span className="flex-1 text-left text-sm font-medium text-foreground">
-                          {user.name}
+                        <span className="flex-1 min-w-0 text-left">
+                          <span className="block truncate text-sm font-medium text-foreground">{user.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
                         </span>
                         {isSelected && (
                           <div className="w-5 h-5 bg-primary rounded-full flex items-center justify-center">
@@ -218,10 +246,10 @@ export function NewChatDialog({
 
               <Button
                 onClick={handleCreateGroup}
-                disabled={!groupName.trim() || selectedUsers.length === 0}
+                disabled={creating || !groupName.trim() || selectedUsers.length === 0}
                 className="w-full bg-primary hover:bg-brand-active disabled:opacity-50"
               >
-                Create Group ({selectedUsers.length} selected)
+                {creating ? "Creating group…" : `Create Group (${selectedUsers.length} selected)`}
               </Button>
             </div>
           </TabsContent>

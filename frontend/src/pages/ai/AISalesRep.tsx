@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { Segmented } from "@/components/planora/tpl/ui";
-import { TplHead, TplPage } from "@/pages/workspace-tpl/parts";
+import { TplAlert, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { aiRepApi } from "@/features/ai-rep/services/ai-rep-service";
 import {
   AI_REP_TABS,
@@ -44,6 +44,14 @@ export default function AISalesRepPage() {
       <div className="ai-rep-tabs">
         <Segmented items={items} value={tab} onChange={setTab} label="AI Sales Rep sections" />
       </div>
+      {overview.isError && !overview.data && tab !== "overview" ? (
+        <TplAlert
+          tone="amber"
+          action={<button type="button" className="btn soft sm" onClick={() => void overview.refetch()} disabled={overview.isFetching}>{overview.isFetching ? "Loading…" : "Try again"}</button>}
+        >
+          Could not load the AI Sales Rep summary, so the Approvals count is not shown.
+        </TplAlert>
+      ) : null}
       {tab === "overview" ? <OverviewTab onTab={setTab} /> : null}
       {tab === "leads" ? <LeadsTab /> : null}
       {tab === "approvals" ? <ApprovalsTab /> : null}

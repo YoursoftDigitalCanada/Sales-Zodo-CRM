@@ -60,6 +60,7 @@ export interface FileQueryDto {
     quoteId?: string;
     mimeType?: string;
     tag?: string;
+    shared?: boolean;
     sortBy?: 'name' | 'createdAt' | 'size';
     sortOrder?: 'asc' | 'desc';
 }

@@ -3,7 +3,8 @@ import { z } from 'zod';
 const baseUserFields = {
   email: z.string().email(),
   firstName: z.string().min(1).max(100),
-  lastName: z.string().min(1).max(100),
+  // Single-word names (e.g. "Madonna") are real names; the last name may be empty.
+  lastName: z.string().max(100).optional().default(''),
   phone: z.string().max(50).optional().nullable(),
   department: z.string().max(100).optional().nullable(),
   position: z.string().max(100).optional().nullable(),
@@ -34,7 +35,7 @@ export const inviteUserSchema = z.object({
 export const updateUserSchema = z.object({
   body: z.object({
     firstName: z.string().min(1).max(100).optional(),
-    lastName: z.string().min(1).max(100).optional(),
+    lastName: z.string().max(100).optional(),
     phone: z.string().max(50).optional().nullable(),
     avatar: z.string().url().optional().nullable(),
     department: z.string().max(100).optional().nullable(),

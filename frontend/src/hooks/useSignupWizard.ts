@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/components/ui/use-toast";
 import { setAuthSession } from "@/features/auth";
+import { getPasswordError, isPasswordValid, PASSWORD_MIN_LENGTH } from "@/features/auth/lib/password-policy";
 import {
   sendSignupOtp,
   signup,
@@ -22,6 +23,11 @@ import {
    ═══════════════════════════════════════════════ */
 
 export type SignupStep = 1 | 2 | 3 | 4 | 5;
+/* idle: nothing sent for the current email yet; failed: the last send failed. */
+export type OtpStatus = "idle" | "sending" | "sent" | "failed";
+
+/* Matches SIGNUP_OTP_RESEND_COOLDOWN_MS in the backend signup OTP service. */
+export const OTP_RESEND_COOLDOWN_SECONDS = 30;
 export type CompanyType = "individual" | "startup" | "sme" | "enterprise";
 
 export interface CountryOption {
@@ -191,7 +197,7 @@ export function formatTimer(seconds: number): string {
 
 export function getPasswordStrength(password: string): PasswordStrength {
   let score = 0;
-  if (password.length >= 6) score += 25;
+  if (password.length >= PASSWORD_MIN_LENGTH) score += 25;
   if (password.length >= 10) score += 20;
   if (/[A-Z]/.test(password)) score += 20;
   if (/\d/.test(password)) score += 15;
@@ -239,7 +245,12 @@ export function useSignupWizard() {
   const [otpExpiresIn, setOtpExpiresIn] = useState(0);
   const [otpDebugCode, setOtpDebugCode] = useState<string | null>(null);
   const [isSendingOtp, setIsSendingOtp] = useState(false);
-  const [hasSentOtp, setHasSentOtp] = useState(false);
+  // The (normalized) email the current code was sent to. Changing the email
+  // makes the old code stale, so step 5 sends a fresh one.
+  const [otpSentForEmail, setOtpSentForEmail] = useState("");
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpAttemptedForEmail, setOtpAttemptedForEmail] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
@@ -247,6 +258,16 @@ export function useSignupWizard() {
     () => COUNTRIES.find((c) => c.code === form.countryCode) || COUNTRIES[0],
     [form.countryCode],
   );
+
+  const normalizedEmail = form.email.trim().toLowerCase();
+  const hasSentOtp = Boolean(otpSentForEmail) && otpSentForEmail === normalizedEmail;
+  const otpStatus: OtpStatus = isSendingOtp
+    ? "sending"
+    : hasSentOtp
+      ? "sent"
+      : otpError && otpAttemptedForEmail === normalizedEmail
+        ? "failed"
+        : "idle";
 
   const passwordStrength = useMemo(() => getPasswordStrength(form.password), [form.password]);
 
@@ -259,7 +280,7 @@ export function useSignupWizard() {
 
   const validations = useMemo(() => {
     const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
-    const passwordValid = form.password.length >= 6;
+    const passwordValid = isPasswordValid(form.password);
     const confirmPasswordValid = form.confirmPassword.length > 0 && form.confirmPassword === form.password;
     const nameValid = form.name.trim().split(/\s+/).length >= 2;
     const companyNameValid = form.companyName.trim().length >= 2;
@@ -295,6 +316,15 @@ export function useSignupWizard() {
     return () => window.clearInterval(timer);
   }, [otpExpiresIn]);
 
+  // Resend cooldown
+  useEffect(() => {
+    if (!resendCooldown) return undefined;
+    const timer = window.setInterval(() => {
+      setResendCooldown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
   const setField = <T extends keyof SignupFormState>(field: T, value: SignupFormState[T]) => {
     setForm((c) => ({ ...c, [field]: value }));
   };
@@ -311,7 +341,7 @@ export function useSignupWizard() {
     switch (field) {
       case "name": return validations.name ? null : "Enter your first and last name.";
       case "email": return validations.email ? null : "Enter a valid work email address.";
-      case "password": return validations.password ? null : "Password must be at least 6 characters.";
+      case "password": return validations.password ? null : getPasswordError(form.password);
       case "confirmPassword": return validations.confirmPassword ? null : "Passwords must match.";
       case "companyName": return validations.companyName ? null : "Company name is required.";
       case "phone": return validations.phone ? null : "Enter a valid phone number.";
@@ -329,15 +359,22 @@ export function useSignupWizard() {
 
   const goBack = () => {
     if (step === 1) return;
+    // Coming back to step 5 later tries to send again after a failure.
+    if (step === 5) setOtpError(null);
     setStep((c) => (c - 1) as SignupStep);
   };
 
   const requestOtp = async () => {
+    if (isSendingOtp) return;
+    if (hasSentOtp && resendCooldown > 0) return;
+    const email = normalizedEmail;
     setIsSendingOtp(true);
     setOtpDebugCode(null);
+    setOtpError(null);
+    setOtpAttemptedForEmail(email);
     try {
       const response = await sendSignupOtp({
-        email: form.email.trim().toLowerCase(),
+        email,
         channel: "email",
       });
       const data = (response?.data as Record<string, unknown>) || {};
@@ -345,7 +382,8 @@ export function useSignupWizard() {
       const destination = String(data.destination || "");
       const debugCode = typeof data.debugCode === "string" ? data.debugCode : null;
 
-      setHasSentOtp(true);
+      setOtpSentForEmail(email);
+      setResendCooldown(OTP_RESEND_COOLDOWN_SECONDS);
       setOtpSentTo(destination);
       setOtpExpiresIn(expiresIn);
       setOtpDebugCode(debugCode);
@@ -359,9 +397,11 @@ export function useSignupWizard() {
             : `We sent a 6-digit code to ${destination}.`,
       });
     } catch (error: any) {
+      const message = error?.response?.data?.message || error?.message || "Unable to send OTP right now.";
+      setOtpError(message);
       toast({
         title: "Could not send OTP",
-        description: error?.response?.data?.message || error?.message || "Unable to send OTP right now.",
+        description: message,
         variant: "destructive",
       });
     } finally {
@@ -369,12 +409,18 @@ export function useSignupWizard() {
     }
   };
 
-  // Auto-send OTP when reaching step 5
+  // Auto-send OTP when reaching step 5, and again if the email was changed
+  // since the last code. A failed send is not retried automatically; the
+  // user can press "Send code" (the step shows the error).
   useEffect(() => {
     if (step !== 5 || hasSentOtp) return;
+    if (otpError && otpAttemptedForEmail === normalizedEmail) return;
+    setOtpCode("");
+    setOtpSentTo("");
+    setOtpExpiresIn(0);
     void requestOtp();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, hasSentOtp]);
+  }, [step, hasSentOtp, normalizedEmail]);
 
   const handleVerifyAndSignup = async () => {
     if (!stepValid[5]) return;
@@ -457,6 +503,9 @@ export function useSignupWizard() {
     otpDebugCode,
     isSendingOtp,
     hasSentOtp,
+    otpStatus,
+    otpError,
+    resendCooldown,
     showPassword,
     showConfirmPassword,
 

@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Drawer, Modal, SearchInput } from "./ui";
+
+(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+const escape = () => act(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+
+beforeEach(() => {
+  host = document.createElement("div");
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  document.getElementById("pl-tpl-portal")?.remove();
+  vi.restoreAllMocks();
+});
+
+describe("layered dialogs", () => {
+  it("Escape closes only the top dialog when a modal sits over a drawer", () => {
+    const closeDrawer = vi.fn();
+    const closeModal = vi.fn();
+    act(() =>
+      root.render(
+        <>
+          <Drawer open onClose={closeDrawer} title="Event">drawer</Drawer>
+          <Modal open onClose={closeModal} title="Confirm">modal</Modal>
+        </>,
+      ),
+    );
+    escape();
+    expect(closeModal).toHaveBeenCalledTimes(1);
+    expect(closeDrawer).not.toHaveBeenCalled();
+  });
+
+  it("asks before discarding a dirty form, and stays open when the user says no", () => {
+    const onClose = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    act(() => root.render(<Modal open dirty onClose={onClose} title="New task"><input /></Modal>));
+    escape();
+    expect(confirm).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes without asking when nothing was typed", () => {
+    const onClose = vi.fn();
+    const confirm = vi.spyOn(window, "confirm");
+    act(() => root.render(<Modal open onClose={onClose} title="New task"><input /></Modal>));
+    escape();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SearchInput", () => {
+  it("names its input for screen readers", () => {
+    act(() => root.render(<SearchInput value="" onChange={() => {}} placeholder="Search leads…" />));
+    expect(host.querySelector("input")?.getAttribute("aria-label")).toBe("Search leads");
+  });
+});

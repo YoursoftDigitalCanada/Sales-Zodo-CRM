@@ -1,13 +1,12 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Calendar, ChevronDown, Clock, Copy, DollarSign, Edit3, MoreHorizontal, Play, Search, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Table, TableBody, TableCell } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { FilterPeriod, Project, Task, TimeEntry } from "./types";
-import { availableTimeEntryPeriods, formatCurrency, formatDate, formatDuration, formatTime, getProjectColor, isToday, isYesterday, timeEntryPeriodStart } from "./utils";
+import { availableTimeEntryPeriods, formatCurrency, formatDate, formatDuration, formatTime, isToday, isYesterday, projectDotColor, timeEntryPeriodStart } from "./utils";
 
 interface TimeEntriesTableProps {
   entries: TimeEntry[];
@@ -88,29 +87,42 @@ export function TimeEntriesTable({
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        {Object.entries(groupedEntries).map(([date, dateEntries]) => {
-          const totalDuration = dateEntries.reduce((total, entry) => total + entry.duration, 0);
-          return (
-            <div key={date}>
-              <div className="flex items-center justify-between border-b border-border bg-background px-4 py-3">
-                <div className="flex items-center gap-3"><span className="font-medium text-foreground">{date}</span><span className="text-sm text-muted-foreground">({dateEntries.length} entries)</span></div>
-                <span className="font-semibold text-foreground">{formatDuration(totalDuration)}</span>
-              </div>
-              <Table>
-                <TableBody>
+      {Object.keys(groupedEntries).length > 0 && (
+        <div className="overflow-x-auto">
+          {/* One table for every day so the columns line up; each day is a heading row. */}
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="min-w-[260px]">Entry</TableHead>
+                <TableHead className="min-w-[150px]">Time</TableHead>
+                <TableHead>Billing</TableHead>
+                <TableHead className="text-right">Duration</TableHead>
+                {hasRowActions && <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>}
+              </TableRow>
+            </TableHeader>
+            {Object.entries(groupedEntries).map(([date, dateEntries]) => {
+              const totalDuration = dateEntries.reduce((total, entry) => total + entry.duration, 0);
+              return (
+                <TableBody key={date}>
+                  <TableRow className="bg-background hover:bg-background">
+                    <TableCell colSpan={3} className="py-3">
+                      <div className="flex items-center gap-3"><span className="font-medium text-foreground">{date}</span><span className="text-sm text-muted-foreground">({dateEntries.length} {dateEntries.length === 1 ? "entry" : "entries"})</span></div>
+                    </TableCell>
+                    <TableCell className="py-3 text-right font-semibold text-foreground">{formatDuration(totalDuration)}</TableCell>
+                    {/* the day total sits under Duration; the Actions column stays empty */}
+                    {hasRowActions && <TableCell className="py-3" />}
+                  </TableRow>
                   <AnimatePresence>
                     {dateEntries.map((entry, index) => {
                       const project = getProject(entry.projectId);
                       const task = getTask(entry.taskId);
-                      const colors = project ? getProjectColor(project.color) : null;
                       const earnings = entry.isBillable && entry.hourlyRate ? (entry.duration / 3600) * entry.hourlyRate : 0;
                       return (
-                        <motion.tr key={entry.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: index * 0.03 }} className="group transition-colors hover:bg-background">
+                        <motion.tr key={entry.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ delay: index * 0.03 }} className="group border-b transition-colors hover:bg-background">
                           <TableCell className="min-w-[260px]">
                             <p className="font-medium text-foreground">{entry.description || "No description"}</p>
-                            <div className="mt-1 flex items-center gap-2">
-                              {project && <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium", colors?.bg, colors?.text)}><span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: project.color }} />{project.name}</span>}
+                            <div className="mt-1 flex min-w-0 items-center gap-2">
+                              {project && <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-sunken px-2 py-0.5 text-xs font-medium text-foreground"><span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: projectDotColor(project.color) }} /><span className="truncate">{project.name}</span></span>}
                               {task && <span className="text-xs text-muted-foreground">{task.name}</span>}
                             </div>
                           </TableCell>
@@ -119,7 +131,7 @@ export function TimeEntriesTable({
                           <TableCell className="text-right"><p className="font-semibold text-foreground">{formatDuration(entry.duration)}</p>{earnings > 0 && <p className="text-xs text-primary">{formatCurrency(earnings)}</p>}</TableCell>
                           {hasRowActions && <TableCell className="w-12">
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-sunken sm:opacity-0 sm:group-hover:opacity-100" aria-label="Time entry actions"><MoreHorizontal size={16} className="text-muted-foreground" /></button></DropdownMenuTrigger>
+                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-sunken sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 sm:data-[state=open]:opacity-100" aria-label={`Actions for ${entry.description || "time entry"}`}><MoreHorizontal size={16} className="text-muted-foreground" /></button></DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 {canCreate && canEdit && <DropdownMenuItem onClick={() => onContinue(entry)}><Play size={14} className="mr-2" />Continue</DropdownMenuItem>}
                                 {canEdit && <DropdownMenuItem onClick={() => onEdit(entry)}><Edit3 size={14} className="mr-2" />Edit</DropdownMenuItem>}
@@ -134,11 +146,11 @@ export function TimeEntriesTable({
                     })}
                   </AnimatePresence>
                 </TableBody>
-              </Table>
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </Table>
+        </div>
+      )}
 
       {Object.keys(groupedEntries).length === 0 && <div className="p-12 text-center"><div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-subtle"><Clock size={24} className="text-muted-foreground" /></div><p className="font-medium text-muted-foreground">No time entries found</p><p className="mt-1 text-sm text-muted-foreground">Try a different date range or search term.</p></div>}
     </motion.div>

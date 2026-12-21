@@ -15,14 +15,13 @@ import AddressAutocompleteInput from "@/components/address/AddressAutocompleteIn
 import {
   createCalendarEvent,
   deleteCalendarEvent,
+  getAllCalendarEvents,
   getCalendarEventById,
-  getCalendarEvents,
   type CalendarApiSurface,
   updateCalendarEvent,
 } from "@/features/calendar";
 import { getEmployees } from "@/features/users";
-import { getLeads } from "@/features/leads/services/leads-service";
-import { getAllClients } from "@/features/clients/services/clients-service";
+import { getAllClients, loadAllPages } from "@/features/clients/services/clients-service";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import Icon from "@/components/planora/tpl/Icon";
 import {
@@ -212,6 +211,32 @@ const isMeeting = (e: CalendarEvent) => e.type === "meeting" || e.category === "
 const minutesOfDate = (d: Date) => d.getHours() * 60 + d.getMinutes();
 /** Minutes after the start day's midnight; an event running past midnight ends at 24:00. */
 const endMinutes = (e: CalendarEvent) => (sameDay(e.start, e.end) ? minutesOfDate(e.end) : 24 * 60);
+/** Every day (yyyy-mm-dd) an event covers; an end at exactly midnight does not count the next day. */
+const eventDays = (e: CalendarEvent): string[] => {
+  const first = startOfDay(e.start);
+  let last = startOfDay(e.end);
+  if (last > first && e.end.getTime() === last.getTime() && !e.allDay) last = addDays(last, -1);
+  const days: string[] = [];
+  for (let d = first; d <= last && days.length < 366; d = addDays(d, 1)) days.push(isoDay(d));
+  return days.length ? days : [isoDay(e.start)];
+};
+/**
+ * A meeting link as an absolute URL. "meet.google.com/x" gets https:// so it does not open as a
+ * page inside the CRM. Returns null for something that is not a web address.
+ */
+const normalizeMeetingLink = (raw: string | undefined | null): string | null => {
+  const value = String(raw ?? "").trim();
+  if (!value) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `https://${value}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    if (!url.hostname.includes(".") && url.hostname !== "localhost") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+};
 const lenH = (e: CalendarEvent) => (e.allDay ? 0 : Math.max(0, e.end.getTime() - e.start.getTime()) / 3600000);
 const byStart = (a: CalendarEvent, b: CalendarEvent) => a.start.getTime() - b.start.getTime();
 const timeRange = (e: CalendarEvent) => (e.allDay ? "All day" : `${ampm(hhmm(e.start))} – ${ampm(hhmm(e.end))}`);
@@ -257,6 +282,21 @@ function useMounted(open: boolean, ms = 320) {
 // ONE EVENT ROW (side panel + agenda)
 // ============================================
 
+/** Stands in for a numbers card when events did not load, so nothing reads as a free, healthy schedule. */
+function LoadFailed({ label }: { label: string }) {
+  return (
+    <div role="status" className="cl-free">
+      <span>
+        <Icon name="info" size={18} />
+      </span>
+      <p>
+        <strong>—</strong>
+        Couldn't load {label.toLowerCase()}s, so these numbers are unknown.
+      </p>
+    </div>
+  );
+}
+
 type RowActions = {
   open: (e: CalendarEvent) => void;
   edit?: (e: CalendarEvent) => void;
@@ -268,7 +308,7 @@ type RowActions = {
 function EventRow({ e, i = 0, actions }: { e: CalendarEvent; i?: number; actions: RowActions }) {
   const cat = categoryOf(e.category);
   const items: any[] = [];
-  if (e.meetingLink) items.push({ label: "Join call", icon: "video", run: () => window.open(e.meetingLink, "_blank", "noopener,noreferrer") });
+  if (e.meetingLink) items.push({ label: "Join call", icon: "video", run: () => window.open(normalizeMeetingLink(e.meetingLink) || e.meetingLink, "_blank", "noopener,noreferrer") });
   items.push({ label: "View details", icon: "eye", run: () => actions.open(e) });
   if (actions.edit) items.push({ label: "Edit", icon: "edit", run: () => actions.edit(e) });
   if (actions.reschedule) items.push({ label: "Reschedule", icon: "clock", run: () => actions.reschedule(e) });
@@ -381,6 +421,59 @@ const formFromEvent = (event: CalendarEvent): FormState => ({
   clientId: event.clientId || "",
 });
 
+type LinkedRecord = { id: string; name: string; email: string };
+const PICKER_LIMIT = 50;
+
+/**
+ * Linked lead / customer picker. Loads every record (not just the first page), keeps records
+ * without an email (they just get no invitation), and has a search box so long lists stay usable.
+ * A linked record that is not in the list still shows, so editing never looks unlinked.
+ */
+function RecordPicker({
+  label,
+  noun,
+  records,
+  loading,
+  value,
+  onChange,
+}: {
+  label: string;
+  noun: string;
+  records: LinkedRecord[];
+  loading: boolean;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const q = search.trim().toLowerCase();
+  const matches = records.filter((r) => !q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q));
+  const shown = matches.slice(0, PICKER_LIMIT);
+  const current = value ? records.find((r) => r.id === value) : undefined;
+  const optionLabel = (r: LinkedRecord) => (r.email ? `${r.name} · ${r.email}` : `${r.name} · no email`);
+  const options = [
+    { value: "none", label: `No ${noun}` },
+    ...(value && !shown.some((r) => r.id === value) ? [{ value, label: current ? optionLabel(current) : loading ? "Loading…" : `Linked ${noun} (${value})` }] : []),
+    ...shown.map((r) => ({ value: r.id, label: optionLabel(r) })),
+  ];
+  const hint = loading
+    ? `Loading ${noun}s…`
+    : matches.length > shown.length
+      ? `Showing ${shown.length} of ${matches.length}. Search to find others.`
+      : q && !matches.length
+        ? `No ${noun}s match.`
+        : current && !current.email
+          ? `This ${noun} has no email, so no invitation is sent to them.`
+          : null;
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <SearchInput className="cl-people-search" value={search} onChange={setSearch} placeholder={`Search ${noun}s…`} label={`Search ${noun}s`} />
+      <Select block label={label} value={value || "none"} options={options} onChange={(v: string) => onChange(v === "none" ? "" : v)} />
+      {hint ? <small className="field-hint">{hint}</small> : null}
+    </div>
+  );
+}
+
 function EventFormModal({
   open,
   onClose,
@@ -389,29 +482,40 @@ function EventFormModal({
   defaultCategory,
   onSubmit,
   meetingOnly = false,
+  copyOf = null,
+  prefill = null,
 }: {
   open: boolean;
+  /** Fields to fill in on a new event, e.g. from a "Schedule meeting" link on a contact. */
+  prefill?: Partial<FormState> | null;
   onClose: () => void;
   event: CalendarEvent | null;
+  /** Prefill a new event from this one (Duplicate). Nothing is saved until the user submits. */
+  copyOf?: CalendarEvent | null;
   date: Date;
   defaultCategory: string;
   onSubmit: (data: Partial<CalendarEvent>) => Promise<boolean>;
   meetingOnly?: boolean;
 }) {
   const noun = meetingOnly ? "Meeting" : "Event";
-  const [form, setForm] = useState<FormState>(() => {
+  const [initialForm] = useState<FormState>(() => {
     if (event) return formFromEvent(event);
-    const blank = blankForm(date, meetingOnly);
+    if (copyOf) return { ...formFromEvent(copyOf), title: `${copyOf.title} (copy)` };
+    const blank = { ...blankForm(date, meetingOnly), ...(prefill || {}) };
     if (meetingOnly || defaultCategory === "work") return blank;
     return { ...blank, category: defaultCategory, color: categoryOf(defaultCategory).color };
   });
+  const [form, setForm] = useState<FormState>(initialForm);
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>(event?.attendees ?? []);
+  const [initialAttendees] = useState<Attendee[]>(() => (event ?? copyOf)?.attendees ?? []);
+  const [selectedAttendees, setSelectedAttendees] = useState<Attendee[]>(initialAttendees);
   const [teamMembers, setTeamMembers] = useState<Attendee[]>([]);
-  const [linkedLeads, setLinkedLeads] = useState<{ id: string; name: string; email: string }[]>([]);
-  const [linkedClients, setLinkedClients] = useState<{ id: string; name: string; email: string }[]>([]);
+  const [linkedLeads, setLinkedLeads] = useState<LinkedRecord[]>([]);
+  const [linkedClients, setLinkedClients] = useState<LinkedRecord[]>([]);
+  const [leadsLoading, setLeadsLoading] = useState(true);
+  const [clientsLoading, setClientsLoading] = useState(true);
   const [searchAttendee, setSearchAttendee] = useState("");
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -429,8 +533,8 @@ function EventFormModal({
         );
       })
       .catch(() => setTeamMembers([]));
-    getLeads({ limit: 100 })
-      .then((leads) =>
+    loadAllPages<Record<string, unknown>>("/leads")
+      .then(({ items: leads }) =>
         setLinkedLeads(
           leads.map((lead) => ({
             id: String(lead.id),
@@ -439,7 +543,8 @@ function EventFormModal({
           })),
         ),
       )
-      .catch(() => setLinkedLeads([]));
+      .catch(() => setLinkedLeads([]))
+      .finally(() => setLeadsLoading(false));
     getAllClients()
       .then((clients) =>
         setLinkedClients(
@@ -452,12 +557,19 @@ function EventFormModal({
             })),
         ),
       )
-      .catch(() => setLinkedClients([]));
+      .catch(() => setLinkedClients([]))
+      .finally(() => setClientsLoading(false));
   }, []);
 
   const start = new Date(`${form.startDate}T${form.allDay ? "00:00" : form.startTime}`);
   const end = new Date(`${form.endDate}T${form.allDay ? "23:59" : form.endTime}`);
-  const badRange = !(end.getTime() > start.getTime());
+  const badStart = !form.startDate || Number.isNaN(start.getTime());
+  const badRange = !badStart && !(end.getTime() > start.getTime());
+  const meetingLink = normalizeMeetingLink(form.meetingLink);
+  const badLink = Boolean(form.meetingLink.trim()) && !meetingLink;
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(initialForm) ||
+    selectedAttendees.map((a) => a.id).join() !== initialAttendees.map((a) => a.id).join();
 
   const shake = (el: Element | null) =>
     el?.closest(".modal")?.animate(
@@ -468,7 +580,7 @@ function EventFormModal({
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (saving) return;
-    if (!form.title.trim() || badRange) {
+    if (!form.title.trim() || badStart || badRange || badLink) {
       setTried(true);
       shake(e.currentTarget);
       return;
@@ -486,7 +598,7 @@ function EventFormModal({
       category: form.category,
       color: form.color,
       location: form.location,
-      meetingLink: form.meetingLink,
+      meetingLink: meetingLink ?? "",
       attending: form.attending,
       referenceDoctype: form.referenceDoctype,
       referenceDocname: form.referenceDocname.trim(),
@@ -519,13 +631,21 @@ function EventFormModal({
     <Modal
       open={open}
       onClose={onClose}
+      dirty={dirty && !saving}
       title={event ? `Edit ${noun.toLowerCase()}` : `New ${noun.toLowerCase()}`}
       sub={event ? `Update ${noun.toLowerCase()} details` : `Add a new ${noun.toLowerCase()} to your schedule`}
       icon="calendar"
       width={600}
     >
       <form className="form" onSubmit={submit} id="cl-event-form" noValidate>
-        <Field label={`${noun} title`}>
+        <Field
+          label={
+            <>
+              {noun} title <span aria-hidden="true">*</span>
+            </>
+          }
+          hint={tried && !form.title.trim() ? "Add a title" : null}
+        >
           <input
             className={cx("input", tried && !form.title.trim() && "invalid")}
             value={form.title}
@@ -533,6 +653,7 @@ function EventFormModal({
             placeholder={`e.g. ${meetingOnly ? "Discovery call with a new lead" : "Quarterly pipeline review"}`}
             autoFocus
             required
+            aria-required="true"
           />
         </Field>
         <Field label="Description">
@@ -546,8 +667,8 @@ function EventFormModal({
           <Toggle on={form.allDay} onChange={(v: boolean) => set("allDay", v)} label="All-day" />
         </div>
         <div className="field-row">
-          <Field label="Start date">
-            <input className="input" type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
+          <Field label="Start date" hint={tried && badStart ? "Pick a start date" : null}>
+            <input className={cx("input", tried && badStart && "invalid")} type="date" value={form.startDate} onChange={(e) => set("startDate", e.target.value)} />
           </Field>
           {!form.allDay ? (
             <Field label="Starts">
@@ -603,8 +724,19 @@ function EventFormModal({
             className="input cl-addr"
           />
         </div>
-        <Field label="Meeting link">
-          <input className="input" value={form.meetingLink} onChange={(e) => set("meetingLink", e.target.value)} placeholder="https://meet.google.com/…" />
+        <Field label="Meeting link" hint={tried && badLink ? "Enter a web address, e.g. https://meet.google.com/abc-defg-hij" : null}>
+          <input
+            className={cx("input", tried && badLink && "invalid")}
+            type="url"
+            inputMode="url"
+            value={form.meetingLink}
+            onChange={(e) => set("meetingLink", e.target.value)}
+            onBlur={() => {
+              const fixed = normalizeMeetingLink(form.meetingLink);
+              if (fixed && fixed !== form.meetingLink.trim()) set("meetingLink", fixed);
+            }}
+            placeholder="https://meet.google.com/…"
+          />
         </Field>
         <div className="field-row">
           <div className="field">
@@ -642,31 +774,22 @@ function EventFormModal({
               onChange={(v: string) => set("referenceDoctype", (v === "none" ? "" : v) as CalendarEvent["referenceDoctype"])}
             />
           </div>
-          <Field label="Reference ID / name">
-            <input className="input" value={form.referenceDocname} onChange={(e) => set("referenceDocname", e.target.value)} placeholder="Linked record id or name" />
+          <Field
+            label="Reference record"
+            hint={form.referenceDoctype ? "The record's ID (from its page address) or its name. To link a lead or customer, use the pickers below." : "Choose a reference type first."}
+          >
+            <input
+              className="input"
+              value={form.referenceDocname}
+              onChange={(e) => set("referenceDocname", e.target.value)}
+              placeholder={form.referenceDoctype ? `${form.referenceDoctype.replace(/^CRM /, "")} ID or name` : "No reference"}
+              disabled={!form.referenceDoctype && !form.referenceDocname}
+            />
           </Field>
         </div>
         <div className="field-row">
-          <div className="field">
-            <span className="field-label">Linked lead</span>
-            <Select
-              block
-              label="Linked lead"
-              value={form.leadId || "none"}
-              options={[{ value: "none", label: "No lead" }, ...linkedLeads.filter((l) => l.email).map((l) => ({ value: l.id, label: `${l.name} · ${l.email}` }))]}
-              onChange={(v: string) => set("leadId", v === "none" ? "" : v)}
-            />
-          </div>
-          <div className="field">
-            <span className="field-label">Linked customer</span>
-            <Select
-              block
-              label="Linked customer"
-              value={form.clientId || "none"}
-              options={[{ value: "none", label: "No customer" }, ...linkedClients.filter((c) => c.email).map((c) => ({ value: c.id, label: `${c.name} · ${c.email}` }))]}
-              onChange={(v: string) => set("clientId", v === "none" ? "" : v)}
-            />
-          </div>
+          <RecordPicker label="Linked lead" noun="lead" records={linkedLeads} loading={leadsLoading} value={form.leadId} onChange={(v) => set("leadId", v)} />
+          <RecordPicker label="Linked customer" noun="customer" records={linkedClients} loading={clientsLoading} value={form.clientId} onChange={(v) => set("clientId", v)} />
         </div>
         <div className="field">
           <span className="field-label">Team attendees</span>
@@ -758,6 +881,7 @@ function RescheduleModal({ open, onClose, event, onSave }: { open: boolean; onCl
     <Modal
       open={open}
       onClose={onClose}
+      dirty={!saving && (date !== isoDay(event.start) || start !== hhmm(event.start))}
       title="Reschedule"
       sub={`${event.title}${event.location ? ` · ${event.location}` : ""}`}
       icon="clock"
@@ -920,7 +1044,7 @@ function EventDrawer({
 
       <div className="dr-actions">
         {event.meetingLink ? (
-          <a className="btn accent sm" href={event.meetingLink} target="_blank" rel="noopener noreferrer">
+          <a className="btn accent sm" href={normalizeMeetingLink(event.meetingLink) || event.meetingLink} target="_blank" rel="noopener noreferrer">
             <Icon name="video" size={16} /> Join meeting
           </a>
         ) : null}
@@ -1001,6 +1125,9 @@ const CalendarPage = () => {
 
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadCapped, setLoadCapped] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [sel, setSel] = useState(() => initial ?? isoDay(new Date()));
   const [anchor, setAnchor] = useState(() => {
     const d = initial ? fromIsoDay(initial) : new Date();
@@ -1010,7 +1137,12 @@ const CalendarPage = () => {
   const [dir, setDir] = useState(0);
   const [hidden, setHidden] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState("all");
+  const [priorityFilter, setPriorityFilterState] = useState("all");
+  /** Changes made on the page are echoed to the top bar's priority select so both show the same value. */
+  const setPriorityFilter = useCallback((value: string) => {
+    setPriorityFilterState(value);
+    window.dispatchEvent(new CustomEvent("zodo:topbar-priority-sync", { detail: value }));
+  }, []);
   const [showPast, setShowPast] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const filterAnchor = useRef<HTMLButtonElement>(null);
@@ -1027,8 +1159,10 @@ const CalendarPage = () => {
   const [currentEvent, setCurrentEvent] = useState<CalendarEvent | null>(null);
   /** The event the form edits (null = a new one); kept while the form plays its exit. */
   const [formEvent, setFormEvent] = useState<CalendarEvent | null>(null);
+  const [copyEvent, setCopyEvent] = useState<CalendarEvent | null>(null);
   const [formDate, setFormDate] = useState(() => new Date());
   const [newEventCategory, setNewEventCategory] = useState("work");
+  const [newEventPrefill, setNewEventPrefill] = useState<Partial<FormState> | null>(null);
   const [formKey, setFormKey] = useState(0);
   const fetchRequestIdRef = useRef(0);
 
@@ -1050,9 +1184,11 @@ const CalendarPage = () => {
   }, [initial]);
 
   const openNewEvent = useCallback(
-    (category = "work", date?: Date) => {
+    (category = "work", date?: Date, prefill: Partial<FormState> | null = null) => {
       if (!canCreate) return;
+      setNewEventPrefill(prefill);
       setFormEvent(null);
+      setCopyEvent(null);
       setNewEventCategory(category);
       setFormDate(date ?? new Date());
       setFormKey((k) => k + 1);
@@ -1065,9 +1201,22 @@ const CalendarPage = () => {
   const createRequested = searchParams.get("create") === "1";
   useEffect(() => {
     if (!createRequested) return;
-    openNewEvent(isMeetingsPage ? "meeting" : "work", initial ? fromIsoDay(initial) : undefined);
+    // Links such as "Schedule meeting" on a contact pass who and what the meeting is about.
+    const prefill: Partial<FormState> = {};
+    const title = searchParams.get("title")?.trim();
+    const contactId = searchParams.get("contactId")?.trim();
+    const clientId = searchParams.get("clientId")?.trim();
+    const leadId = searchParams.get("leadId")?.trim();
+    if (title) prefill.title = title.slice(0, 200);
+    if (clientId) prefill.clientId = clientId;
+    if (leadId) prefill.leadId = leadId;
+    if (contactId) {
+      prefill.referenceDoctype = "Contact";
+      prefill.referenceDocname = contactId;
+    }
+    openNewEvent(isMeetingsPage ? "meeting" : "work", initial ? fromIsoDay(initial) : undefined, prefill);
     const next = new URLSearchParams(searchParams);
-    next.delete("create");
+    ["create", "title", "contactId", "clientId", "leadId"].forEach((key) => next.delete(key));
     setSearchParams(next, { replace: true });
   }, [createRequested, initial, isMeetingsPage, openNewEvent, searchParams, setSearchParams]);
 
@@ -1079,7 +1228,8 @@ const CalendarPage = () => {
       }
       openNewEvent((action as CustomEvent<string>).detail || "work");
     };
-    const onPriority = (action: Event) => setPriorityFilter((action as CustomEvent<string>).detail || "all");
+    // From the top bar itself: no echo back.
+    const onPriority = (action: Event) => setPriorityFilterState((action as CustomEvent<string>).detail || "all");
     window.addEventListener("zodo:calendar-create", onCreate);
     window.addEventListener("zodo:calendar-priority", onPriority);
     return () => {
@@ -1128,13 +1278,16 @@ const CalendarPage = () => {
     const requestId = ++fetchRequestIdRef.current;
     try {
       setIsLoading(true);
-      const data = (await getCalendarEvents({ limit: 200 }, apiSurface)) as any[];
+      setLoadError(false);
+      const { items, capped } = await getAllCalendarEvents({}, apiSurface);
       if (requestId !== fetchRequestIdRef.current) return;
-      setEvents(data.map(mapApiEvent));
+      setEvents((items as any[]).map(mapApiEvent));
+      setLoadCapped(capped);
     } catch (error) {
       if (requestId !== fetchRequestIdRef.current) return;
       console.error("Failed to fetch calendar events:", error);
       setEvents([]);
+      setLoadError(true);
       toast({
         title: isMeetingsPage ? "Meetings unavailable" : "Calendar unavailable",
         description: "Events could not be loaded. Use Refresh to try again.",
@@ -1145,14 +1298,20 @@ const CalendarPage = () => {
     }
   }, [apiSurface, isMeetingsPage, mapApiEvent, toast]);
 
+  // Switching between Calendar and Meetings closes whatever was open. On the first load there is
+  // nothing to close, and closing here would undo a form opened by ?create=1 in the same pass.
+  const surfaceResetReadyRef = useRef(false);
   useEffect(() => {
     setEvents([]);
-    setCurrentEvent(null);
-    setFormEvent(null);
-    setIsFormOpen(false);
-    setIsDetailsOpen(false);
-    setIsDeleteAlertOpen(false);
-    setIsRescheduleOpen(false);
+    if (surfaceResetReadyRef.current) {
+      setCurrentEvent(null);
+      setFormEvent(null);
+      setIsFormOpen(false);
+      setIsDetailsOpen(false);
+      setIsDeleteAlertOpen(false);
+      setIsRescheduleOpen(false);
+    }
+    surfaceResetReadyRef.current = true;
     fetchCalendarEvents();
     return () => {
       fetchRequestIdRef.current += 1;
@@ -1243,7 +1402,7 @@ const CalendarPage = () => {
       if (created) setEvents((prev) => [...prev, mapApiEvent(created)]);
       const delivery = created?.mailDelivery;
       toast({
-        title: delivery?.failed ? "Event Created — Email Issue" : "Event Created",
+        title: delivery?.failed ? `${entityLabel} created — email issue` : `${entityLabel} created`,
         description: delivery?.failed
           ? `${data.title} was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
           : delivery?.attempted === 0
@@ -1254,7 +1413,7 @@ const CalendarPage = () => {
       return true;
     } catch (error: any) {
       console.error("Failed to create event:", error);
-      toast({ title: "Error", description: error?.response?.data?.message || "Failed to create event.", variant: "destructive" });
+      toast({ title: "Error", description: error?.response?.data?.message || `Failed to create ${entityLabel.toLowerCase()}.`, variant: "destructive" });
       return false;
     }
   };
@@ -1293,34 +1452,37 @@ const CalendarPage = () => {
       }
       const delivery = updated?.mailDelivery;
       toast({
-        title: delivery?.failed ? "Event Updated — Email Issue" : "Event Updated",
+        title: delivery?.failed ? `${entityLabel} updated — email issue` : `${entityLabel} updated`,
         description: delivery?.failed
-          ? `The event was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
+          ? `The ${entityLabel.toLowerCase()} was saved, but ${delivery.failed} email${delivery.failed === 1 ? "" : "s"} could not be sent.`
           : delivery?.sent
             ? `The event was saved and ${delivery.sent} update email${delivery.sent === 1 ? "" : "s"} sent.`
-            : "The event has been updated.",
+            : `The ${entityLabel.toLowerCase()} has been updated.`,
         variant: delivery?.failed ? "destructive" : "default",
       });
       return true;
     } catch (error: any) {
       console.error("Failed to update event:", error);
-      toast({ title: "Error", description: error?.response?.data?.message || "Failed to update event.", variant: "destructive" });
+      toast({ title: "Error", description: error?.response?.data?.message || `Failed to update ${entityLabel.toLowerCase()}.`, variant: "destructive" });
       return false;
     }
   };
 
   const handleDeleteEvent = async () => {
-    if (!currentEvent || !canDelete) return;
+    if (!currentEvent || !canDelete || deleting) return;
+    setDeleting(true);
     try {
       await deleteCalendarEvent(currentEvent.id, apiSurface);
       setEvents((prev) => prev.filter((e) => e.id !== currentEvent.id));
       setIsDeleteAlertOpen(false);
       setIsDetailsOpen(false);
       setCurrentEvent(null);
-      toast({ title: "Event Deleted", description: "The event has been removed from your calendar.", variant: "destructive" });
+      toast({ title: `${entityLabel} deleted`, description: `The ${entityLabel.toLowerCase()} has been removed from your calendar.` });
     } catch (error: any) {
       console.error("Failed to delete event:", error);
-      toast({ title: "Error", description: error?.response?.data?.message || "Failed to delete event.", variant: "destructive" });
+      toast({ title: "Error", description: error?.response?.data?.message || `Failed to delete ${entityLabel.toLowerCase()}.`, variant: "destructive" });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -1341,6 +1503,7 @@ const CalendarPage = () => {
     edit: canUpdate
       ? (e) => {
           setFormEvent(e);
+          setCopyEvent(null);
           setFormKey((k) => k + 1);
           setIsFormOpen(true);
         }
@@ -1351,7 +1514,16 @@ const CalendarPage = () => {
           setIsRescheduleOpen(true);
         }
       : undefined,
-    duplicate: canCreate ? (e) => handleAddEvent({ ...e, title: `${e.title} (copy)` }) : undefined,
+    // Duplicate opens a prefilled "new" form so the time can be changed before anything is saved or emailed.
+    duplicate: canCreate
+      ? (e) => {
+          setFormEvent(null);
+          setCopyEvent(e);
+          setFormDate(e.start);
+          setFormKey((k) => k + 1);
+          setIsFormOpen(true);
+        }
+      : undefined,
     remove: canDelete
       ? (e) => {
           setCurrentEvent(e);
@@ -1375,8 +1547,7 @@ const CalendarPage = () => {
   const byDay = useMemo(() => {
     const m = new Map<string, CalendarEvent[]>();
     visible.forEach((e) => {
-      const k = isoDay(e.start);
-      m.set(k, [...(m.get(k) ?? []), e]);
+      eventDays(e).forEach((k) => m.set(k, [...(m.get(k) ?? []), e]));
     });
     return m;
   }, [visible]);
@@ -1491,7 +1662,9 @@ const CalendarPage = () => {
   const suggestion = suggestions.find((s) => !dismissedSuggestions.includes(s.text));
 
   // ---------- week/day grid hours: 8 AM – 7 PM, widened to fit what's booked ----------
-  const timed = columns.flatMap((d) => (byDay.get(isoDay(d)) ?? []).filter((e) => !e.allDay));
+  /** Timed events sit in the hour grid on their first day; later days of a multi-day event show in the all-day strip. */
+  const inHourGrid = (e: CalendarEvent, d: Date) => !e.allDay && sameDay(e.start, d);
+  const timed = columns.flatMap((d) => (byDay.get(isoDay(d)) ?? []).filter((e) => inHourGrid(e, d)));
   const h0 = Math.min(H0, ...timed.map((e) => Math.floor(minutesOfDate(e.start) / 60)));
   const h1 = Math.max(H1, ...timed.map((e) => Math.ceil(endMinutes(e) / 60)));
   const hours = Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i);
@@ -1532,7 +1705,7 @@ const CalendarPage = () => {
         <div className="cl">
           <PageHead
             title={title}
-            sub={`${plural(monthCount, entityLabel.toLowerCase())} in ${MONTHS_LONG[anchor.getMonth()]} · ${todayCount ? `${todayCount} today` : "nothing booked today"}`}
+            sub={loadError ? `Couldn't load ${entityLabel.toLowerCase()}s` : isLoading ? "Loading…" : `${plural(monthCount, entityLabel.toLowerCase())} in ${MONTHS_LONG[anchor.getMonth()]} · ${todayCount ? `${todayCount} today` : "nothing booked today"}`}
           >
             <button type="button" className="btn outline" onClick={goToday}>
               <Icon name="target" size={17} /> Today
@@ -1617,6 +1790,20 @@ const CalendarPage = () => {
                 </div>
               </Popover>
 
+              {!isLoading && loadError ? (
+                <div role="alert" className="cl-hint" style={{ color: "var(--red, #dc2626)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "0 0 12px" }}>
+                  <Icon name="info" size={14} /> {entityLabel}s could not be loaded, so this calendar may look emptier than it is.
+                  <button type="button" className="btn outline sm" onClick={() => fetchCalendarEvents()}>
+                    <Icon name="refresh" size={15} /> Try again
+                  </button>
+                </div>
+              ) : null}
+              {!isLoading && !loadError && loadCapped ? (
+                <p role="status" className="cl-hint" style={{ margin: "0 0 12px" }}>
+                  <Icon name="info" size={14} /> Showing the first {events.length.toLocaleString()} {entityLabel.toLowerCase()}s. Some older or later ones are not shown.
+                </p>
+              ) : null}
+
               {isLoading ? (
                 <div className="cl-month rv" style={{ "--i": 1 }} aria-busy="true" aria-label="Loading calendar">
                   <span className="pl-skeleton" style={{ display: "block", height: 420, width: "100%" }} />
@@ -1683,7 +1870,7 @@ const CalendarPage = () => {
                       <span />
                       {columns.map((d) => {
                         const iso = isoDay(d);
-                        const allDay = (byDay.get(iso) ?? []).filter((e) => e.allDay);
+                        const allDay = (byDay.get(iso) ?? []).filter((e) => !inHourGrid(e, d));
                         return (
                           <div key={iso} className="cl-allday-col">
                             <button type="button" className={cx("cl-wd", iso === sel && "on", iso === todayIso && "today")} onClick={() => setSel(iso)} aria-pressed={iso === sel}>
@@ -1693,7 +1880,7 @@ const CalendarPage = () => {
                             {allDay.length ? (
                               <span className="cl-allday">
                                 {allDay.map((e) => (
-                                  <button key={e.id} type="button" className="cl-chip" style={{ "--tc": categoryOf(e.category).tone }} onClick={() => rowActions.open(e)} title={`${e.title} · All day`}>
+                                  <button key={e.id} type="button" className="cl-chip" style={{ "--tc": categoryOf(e.category).tone }} onClick={() => rowActions.open(e)} title={`${e.title} · ${e.allDay ? "All day" : timeRange(e)}`}>
                                     <i />
                                     <span>{e.title}</span>
                                   </button>
@@ -1714,7 +1901,7 @@ const CalendarPage = () => {
                       </div>
                       {columns.map((d) => {
                         const iso = isoDay(d);
-                        const list = layout((byDay.get(iso) ?? []).filter((e) => !e.allDay));
+                        const list = layout((byDay.get(iso) ?? []).filter((e) => inHourGrid(e, d)));
                         return (
                           <div
                             key={iso}
@@ -1809,7 +1996,7 @@ const CalendarPage = () => {
               <Card className="cl-day" d={80}>
                 <CardHead
                   title={`${DAYS_LONG[selDate.getDay()]}, ${selDate.getDate()} ${MONTHS_LONG[selDate.getMonth()]}`}
-                  sub={sel === todayIso ? `Today · ${plural(dayList.length, entityLabel.toLowerCase())}` : plural(dayList.length, entityLabel.toLowerCase())}
+                  sub={loadError ? (sel === todayIso ? "Today · —" : "—") : sel === todayIso ? `Today · ${plural(dayList.length, entityLabel.toLowerCase())}` : plural(dayList.length, entityLabel.toLowerCase())}
                 >
                   {canCreate ? (
                     <button type="button" className="icon-btn sm on" onClick={() => newOn(sel)} aria-label={`Add ${entityLabel.toLowerCase()} on this day`} data-tip={`Add ${entityLabel.toLowerCase()}`}>
@@ -1820,7 +2007,17 @@ const CalendarPage = () => {
                 <div key={sel} className="cl-daylist">
                   {dayList.length ? (
                     dayList.map((e, i) => <EventRow key={e.id} e={e} i={i} actions={rowActions} />)
-                  ) : (
+                  ) : loadError ? (
+                    <div className="cl-free">
+                      <span>
+                        <Icon name="info" size={18} />
+                      </span>
+                      <p>
+                        <strong>Couldn't load this day</strong>
+                        {entityLabel}s did not load. Use Try again above.
+                      </p>
+                    </div>
+                  ) : isLoading ? null : (
                     <div className="cl-free">
                       <span>
                         <Icon name="sparkle" size={18} />
@@ -1836,6 +2033,10 @@ const CalendarPage = () => {
 
               <Card className="cl-stats" d={160}>
                 <CardHead title="This week" sub={`${weekDays[0].getDate()} ${MONTHS[weekDays[0].getMonth()]} – ${weekDays[6].getDate()} ${MONTHS[weekDays[6].getMonth()]}`} />
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : (
+                  <>
                 <div className="cl-stats-body rv" style={{ "--i": 1 }}>
                   <Ring value={weekHours / WEEK_TARGET_H} size={104} stroke={10}>
                     <span className="cl-ring-txt">
@@ -1865,10 +2066,16 @@ const CalendarPage = () => {
                   })}
                   {!weekEvents.length ? <i style={{ flex: 1, background: "var(--soft-2)" }} /> : null}
                 </div>
+                  </>
+                )}
               </Card>
 
               <Card className="cl-stats" d={200}>
-                <CardHead title="Today" sub={`${plural(todayList.length, entityLabel.toLowerCase())} · ${plural(meetingCount, "meeting")}`} />
+                <CardHead title="Today" sub={loadError ? "—" : `${plural(todayList.length, entityLabel.toLowerCase())} · ${plural(meetingCount, "meeting")}`} />
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : (
+                  <>
                 <div className="cl-stats-body rv" style={{ "--i": 1 }}>
                   <Ring value={focusShare} size={104} stroke={10} color="var(--green)">
                     <span className="cl-ring-txt">
@@ -1895,6 +2102,8 @@ const CalendarPage = () => {
                   {focusHours > 0 ? <i style={{ flex: focusHours, background: "var(--green)" }} data-tip={`Focus · ${focusHours.toFixed(1)}h`} /> : null}
                   {totalMeetingHours > 0 ? <i style={{ flex: totalMeetingHours, background: "var(--accent)" }} data-tip={`Meetings · ${totalMeetingHours.toFixed(1)}h`} /> : null}
                 </div>
+                  </>
+                )}
               </Card>
 
               <Card className="cl-types" d={240}>
@@ -1909,7 +2118,7 @@ const CalendarPage = () => {
                         </span>
                         <span className="cl-type-txt">
                           <strong>{t.name}</strong>
-                          <small>{plural(active.filter((e) => e.category === t.id).length, entityLabel.toLowerCase())}</small>
+                          <small>{loadError ? "—" : plural(active.filter((e) => e.category === t.id).length, entityLabel.toLowerCase())}</small>
                         </span>
                         <Toggle size="sm" on={on} onChange={(v: boolean) => setHidden((h) => (v ? h.filter((x) => x !== t.id) : [...h, t.id]))} label={`Show ${t.name} events`} />
                       </li>
@@ -1919,8 +2128,8 @@ const CalendarPage = () => {
               </Card>
 
               <Card className="cl-insights" d={300}>
-                <CardHead title="Schedule insights" sub={`${upcomingCount} upcoming · ${highPriorityCount} high priority`} />
-                {visibleAlerts.length ? (
+                <CardHead title="Schedule insights" sub={loadError ? "—" : `${upcomingCount} upcoming · ${highPriorityCount} high priority`} />
+                {visibleAlerts.length && !loadError ? (
                   <ul className="mini-feed">
                     {visibleAlerts.map((a, i) => (
                       <li key={a.id} className="rv" style={{ "--i": i + 1 }}>
@@ -1937,6 +2146,18 @@ const CalendarPage = () => {
                       </li>
                     ))}
                   </ul>
+                ) : loadError ? (
+                  <ul className="mini-feed">
+                    <li className="rv" style={{ "--i": 1 }}>
+                      <span className="mf-ic red">
+                        <Icon name="info" size={16} />
+                      </span>
+                      <div>
+                        Insights unavailable
+                        <small>{entityLabel}s could not be loaded.</small>
+                      </div>
+                    </li>
+                  </ul>
                 ) : (
                   <ul className="mini-feed">
                     <li className="rv" style={{ "--i": 1 }}>
@@ -1950,7 +2171,7 @@ const CalendarPage = () => {
                     </li>
                   </ul>
                 )}
-                {suggestion ? (
+                {suggestion && !loadError ? (
                   <div className="cl-suggest rv" style={{ "--i": visibleAlerts.length + 2 }}>
                     <span>
                       <Icon name={suggestion.icon} size={15} /> {suggestion.text}
@@ -1976,11 +2197,13 @@ const CalendarPage = () => {
 
           <div className="an-row r2">
             <Card className="cl-activity" d={340}>
-              <CardHead title="Weekly activity" sub={`${plural(thisWeekEvents.length, entityLabel.toLowerCase())} this week`}>
-                {weeklyChange !== null ? <Delta value={weeklyChange} /> : null}
+              <CardHead title="Weekly activity" sub={loadError ? "—" : `${plural(thisWeekEvents.length, entityLabel.toLowerCase())} this week`}>
+                {weeklyChange !== null && !loadError ? <Delta value={weeklyChange} /> : null}
               </CardHead>
               <div className="rv" style={{ "--i": 1 }}>
-                {thisWeekEvents.length ? (
+                {loadError ? (
+                  <LoadFailed label={entityLabel} />
+                ) : thisWeekEvents.length ? (
                   <Bars data={weeklyActivity} height={200} highlight={todayIndex} format={(v: number) => plural(v, entityLabel.toLowerCase())} />
                 ) : (
                   <Empty icon="chart" title="A quiet week" body={`No ${entityLabel.toLowerCase()}s booked this week yet.`} />
@@ -1989,7 +2212,9 @@ const CalendarPage = () => {
             </Card>
             <Card className="cl-bytype" d={400}>
               <CardHead title={`${entityLabel}s by type`} sub="Everything on this calendar" />
-              {typed.length ? (
+              {loadError ? (
+                <LoadFailed label={entityLabel} />
+              ) : typed.length ? (
                 <div className="ind-body">
                   <Donut data={typed} colors={typed.map((t) => t.color)} size={186} stroke={24} active={typeHover} onActive={setTypeHover}>
                     <span key={typeHover ?? "all"} className="ind-center">
@@ -2030,6 +2255,8 @@ const CalendarPage = () => {
           open={isFormOpen && (formEvent ? canUpdate : canCreate)}
           onClose={() => setIsFormOpen(false)}
           event={formEvent}
+          copyOf={formEvent ? null : copyEvent}
+          prefill={formEvent ? null : newEventPrefill}
           date={formDate}
           defaultCategory={newEventCategory}
           onSubmit={(data) => (formEvent ? handleEditEvent(data, formEvent) : handleAddEvent(data))}
@@ -2049,6 +2276,7 @@ const CalendarPage = () => {
             if (!canUpdate) return;
             setIsDetailsOpen(false);
             setFormEvent(currentEvent);
+            setCopyEvent(null);
             setFormKey((k) => k + 1);
             setIsFormOpen(true);
           }}
@@ -2083,8 +2311,8 @@ const CalendarPage = () => {
               <button type="button" className="btn ghost" onClick={() => setIsDeleteAlertOpen(false)}>
                 Cancel
               </button>
-              <button type="button" className="btn danger" onClick={handleDeleteEvent}>
-                <Icon name="trash" size={17} /> Delete
+              <button type="button" className="btn danger" onClick={handleDeleteEvent} disabled={deleting} aria-busy={deleting}>
+                <Icon name="trash" size={17} /> {deleting ? "Deleting…" : "Delete"}
               </button>
             </>
           }

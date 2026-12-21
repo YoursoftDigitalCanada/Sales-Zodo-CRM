@@ -157,6 +157,8 @@ const DepartmentsPage: React.FC = () => {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingDepartment, setEditingDepartment] = useState<Department | undefined>();
   const [departmentToDelete, setDepartmentToDelete] = useState<Department | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
   const refreshData = useCallback(async (showErrorToast = true) => {
@@ -171,8 +173,10 @@ const DepartmentsPage: React.FC = () => {
       ]);
       setDepartments(mapDepartmentData(departmentData as ApiDepartment[]));
       setEmployees(mapEmployeeData(employeeData as ApiEmployee[]));
+      setLoadFailed(false);
     } catch (error) {
       console.error('Failed to fetch departments data:', error);
+      setLoadFailed(true);
       if (showErrorToast) {
         toast.error('Failed to load departments');
       }
@@ -258,10 +262,11 @@ const DepartmentsPage: React.FC = () => {
 
   const confirmDeleteDepartment = async () => {
     const department = departmentToDelete;
-    if (!department || !canDeleteDepartments) {
+    if (!department || !canDeleteDepartments || isDeleting) {
       return;
     }
 
+    setIsDeleting(true);
     try {
       await deleteDepartmentRequest(department.id);
       setDepartments((current) => current.filter((item) => item.id !== department.id));
@@ -269,6 +274,8 @@ const DepartmentsPage: React.FC = () => {
       setDepartmentToDelete(null);
     } catch (error) {
       toast.error(getErrorMessage(error, 'Failed to delete department'));
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -436,7 +443,7 @@ const DepartmentsPage: React.FC = () => {
               )
             ))}
           </div>
-        ) : !isLoading ? (
+        ) : !isLoading && filteredDepartments.length > 0 ? (
           <DepartmentList
             departments={filteredDepartments}
             totalEmployees={stats.totalEmployees}
@@ -447,7 +454,30 @@ const DepartmentsPage: React.FC = () => {
           />
         ) : null}
 
-        {!isLoading && filteredDepartments.length === 0 && (
+        {!isLoading && filteredDepartments.length === 0 && loadFailed && departments.length === 0 && (
+          <Card d={300}>
+            <TplEmpty
+              icon="building"
+              title="Departments could not be loaded"
+              body="Check your connection and try again."
+              action={(
+                <button
+                  type="button"
+                  className="btn outline sm"
+                  onClick={async () => {
+                    setIsLoading(true);
+                    await refreshData();
+                    setIsLoading(false);
+                  }}
+                >
+                  <Icon name="refresh" size={15} /> Try again
+                </button>
+              )}
+            />
+          </Card>
+        )}
+
+        {!isLoading && filteredDepartments.length === 0 && !(loadFailed && departments.length === 0) && (
           <Card d={300}>
             <TplEmpty
               icon="building"
@@ -474,7 +504,7 @@ const DepartmentsPage: React.FC = () => {
       <AlertDialog
         open={Boolean(departmentToDelete)}
         onOpenChange={(open) => {
-          if (!open) setDepartmentToDelete(null);
+          if (!open && !isDeleting) setDepartmentToDelete(null);
         }}
       >
         <AlertDialogContent>
@@ -487,15 +517,16 @@ const DepartmentsPage: React.FC = () => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={(event) => {
                 event.preventDefault();
                 void confirmDeleteDepartment();
               }}
+              disabled={isDeleting}
               className="bg-destructive hover:bg-destructive"
             >
-              Delete Department
+              {isDeleting ? 'Deleting…' : 'Delete Department'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

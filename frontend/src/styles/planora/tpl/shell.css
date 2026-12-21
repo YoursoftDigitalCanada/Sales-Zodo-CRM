@@ -655,7 +655,7 @@
 .pl-tpl .notif-txt em {
   font-style: normal;
   font-size: 11px;
-  color: var(--faint);
+  color: var(--muted); /* faint failed contrast as text */
 }
 
 /* ---------------- modals + drawers ---------------- */

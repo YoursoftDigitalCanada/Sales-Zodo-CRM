@@ -607,9 +607,23 @@
 .pl-tpl .wtp-col { flex-direction: column; align-items: stretch; }
 .pl-tpl .field.invalid .input { border-color: var(--red); }
 .pl-tpl .field.invalid .field-hint { color: var(--red); }
+/* Onboarding renders outside the workspace shell, so it supplies its own page gutter. */
+.pl-tpl .wtp-onboarding { max-width: 1360px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 40px) 0; }
+/* Long step descriptions wrap inside the nav card instead of widening the grid track and spilling out. */
+.pl-tpl .wtp-onboarding .st-nav { min-width: 0; overflow: hidden; }
+.pl-tpl .wtp-onboarding .st-tabs { grid-template-columns: minmax(0, 1fr); }
+.pl-tpl .wtp-onboarding .st-tab { min-width: 0; align-items: flex-start; }
+.pl-tpl .wtp-onboarding .st-tab-txt small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pl-tpl .wtp-onboarding .st-tab-badge { flex-shrink: 0; align-self: center; }
+.pl-tpl .wtp-onboarding .wtp-invite-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+.pl-tpl .wtp-onboarding .wtp-invite-remove { margin-bottom: 4px; }
 @media (max-width: 900px) {
   .pl-tpl .wtp-onboarding .st-layout { grid-template-columns: minmax(0, 1fr); }
   .pl-tpl .wtp-onboarding .st-nav { position: static; }
+}
+@media (max-width: 640px) {
+  .pl-tpl .wtp-onboarding .wtp-invite-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-tpl .wtp-onboarding .wtp-invite-row > .field:first-child { grid-column: 1 / -1; }
 }
 
 /* Website analytics */
@@ -763,7 +777,7 @@
 .pl-tpl .agx-hello .ms-hello-btns button:disabled { opacity: .5; }
 .pl-tpl .agx-context { display: flex; justify-content: center; margin-bottom: 12px; }
 .pl-tpl .agx-full { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 16px 10px; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 13px; }
-.pl-tpl .agx-hint { margin: -8px 20px 12px; font-size: 11px; color: var(--faint); text-align: center; }
+.pl-tpl .agx-hint { margin: -8px 20px 12px; font-size: 11px; color: var(--muted); text-align: center; }
 .pl-tpl .wtp-ai-chat .ms-composer textarea,
 .pl-tpl .wtp-ai-chat .ms-composer textarea:focus,
 .pl-tpl .wtp-ai-chat .ms-composer textarea:focus-visible {

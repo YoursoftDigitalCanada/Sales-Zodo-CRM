@@ -30,7 +30,7 @@ import { tplPortalRoot } from "@/components/planora/tpl/portal";
 import {
   sendEmail as apiSendEmail,
   saveDraft as apiSaveDraft,
-  getEmails as apiGetEmails,
+  getEmailsPage as apiGetEmailsPage,
   getEmailById as apiGetEmailById,
   bulkEmailAction as apiBulkEmailAction,
   fetchEmailsNow,
@@ -50,6 +50,7 @@ import {
   setDefaultMailAccount,
   disconnectMailAccount,
   downloadEmailAttachment as apiDownloadEmailAttachment,
+  findContactByEmail,
   type MailboxSettings,
   type MailAccountSummary,
   type UpdateMailboxSettingsPayload,
@@ -62,6 +63,12 @@ import { isEditableElement } from "@/lib/app-shortcuts";
 import { onLiveChange } from "@/lib/live-events";
 import { HelpMeWrite, HelpMeWriteTrigger } from "@/features/emails/components/HelpMeWrite";
 import { editorHtmlToText } from "@/features/emails/utils/editor-text";
+import {
+  invalidAddresses,
+  normalizeLinkUrl,
+  validateMailboxForm,
+  type MailboxFormErrors,
+} from "@/features/emails/utils/mail-validation";
 import "./LetterBoxPage.css";
 
 // ============================================
@@ -132,11 +139,13 @@ interface EmailLabel {
 // CONSTANTS
 // ============================================
 
-/* The template's four folders plus the CRM's Important, Drafts, Spam and Trash. */
+/* The template's four folders plus the CRM's Important, Snoozed, Drafts, Spam and Trash.
+   Starred, Important and Snoozed are views over the loaded mail, not server folders. */
 const folders: Folder[] = [
   { id: "inbox", name: "Inbox", icon: "inbox", count: 0 },
   { id: "starred", name: "Starred", icon: "star", count: 0 },
   { id: "important", name: "Important", icon: "flag", count: 0 },
+  { id: "snoozed", name: "Snoozed", icon: "clock", count: 0 },
   { id: "sent", name: "Sent", icon: "send", count: 0 },
   { id: "drafts", name: "Drafts", icon: "file", count: 0 },
   { id: "archive", name: "Archive", icon: "archive", count: 0 },
@@ -144,16 +153,13 @@ const folders: Folder[] = [
   { id: "trash", name: "Trash", icon: "trash", count: 0 },
 ];
 
-const DEFAULT_EMAIL_LABELS: EmailLabel[] = [
-  { id: "work", name: "Work", color: "var(--blue)" },
-  { id: "personal", name: "Personal", color: "var(--accent)" },
-  { id: "clients", name: "Clients", color: "var(--green)" },
-  { id: "finance", name: "Finance", color: "var(--teal)" },
-  { id: "urgent", name: "Urgent", color: "var(--red)" },
-  { id: "social", name: "Social", color: "var(--pink)" },
-];
-
 const NEW_LABEL_COLORS = ["#3b82f6", "#6c5ce7", "#10b981", "#14b8a6", "#ef4444", "#ec4899", "#f59e0b", "#8b5cf6"];
+
+/* Emoji offered by the compose toolbar. */
+const EMOJIS = ["🙂", "😀", "😊", "😉", "😍", "🙏", "👍", "👏", "🎉", "✅", "🔥", "💡", "📅", "📞", "📎", "🚀"];
+
+/* Shortcut modifier shown in hints: ⌘ on Apple devices, Ctrl elsewhere (both work). */
+const SEND_SHORTCUT = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || "") ? "⌘" : "Ctrl";
 
 /* Template quick replies under the reply box. */
 const QUICK = ["Thanks, sounds great!", "Let’s set up a call this week.", "I’ll get back to you shortly."];
@@ -324,6 +330,9 @@ const folderToApiFolder = (folderId: string) => {
   }
 };
 
+/* Rows per request; older mail is fetched page by page with "Load older emails". */
+const MAIL_PAGE_SIZE = 200;
+
 const mergeEmailCollections = (baseEmails: Email[], additionalEmails: Email[]) => {
   const byId = new Map<string, Email>();
 
@@ -402,6 +411,20 @@ const toLocalInputValue = (date: Date) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
+/* A red asterisk after a field label; the input also gets aria-required. */
+const Req = () => (
+  <span className="ib-req" aria-hidden="true">
+    *
+  </span>
+);
+
+const FieldError = ({ id, message }: { id: string; message?: string }) =>
+  message ? (
+    <small className="ib-err" id={id} role="alert">
+      {message}
+    </small>
+  ) : null;
+
 const ComposeEmailDialog = ({
   isOpen,
   onClose,
@@ -442,7 +465,16 @@ const ComposeEmailDialog = ({
   const [attachments, setAttachments] = useState<File[]>([]);
   const [forwardedAttachments, setForwardedAttachments] = useState<ForwardedAttachment[]>(() => getInitialForwardedAttachments(forwardEmail, preset));
   const [isSending, setIsSending] = useState(false);
+  // Save draft / Schedule in flight: blocks double clicks that would create duplicates.
+  const [pending, setPending] = useState<"draft" | "schedule" | null>(null);
   const [tried, setTried] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState("");
+  const [linkTried, setLinkTried] = useState(false);
+  const linkRangeRef = useRef<Range | null>(null);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef<HTMLButtonElement | null>(null);
+  const closeEmoji = useCallback(() => setEmojiOpen(false), []);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAt, setScheduleAt] = useState("");
   const [helpOpen, setHelpOpen] = useState(false);
@@ -467,6 +499,9 @@ const ComposeEmailDialog = ({
     setScheduleOpen(false);
     setHelpOpen(false);
     setConfirmDiscard(false);
+    setPending(null);
+    setLinkOpen(false);
+    setEmojiOpen(false);
 
     requestAnimationFrame(() => {
       if (editorRef.current) {
@@ -513,21 +548,35 @@ const ComposeEmailDialog = ({
     };
   };
 
+  const addressErrors = {
+    to: !to.trim() ? "Add at least one recipient." : invalidAddresses(to).length ? `Not a valid address: ${invalidAddresses(to).join(", ")}` : "",
+    cc: invalidAddresses(cc).length ? `Not a valid address: ${invalidAddresses(cc).join(", ")}` : "",
+    bcc: invalidAddresses(bcc).length ? `Not a valid address: ${invalidAddresses(bcc).join(", ")}` : "",
+    subject: !subject.trim() ? "Add a subject." : "",
+  };
+
+  // To and Subject are required and every address must look like one before mail goes out.
+  const checkRecipients = () => {
+    const firstError = addressErrors.to || addressErrors.cc || addressErrors.bcc || addressErrors.subject;
+    if (!firstError) return true;
+    setTried(true);
+    if (addressErrors.cc) setShowCc(true);
+    if (addressErrors.bcc) setShowBcc(true);
+    toast({
+      title: "Check the email",
+      description: firstError,
+      variant: "destructive",
+    });
+    return false;
+  };
+
   const handleSend = async () => {
     if (!canSend) {
       onClose();
       return;
     }
 
-    if (!to.trim() || !subject.trim()) {
-      setTried(true);
-      toast({
-        title: "Missing Fields",
-        description: "Please fill in recipient and subject.",
-        variant: "destructive",
-      });
-      return;
-    }
+    if (pending || !checkRecipients()) return;
 
     setIsSending(true);
     try {
@@ -555,8 +604,10 @@ const ComposeEmailDialog = ({
       onClose();
       return;
     }
+    if (pending || isSending) return;
 
     const saveDraft = async () => {
+      setPending("draft");
       try {
         await apiSaveDraft(buildPayload());
 
@@ -572,6 +623,8 @@ const ComposeEmailDialog = ({
           description: message,
           variant: "destructive",
         });
+      } finally {
+        setPending(null);
       }
     };
 
@@ -581,6 +634,11 @@ const ComposeEmailDialog = ({
   const handleScheduleSend = () => {
     if (!canSend) {
       onClose();
+      return;
+    }
+    if (pending || isSending) return;
+    if (!checkRecipients()) {
+      setScheduleOpen(false);
       return;
     }
 
@@ -596,6 +654,7 @@ const ComposeEmailDialog = ({
     }
 
     const scheduleDraft = async () => {
+      setPending("schedule");
       try {
         await apiSaveDraft({ ...buildPayload(), scheduledFor: parsed.toISOString() });
 
@@ -612,6 +671,8 @@ const ComposeEmailDialog = ({
           description: message,
           variant: "destructive",
         });
+      } finally {
+        setPending(null);
       }
     };
 
@@ -641,8 +702,8 @@ const ComposeEmailDialog = ({
       return;
     }
     // The discard confirmation handles its own Escape/Cancel.
-    if (confirmDiscard) return;
-    if (isSending) return;
+    if (confirmDiscard || linkOpen) return;
+    if (isSending || pending) return;
     if (hasDraftChanges()) {
       setConfirmDiscard(true);
       return;
@@ -674,6 +735,7 @@ const ComposeEmailDialog = ({
             <button
               type="button"
               className="btn outline"
+              disabled={Boolean(pending)}
               onClick={() => {
                 setConfirmDiscard(false);
                 handleSaveDraft();
@@ -695,6 +757,76 @@ const ComposeEmailDialog = ({
         </>
       }
     />
+  ) : null;
+
+  const linkHref = normalizeLinkUrl(linkUrl);
+  const closeLink = () => {
+    setLinkOpen(false);
+    requestAnimationFrame(() => editorRef.current?.focus());
+  };
+  const insertLink = () => {
+    setLinkTried(true);
+    if (!linkHref) return;
+    setLinkOpen(false);
+    const editor = editorRef.current;
+    if (!editor) return;
+    editor.focus();
+    const selection = window.getSelection();
+    const range = linkRangeRef.current;
+    if (selection && range) {
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    if (selection && range && !range.collapsed) {
+      applyEditorCommand("createLink", linkHref);
+    } else {
+      // Nothing selected: insert the address itself as the link text.
+      applyEditorCommand("insertHTML", `<a href="${escapeHtml(linkHref)}">${escapeHtml(linkUrl.trim())}</a>`);
+    }
+  };
+  const linkDialog = linkOpen ? (
+    <Modal
+      open
+      onClose={closeLink}
+      icon="link"
+      title="Insert link"
+      sub={linkRangeRef.current && !linkRangeRef.current.collapsed ? "The selected text becomes the link." : "The address is added as the link text."}
+      width={420}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={closeLink}>
+            Cancel
+          </button>
+          <button type="submit" form="compose-link-form" className="btn accent">
+            <Icon name="link" size={16} /> Insert link
+          </button>
+        </>
+      }
+    >
+      <form
+        id="compose-link-form"
+        className="form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          insertLink();
+        }}
+      >
+        <Field label={<>Link address <Req /></>} hint="For example example.com, https://example.com or name@example.com">
+          <input
+            className={cx("input", linkTried && !linkHref && "invalid")}
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            placeholder="https://"
+            autoFocus
+            aria-required="true"
+            aria-invalid={linkTried && !linkHref ? true : undefined}
+          />
+          {linkTried && !linkHref ? <FieldError id="compose-err-link" message="Enter a web address or an email address." /> : null}
+        </Field>
+      </form>
+    </Modal>
   ) : null;
 
   if (isMinimized) {
@@ -737,14 +869,17 @@ const ComposeEmailDialog = ({
         <button type="button" className="icon-btn sm ib-minimize" onClick={() => setIsMinimized(true)} aria-label="Minimize compose" data-tip="Minimize">
           <Icon name="minus" size={16} />
         </button>
-        <Field label="To">
+        <Field label={<>To <Req /></>}>
           <span className="ib-to">
             <input
-              className={cx("input", tried && !to.trim() && "invalid")}
+              className={cx("input", tried && addressErrors.to && "invalid")}
               value={to}
               onChange={(event) => setTo(event.target.value)}
               placeholder="recipient@email.com"
               aria-label="To"
+              aria-required="true"
+              aria-invalid={tried && addressErrors.to ? true : undefined}
+              aria-describedby={tried && addressErrors.to ? "compose-err-to" : undefined}
             />
             {!showCc ? (
               <button type="button" className="btn ghost sm" onClick={() => setShowCc(true)}>
@@ -757,11 +892,12 @@ const ComposeEmailDialog = ({
               </button>
             ) : null}
           </span>
+          {tried ? <FieldError id="compose-err-to" message={addressErrors.to} /> : null}
         </Field>
         {showCc ? (
           <Field label="Cc">
             <span className="ib-to">
-              <input className="input" value={cc} onChange={(event) => setCc(event.target.value)} placeholder="cc@email.com" aria-label="Cc" />
+              <input className={cx("input", tried && addressErrors.cc && "invalid")} value={cc} onChange={(event) => setCc(event.target.value)} placeholder="cc@email.com" aria-label="Cc" aria-invalid={tried && addressErrors.cc ? true : undefined} />
               <button
                 type="button"
                 className="icon-btn sm"
@@ -774,12 +910,13 @@ const ComposeEmailDialog = ({
                 <Icon name="close" size={15} />
               </button>
             </span>
+            {tried ? <FieldError id="compose-err-cc" message={addressErrors.cc} /> : null}
           </Field>
         ) : null}
         {showBcc ? (
           <Field label="Bcc">
             <span className="ib-to">
-              <input className="input" value={bcc} onChange={(event) => setBcc(event.target.value)} placeholder="bcc@email.com" aria-label="Bcc" />
+              <input className={cx("input", tried && addressErrors.bcc && "invalid")} value={bcc} onChange={(event) => setBcc(event.target.value)} placeholder="bcc@email.com" aria-label="Bcc" aria-invalid={tried && addressErrors.bcc ? true : undefined} />
               <button
                 type="button"
                 className="icon-btn sm"
@@ -792,16 +929,20 @@ const ComposeEmailDialog = ({
                 <Icon name="close" size={15} />
               </button>
             </span>
+            {tried ? <FieldError id="compose-err-bcc" message={addressErrors.bcc} /> : null}
           </Field>
         ) : null}
-        <Field label="Subject">
+        <Field label={<>Subject <Req /></>}>
           <input
-            className={cx("input", tried && !subject.trim() && "invalid")}
+            className={cx("input", tried && addressErrors.subject && "invalid")}
             value={subject}
             onChange={(event) => setSubject(event.target.value)}
             placeholder="Quick follow-up"
             aria-label="Subject"
+            aria-required="true"
+            aria-invalid={tried && addressErrors.subject ? true : undefined}
           />
+          {tried ? <FieldError id="compose-err-subject" message={addressErrors.subject} /> : null}
         </Field>
         <HelpMeWrite
           open={helpOpen}
@@ -856,18 +997,50 @@ const ComposeEmailDialog = ({
                 type="button"
                 className="icon-btn sm"
                 onClick={() => {
-                  const url = window.prompt("Enter a link URL");
-                  if (!url) return;
-                  applyEditorCommand("createLink", url);
+                  // Remember the selected text: focus moves to the link dialog.
+                  const selection = window.getSelection();
+                  const range = selection && selection.rangeCount ? selection.getRangeAt(0) : null;
+                  linkRangeRef.current = range && editorRef.current?.contains(range.commonAncestorContainer) ? range.cloneRange() : null;
+                  setLinkUrl("");
+                  setLinkTried(false);
+                  setLinkOpen(true);
                 }}
                 aria-label="Insert link"
                 data-tip="Link"
               >
                 <Icon name="link" size={16} />
               </button>
-              <button type="button" className="icon-btn sm" onClick={() => applyEditorCommand("insertText", "🙂")} aria-label="Insert emoji" data-tip="Emoji">
+              <button
+                ref={emojiRef}
+                type="button"
+                className={cx("icon-btn sm", emojiOpen && "on")}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => setEmojiOpen((current) => !current)}
+                aria-label="Insert emoji"
+                aria-haspopup="dialog"
+                aria-expanded={emojiOpen}
+                data-tip="Emoji"
+              >
                 <Icon name="smile" size={16} />
               </button>
+              <TplPopover open={emojiOpen} onClose={closeEmoji} anchor={emojiRef} align="start" width={232}>
+                <div className="ib-emoji" role="group" aria-label="Emoji">
+                  {EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => {
+                        applyEditorCommand("insertText", emoji);
+                        setEmojiOpen(false);
+                      }}
+                      aria-label={`Insert ${emoji}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </TplPopover>
               <span className="ib-foot-grow" />
               {!helpOpen ? <HelpMeWriteTrigger onClick={() => setHelpOpen(true)} /> : null}
             </div>
@@ -917,8 +1090,8 @@ const ComposeEmailDialog = ({
           Discard
         </button>
         <span className="ib-foot-grow" />
-        <button type="button" className="btn outline" onClick={handleSaveDraft}>
-          <Icon name="file" size={17} /> Save draft
+        <button type="button" className="btn outline" onClick={handleSaveDraft} disabled={Boolean(pending) || isSending}>
+          <Icon name={pending === "draft" ? "refresh" : "file"} size={17} className={pending === "draft" ? "spin" : ""} /> {pending === "draft" ? "Saving…" : "Save draft"}
         </button>
         <button
           ref={scheduleRef}
@@ -930,10 +1103,11 @@ const ComposeEmailDialog = ({
           }}
           aria-haspopup="dialog"
           aria-expanded={scheduleOpen}
+          disabled={Boolean(pending) || isSending}
         >
-          <Icon name="clock" size={17} /> Schedule
+          <Icon name={pending === "schedule" ? "refresh" : "clock"} size={17} className={pending === "schedule" ? "spin" : ""} /> {pending === "schedule" ? "Scheduling…" : "Schedule"}
         </button>
-        <button type="submit" form="compose-form" className="btn accent" disabled={isSending}>
+        <button type="submit" form="compose-form" className="btn accent" disabled={isSending || Boolean(pending)}>
           <Icon name={isSending ? "refresh" : "send"} size={17} className={isSending ? "spin" : ""} /> {isSending ? "Sending…" : "Send email"}
         </button>
       </footer>
@@ -948,11 +1122,12 @@ const ComposeEmailDialog = ({
             onChange={(event) => setScheduleAt(event.target.value)}
             aria-label="Send at"
           />
-          <button type="button" className="btn accent sm block" onClick={handleScheduleSend}>
-            <Icon name="clock" size={15} /> Schedule email
+          <button type="button" className="btn accent sm block" onClick={handleScheduleSend} disabled={Boolean(pending)}>
+            <Icon name="clock" size={15} /> {pending === "schedule" ? "Scheduling…" : "Schedule email"}
           </button>
         </div>
       </TplPopover>
+      {linkDialog}
       {discardConfirmation}
     </Modal>
   );
@@ -1014,6 +1189,8 @@ type ReaderProps = {
   onToggleLabel: (labelId: string) => void;
   onToggleImportant: () => void;
   onSnooze: () => void;
+  bodyState: "loading" | "error" | "ready";
+  onRetryBody: () => void;
 };
 
 function Reader({
@@ -1044,6 +1221,8 @@ function Reader({
   onToggleLabel,
   onToggleImportant,
   onSnooze,
+  bodyState,
+  onRetryBody,
 }: ReaderProps) {
   const now = useNow(30000);
   const [draft, setDraft] = useState("");
@@ -1082,7 +1261,9 @@ function Reader({
     ...(canCreateDeals && !outgoing ? [{ label: "Create deal", icon: "board", run: onCreateDeal }] : []),
     "divider",
     { label: email.important ? "Remove important" : "Mark as important", icon: "flag", run: onToggleImportant },
-    { label: "Snooze until tomorrow", icon: "clock", run: onSnooze },
+    isEmailSnoozed(email)
+      ? { label: "Unsnooze (back to Inbox)", icon: "inbox", run: onSnooze }
+      : { label: "Snooze until tomorrow", icon: "clock", run: onSnooze },
     { label: email.folder === "spam" ? "Move to Inbox" : "Move to Spam", icon: email.folder === "spam" ? "inbox" : "shield", run: onMoveToSpam },
     "divider",
     { label: "Print", icon: "file", run: onPrint },
@@ -1198,7 +1379,20 @@ function Reader({
               </div>
             ) : null}
           </dl>
-          <div className="ib-text ib-html" dangerouslySetInnerHTML={{ __html: safeEmailBody }} />
+          {bodyState === "loading" ? (
+            <div className="ib-text ib-body-state" role="status">
+              <Icon name="refresh" size={16} className="spin" /> Loading the message…
+            </div>
+          ) : bodyState === "error" ? (
+            <div className="ib-text ib-body-state err" role="alert">
+              <Icon name="info" size={16} /> This message couldn’t be loaded.
+              <button type="button" className="btn soft sm" onClick={onRetryBody}>
+                <Icon name="refresh" size={15} /> Try again
+              </button>
+            </div>
+          ) : (
+            <div className="ib-text ib-html" dangerouslySetInnerHTML={{ __html: safeEmailBody }} />
+          )}
           {email.hasAttachments && email.attachments?.length ? (
             <div className="ib-atts">
               <p className="ib-sec">Attachments ({email.attachments.length})</p>
@@ -1225,7 +1419,7 @@ function Reader({
               </span>
               <span>
                 <strong>Turn this into a deal</strong>
-                <small>Add an opportunity for {email.from.name} in one click</small>
+                <small>Start a deal for {email.from.name}, linked to their contact when they’re in the CRM</small>
               </span>
               <Icon name="arrowRight" size={16} />
             </button>
@@ -1282,7 +1476,17 @@ function Reader({
         >
           <div className="ib-quick">
             {QUICK.map((q) => (
-              <button key={q} type="button" onClick={() => void send(q)} disabled={sending}>
+              <button
+                key={q}
+                type="button"
+                onClick={() => {
+                  // Puts the reply in the box to review or edit; it is sent only with Send.
+                  setDraft((current) => (current.trim() ? `${current.trimEnd()}\n${q}` : q));
+                  box.current?.focus();
+                }}
+                disabled={sending}
+                title="Add to your reply"
+              >
                 {q}
               </button>
             ))}
@@ -1329,7 +1533,7 @@ function Reader({
                     }}
                   />
                 </label>
-                <small>⌘ + Enter to send</small>
+                <small>{SEND_SHORTCUT} + Enter to send</small>
               </span>
               <button type="submit" className="btn accent sm" disabled={!draft.trim() || sending}>
                 <Icon name={sending ? "refresh" : "send"} size={15} className={sending ? "spin" : ""} /> Send
@@ -1472,24 +1676,52 @@ const MailboxSettingsDialog = ({
   onSave,
   saving,
 }: MailboxSettingsDialogProps) => {
+  // The form as it was when the dialog opened: closing with changes asks first.
+  const [initialForm, setInitialForm] = useState("");
+  const [tried, setTried] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setInitialForm(JSON.stringify(form));
+      setTried(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   if (!open) return null;
+  const dirty = Boolean(initialForm) && JSON.stringify(form) !== initialForm;
+  const errors: MailboxFormErrors = tried ? validateMailboxForm(form, isNew) : {};
   const text = (key: keyof MailboxFormState) => (event: React.ChangeEvent<HTMLInputElement>) =>
     onFormChange((current) => ({ ...current, [key]: event.target.value }));
+  const check = (key: keyof MailboxFormErrors, required = false) => ({
+    className: cx("input", errors[key] && "invalid"),
+    "aria-invalid": errors[key] ? true : undefined,
+    "aria-describedby": errors[key] ? `mb-err-${key}` : undefined,
+    "aria-required": required || undefined,
+  });
 
   return (
     <Modal
       open={open}
       onClose={() => onOpenChange(false)}
+      dirty={dirty && !saving}
+      confirmMessage="Close without saving? Your mail account changes will be lost."
       title={isNew ? "Add mail account" : "Mail account settings"}
-      sub="Connect an email address with its SMTP and IMAP settings."
+      sub="Connect an email address with its SMTP and IMAP settings. Fields marked * are required."
       icon="mail"
       width={720}
     >
       <form
         className="form"
         id="mailbox-form"
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          setTried(true);
+          const found = validateMailboxForm(form, isNew);
+          const first = Object.keys(found)[0];
+          if (first) {
+            requestAnimationFrame(() => document.querySelector<HTMLElement>(`[aria-describedby="mb-err-${first}"]`)?.focus());
+            return;
+          }
           onSave();
         }}
       >
@@ -1499,14 +1731,17 @@ const MailboxSettingsDialog = ({
               <strong>SMTP</strong>
               <small>Used for sending emails from your own mailbox.</small>
             </header>
-            <Field label="SMTP host">
-              <input className="input" value={form.smtpHost} onChange={text("smtpHost")} />
+            <Field label={<>SMTP host <Req /></>}>
+              <input {...check("smtpHost", true)} value={form.smtpHost} onChange={text("smtpHost")} />
+              <FieldError id="mb-err-smtpHost" message={errors.smtpHost} />
             </Field>
             <div className="field-row">
-              <Field label="SMTP port">
+              <Field label={<>SMTP port <Req /></>}>
                 <input
-                  className="input"
+                  {...check("smtpPort", true)}
                   type="number"
+                  min={1}
+                  max={65535}
                   value={form.smtpPort}
                   onChange={(event) => onFormChange((current) => ({
                     ...current,
@@ -1514,6 +1749,7 @@ const MailboxSettingsDialog = ({
                     smtpEncryption: normalizeSmtpEncryption(event.target.value, current.smtpEncryption),
                   }))}
                 />
+                <FieldError id="mb-err-smtpPort" message={errors.smtpPort} />
               </Field>
               <div className="field">
                 <span className="field-label">SMTP encryption</span>
@@ -1529,32 +1765,38 @@ const MailboxSettingsDialog = ({
                 />
               </div>
             </div>
-            <Field label="SMTP username">
-              <input className="input" value={form.smtpUsername} onChange={text("smtpUsername")} autoComplete="off" />
+            <Field label={<>SMTP username <Req /></>}>
+              <input {...check("smtpUsername", true)} value={form.smtpUsername} onChange={text("smtpUsername")} autoComplete="off" />
+              <FieldError id="mb-err-smtpUsername" message={errors.smtpUsername} />
             </Field>
-            <Field label="SMTP password">
-              <input className="input" type="password" value={form.smtpPassword} onChange={text("smtpPassword")} autoComplete="new-password" />
+            <Field label={isNew ? <>SMTP password <Req /></> : "SMTP password"} hint={isNew ? undefined : "Leave as is to keep the saved password."}>
+              <input {...check("smtpPassword", isNew)} type="password" value={form.smtpPassword} onChange={text("smtpPassword")} autoComplete="new-password" />
+              <FieldError id="mb-err-smtpPassword" message={errors.smtpPassword} />
             </Field>
             <Field label="Sender name">
               <input className="input" value={form.senderName} onChange={text("senderName")} />
             </Field>
-            <Field label="Sender email" hint={isNew ? undefined : "The account address can’t be changed."}>
-              <input className="input" type="email" value={form.senderEmail} readOnly={!isNew} onChange={text("senderEmail")} />
+            <Field label="Sender email" hint={isNew ? "Defaults to the SMTP username." : "The account address can’t be changed."}>
+              <input {...check("senderEmail")} type="email" value={form.senderEmail} readOnly={!isNew} onChange={text("senderEmail")} />
+              <FieldError id="mb-err-senderEmail" message={errors.senderEmail} />
             </Field>
           </section>
           <section className="ib-mb-col">
             <header>
               <strong>IMAP</strong>
-              <small>Used for fetching incoming mail for this employee only.</small>
+              <small>Optional. Used for fetching incoming mail for this employee only.</small>
             </header>
             <Field label="IMAP host">
-              <input className="input" value={form.imapHost} onChange={text("imapHost")} />
+              <input {...check("imapHost")} value={form.imapHost} onChange={text("imapHost")} />
+              <FieldError id="mb-err-imapHost" message={errors.imapHost} />
             </Field>
             <div className="field-row">
               <Field label="IMAP port">
                 <input
-                  className="input"
+                  {...check("imapPort")}
                   type="number"
+                  min={1}
+                  max={65535}
                   value={form.imapPort}
                   onChange={(event) => onFormChange((current) => ({
                     ...current,
@@ -1562,6 +1804,7 @@ const MailboxSettingsDialog = ({
                     imapEncryption: normalizeImapEncryption(event.target.value, current.imapEncryption),
                   }))}
                 />
+                <FieldError id="mb-err-imapPort" message={errors.imapPort} />
               </Field>
               <div className="field">
                 <span className="field-label">IMAP encryption</span>
@@ -1578,10 +1821,12 @@ const MailboxSettingsDialog = ({
               </div>
             </div>
             <Field label="IMAP username">
-              <input className="input" value={form.imapUsername} onChange={text("imapUsername")} autoComplete="off" />
+              <input {...check("imapUsername")} value={form.imapUsername} onChange={text("imapUsername")} autoComplete="off" />
+              <FieldError id="mb-err-imapUsername" message={errors.imapUsername} />
             </Field>
             <Field label="IMAP password">
-              <input className="input" type="password" value={form.imapPassword} onChange={text("imapPassword")} autoComplete="new-password" />
+              <input {...check("imapPassword")} type="password" value={form.imapPassword} onChange={text("imapPassword")} autoComplete="new-password" />
+              <FieldError id="mb-err-imapPassword" message={errors.imapPassword} />
             </Field>
           </section>
         </div>
@@ -1609,7 +1854,9 @@ const LetterBoxPage = () => {
 
   // State
   const [emails, setEmails] = useState<Email[]>([]);
-  const [availableLabels, setAvailableLabels] = useState<EmailLabel[]>(DEFAULT_EMAIL_LABELS);
+  // Only labels that exist on the server: applying a made-up id would fail or store nothing.
+  const [availableLabels, setAvailableLabels] = useState<EmailLabel[]>([]);
+  const [labelsError, setLabelsError] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState("inbox");
   const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
@@ -1626,6 +1873,7 @@ const LetterBoxPage = () => {
   const [forwardEmail, setForwardEmail] = useState<Email | undefined>(undefined);
   const [composePreset, setComposePreset] = useState<{ to?: string; cc?: string; bcc?: string; subject?: string; bodyHtml?: string } | undefined>(undefined);
   const [emailsLoading, setEmailsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [emailConfigured, setEmailConfigured] = useState<{ smtp: boolean; imap: boolean; mailboxAddress: string | null } | null>(null);
   const [mailAccounts, setMailAccounts] = useState<MailAccountSummary[]>([]);
   const [selectedMailAccountId, setSelectedMailAccountId] = useState<string | null>(null);
@@ -1638,9 +1886,23 @@ const LetterBoxPage = () => {
   const [mailboxSaving, setMailboxSaving] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState<DeleteConfirmationState>(null);
   const [disconnectConfirmation, setDisconnectConfirmation] = useState<MailAccountSummary | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [labelDialogOpen, setLabelDialogOpen] = useState(false);
+  const [labelName, setLabelName] = useState("");
+  const [labelTried, setLabelTried] = useState(false);
+  const [labelSaving, setLabelSaving] = useState(false);
+  // Opened emails whose body failed to load (the reader offers a retry).
+  const [bodyErrorIds, setBodyErrorIds] = useState<string[]>([]);
   const autoSyncAttemptedRef = useRef(false);
   const mailLoadRef = useRef(0);
+  // Older pages fetched with "Load older emails": kept through the 30s refresh, which only reloads page 1.
+  const olderIdsRef = useRef(new Set<string>());
+  const olderPageRef = useRef(1);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const selectedAccountRef = useRef<string | null>(null);
 
+  selectedAccountRef.current = selectedMailAccountId;
   const activeMailAccount = mailAccounts.find((account) => account.id === selectedMailAccountId) || null;
 
   const loadMailAccounts = useCallback(async (preferredId?: string | null) => {
@@ -1681,6 +1943,10 @@ const LetterBoxPage = () => {
     setActiveEmail(null);
     setSelectedEmails([]);
     setShowCompose(false);
+    setLoadError(null);
+    olderIdsRef.current = new Set();
+    olderPageRef.current = 1;
+    setHasOlder(false);
     autoSyncAttemptedRef.current = false;
   };
 
@@ -1723,17 +1989,14 @@ const LetterBoxPage = () => {
 
     try {
       const nextLabels = await apiGetEmailLabels();
-      if (Array.isArray(nextLabels) && nextLabels.length > 0) {
-        setAvailableLabels(nextLabels.map((label) => ({
-          id: label.id,
-          name: label.name,
-          color: label.color || "hsl(var(--muted-foreground))",
-        })));
-      } else {
-        setAvailableLabels(DEFAULT_EMAIL_LABELS);
-      }
+      setAvailableLabels((Array.isArray(nextLabels) ? nextLabels : []).map((label) => ({
+        id: label.id,
+        name: label.name,
+        color: label.color || "hsl(var(--muted-foreground))",
+      })));
+      setLabelsError(false);
     } catch {
-      setAvailableLabels(DEFAULT_EMAIL_LABELS);
+      setLabelsError(true);
     }
   }, [canViewEmails]);
 
@@ -1785,12 +2048,14 @@ const LetterBoxPage = () => {
       if (!silent) setEmailsLoading(true);
       const selectedApiFolder = folderToApiFolder(selectedFolder);
       // view=summary: rows without bodies (a fraction of the size); the open email loads its body.
-      const [allEmailsData, selectedFolderData] = await Promise.all([
-        apiGetEmails({ mailAccountId: selectedMailAccountId, limit: 200, view: "summary" }),
+      const [allPage, folderPage] = await Promise.all([
+        apiGetEmailsPage({ mailAccountId: selectedMailAccountId, page: 1, limit: MAIL_PAGE_SIZE, view: "summary" }),
         selectedApiFolder
-          ? apiGetEmails({ mailAccountId: selectedMailAccountId, folder: selectedApiFolder, limit: 200, view: "summary" })
-          : Promise.resolve([]),
+          ? apiGetEmailsPage({ mailAccountId: selectedMailAccountId, folder: selectedApiFolder, page: 1, limit: MAIL_PAGE_SIZE, view: "summary" })
+          : Promise.resolve(null),
       ]);
+      const allEmailsData = allPage.data;
+      const selectedFolderData = folderPage ? folderPage.data : [];
       const withCachedBody = (email: Email): Email => {
         const cached = emailBodyCacheRef.current.get(email.id);
         return cached ? { ...email, body: cached.body, attachments: cached.attachments, bodyLoaded: true } : email;
@@ -1801,13 +2066,50 @@ const LetterBoxPage = () => {
       const mappedSelected: Email[] = (Array.isArray(selectedFolderData) ? selectedFolderData : []).map((email) =>
         withCachedBody(mapEmailResponseToEmail(email as EmailResponse)),
       );
-      if (requestId === mailLoadRef.current) setEmails(mergeEmailCollections(mappedAll, mappedSelected));
-    } catch (err) {
+      if (requestId === mailLoadRef.current) {
+        const fresh = mergeEmailCollections(mappedAll, mappedSelected);
+        const freshIds = new Set(fresh.map((email) => email.id));
+        setEmails((prev) => mergeEmailCollections(prev.filter((email) => olderIdsRef.current.has(email.id) && !freshIds.has(email.id)), fresh));
+        if (olderPageRef.current === 1) setHasOlder((folderPage ?? allPage).hasNextPage);
+        setLoadError(null);
+      }
+    } catch (err: any) {
       console.error('Failed to load emails:', err);
+      // A background refresh keeps the rows already shown; a full load says what went wrong.
+      if (requestId === mailLoadRef.current && !silent) {
+        setLoadError(err?.response?.data?.message || err?.message || "The mailbox could not be loaded.");
+      }
     } finally {
       if (requestId === mailLoadRef.current) setEmailsLoading(false);
     }
   }, [canViewEmails, selectedFolder, selectedMailAccountId]);
+
+  const loadOlderEmails = async () => {
+    if (!canViewEmails || !selectedMailAccountId || loadingOlder) return;
+    const accountId = selectedMailAccountId;
+    const apiFolder = folderToApiFolder(selectedFolder);
+    const nextPage = olderPageRef.current + 1;
+    setLoadingOlder(true);
+    try {
+      const result = await apiGetEmailsPage({
+        mailAccountId: accountId,
+        ...(apiFolder ? { folder: apiFolder } : {}),
+        page: nextPage,
+        limit: MAIL_PAGE_SIZE,
+        view: "summary",
+      });
+      if (accountId !== selectedAccountRef.current) return;
+      const older = result.data.map((email) => mapEmailResponseToEmail(email));
+      older.forEach((email) => olderIdsRef.current.add(email.id));
+      olderPageRef.current = nextPage;
+      setHasOlder(result.hasNextPage);
+      setEmails((prev) => mergeEmailCollections(older, prev));
+    } catch (err: any) {
+      toast({ title: "Could not load older emails", description: err?.response?.data?.message || "Please try again.", variant: "destructive" });
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   // Initial load
   useEffect(() => {
@@ -1905,6 +2207,7 @@ const LetterBoxPage = () => {
   // Filtered emails
   const filteredEmails = useMemo(() => {
     let result = emails.filter((e) => {
+      if (selectedFolder === "snoozed") return isEmailSnoozed(e);
       if (isEmailSnoozed(e)) return false;
       if (selectedFolder === "starred") return e.starred;
       if (selectedFolder === "important") return e.important;
@@ -1965,7 +2268,9 @@ const LetterBoxPage = () => {
             ? emails.filter((e) => e.starred && !isEmailSnoozed(e)).length
             : f.id === "important"
               ? emails.filter((e) => e.important && !isEmailSnoozed(e)).length
-              : emails.filter((e) => e.folder === f.id).length,
+              : f.id === "snoozed"
+                ? emails.filter((e) => isEmailSnoozed(e)).length
+                : emails.filter((e) => e.folder === f.id).length,
     }));
   }, [emails, unreadCount]);
 
@@ -2200,13 +2505,12 @@ const LetterBoxPage = () => {
         setActiveEmail(null);
       }
 
-      toast({
-        title: "Moved to Trash",
-        description: `${ids.length} email(s) moved to trash.`,
-      });
-
       try {
         await apiBulkEmailAction(ids, "move", "TRASH");
+        toast({
+          title: "Moved to Trash",
+          description: `${ids.length} email(s) moved to trash.`,
+        });
       } catch {
         setEmails(previousEmails);
         setActiveEmail(previousActiveEmail);
@@ -2220,7 +2524,8 @@ const LetterBoxPage = () => {
       return;
     }
 
-    // Optimistic local update
+    // Optimistic local update; the success toast waits for the server.
+    const previousEmails = emails;
     setEmails((prev) => prev.map((e) => {
       if (!ids.includes(e.id)) return e;
       switch (action) {
@@ -2239,10 +2544,14 @@ const LetterBoxPage = () => {
       }
     }));
     setSelectedEmails([]);
-    toast({
-      title: "Action Completed",
-      description: `${ids.length} email(s) updated.`,
-    });
+
+    const done: Record<typeof action, string> = {
+      archive: "archived",
+      spam: "moved to spam",
+      inbox: "moved to inbox",
+      read: "marked as read",
+      unread: "marked as unread",
+    };
 
     // Persist to backend
     try {
@@ -2253,8 +2562,19 @@ const LetterBoxPage = () => {
         case "read": await apiBulkEmailAction(ids, "read"); break;
         case "unread": await apiBulkEmailAction(ids, "unread"); break;
       }
-    } catch {
-      // If persisting fails, reload to get correct state
+      toast({
+        title: "Emails Updated",
+        description: `${ids.length} email(s) ${done[action]}.`,
+      });
+    } catch (err: any) {
+      // Put the rows back and say so, then reload to be sure the list matches the server.
+      setEmails(previousEmails);
+      setSelectedEmails(ids);
+      toast({
+        title: "Update Failed",
+        description: err?.response?.data?.message || `Could not update the selected email(s). Nothing was ${done[action]}.`,
+        variant: "destructive",
+      });
       void loadEmails(true);
     }
   };
@@ -2302,6 +2622,7 @@ const LetterBoxPage = () => {
 
     setActiveEmail(email);
     if (!email.bodyLoaded) {
+      setBodyErrorIds((ids) => ids.filter((id) => id !== email.id));
       void apiGetEmailById(email.id)
         .then((detail) => {
           const full = mapEmailResponseToEmail(detail);
@@ -2315,7 +2636,7 @@ const LetterBoxPage = () => {
           }));
         })
         .catch(() => {
-          toast({ title: "Could not load this email", description: "Please try opening it again.", variant: "destructive" });
+          setBodyErrorIds((ids) => (ids.includes(email.id) ? ids : [...ids, email.id]));
         });
     }
     if (!email.read) {
@@ -2327,7 +2648,7 @@ const LetterBoxPage = () => {
         patchEmailInState(email.id, (current) => ({ ...current, read: email.read }));
       }
     }
-  }, [canViewEmails, guardPermission, mergeEmailResponse, patchEmailInState, toast]);
+  }, [canViewEmails, guardPermission, mergeEmailResponse, patchEmailInState]);
 
   const handleReply = useCallback(() => {
     if (!guardPermission(canSendEmails, "reply to emails")) return;
@@ -2453,7 +2774,9 @@ const LetterBoxPage = () => {
     const email = emails.find((entry) => entry.id === emailId);
     if (!email) return;
 
-    const snoozedUntil = getTomorrowMorningIso();
+    // A snoozed email is un-snoozed (back to the Inbox now); any other is snoozed until tomorrow.
+    const unsnooze = isEmailSnoozed(email);
+    const snoozedUntil = unsnooze ? null : getTomorrowMorningIso();
     patchEmailInState(emailId, (current) => ({ ...current, snoozedUntil }));
 
     if (activeEmail?.id === emailId) {
@@ -2463,13 +2786,12 @@ const LetterBoxPage = () => {
     try {
       const updated = await apiSnoozeEmail(emailId, snoozedUntil);
       mergeEmailResponse(updated);
-      toast({
-        title: "Email Snoozed",
-        description: "The email will return to your inbox tomorrow morning.",
-      });
+      toast(unsnooze
+        ? { title: "Back in Inbox", description: "The email is no longer snoozed." }
+        : { title: "Email Snoozed", description: "It will return to your Inbox tomorrow morning. Find it under Snoozed until then." });
     } catch {
       patchEmailInState(emailId, (current) => ({ ...current, snoozedUntil: email.snoozedUntil ?? null }));
-      toast({ title: "Snooze Failed", description: "Could not snooze the email.", variant: "destructive" });
+      toast({ title: unsnooze ? "Unsnooze Failed" : "Snooze Failed", description: unsnooze ? "Could not un-snooze the email." : "Could not snooze the email.", variant: "destructive" });
     }
   };
 
@@ -2520,8 +2842,11 @@ const LetterBoxPage = () => {
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = `${email.subject.replace(/[^a-z0-9-_]+/gi, "_").slice(0, 80) || "email"}.html`;
+    document.body.appendChild(anchor);
     anchor.click();
-    window.URL.revokeObjectURL(url);
+    anchor.remove();
+    // Revoking at once can cancel the download in Safari and Firefox.
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
   }, [canViewEmails, guardPermission]);
 
   const handleDownloadAttachment = useCallback(async (email: Email, attachment: Attachment) => {
@@ -2538,14 +2863,28 @@ const LetterBoxPage = () => {
     }
   }, [canViewEmails, guardPermission, toast]);
 
-  const handleCreateLabel = async () => {
+  const handleCreateLabel = () => {
     if (!guardPermission(canViewEmails, "create email labels")) return;
+    setLabelName("");
+    setLabelTried(false);
+    setLabelDialogOpen(true);
+  };
 
-    const name = window.prompt("Enter a new label name");
-    if (!name || !name.trim()) return;
+  const labelNameError = !labelName.trim()
+    ? "Enter a label name."
+    : labelName.trim().length > 40
+      ? "Use 40 characters or fewer."
+      : availableLabels.some((label) => label.name.toLowerCase() === labelName.trim().toLowerCase())
+        ? "A label with this name already exists."
+        : "";
 
+  const submitCreateLabel = async () => {
+    setLabelTried(true);
+    if (labelNameError || labelSaving) return;
+    const name = labelName;
     const color = NEW_LABEL_COLORS[availableLabels.length % NEW_LABEL_COLORS.length];
 
+    setLabelSaving(true);
     try {
       const created = await apiCreateEmailLabel({ name: name.trim(), color });
       setAvailableLabels((prev) => [...prev, {
@@ -2553,9 +2892,13 @@ const LetterBoxPage = () => {
         name: created.name,
         color: created.color || color,
       }]);
+      setLabelsError(false);
+      setLabelDialogOpen(false);
       toast({ title: "Label Created", description: `${created.name} is now available in Zodo Mail.` });
-    } catch {
-      toast({ title: "Label Creation Failed", description: "Could not create the label.", variant: "destructive" });
+    } catch (err: any) {
+      toast({ title: "Label Creation Failed", description: err?.response?.data?.message || "Could not create the label.", variant: "destructive" });
+    } finally {
+      setLabelSaving(false);
     }
   };
 
@@ -2599,6 +2942,11 @@ const LetterBoxPage = () => {
 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         if (filteredEmails.length === 0) return;
+        // Only when nothing else has focus or focus is in the email list: buttons, menus
+        // and the page keep their own arrow-key behaviour.
+        const target = event.target as HTMLElement | null;
+        const inList = Boolean(target?.closest?.(".ib-items"));
+        if (!inList && target !== document.body && target !== document.documentElement) return;
 
         event.preventDefault();
 
@@ -2679,20 +3027,10 @@ const LetterBoxPage = () => {
     const imapHost = mailboxForm.imapHost.trim();
     const imapUsername = mailboxForm.imapUsername.trim();
 
-    if (!smtpHost || !smtpUsername) {
-      toast({
-        title: "Missing SMTP Fields",
-        description: "SMTP host and username are required to send mail.",
-        variant: "destructive",
-      });
-      return;
-    }
-    if (Boolean(imapHost) !== Boolean(imapUsername)) {
-      toast({
-        title: "Incomplete IMAP Settings",
-        description: "Enter both IMAP host and username to sync incoming mail.",
-        variant: "destructive",
-      });
+    const formErrors = validateMailboxForm(mailboxForm, !editingMailAccountId);
+    const firstError = Object.values(formErrors)[0];
+    if (firstError) {
+      toast({ title: "Check the mail account form", description: firstError, variant: "destructive" });
       return;
     }
 
@@ -2797,7 +3135,8 @@ const LetterBoxPage = () => {
   };
 
   const handleDisconnectMailAccount = async () => {
-    if (!disconnectConfirmation) return;
+    if (!disconnectConfirmation || disconnecting) return;
+    setDisconnecting(true);
     try {
       await disconnectMailAccount(disconnectConfirmation.id);
       window.localStorage.removeItem('zodo:selectedMailAccount');
@@ -2809,6 +3148,8 @@ const LetterBoxPage = () => {
       toast({ title: "Account disconnected" });
     } catch {
       toast({ title: "Could not disconnect account", variant: "destructive" });
+    } finally {
+      setDisconnecting(false);
     }
   };
 
@@ -2892,9 +3233,29 @@ const LetterBoxPage = () => {
   const closeAccount = useCallback(() => setAccountOpen(false), []);
   const closeSort = useCallback(() => setSortOpen(false), []);
 
+  // Opens the new-deal form linked to the sender when the sender is a CRM contact with an account.
+  const handleCreateDeal = async (email: Email) => {
+    let match: Awaited<ReturnType<typeof findContactByEmail>> = null;
+    try {
+      match = await findContactByEmail(email.from.email);
+    } catch {
+      match = null;
+    }
+    if (match?.companyId) {
+      navigate(`/deals?create=1&contactId=${encodeURIComponent(match.id)}`);
+      return;
+    }
+    toast({
+      title: "No matching contact",
+      description: `${email.from.email || email.from.name} isn’t a contact with an account yet, so the deal form opens empty.`,
+    });
+    navigate("/deals?create=1");
+  };
+
   const thread = useMemo(() => (activeEmail ? conversationOf(activeEmail, emails) : []), [activeEmail, emails]);
 
   const changeFolder = (folderId: string) => {
+    olderPageRef.current = 1;
     setSelectedFolder(folderId);
     setSelectedLabelId(null);
     setActiveEmail(null);
@@ -3005,6 +3366,7 @@ const LetterBoxPage = () => {
   const folderLabel = folders.find((folder) => folder.id === selectedFolder)?.name ?? "Inbox";
   const activeLabel = availableLabels.find((label) => label.id === selectedLabelId);
   const inFolder = (email: Email) => {
+    if (selectedFolder === "snoozed") return isEmailSnoozed(email);
     if (isEmailSnoozed(email)) return false;
     if (selectedFolder === "starred") return email.starred;
     if (selectedFolder === "important") return email.important;
@@ -3057,9 +3419,11 @@ const LetterBoxPage = () => {
                       <Icon name="edit" size={17} /> Compose
                     </button>
                   ) : null}
-                  <button type="button" className="btn soft" onClick={handleOpenMailboxSettings}>
-                    <Icon name="gear" size={17} /> Account settings
-                  </button>
+                  {canAccessMailboxSettings ? (
+                    <button type="button" className="btn soft" onClick={handleOpenMailboxSettings}>
+                      <Icon name="gear" size={17} /> Account settings
+                    </button>
+                  ) : null}
                 </div>
               }
             />
@@ -3090,11 +3454,28 @@ const LetterBoxPage = () => {
               </nav>
               <p className="ib-sec ib-sec-row rv" style={{ "--i": 9 }}>
                 Labels
-                <button type="button" className="ib-sec-add" onClick={() => void handleCreateLabel()} aria-label="Create label" data-tip="New label">
+                <button type="button" className="ib-sec-add" onClick={handleCreateLabel} aria-label="Create label" data-tip="New label">
                   <Icon name="plus" size={14} stroke={2.4} />
                 </button>
               </p>
               <div className="ib-labels">
+                {!availableLabels.length ? (
+                  labelsError ? (
+                    <p className="ib-labels-note">
+                      Labels couldn’t be loaded.{" "}
+                      <button type="button" onClick={() => void loadLabels()}>
+                        Try again
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="ib-labels-note">
+                      No labels yet.{" "}
+                      <button type="button" onClick={handleCreateLabel}>
+                        Create one
+                      </button>
+                    </p>
+                  )
+                ) : null}
                 {availableLabels.map((label, i) => (
                   <button
                     key={label.id}
@@ -3137,10 +3518,18 @@ const LetterBoxPage = () => {
                     </small>
                   </div>
                   <div className="ib-fsel">
+                    {/* Below 1083px the side column is hidden: this picker carries the folders and the labels. */}
                     <TplSelect
-                      value={selectedFolder}
-                      onChange={changeFolder}
-                      options={folders.map((folder) => ({ value: folder.id, label: `${folder.name}${counts[folder.id] ? ` (${counts[folder.id]})` : ""}`, icon: folder.icon }))}
+                      value={activeLabel ? `label:${activeLabel.id}` : selectedFolder}
+                      onChange={(value: string) => {
+                        if (value.startsWith("label:")) setSelectedLabelId(value.slice(6));
+                        else changeFolder(value);
+                      }}
+                      options={[
+                        ...folders.map((folder) => ({ value: folder.id, label: `${folder.name}${counts[folder.id] ? ` (${counts[folder.id]})` : ""}`, icon: folder.icon })),
+                        ...availableLabels.map((label) => ({ value: `label:${label.id}`, label: `${folderLabel} · ${label.name}`, icon: "tag" })),
+                      ]}
+                      label="Folder or label"
                       align="end"
                     />
                   </div>
@@ -3180,6 +3569,7 @@ const LetterBoxPage = () => {
                       { label: "Mark all as read", icon: "check", run: () => void handleMarkAllRead() },
                       { label: "Refresh", icon: "refresh", run: () => void handleRefresh() },
                       ...(canSendEmails ? [{ label: "Compose", icon: "edit", run: handleOpenCompose }] : []),
+                      { label: "New label", icon: "tag", run: handleCreateLabel },
                       ...(canAccessMailboxSettings ? [{ label: "Mailbox settings", icon: "gear", run: handleOpenMailboxSettings }] : []),
                     ]}
                   />
@@ -3224,8 +3614,28 @@ const LetterBoxPage = () => {
 
                 {emailsLoading ? (
                   <Empty icon="refresh" title="Loading mailbox…" body="Fetching the latest conversations." />
+                ) : loadError && !emails.length ? (
+                  <Empty
+                    icon="info"
+                    title="Couldn’t load your mailbox"
+                    body={loadError}
+                    action={
+                      <button type="button" className="btn soft" onClick={() => void loadEmails()}>
+                        <Icon name="refresh" size={16} /> Try again
+                      </button>
+                    }
+                  />
                 ) : (
                   <>
+                    {loadError ? (
+                      <p className="ib-load-err" role="alert">
+                        <Icon name="info" size={15} />
+                        <span>Couldn’t refresh this folder. The list may be out of date.</span>
+                        <button type="button" className="btn ghost sm" onClick={() => void loadEmails()}>
+                          Try again
+                        </button>
+                      </p>
+                    ) : null}
                     <ul className="ib-items">
                       {filteredEmails.map((email, i) => {
                         const emailLabels = availableLabels.filter((label) => email.labels.includes(label.id));
@@ -3264,6 +3674,11 @@ const LetterBoxPage = () => {
                                       {label.name}
                                     </span>
                                   ))}
+                                  {isEmailSnoozed(email) && email.snoozedUntil ? (
+                                    <span className="ib-count" title={`Snoozed until ${new Date(email.snoozedUntil).toLocaleString()}`}>
+                                      <Icon name="clock" size={12} /> {stamp(new Date(email.snoozedUntil).getTime())}
+                                    </span>
+                                  ) : null}
                                   {email.folder === "sent" ? (
                                     <span className={cx("ib-count ib-open", email.firstOpenedAt && "seen")} title={email.firstOpenedAt ? `Open observed ${new Date(email.firstOpenedAt).toLocaleString()}` : "No open observed yet"}>
                                       <Icon name="eye" size={12} /> {email.firstOpenedAt ? "Opened" : "Not opened"}
@@ -3332,6 +3747,15 @@ const LetterBoxPage = () => {
                         );
                       })}
                     </ul>
+                    {hasOlder ? (
+                      <div className="ib-older">
+                        {searchTerm ? <small>Search only covers the emails loaded so far.</small> : null}
+                        <button type="button" className="btn ghost sm" onClick={() => void loadOlderEmails()} disabled={loadingOlder}>
+                          <Icon name={loadingOlder ? "refresh" : "chevDown"} size={15} className={loadingOlder ? "spin" : ""} />
+                          {loadingOlder ? "Loading…" : "Load older emails"}
+                        </button>
+                      </div>
+                    ) : null}
                     {!filteredEmails.length ? (
                       <Empty
                         icon={searchTerm ? "search" : "inbox"}
@@ -3363,7 +3787,7 @@ const LetterBoxPage = () => {
                     onReplyAll={handleReplyAll}
                     onForward={handleForward}
                     onCompose={handleOpenCompose}
-                    onCreateDeal={() => navigate("/deals?create=1")}
+                    onCreateDeal={() => void handleCreateDeal(activeEmail)}
                     onStar={() => starWithPop(activeEmail.id)}
                     onArchive={() => void handleArchiveEmail(activeEmail.id)}
                     onDelete={() => void handleDeleteEmail(activeEmail.id)}
@@ -3376,6 +3800,8 @@ const LetterBoxPage = () => {
                     onToggleLabel={(labelId) => void handleToggleLabel(activeEmail.id, labelId)}
                     onToggleImportant={() => void handleToggleImportant(activeEmail.id)}
                     onSnooze={() => void handleSnoozeEmail(activeEmail.id)}
+                    bodyState={activeEmail.bodyLoaded ? "ready" : bodyErrorIds.includes(activeEmail.id) ? "error" : "loading"}
+                    onRetryBody={() => void handleOpenEmail(activeEmail)}
                   />
                 ) : (
                   <div className="ib-none">
@@ -3461,7 +3887,8 @@ const LetterBoxPage = () => {
             setReplyToEmail(undefined);
             setForwardEmail(undefined);
             setComposePreset(undefined);
-            if (canViewEmails) void loadEmails();
+            // Background refresh: the list stays on screen instead of flashing the loader.
+            if (canViewEmails) void loadEmails(true);
           }}
           replyTo={replyToEmail}
           forwardEmail={forwardEmail}
@@ -3469,20 +3896,68 @@ const LetterBoxPage = () => {
         />
       ) : null}
 
+      {labelDialogOpen ? (
+        <Modal
+          open
+          onClose={() => {
+            if (!labelSaving) setLabelDialogOpen(false);
+          }}
+          icon="tag"
+          title="New label"
+          sub="Labels group emails across folders."
+          width={420}
+          footer={
+            <>
+              <button type="button" className="btn ghost" onClick={() => setLabelDialogOpen(false)} disabled={labelSaving}>
+                Cancel
+              </button>
+              <button type="submit" form="mail-label-form" className="btn accent" disabled={labelSaving}>
+                <Icon name={labelSaving ? "refresh" : "plus"} size={16} className={labelSaving ? "spin" : ""} /> {labelSaving ? "Creating…" : "Create label"}
+              </button>
+            </>
+          }
+        >
+          <form
+            id="mail-label-form"
+            className="form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submitCreateLabel();
+            }}
+          >
+            <Field label={<>Label name <Req /></>}>
+              <input
+                className={cx("input", labelTried && labelNameError && "invalid")}
+                value={labelName}
+                onChange={(event) => setLabelName(event.target.value)}
+                maxLength={60}
+                autoFocus
+                aria-required="true"
+                aria-invalid={labelTried && labelNameError ? true : undefined}
+              />
+              {labelTried ? <FieldError id="mail-label-err" message={labelNameError} /> : null}
+            </Field>
+          </form>
+        </Modal>
+      ) : null}
+
       {disconnectConfirmation ? (
         <Modal
           open
-          onClose={() => setDisconnectConfirmation(null)}
+          onClose={() => {
+            if (!disconnecting) setDisconnectConfirmation(null);
+          }}
           icon="logout"
           title={`Disconnect ${disconnectConfirmation.address}?`}
           sub="Mail will stop syncing and sending from this account. Its existing messages will be kept if you reconnect it."
           footer={
             <>
-              <button type="button" className="btn ghost" onClick={() => setDisconnectConfirmation(null)}>
+              <button type="button" className="btn ghost" onClick={() => setDisconnectConfirmation(null)} disabled={disconnecting}>
                 Cancel
               </button>
-              <button type="button" className="btn danger" onClick={() => void handleDisconnectMailAccount()}>
-                <Icon name="logout" size={16} /> Disconnect
+              <button type="button" className="btn danger" onClick={() => void handleDisconnectMailAccount()} disabled={disconnecting}>
+                <Icon name={disconnecting ? "refresh" : "logout"} size={16} className={disconnecting ? "spin" : ""} /> {disconnecting ? "Disconnecting…" : "Disconnect"}
               </button>
             </>
           }

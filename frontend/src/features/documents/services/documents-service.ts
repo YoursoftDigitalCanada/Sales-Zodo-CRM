@@ -85,12 +85,31 @@ export async function getDocuments(params?: Record<string, unknown>): Promise<Do
   return { data: res.data?.data || [], meta: res.data?.meta || { page: 1, limit: 50, total: 0, totalPages: 0 } };
 }
 
+export interface DocumentStats {
+  count: number;
+  size: number;
+  shared: number;
+  starred: number;
+}
+
+/** Totals across every document that matches the filters (not just the loaded page). */
+export async function getDocumentStats(params?: Record<string, unknown>): Promise<DocumentStats> {
+  const res = await api.get("/documents/stats", { params });
+  const stats = extract<Partial<DocumentStats>>(res) || {};
+  return {
+    count: Number(stats.count || 0),
+    size: Number(stats.size || 0),
+    shared: Number(stats.shared || 0),
+    starred: Number(stats.starred || 0),
+  };
+}
+
 export async function getDocument(id: string): Promise<BusinessDocument> {
   const res = await api.get(`/documents/${id}`);
   return extract<BusinessDocument>(res);
 }
 
-export async function uploadDocument(file: File, data: Record<string, unknown> = {}, onProgress?: (pct: number) => void): Promise<BusinessDocument> {
+export async function uploadDocument(file: File, data: Record<string, unknown> = {}, onProgress?: (pct: number) => void, signal?: AbortSignal): Promise<BusinessDocument> {
   const formData = new FormData();
   formData.append("file", file);
   Object.entries(data).forEach(([key, value]) => {
@@ -98,6 +117,7 @@ export async function uploadDocument(file: File, data: Record<string, unknown> =
   });
   const res = await api.post("/documents/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
+    signal,
     onUploadProgress: (event) => {
       if (onProgress && event.total) onProgress(Math.round((event.loaded * 100) / event.total));
     },

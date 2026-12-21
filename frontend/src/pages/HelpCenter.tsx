@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useRef, type RefObject } from "react";
 import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { formatShortcut, isMacPlatform } from "@/lib/shortcuts";
 import { Card, CardHead, Chip, Segmented } from "@/components/planora/tpl/ui";
 import { Icon, TplHead, TplPage } from "@/pages/workspace-tpl/parts";
 import { useToast } from "@/hooks/use-toast";
@@ -102,7 +103,7 @@ const keyboardShortcuts: ShortcutItem[] = [
     { keys: ["⌘", "K"], action: "Global search" },
     { keys: ["⌘", "N"], action: "Create new item" },
     { keys: ["⌘", "⇧", "P"], action: "Open command palette" },
-    { keys: ["⌘", "B"], action: "Toggle sidebar" },
+    // "Toggle sidebar" (⌘B) is not listed: the app has no handler for it yet.
     { keys: ["⌘", "/"], action: "Open help" },
     { keys: ["⌘", "⇧", "A"], action: "Open AI assistant" },
     { keys: ["Esc"], action: "Close modal / cancel" },
@@ -110,6 +111,11 @@ const keyboardShortcuts: ShortcutItem[] = [
     { keys: ["⌘", "⇧", "E"], action: "Export data" },
     { keys: ["⌘", "⇧", "I"], action: "Import data" },
 ];
+
+/* Shortcuts are written the Mac way; on Windows and Linux show the keys users press (Ctrl+Shift+E). */
+const shortcutKeys = (keys: string[]): string[] => (isMacPlatform() ? keys : formatShortcut(keys.join("")).split("+"));
+
+const FEEDBACK_MAX_LENGTH = 2000;
 
 const browseCategories: BrowseCategory[] = [
     { id: "getting-started", title: "Getting Started", description: "Workspace, team, and data setup", category: "General", icon: Zap },
@@ -236,7 +242,8 @@ export default function HelpCenterPage() {
     const filteredKBArticles = kbArticles.filter((a) => a.category === activeKBCategory);
 
     const contactCards = [
-        { id: "chat", title: "Live Chat", body: "Open your CRM conversations", cta: "Start Chat", status: "Reply in your inbox", icon: "chat", tone: "var(--accent)" },
+        // This opens the internal team chat (/chats), not a live support agent, so it says so.
+        { id: "chat", title: "Team Chat", body: "Ask a teammate or your workspace admin in CRM conversations", cta: "Open Team Chat", status: "Replies appear in Chats", icon: "chat", tone: "var(--accent)" },
         { id: "email", title: "Support Request", body: "Create a request with the details your team needs", cta: "Create Request", status: "We will follow up", icon: "mail", tone: "var(--green)" },
         { id: "phone", title: "Phone Support", body: "Include your number and a suitable time", cta: "Request a Callback", status: "We will call you back", icon: "phone", tone: "var(--blue)" },
     ] as const;
@@ -428,11 +435,12 @@ export default function HelpCenterPage() {
                     <Card d={380} className="wtp-fill">
                         <CardHead title="Keyboard Shortcuts" sub="Move faster around the CRM" />
                         <ul className="wtp-list">
-                            {keyboardShortcuts.map((shortcut, index) => (
+                            {/* Ctrl+Shift+I opens browser DevTools on Windows/Linux, so the app only takes ⌘⇧I on a Mac. */}
+                            {keyboardShortcuts.filter((shortcut) => isMacPlatform() || shortcut.action !== "Import data").map((shortcut, index) => (
                                 <li key={index} className="wtp-row" style={{ justifyContent: "space-between" }}>
                                     <span>{shortcut.action}</span>
                                     <span className="wtp-row" style={{ gap: 4 }}>
-                                        {shortcut.keys.map((key, ki) => <kbd key={ki} className="kbd">{key}</kbd>)}
+                                        {shortcutKeys(shortcut.keys).map((key, ki) => <kbd key={ki} className="kbd">{key}</kbd>)}
                                     </span>
                                 </li>
                             ))}
@@ -486,14 +494,21 @@ export default function HelpCenterPage() {
                             </button>
                         </div>
                         {feedbackRating && (
-                            <textarea
-                                value={feedbackText}
-                                onChange={(e) => setFeedbackText(e.target.value)}
-                                placeholder="Tell us how we can improve (optional)..."
-                                rows={2}
-                                className="input"
-                                style={{ marginTop: 14, width: "100%" }}
-                            />
+                            <div style={{ marginTop: 14 }}>
+                                <label htmlFor="hc-feedback-text" className="field-label">Your feedback (optional)</label>
+                                <textarea
+                                    id="hc-feedback-text"
+                                    value={feedbackText}
+                                    onChange={(e) => setFeedbackText(e.target.value.slice(0, FEEDBACK_MAX_LENGTH))}
+                                    placeholder="Tell us how we can improve..."
+                                    rows={2}
+                                    maxLength={FEEDBACK_MAX_LENGTH}
+                                    aria-describedby="hc-feedback-count"
+                                    className="input"
+                                    style={{ width: "100%" }}
+                                />
+                                <small id="hc-feedback-count" className="wtp-muted">{feedbackText.length}/{FEEDBACK_MAX_LENGTH} characters</small>
+                            </div>
                         )}
                         <div className="wtp-row" style={{ marginTop: 14, justifyContent: "space-between" }}>
                             <small className="wtp-muted">Help us improve the Help Center</small>

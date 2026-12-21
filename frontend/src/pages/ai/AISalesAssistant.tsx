@@ -16,6 +16,7 @@ import { ActionCards } from "./agent/ActionCards";
 import { FinderTable } from "./agent/FinderTable";
 import { BriefingPanel } from "./agent/BriefingPanel";
 import { useVoice } from "./agent/useVoice";
+import "./ai-assistant.css";
 
 const AGENT_PROMPTS = [
   "Give me my briefing for today",
@@ -34,6 +35,7 @@ const READ_ONLY_PROMPTS = [
 ];
 
 const AGENT_WELCOME = "I can look things up and do the work: create and update leads, set tasks, write and send emails, run follow-ups that stop when someone replies, and find new businesses to prospect. Anything that changes your CRM or emails someone waits for your OK.";
+const LEAD_FINDER_OFF = "Finding new businesses is not turned on for this workspace yet. Contact support if you would like to use it.";
 const READ_ONLY_WELCOME = "Ask me about leads, accounts, contacts, deals, proposals, invoices, payments, subscriptions, sales reps, or lead sources.";
 
 /** One message in the open chat. Saved entries come from the server; the rest exist only on this screen. */
@@ -99,6 +101,10 @@ export default function AISalesAssistantPage() {
   const canUseAssistant = useCanPerformAction("sales_assistant", "view");
   const statusQuery = useQuery({ queryKey: ["ai-agent", "status"], queryFn: agentApi.status, staleTime: 5 * 60_000, retry: 1 });
   const agentMode = Boolean(statusQuery.data?.configured);
+  /** Still finding out whether the full agent is on: don't show the read-only assistant as if it were the answer. */
+  const statusChecking = statusQuery.isLoading;
+  /** The check failed and nothing is cached: say so instead of quietly showing the read-only assistant. */
+  const statusFailed = statusQuery.isError && !statusQuery.data;
 
   const activeId = agentMode ? searchParams.get("c") || undefined : undefined;
   const [input, setInput] = useState("");
@@ -113,6 +119,7 @@ export default function AISalesAssistantPage() {
   const [draftOpen, setDraftOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ id: string; title: string } | null>(null);
   const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [contextDeal, setContextDeal] = useState<{ id: string; label: string } | null>(null);
   const [contextError, setContextError] = useState("");
   const handledContextRef = useRef("");
@@ -124,10 +131,13 @@ export default function AISalesAssistantPage() {
   const viewRef = useRef(0);
   const stickToBottom = useRef(true);
 
+  /** What was typed before the microphone was switched on; speech is added after it instead of replacing it. */
+  const voiceBaseRef = useRef("");
   const voice = useVoice((text, final) => {
-    setInput(text);
+    const base = voiceBaseRef.current;
+    setInput(base && text ? `${base} ${text}` : base || text);
     if (final) composerRef.current?.focus();
-  });
+  }, (message) => toast({ title: "Voice input", description: message, variant: "destructive" }));
 
   useEffect(() => {
     const t = setTimeout(() => setQDebounced(q.trim()), 250);
@@ -308,7 +318,7 @@ export default function AISalesAssistantPage() {
 
   const busy = askMutation.isPending || decideMutation.isPending;
   const full = Boolean(meta?.full);
-  const loadingChat = loadState === "loading";
+  const loadingChat = loadState === "loading" || statusChecking;
 
   const send = (raw = input, includeDealContext = true) => {
     const message = raw.trim();
@@ -529,8 +539,8 @@ export default function AISalesAssistantPage() {
                 ) : null}
               </div>
             </div>
-            <time className="agx-meta">
-              {mine ? "You" : "Sales AI"} · {timeOf(message.at)}
+            <div className="agx-meta">
+              <time dateTime={new Date(message.at).toISOString()}>{mine ? "You" : "Sales AI"} · {timeOf(message.at)}</time>
               {message.sending ? " · Sending…" : null}
               {message.failed ? (
                 <>
@@ -552,7 +562,7 @@ export default function AISalesAssistantPage() {
                   <Icon name="copy" size={13} />
                 </button>
               ) : null}
-            </time>
+            </div>
           </div>
         </div>
       </div>
@@ -575,7 +585,7 @@ export default function AISalesAssistantPage() {
         ))}
       </div>
       {agentMode && !withInfo && statusQuery.data && !statusQuery.data.leadFinder ? (
-        <p className="agx-note">Finding new businesses uses the Google Places key from address search (GOOGLE_PLACES_API_KEY), which is not set on the server.</p>
+        <p className="agx-note">{LEAD_FINDER_OFF}</p>
       ) : null}
     </div>
   );
@@ -584,6 +594,18 @@ export default function AISalesAssistantPage() {
     <TplPage rootClass="ms-page wtp-ai-chat">
       <TplHead page="/ai/sales-assistant" />
       {contextError ? <TplAlert>{contextError}</TplAlert> : null}
+      {statusFailed ? (
+        <TplAlert
+          tone="amber"
+          action={(
+            <button type="button" className="btn soft sm" onClick={() => void statusQuery.refetch()} disabled={statusQuery.isFetching}>
+              {statusQuery.isFetching ? "Checking…" : "Try again"}
+            </button>
+          )}
+        >
+          Could not check whether the full Sales AI is available, so only the read-only assistant is shown: no saved chats or actions.
+        </TplAlert>
+      ) : null}
       <div className={cx("ms", "agx-layout", withInfo && "with-info", !agentMode && "agx-solo")}>
         {showList ? (
           <Card className="ms-list agx-history" d={0}>
@@ -603,7 +625,7 @@ export default function AISalesAssistantPage() {
                   <small className="agx-group-label">{group.label}</small>
                   <ul>
                     {group.items.map((c, i) => (
-                      <li key={c.id} style={{ "--i": i } as React.CSSProperties} className="agx-conv-li" role="listitem">
+                      <li key={c.id} style={{ "--i": i } as React.CSSProperties} className={cx("agx-conv-li", c.id === activeId && "is-active")} role="listitem">
                         <button
                           type="button"
                           className={cx("ms-conv", c.id === activeId && "on")}
@@ -704,8 +726,8 @@ export default function AISalesAssistantPage() {
                     ]}
                   />
                 ) : !agentMode && items.length ? (
-                  <button type="button" className="icon-btn sm" onClick={() => setItems([])} aria-label="Clear chat" data-tip="Clear">
-                    <Icon name="refresh" size={18} />
+                  <button type="button" className="icon-btn sm" onClick={() => setConfirmClear(true)} aria-label="Clear chat" data-tip="Clear chat">
+                    <Icon name="trash" size={18} />
                   </button>
                 ) : null}
               </div>
@@ -722,7 +744,9 @@ export default function AISalesAssistantPage() {
               {contextDeal ? (
                 <div className="agx-context"><Chip tone="accent" dot>Deal: {contextDeal.label}</Chip></div>
               ) : null}
-              {loadState === "loading" ? (
+              {statusChecking ? (
+                <div className="ms-hello"><span className="ms-b ms-dots" aria-label="Loading"><i /><i /><i /></span><p>Starting the assistant…</p></div>
+              ) : loadState === "loading" ? (
                 <div className="ms-hello"><span className="ms-b ms-dots" aria-label="Loading"><i /><i /><i /></span><p>Opening conversation…</p></div>
               ) : loadState === "missing" ? (
                 <Empty icon="chat" title="This conversation is not available" body="It may have been deleted." action={<button type="button" className="btn accent sm" onClick={startNew}>Start a new one</button>} />
@@ -753,7 +777,10 @@ export default function AISalesAssistantPage() {
               }}
             >
               {voice.canListen ? (
-                <button type="button" className={cx("agx-mic", voice.listening && "on")} onClick={voice.toggleListen}
+                <button type="button" className={cx("agx-mic", voice.listening && "on")} onClick={() => {
+                  if (!voice.listening) voiceBaseRef.current = input.trim();
+                  voice.toggleListen();
+                }}
                   aria-pressed={voice.listening} aria-label={voice.listening ? "Stop listening" : "Speak your request"} title={voice.listening ? "Stop listening" : "Speak"}>
                   <Icon name="mic" size={18} />
                 </button>
@@ -826,7 +853,7 @@ export default function AISalesAssistantPage() {
               ))}
             </ul>
             {statusQuery.data && !statusQuery.data.leadFinder ? (
-              <p className="agx-note">Finding new businesses uses the Google Places key from address search (GOOGLE_PLACES_API_KEY), which is not set on the server.</p>
+              <p className="agx-note">{LEAD_FINDER_OFF}</p>
             ) : null}
           </Card>
         ) : null}
@@ -840,6 +867,31 @@ export default function AISalesAssistantPage() {
             updateMutation.mutate({ id: renaming.id, title: value });
             setRenaming(null);
           }}
+        />
+      ) : null}
+
+      {confirmClear ? (
+        <Modal
+          open
+          onClose={() => setConfirmClear(false)}
+          icon="trash"
+          title="Clear this chat?"
+          sub="These questions and answers are not saved anywhere, so they cannot be brought back."
+          footer={(
+            <>
+              <button type="button" className="btn ghost" onClick={() => setConfirmClear(false)}>Cancel</button>
+              <button
+                type="button"
+                className="btn danger"
+                onClick={() => {
+                  setItems([]);
+                  setConfirmClear(false);
+                }}
+              >
+                Clear chat
+              </button>
+            </>
+          )}
         />
       ) : null}
 
@@ -884,6 +936,7 @@ function RenameDialog({ initial, onClose, onSave }: { initial: string; onClose: 
       onClose={onClose}
       icon="edit"
       title="Rename conversation"
+      dirty={value.trim() !== initial}
       footer={(
         <>
           <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>

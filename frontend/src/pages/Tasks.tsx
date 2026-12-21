@@ -47,6 +47,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useToast } from "@/components/ui/use-toast";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
@@ -173,7 +174,7 @@ const taskStatuses = [
 const taskPriorities = [
   { id: "low", name: "Low", color: "hsl(var(--muted-foreground))", bgColor: "hsl(var(--sunken))", icon: Flag },
   { id: "medium", name: "Medium", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Flag },
-  { id: "high", name: "High", color: "hsl(var(--warning))", bgColor: "hsl(var(--warning) / 0.1)", icon: Flag },
+  { id: "high", name: "High", color: "hsl(var(--destructive))", bgColor: "hsl(var(--destructive) / 0.1)", icon: Flag },
 ];
 
 const taskCategories: TaskCategory[] = [
@@ -218,6 +219,9 @@ const formatTime = (minutes: number): string => {
 const getStatusInfo = (statusId: string) => {
   return taskStatuses.find((s) => s.id === statusId) || taskStatuses[0];
 };
+
+const taskFormSnapshot = (form: unknown, assignees: { id: string }[], subtasks: unknown[]) =>
+  JSON.stringify({ form, assignees: assignees.map((a) => a.id), subtasks });
 
 const getPriorityInfo = (priorityId: string) => {
   return taskPriorities.find((p) => p.id === priorityId) || taskPriorities[0];
@@ -425,6 +429,8 @@ const TaskFormDialog = ({
   const [availableUsers, setAvailableUsers] = useState<Assignee[]>([]);
   const [assigneeSearch, setAssigneeSearch] = useState("");
   const [loadingUsers, setLoadingUsers] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [baseline, setBaseline] = useState("");
 
   // Fetch team members from API
   useEffect(() => {
@@ -460,50 +466,57 @@ const TaskFormDialog = ({
   }, [canAssign, isOpen]);
 
   useEffect(() => {
-    if (task) {
-      setFormData({
-        title: task.title,
-        description: task.description || "",
-        status: task.status,
-        priority: task.priority,
-        category: task.category,
-        project: task.projectId || "none",
-        referenceDoctype: task.referenceDoctype || "",
-        referenceDocname: task.referenceDocname || "",
-        dueDate: task.dueDate,
-        estimatedTime: task.estimatedTime?.toString() || "",
-        tags: task.tags?.join(", ") || "",
-        isRecurring: task.isRecurring,
-      });
-      setSelectedAssignees(task.assignees || []);
-      setSubtasks(task.subtasks || []);
-    } else {
-      setFormData({
-        title: "",
-        description: "",
-        status: initialStatus || "todo",
-        priority: "medium",
-        category: DEFAULT_TASK_CATEGORY,
-        project: "none",
-        referenceDoctype: initialReference?.type || "",
-        referenceDocname: initialReference?.id || "",
-        dueDate: undefined,
-        estimatedTime: "",
-        tags: "",
-        isRecurring: false,
-      });
-      setSelectedAssignees([]);
-      setSubtasks([]);
-    }
+    const nextForm: typeof formData = task
+      ? {
+          title: task.title,
+          description: task.description || "",
+          status: task.status,
+          priority: task.priority,
+          category: task.category,
+          project: task.projectId || "none",
+          referenceDoctype: task.referenceDoctype || "",
+          referenceDocname: task.referenceDocname || "",
+          dueDate: task.dueDate,
+          estimatedTime: task.estimatedTime?.toString() || "",
+          tags: task.tags?.join(", ") || "",
+          isRecurring: task.isRecurring,
+        }
+      : {
+          title: "",
+          description: "",
+          status: initialStatus || "todo",
+          priority: "medium" as Task["priority"],
+          category: DEFAULT_TASK_CATEGORY,
+          project: "none",
+          referenceDoctype: (initialReference?.type || "") as Task["referenceDoctype"],
+          referenceDocname: initialReference?.id || "",
+          dueDate: undefined,
+          estimatedTime: "",
+          tags: "",
+          isRecurring: false,
+        };
+    const nextAssignees = task?.assignees || [];
+    const nextSubtasks = task?.subtasks || [];
+    setFormData(nextForm);
+    setSelectedAssignees(nextAssignees);
+    setSubtasks(nextSubtasks);
+    setNewSubtask("");
+    // What the form held when it was filled, so Escape / outside click / X can ask before discarding edits.
+    setBaseline(taskFormSnapshot(nextForm, nextAssignees, nextSubtasks));
   }, [initialReference, initialStatus, task, isOpen]);
+
+  const formChanged = baseline !== "" && (taskFormSnapshot(formData, selectedAssignees, subtasks) !== baseline || newSubtask.trim() !== "");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.title.trim()) return;
+    if (!formData.title.trim() || saving) return;
 
     const selectedProject = formData.project !== "none" ? projects.find((p) => p.id === formData.project) : undefined;
 
-    const didSave = await onSubmit({
+    setSaving(true);
+    let didSave = false;
+    try {
+      didSave = await onSubmit({
       title: formData.title,
       description: formData.description,
       status: formData.status,
@@ -520,7 +533,10 @@ const TaskFormDialog = ({
       assignees: selectedAssignees,
       subtasks,
       isRecurring: formData.isRecurring,
-    });
+      });
+    } finally {
+      setSaving(false);
+    }
 
     if (didSave) {
       onClose();
@@ -541,6 +557,7 @@ const TaskFormDialog = ({
     setSubtasks(subtasks.map((st) => st.id === id ? { ...st, completed: !st.completed } : st));
   };
 
+  // A task has one assignee (the API stores a single assignedToId), so picking someone replaces the current one.
   const toggleAssignee = (assignee: Assignee) => {
     setSelectedAssignees((prev) =>
       prev.find((a) => a.id === assignee.id)
@@ -551,7 +568,7 @@ const TaskFormDialog = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[600px] p-0 rounded-md overflow-hidden max-h-[90vh] overflow-y-auto" dirty={formChanged && !saving}>
         <div className="p-6 border-b border-border bg-brand-surface sticky top-0 bg-card z-10">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-foreground">
@@ -598,7 +615,7 @@ const TaskFormDialog = ({
           <FormSection title="Planning" columns={1}>
             <div className="space-y-[calc(16px*var(--pl-z))]">
               {/* Status & Priority */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Status</Label>
                   <Select
@@ -644,7 +661,7 @@ const TaskFormDialog = ({
               </div>
 
               {/* Due Date & Estimated Time */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Due Date</Label>
                   <Popover>
@@ -691,7 +708,7 @@ const TaskFormDialog = ({
                   <Repeat size={18} className="text-muted-foreground" />
                   <div>
                     <span className="font-medium text-foreground">Recurring Task</span>
-                    <p className="text-xs text-muted-foreground">This task repeats on a schedule</p>
+                    <p className="text-xs text-muted-foreground">Marks this task as recurring. Automatic repeat schedules are not available yet, so create the next one when it is due.</p>
                   </div>
                 </div>
                 <Switch
@@ -707,7 +724,7 @@ const TaskFormDialog = ({
           <FormSection title="Context" columns={1}>
             <div className="space-y-[calc(16px*var(--pl-z))]">
               {/* Deal & Category */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Deal</Label>
                   <Select
@@ -757,7 +774,7 @@ const TaskFormDialog = ({
               </div>
 
               {/* CRM Reference */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label className="text-sm font-medium text-muted-foreground">Reference Type</Label>
                   <Select
@@ -811,7 +828,8 @@ const TaskFormDialog = ({
             <div className="space-y-[calc(16px*var(--pl-z))]">
               {/* Assignees */}
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-muted-foreground">Assignees</Label>
+                <Label className="text-sm font-medium text-muted-foreground">Assignee</Label>
+                <p className="text-xs text-muted-foreground">A task has one assignee. Picking someone else replaces the current one.</p>
                 <div className="border border-border rounded-md p-3">
                   {/* Selected Assignees */}
                   {selectedAssignees.length > 0 && (
@@ -833,6 +851,7 @@ const TaskFormDialog = ({
                               type="button"
                               onClick={() => toggleAssignee(assignee)}
                               className="text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove ${assignee.name}`}
                             >
                               <X size={14} />
                             </button>
@@ -928,6 +947,8 @@ const TaskFormDialog = ({
                           <button
                             type="button"
                             onClick={() => toggleSubtask(subtask.id)}
+                            aria-label={subtask.completed ? `Mark "${subtask.title}" not done` : `Mark "${subtask.title}" done`}
+                            aria-pressed={subtask.completed}
                             className={cn(
                               "w-4 h-4 rounded border flex items-center justify-center transition-all",
                               subtask.completed
@@ -949,6 +970,7 @@ const TaskFormDialog = ({
                             type="button"
                             onClick={() => removeSubtask(subtask.id)}
                             className="text-muted-foreground hover:text-destructive"
+                            aria-label={`Remove subtask "${subtask.title}"`}
                           >
                             <X size={14} />
                           </button>
@@ -977,6 +999,7 @@ const TaskFormDialog = ({
                       size="sm"
                       onClick={addSubtask}
                       className="rounded-md"
+                      aria-label="Add subtask"
                     >
                       <Plus size={14} />
                     </Button>
@@ -993,10 +1016,15 @@ const TaskFormDialog = ({
             </Button>
             <Button
               type="submit"
-              disabled={!formData.title.trim()}
+              disabled={!formData.title.trim() || saving}
+              aria-busy={saving}
               className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >
-              {task ? (
+              {saving ? (
+                <>
+                  <RefreshCw size={16} className="mr-2 animate-spin" /> Saving…
+                </>
+              ) : task ? (
                 <>
                   <Check size={16} className="mr-2" /> Update Task
                 </>
@@ -1128,7 +1156,7 @@ const TaskDetailsDialog = ({
           )}
 
           {/* Details Grid */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Deal */}
             {task.project && (
               <div className="p-4 bg-background rounded-md">
@@ -1780,6 +1808,9 @@ function FiltersPopover({
   );
 }
 
+/** Weekly focus target the Insights ring measures against (a fixed planning target, not tracked time). */
+const WEEKLY_FOCUS_TARGET_H = 10;
+
 /** "Insights" button: the overdue suggestion and weekly focus time from the old side column. */
 function InsightsPopover({ suggested, focusHours, focusPercent, onAccept, onReschedule }: {
   suggested?: Task; focusHours: number; focusPercent: number; onAccept: () => void; onReschedule: () => void;
@@ -1814,8 +1845,8 @@ function InsightsPopover({ suggested, focusHours, focusPercent, onAccept, onResc
             <strong className="tins-pct">{focusPercent}%</strong>
           </Ring>
           <div>
-            <strong>{focusHours.toFixed(1)}h</strong> / 10h
-            <small>available this week</small>
+            <strong>{focusHours.toFixed(1)}h</strong> / {WEEKLY_FOCUS_TARGET_H}h target
+            <small>left after estimated time on tasks due this week</small>
           </div>
         </div>
       </TplPopover>
@@ -1842,6 +1873,7 @@ const TasksPage = () => {
   // State
   const [tasks, setTasks] = useState<Task[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Deals, for the deal filter and the task form
   const [apiProjects, setApiProjects] = useState<Project[]>([]);
@@ -1895,10 +1927,18 @@ const TasksPage = () => {
       const response = await fetchTasksApi() as any[];
       const apiTasks = (Array.isArray(response) ? response : []).map(mapApiTaskToTask);
       setTasks(apiTasks);
-    } catch (error) {
+      setLoadError(null);
+    } catch (error: any) {
       console.error('Failed to fetch tasks:', error);
-      setTasks([]);
-      toast({ title: 'Error', description: 'Failed to load tasks. Please login.', variant: 'destructive' });
+      const status = error?.response?.status;
+      const message = status === 401
+        ? 'Your session has ended. Sign in again to see your tasks.'
+        : status === 403
+          ? 'You do not have permission to view tasks.'
+          : 'Tasks could not be loaded. Check your connection and try again.';
+      // Keep any tasks already on screen; a failed refresh should not empty the board.
+      setLoadError(message);
+      toast({ title: 'Could not load tasks', description: message, variant: 'destructive' });
     } finally {
       setIsLoading(false);
     }
@@ -2246,6 +2286,11 @@ const TasksPage = () => {
 
   const handleArchiveTask = async (task: Task) => {
     if (!canUpdateTasks) return;
+    const ok = await confirmDialog(
+      `"${task.title}" will be marked Canceled and leave the active board. You can bring it back from the Canceled status filter.`,
+      { title: "Archive this task?", confirmLabel: "Archive", destructive: false },
+    );
+    if (!ok) return;
     try {
       const responseData = await updateTaskStatus(task.id, "CANCELLED");
       syncTaskIntoState(mapApiTaskToTask(responseData as any));
@@ -2393,8 +2438,8 @@ const TasksPage = () => {
   weekEnd.setDate(weekStart.getDate() + 7);
   const plannedFocusMinutes = tasks.filter((task) => !isClosed(task) && task.dueDate && task.dueDate >= weekStart && task.dueDate < weekEnd)
     .reduce((minutes, task) => minutes + (task.estimatedTime || 0), 0);
-  const availableFocusHours = Math.max(0, (600 - plannedFocusMinutes) / 60);
-  const availableFocusPercent = Math.round(availableFocusHours * 10);
+  const availableFocusHours = Math.max(0, WEEKLY_FOCUS_TARGET_H - plannedFocusMinutes / 60);
+  const availableFocusPercent = Math.round((availableFocusHours / WEEKLY_FOCUS_TARGET_H) * 100);
 
   const clearContact = () => {
     const next = new URLSearchParams(searchParams);
@@ -2494,6 +2539,14 @@ const TasksPage = () => {
           <SearchInput value={searchQuery} onChange={setSearchQuery} placeholder="Search tasks…" />
         </div>
 
+        {loadError && !isLoading ? (
+          <div role="alert" className="flex flex-wrap items-center gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive mb-4">
+            <span className="flex-1 min-w-0">{loadError}</span>
+            <button type="button" className="btn sm" onClick={() => { void loadTasks(true); }}>
+              <Icon name="refresh" size={15} /> Try again
+            </button>
+          </div>
+        ) : null}
         <div key={view} className="tasks-view">
           {view === "board" ? (
             <TplBoard

@@ -24,6 +24,9 @@ interface SignupOtpRecord {
 const EMAIL_OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_VERIFY_ATTEMPTS = 5;
 const MAX_SENDS_PER_TTL = 3;
+/* Minimum gap between two codes for the same email (the signup page shows
+   the same countdown on its Resend button). */
+export const SIGNUP_OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -84,6 +87,17 @@ class SignupOtpService {
         'Too many OTP requests. Please wait a few minutes before trying again.',
         ErrorCodes.AUTH_OTP_RATE_LIMITED
       );
+    }
+
+    if (existing && existing.expiresAt > now) {
+      const waitMs = existing.createdAt + SIGNUP_OTP_RESEND_COOLDOWN_MS - now;
+      if (waitMs > 0) {
+        const waitSeconds = Math.ceil(waitMs / 1000);
+        throw new ForbiddenError(
+          `Please wait ${waitSeconds} second${waitSeconds === 1 ? '' : 's'} before requesting another code.`,
+          ErrorCodes.AUTH_OTP_RATE_LIMITED
+        );
+      }
     }
 
     const otp = generateOtp();

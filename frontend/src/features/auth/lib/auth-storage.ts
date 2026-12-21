@@ -20,6 +20,9 @@ interface AuthEmployee {
 
 interface AuthSessionInput {
   accessToken: string;
+  /* When false ("Remember me" unticked) the tokens live in sessionStorage
+     only, so closing the browser ends the session. Defaults to true. */
+  persist?: boolean;
   refreshToken?: string;
   user?: AuthUser;
   employee?: unknown;
@@ -81,19 +84,53 @@ function writeStoredValue(key: string, value: unknown): boolean {
   return true;
 }
 
+const TOKEN_KEYS = [
+  AUTH_STORAGE_KEYS.accessToken,
+  AUTH_STORAGE_KEYS.refreshToken,
+  AUTH_STORAGE_KEYS.legacyToken,
+] as const;
+
+function safeSessionStorage(): Storage | null {
+  try {
+    return typeof window !== "undefined" ? window.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function readToken(key: string): string | null {
+  return localStorage.getItem(key) || safeSessionStorage()?.getItem(key) || null;
+}
+
 export function getAccessToken(): string | null {
-  return (
-    localStorage.getItem(AUTH_STORAGE_KEYS.accessToken) ||
-    localStorage.getItem(AUTH_STORAGE_KEYS.legacyToken)
-  );
+  return readToken(AUTH_STORAGE_KEYS.accessToken) || readToken(AUTH_STORAGE_KEYS.legacyToken);
+}
+
+export function getRefreshToken(): string | null {
+  return readToken(AUTH_STORAGE_KEYS.refreshToken);
+}
+
+/* True when the current tokens are kept across browser restarts. */
+export function isAuthSessionPersistent(): boolean {
+  return Boolean(localStorage.getItem(AUTH_STORAGE_KEYS.accessToken) || localStorage.getItem(AUTH_STORAGE_KEYS.legacyToken));
 }
 
 export function setAuthSession(session: AuthSessionInput): void {
-  localStorage.setItem(AUTH_STORAGE_KEYS.accessToken, session.accessToken);
-  localStorage.setItem(AUTH_STORAGE_KEYS.legacyToken, session.accessToken);
+  const sessionStore = safeSessionStorage();
+  // Keep the choice made at sign-in when a later call (token refresh, signup)
+  // does not say otherwise.
+  const persist = session.persist ?? (sessionStore?.getItem(AUTH_STORAGE_KEYS.accessToken) ? false : true);
+  const target: Storage = persist || !sessionStore ? localStorage : sessionStore;
+  const other: Storage | null = target === localStorage ? sessionStore : localStorage;
 
-  if ("refreshToken" in session && session.refreshToken) {
-    localStorage.setItem(AUTH_STORAGE_KEYS.refreshToken, session.refreshToken);
+  const previousRefresh = getRefreshToken();
+  TOKEN_KEYS.forEach((key) => other?.removeItem(key));
+  target.setItem(AUTH_STORAGE_KEYS.accessToken, session.accessToken);
+  target.setItem(AUTH_STORAGE_KEYS.legacyToken, session.accessToken);
+
+  const refreshToken = ("refreshToken" in session && session.refreshToken) || previousRefresh;
+  if (refreshToken) {
+    target.setItem(AUTH_STORAGE_KEYS.refreshToken, refreshToken);
   }
   writeStoredValue(AUTH_STORAGE_KEYS.user, session.user);
   writeStoredValue(AUTH_STORAGE_KEYS.employee, session.employee);
@@ -116,6 +153,8 @@ export function updateStoredAccessContext(context: StoredAccessContext): void {
 
 export function clearAuthSession(): void {
   Object.values(AUTH_STORAGE_KEYS).forEach((key) => localStorage.removeItem(key));
+  const sessionStore = safeSessionStorage();
+  TOKEN_KEYS.forEach((key) => sessionStore?.removeItem(key));
   [
     "enabledFeatures",
     "availableFeatures",

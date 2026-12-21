@@ -21,6 +21,8 @@ interface LeaveRequestTableProps {
   onViewDetails?: (request: LeaveRequest) => void;
   showSelection?: boolean;
   showActions?: boolean;
+  /** Disables approve/reject while a review is saving, without removing the column (which made the table jump). */
+  actionsDisabled?: boolean;
 }
 
 export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
@@ -33,6 +35,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
   onViewDetails,
   showSelection = false,
   showActions = true,
+  actionsDisabled = false,
 }) => {
   const allSelected = requests.length > 0 && selectedIds.length === requests.length;
   const someSelected = selectedIds.length > 0 && !allSelected;
@@ -68,7 +71,7 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
               items.push({ label: 'View Attachments', icon: 'paperclip', run: () => onViewDetails?.(request) });
             }
             if (isPending) {
-              items.push('divider', { label: 'Approve', icon: 'check', run: () => onApprove?.(request) }, { label: 'Reject', icon: 'close', tone: 'danger', run: () => onReject?.(request) });
+              if (!actionsDisabled) items.push('divider', { label: 'Approve', icon: 'check', run: () => onApprove?.(request) }, { label: 'Reject', icon: 'close', tone: 'danger', run: () => onReject?.(request) });
             }
             return (
               <tr key={request.id} className={cx('click', isSelected && 'sel')} style={{ '--i': i }} onClick={() => onViewDetails?.(request)}>
@@ -111,10 +114,10 @@ export const LeaveRequestTable: React.FC<LeaveRequestTableProps> = ({
                   <td className="td-actions" onClick={(event) => event.stopPropagation()}>
                     {isPending && (
                       <>
-                        <button type="button" className="icon-btn sm" data-tip="Approve" aria-label={`Approve ${request.employeeName}`} onClick={() => onApprove?.(request)}>
+                        <button type="button" className="icon-btn sm" data-tip="Approve" aria-label={`Approve ${request.employeeName}`} disabled={actionsDisabled} onClick={() => onApprove?.(request)}>
                           <Icon name="check" size={16} />
                         </button>
-                        <button type="button" className="icon-btn sm" data-tip="Reject" aria-label={`Reject ${request.employeeName}`} onClick={() => onReject?.(request)}>
+                        <button type="button" className="icon-btn sm" data-tip="Reject" aria-label={`Reject ${request.employeeName}`} disabled={actionsDisabled} onClick={() => onReject?.(request)}>
                           <Icon name="close" size={16} />
                         </button>
                       </>

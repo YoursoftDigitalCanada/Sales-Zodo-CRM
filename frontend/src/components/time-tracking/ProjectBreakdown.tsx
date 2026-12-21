@@ -1,5 +1,6 @@
     // src/components/time-tracking/ProjectBreakdown.tsx
 
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { MoreHorizontal, TrendingUp, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Project } from "./types";
-import { formatHoursMinutes, getProjectColor } from "./utils";
+import { formatHoursMinutes, projectDotColor } from "./utils";
 
 interface ProjectBreakdownProps {
   projects: Project[];
@@ -22,11 +23,15 @@ interface ProjectBreakdownProps {
   onViewAll?: () => void;
 }
 
+const PREVIEW_COUNT = 5;
+
 export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAll }: ProjectBreakdownProps) {
   const totalTracked = projects.reduce((acc, p) => acc + (p.tracked || 0), 0);
 
   // Sort by tracked time
   const sortedProjects = [...projects].sort((a, b) => (b.tracked || 0) - (a.tracked || 0));
+  const [showAll, setShowAll] = useState(false);
+  const visibleProjects = showAll ? sortedProjects : sortedProjects.slice(0, PREVIEW_COUNT);
 
   return (
     <motion.div
@@ -47,8 +52,7 @@ export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAl
       </div>
 
       <div className="space-y-4">
-        {sortedProjects.slice(0, 5).map((project, index) => {
-          const colors = getProjectColor(project.color);
+        {visibleProjects.map((project, index) => {
           const progress = project.budget
             ? Math.min(((project.tracked || 0) / project.budget) * 100, 100)
             : 0;
@@ -59,31 +63,24 @@ export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAl
               key={project.id}
               initial={{ opacity: 0, x: -20 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
+              transition={{ delay: Math.min(index, PREVIEW_COUNT) * 0.1 }}
               className="group"
             >
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <div className="flex min-w-0 items-center gap-3">
                   <div
-                    className={cn("w-3 h-3 rounded-full")}
-                    style={{
-                      backgroundColor:
-                        project.color === "teal"
-                          ? "hsl(var(--primary))"
-                          : project.color === "gold"
-                          ? "hsl(var(--warning))"
-                          : project.color,
-                    }}
+                    className={cn("w-3 h-3 shrink-0 rounded-full")}
+                    style={{ backgroundColor: projectDotColor(project.color) }}
                   />
-                  <div>
-                    <p className="font-medium text-foreground group-hover:text-primary transition-colors">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground group-hover:text-primary transition-colors" title={project.name}>
                       {project.name}
                     </p>
-                    <p className="text-xs text-muted-foreground">{project.client}</p>
+                    <p className="truncate text-xs text-muted-foreground">{project.client}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4">
+                <div className="flex shrink-0 items-center gap-4">
                   <div className="text-right">
                     <p className="font-semibold text-foreground">
                       {formatHoursMinutes((project.tracked || 0) * 3600)}
@@ -97,7 +94,7 @@ export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAl
                   </span>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <button type="button" aria-label={`${project.name} actions`} className="p-1 opacity-0 group-hover:opacity-100 hover:bg-brand-hover rounded transition-all">
+                      <button type="button" aria-label={`${project.name} actions`} className="p-1 opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 hover:bg-brand-hover rounded transition-all">
                         <MoreHorizontal size={16} className="text-muted-foreground" />
                       </button>
                     </DropdownMenuTrigger>
@@ -139,6 +136,16 @@ export function ProjectBreakdown({ projects, onViewProject, onOpenDeal, onViewAl
           );
         })}
       </div>
+      {sortedProjects.length > PREVIEW_COUNT && (
+        <button
+          type="button"
+          onClick={() => setShowAll((value) => !value)}
+          aria-expanded={showAll}
+          className="mt-4 text-sm font-medium text-primary hover:underline"
+        >
+          {showAll ? "Show top 5 deals" : `Show all ${sortedProjects.length} deals`}
+        </button>
+      )}
     </motion.div>
   );
 }

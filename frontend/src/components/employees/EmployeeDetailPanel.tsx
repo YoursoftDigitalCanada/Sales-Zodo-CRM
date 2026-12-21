@@ -238,6 +238,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="employee-detail-title"
             className="fixed bottom-3 right-3 top-3 z-50 w-[calc(100%-24px)] max-w-lg overflow-hidden rounded-[28px] bg-pl-card shadow-[var(--pl-shadow-pop)]"
           >
             <div className="flex flex-col h-full">
@@ -254,6 +257,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                   size="icon"
                   className="absolute right-4 top-4 rounded-full text-white hover:bg-white/20 hover:text-white"
                   onClick={onClose}
+                  aria-label="Close employee details"
                 >
                   <X className="w-5 h-5" />
                 </Button>
@@ -272,7 +276,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
               <div className="flex-1 overflow-y-auto pt-20 px-6 pb-6">
                 <div className="flex items-start justify-between mb-4">
                   <div>
-                    <h2 className="text-xl font-bold text-foreground">
+                    <h2 id="employee-detail-title" className="text-xl font-bold text-foreground">
                       {employee.firstName} {employee.lastName}
                     </h2>
                     <p className="text-muted-foreground">{employee.position}</p>
@@ -285,6 +289,8 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                           variant="outline"
                           size="icon"
                           onClick={() => onEdit(employee)}
+                          aria-label={`Edit ${employee.firstName} ${employee.lastName}`}
+                          title="Edit employee"
                         >
                           <Edit className="w-4 h-4" />
                         </Button>
@@ -295,6 +301,8 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                           size="icon"
                           className="text-destructive hover:text-destructive"
                           onClick={() => onDelete(employee)}
+                          aria-label={`Delete ${employee.firstName} ${employee.lastName}`}
+                          title="Delete employee"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>
@@ -523,7 +531,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
                               </p>
                             </div>
                           </div>
-                          <Button variant="ghost" size="icon" onClick={() => handleDownloadDocument(doc.fileUrl)}>
+                          <Button variant="ghost" size="icon" onClick={() => handleDownloadDocument(doc.fileUrl)} aria-label={`Download ${doc.name}`} title={`Download ${doc.name}`}>
                             <Download className="w-4 h-4" />
                           </Button>
                         </div>

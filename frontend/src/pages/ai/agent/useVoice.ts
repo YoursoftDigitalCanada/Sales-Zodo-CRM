@@ -7,7 +7,21 @@ type Recognition = {
 };
 
 /** Talk to the assistant with the browser's own speech recognition, and hear replies read aloud. */
-export function useVoice(onText: (text: string, final: boolean) => void) {
+const VOICE_ERRORS: Record<string, string> = {
+  "not-allowed": "Microphone access is blocked. Allow the microphone for this site in your browser settings, then try again.",
+  "service-not-allowed": "Microphone access is blocked. Allow the microphone for this site in your browser settings, then try again.",
+  "audio-capture": "No microphone was found. Check that one is connected.",
+  "no-speech": "No speech was heard. Tap the microphone and try again.",
+  network: "Speech recognition needs a network connection. Check your connection and try again.",
+};
+
+/** A plain message for a speech recognition error code, or "" when there is nothing to tell the user. */
+export function voiceErrorMessage(code: string | undefined) {
+  if (!code || code === "aborted") return "";
+  return VOICE_ERRORS[code] || "Voice input stopped. Try again, or type your request.";
+}
+
+export function useVoice(onText: (text: string, final: boolean) => void, onError?: (message: string) => void) {
   const Ctor = typeof window !== "undefined" ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
   const canListen = Boolean(Ctor);
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
@@ -16,6 +30,8 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
   const recRef = useRef<Recognition | null>(null);
   const textRef = useRef(onText);
   textRef.current = onText;
+  const errorRef = useRef(onError);
+  errorRef.current = onError;
 
   useEffect(() => () => { recRef.current?.abort(); if (canSpeak) window.speechSynthesis.cancel(); }, [canSpeak]);
 
@@ -36,7 +52,11 @@ export function useVoice(onText: (text: string, final: boolean) => void) {
       textRef.current(text.trim(), final);
     };
     rec.onend = () => setListening(false);
-    rec.onerror = () => setListening(false);
+    rec.onerror = (e: any) => {
+      setListening(false);
+      const message = voiceErrorMessage(e?.error);
+      if (message) errorRef.current?.(message);
+    };
     recRef.current = rec;
     if (canSpeak) window.speechSynthesis.cancel();
     rec.start();

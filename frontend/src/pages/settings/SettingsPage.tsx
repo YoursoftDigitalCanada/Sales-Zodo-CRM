@@ -7,7 +7,7 @@
 import { ChannelsAiPage } from "@/features/ai-rep/channels/ChannelsAiPage";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import Icon from "@/components/planora/tpl/Icon";
 import { Avatar, Card, CardHead, Chip, CountUp, Empty, Field, Modal, PageHead, Progress, Ring, Segmented, Select, Toggle } from "@/components/planora/tpl/ui";
@@ -16,6 +16,8 @@ import { hueFrom } from "@/components/planora/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useHasPermission } from "@/hooks/usePermissionAccess";
 import { logoutCurrentSession } from "@/features/auth/services/auth-service";
+import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { getMyEmployeeProfile, updateMyEmployeeProfile, type EmployeeProfileEntity } from "@/features/users";
 import {
   cancelBillingSubscription,
@@ -172,17 +174,30 @@ const reverseRouteMap: Record<SettingsTab, string> = {
   channels: "/settings/channels",
 };
 
-const timezones = [
-  "America/Toronto",
-  "America/New_York",
-  "America/Chicago",
-  "America/Los_Angeles",
-  "Europe/London",
-  "Europe/Berlin",
-  "Asia/Kolkata",
-  "Asia/Tokyo",
+// Used only when the browser can't list every IANA zone (Intl.supportedValuesOf).
+const FALLBACK_TIMEZONES = [
   "UTC",
+  "America/Toronto", "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+  "America/Vancouver", "America/Edmonton", "America/Winnipeg", "America/Halifax", "America/St_Johns",
+  "America/Mexico_City", "America/Sao_Paulo", "America/Bogota", "America/Argentina/Buenos_Aires",
+  "Europe/London", "Europe/Dublin", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome",
+  "Europe/Amsterdam", "Europe/Zurich", "Europe/Stockholm", "Europe/Warsaw", "Europe/Istanbul", "Europe/Moscow",
+  "Africa/Cairo", "Africa/Lagos", "Africa/Johannesburg", "Africa/Nairobi",
+  "Asia/Dubai", "Asia/Karachi", "Asia/Kolkata", "Asia/Dhaka", "Asia/Bangkok", "Asia/Singapore",
+  "Asia/Hong_Kong", "Asia/Shanghai", "Asia/Manila", "Asia/Seoul", "Asia/Tokyo",
+  "Australia/Perth", "Australia/Adelaide", "Australia/Brisbane", "Australia/Sydney", "Pacific/Auckland",
 ];
+
+const ALL_TIMEZONES: string[] = (() => {
+  try {
+    const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
+    const list = typeof supported === "function" ? supported("timeZone") : [];
+    if (list.length) return ["UTC", ...list.filter((zone) => zone !== "UTC")];
+  } catch {
+    // Older browsers: use the short list below.
+  }
+  return FALLBACK_TIMEZONES;
+})();
 
 const languages = [
   { label: "English", value: "en" },
@@ -192,7 +207,8 @@ const languages = [
   { label: "Hindi", value: "hi" },
 ];
 
-const currencies = ["CAD", "USD", "EUR", "GBP", "INR"];
+// The currencies the settings API accepts (backend settings.validators.ts currencySchema).
+const currencies = ["CAD", "USD", "EUR", "GBP", "AUD", "INR", "JPY", "CNY"];
 const dateFormats: DateFormatValue[] = ["YYYY-MM-DD", "DD-MM-YYYY", "MM-DD-YYYY", "DD/MM/YYYY", "MM/DD/YYYY"];
 const emailEncryptions = ["SSL/TLS", "STARTTLS", "NONE"] as const;
 const MAX_COMPANY_LOGO_SIZE_BYTES = 2 * 1024 * 1024;
@@ -215,6 +231,58 @@ const MOTION_ROWS: Array<{ key: "reduced" | "live" | "compact"; icon: string; ti
 function getErrorMessage(error: unknown): string {
   const maybeError = error as { response?: { data?: { message?: string } }; message?: string };
   return maybeError.response?.data?.message || maybeError.message || "Something went wrong.";
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const DOMAIN_RE = /^(?:https?:\/\/)?(?!-)[a-z0-9-]+(?:\.[a-z0-9-]+)+\/?$/i;
+const IPV4_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+const PASSWORD_MIN = { min: 8, max: 128 };
+const SESSION_TIMEOUT = { min: 5, max: 1440 };
+
+/** The sign-in check compares exact addresses, so only single IPv4/IPv6 addresses are valid (no ranges). */
+function isValidIpAddress(value: string): boolean {
+  const entry = value.trim();
+  if (IPV4_RE.test(entry)) return true;
+  if (!entry.includes(":") || !/^[0-9a-f:.]+$/i.test(entry)) return false;
+  try {
+    return new URL(`http://[${entry}]/`).hostname.length > 2;
+  } catch {
+    return false;
+  }
+}
+
+const isValidPort = (port: number) => Number.isInteger(port) && port >= 1 && port <= 65535;
+const inRange = (value: number, range: { min: number; max: number }) => Number.isInteger(value) && value >= range.min && value <= range.max;
+
+type EmailPart = "smtp" | "imap" | "signature" | EmailTemplateId;
+
+/* Saving one card on the Email tab only takes that card's values from the server reply,
+   so unsaved edits in the other cards are kept. */
+function mergeEmailPart(target: EmailSettings, next: EmailSettings, part: EmailPart): EmailSettings {
+  const merged = { ...target, mailboxAddress: next.mailboxAddress };
+  if (part === "smtp") return { ...merged, smtp: next.smtp };
+  if (part === "imap") return { ...merged, imap: next.imap };
+  if (part === "signature") {
+    return {
+      ...merged,
+      smtp: { ...target.smtp, signatureLogoUrl: next.smtp.signatureLogoUrl, signatureImageUrl: next.smtp.signatureImageUrl },
+    };
+  }
+  const saved = next.templates.find((template) => template.id === part);
+  return { ...merged, templates: target.templates.map((template) => (template.id === part && saved ? saved : template)) };
+}
+
+const smtpEditable = (smtp: EmailSettings["smtp"]) =>
+  JSON.stringify({ ...smtp, signatureLogoUrl: "", signatureImageUrl: "", configured: false });
+const imapEditable = (imap: EmailSettings["imap"]) => JSON.stringify({ ...imap, configured: false });
+
+function RequiredLabel({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {children}
+      <span className="st-req" aria-hidden="true">*</span>
+    </>
+  );
 }
 
 function normalizeSmtpEncryptionForPort(port: number, current: EmailSettings["smtp"]["encryption"]): EmailSettings["smtp"]["encryption"] {
@@ -323,6 +391,23 @@ function AccessDeniedCard({ label }: { label: string }) {
   );
 }
 
+function LoadErrorCard({ label, onRetry, retrying }: { label: string; onRetry: () => void; retrying: boolean }) {
+  return (
+    <Card className="st-card" d={120}>
+      <Empty
+        icon="info"
+        title={`Couldn't load ${label}`}
+        body="The request failed (a server error or a dropped connection). This is not a permission problem."
+        action={
+          <button type="button" className="btn sm accent" onClick={onRetry} disabled={retrying}>
+            <Icon name="refresh" size={14} className={retrying ? "spin" : undefined} /> {retrying ? "Retrying…" : "Try again"}
+          </button>
+        }
+      />
+    </Card>
+  );
+}
+
 function SettingRow({ icon, tone, title, body, children, slim = false, i = 1 }: { icon?: string; tone?: string; title: ReactNode; body?: ReactNode; children?: ReactNode; slim?: boolean; i?: number }) {
   return (
     <div className={cx("st-row", slim ? "slim" : "rv")} style={slim ? undefined : { "--i": i }}>
@@ -381,6 +466,8 @@ const persistProfileSession = (profile: EmployeeProfileEntity) => {
 };
 
 
+type LoadKey = "general" | "company" | "billing" | "invoices" | "email" | "security" | "notifications" | "sessions" | "audit" | "team" | "roles";
+
 interface BillingDraftState {
   planType: BillingPlanKey;
   billingCycle: BillingCycle;
@@ -388,7 +475,6 @@ interface BillingDraftState {
 
 export default function SettingsPage() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { toast } = useToast();
   const { setTheme } = useTheme();
   const { updateBranding } = useWorkspaceBranding();
@@ -420,7 +506,14 @@ export default function SettingsPage() {
   const [billingDraft, setBillingDraft] = useState<BillingDraftState | null>(null);
   const [billingInvoices, setBillingInvoices] = useState<BillingInvoice[]>([]);
   const [emailSettings, setEmailSettings] = useState<EmailSettings | null>(null);
+  const [emailBase, setEmailBase] = useState<EmailSettings | null>(null);
   const [security, setSecurity] = useState<SecuritySettings | null>(null);
+  const [securityBase, setSecurityBase] = useState<SecuritySettings | null>(null);
+  const [notificationsBase, setNotificationsBase] = useState<WorkspaceNotificationSettings | null>(null);
+  const [pendingPlan, setPendingPlan] = useState<BillingDraftState | null>(null);
+  // Sections whose last load request failed (shown as an error with a retry, not "Access restricted").
+  const [loadFailed, setLoadFailed] = useState<Partial<Record<LoadKey, boolean>>>({});
+  const [retrying, setRetrying] = useState(false);
   const [tempPassword, setTempPassword] = useState<{ email: string; password: string } | null>(null);
   const [tempPasswordCopied, setTempPasswordCopied] = useState(false);
   const [notifications, setNotifications] = useState<WorkspaceNotificationSettings | null>(null);
@@ -615,8 +708,8 @@ export default function SettingsPage() {
   };
 
   const availableTimezones = useMemo(
-    () => Array.from(new Set([userLocalization.timezone, ...(general?.timezone ? [general.timezone] : []), ...timezones])).filter(Boolean),
-    [general?.timezone, userLocalization.timezone],
+    () => Array.from(new Set([userLocalization.timezone, ...ALL_TIMEZONES])).filter(Boolean),
+    [userLocalization.timezone],
   );
 
   useEffect(() => {
@@ -644,10 +737,13 @@ export default function SettingsPage() {
     return billingResult;
   }, []);
 
-  const loadSettingsData = useCallback(async () => {
-    setIsLoading(true);
+  const loadSettingsData = useCallback(async (only?: LoadKey[]) => {
+    // A retry reloads only the sections that failed, so drafts in the others are kept.
+    const want = (key: LoadKey) => !only || only.includes(key);
+    if (only) setRetrying(true);
+    else setIsLoading(true);
 
-    if (!canViewSettings) {
+    if (!only && !canViewSettings) {
       setGeneral(null);
       setCompany(null);
       setBilling(null);
@@ -655,11 +751,13 @@ export default function SettingsPage() {
       setSecurity(null);
       setSessions([]);
     }
-    if (!canViewEmailSettings) setEmailSettings(null);
-    if (!canViewNotifications) setNotifications(null);
-    if (!canViewAudit) setAuditLogs([]);
-    if (!canViewUsers) setTeamMembers([]);
-    if (!canViewRoles) setRoles([]);
+    if (!only) {
+      if (!canViewEmailSettings) setEmailSettings(null);
+      if (!canViewNotifications) setNotifications(null);
+      if (!canViewAudit) setAuditLogs([]);
+      if (!canViewUsers) setTeamMembers([]);
+      if (!canViewRoles) setRoles([]);
+    }
 
     const [
       generalResult,
@@ -674,18 +772,39 @@ export default function SettingsPage() {
       teamResult,
       rolesResult,
     ] = await Promise.allSettled([
-      canViewSettings ? getGeneralSettings() : Promise.resolve(null),
-      canViewSettings ? getCompanyProfile() : Promise.resolve(null),
-      canViewSettings ? getBillingSettings() : Promise.resolve(null),
-      canViewSettings ? getBillingInvoices() : Promise.resolve(null),
-      canViewEmailSettings ? getEmailSettings() : Promise.resolve(null),
-      canViewSettings ? getSecuritySettings() : Promise.resolve(null),
-      canViewNotifications ? getNotificationSettings() : Promise.resolve(null),
-      canViewSettings ? getSessions() : Promise.resolve(null),
-      canViewAudit ? getAuditLogs({ limit: 20 }) : Promise.resolve(null),
-      canViewUsers ? getTeamMembers() : Promise.resolve(null),
-      canViewRoles ? getRoles() : Promise.resolve(null),
+      canViewSettings && want("general") ? getGeneralSettings() : Promise.resolve(null),
+      canViewSettings && want("company") ? getCompanyProfile() : Promise.resolve(null),
+      canViewSettings && want("billing") ? getBillingSettings() : Promise.resolve(null),
+      canViewSettings && want("invoices") ? getBillingInvoices() : Promise.resolve(null),
+      canViewEmailSettings && want("email") ? getEmailSettings() : Promise.resolve(null),
+      canViewSettings && want("security") ? getSecuritySettings() : Promise.resolve(null),
+      canViewNotifications && want("notifications") ? getNotificationSettings() : Promise.resolve(null),
+      canViewSettings && want("sessions") ? getSessions() : Promise.resolve(null),
+      canViewAudit && want("audit") ? getAuditLogs({ limit: 20 }) : Promise.resolve(null),
+      canViewUsers && want("team") ? getTeamMembers() : Promise.resolve(null),
+      canViewRoles && want("roles") ? getRoles() : Promise.resolve(null),
     ]);
+
+    const results: Record<LoadKey, PromiseSettledResult<unknown>> = {
+      general: generalResult,
+      company: companyResult,
+      billing: billingResult,
+      invoices: billingInvoicesResult,
+      email: emailResult,
+      security: securityResult,
+      notifications: notificationResult,
+      sessions: sessionsResult,
+      audit: auditResult,
+      team: teamResult,
+      roles: rolesResult,
+    };
+    setLoadFailed((current) => {
+      const next = only ? { ...current } : {};
+      (Object.keys(results) as LoadKey[]).forEach((key) => {
+        if (want(key)) next[key] = results[key].status === "rejected";
+      });
+      return next;
+    });
 
     if (generalResult.status === "fulfilled" && generalResult.value) {
       setGeneral(generalResult.value);
@@ -703,11 +822,16 @@ export default function SettingsPage() {
     if (billingInvoicesResult.status === "fulfilled" && billingInvoicesResult.value) setBillingInvoices(billingInvoicesResult.value);
     if (emailResult.status === "fulfilled" && emailResult.value) {
       setEmailSettings(emailResult.value);
+      setEmailBase(emailResult.value);
       setTestEmailAddress(emailResult.value.smtp.senderEmail || emailResult.value.smtp.username || emailResult.value.mailboxAddress || "");
     }
-    if (securityResult.status === "fulfilled" && securityResult.value) setSecurity(securityResult.value);
+    if (securityResult.status === "fulfilled" && securityResult.value) {
+      setSecurity(securityResult.value);
+      setSecurityBase(securityResult.value);
+    }
     if (notificationResult.status === "fulfilled" && notificationResult.value) {
       setNotifications(withSmsNotificationSetting(notificationResult.value));
+      setNotificationsBase(withSmsNotificationSetting(notificationResult.value));
       writeStoredNotificationPreferences(notificationResult.value);
     }
     if (sessionsResult.status === "fulfilled" && sessionsResult.value) setSessions(sessionsResult.value);
@@ -722,6 +846,7 @@ export default function SettingsPage() {
     }
 
     setIsLoading(false);
+    setRetrying(false);
   }, [
     canViewAudit,
     canViewEmailSettings,
@@ -736,14 +861,26 @@ export default function SettingsPage() {
     void loadSettingsData();
   }, [loadSettingsData]);
 
-  const navigateToTab = (tabId: SettingsTab) => {
-    setActiveTab(tabId);
-    navigate(reverseRouteMap[tabId]);
+  const retryFailedLoads = () => {
+    const failed = (Object.keys(loadFailed) as LoadKey[]).filter((key) => loadFailed[key]);
+    if (failed.length) void loadSettingsData(failed);
   };
+
+  /** Error card with a retry when the section's load failed; otherwise the permission card. */
+  const unavailableCard = (keys: LoadKey[], label: string) =>
+    keys.some((key) => loadFailed[key]) ? (
+      <LoadErrorCard label={label} onRetry={retryFailedLoads} retrying={retrying} />
+    ) : (
+      <AccessDeniedCard label={label} />
+    );
 
   const handleSaveGeneral = async () => {
     if (!requireActionPermission(canUpdateSettings, "update general settings")) return;
     if (!general) return;
+    if (!timezoneOk) {
+      toast({ title: "Check the timezone", description: "Pick a timezone from the list, for example Europe/Paris.", variant: "destructive" });
+      return;
+    }
     setSavingSection("general");
     try {
       const next = await updateGeneralSettings(general);
@@ -764,6 +901,10 @@ export default function SettingsPage() {
   const handleSaveCompany = async () => {
     if (!requireActionPermission(canUpdateSettings, "update the company profile")) return;
     if (!company) return;
+    if (!companyEmailOk || !companyDomainOk) {
+      toast({ title: "Check the company details", description: "Enter a valid company email and a domain like example.com.", variant: "destructive" });
+      return;
+    }
     setSavingSection("company");
     try {
       const next = await updateCompanyProfile({
@@ -782,8 +923,10 @@ export default function SettingsPage() {
       setCompany(next);
       setCompanyBase(next);
       updateBranding(next);
-      if (general) {
-        setGeneral({ ...general, organizationName: next.companyName || general.organizationName });
+      // The organization name follows the company name: update the saved copy too, so General isn't left looking unsaved.
+      if (next.companyName) {
+        setGeneral((current) => (current ? { ...current, organizationName: next.companyName } : current));
+        setGeneralBase((current) => (current ? { ...current, organizationName: next.companyName } : current));
       }
       toast({ title: "Company profile updated", description: "Branding and company details were saved." });
     } catch (error) {
@@ -904,6 +1047,7 @@ export default function SettingsPage() {
       const response = await updateNotificationSettings(notifications);
       const next = withSmsNotificationSetting(response, notifications.smsNotifications);
       setNotifications(next);
+      setNotificationsBase(next);
       writeStoredNotificationPreferences(next);
       toast({ title: "Notifications updated", description: "Your workspace notification preferences were saved." });
     } catch (error) {
@@ -916,10 +1060,23 @@ export default function SettingsPage() {
   const handleSaveSecurity = async () => {
     if (!requireActionPermission(canUpdateSettings, "update the security policy")) return;
     if (!security) return;
+    if (!securityValid) {
+      toast({ title: "Check the security policy", description: "Fix the highlighted fields before saving.", variant: "destructive" });
+      return;
+    }
+    const whitelistChanged = JSON.stringify(security.ipWhitelist) !== JSON.stringify(securityBase?.ipWhitelist ?? []);
+    if (whitelistChanged && security.ipWhitelist.length > 0) {
+      const ok = await confirmDialog(
+        `Only ${security.ipWhitelist.length === 1 ? "this IP address" : `these ${security.ipWhitelist.length} IP addresses`} will be able to use the workspace: ${security.ipWhitelist.join(", ")}. Everyone else, including you, is blocked when signing in from any other address. Make sure your own current address is on the list.`,
+        { title: "Restrict access by IP address?", confirmLabel: "Save IP whitelist" },
+      );
+      if (!ok) return;
+    }
     setSavingSection("security");
     try {
       const next = await updateSecuritySettings(security);
       setSecurity(next);
+      setSecurityBase(next);
       toast({ title: "Security policy updated", description: "Security settings were saved for this workspace." });
     } catch (error) {
       toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
@@ -970,16 +1127,24 @@ export default function SettingsPage() {
           void handleSaveNotifications();
           return;
         default:
-          toast({ title: "Nothing to save here", description: "Changes on this tab are saved by the actions on the page." });
+          toast({
+            title: "Nothing to save here",
+            description: activeTab === "channels" ? "Each Channels card has its own Save button." : "Changes on this tab are saved by the actions on the page.",
+          });
       }
     };
     window.addEventListener("zodo:settings-save", onSave);
     return () => window.removeEventListener("zodo:settings-save", onSave);
   });
 
+  const applyEmailSave = (next: EmailSettings, part: EmailPart) => {
+    setEmailSettings((current) => (current ? mergeEmailPart(current, next, part) : next));
+    setEmailBase((current) => (current ? mergeEmailPart(current, next, part) : next));
+  };
+
   const handleSaveSmtp = async () => {
     if (!requireActionPermission(canManageEmailSettings, "update SMTP configuration")) return;
-    if (!emailSettings) return;
+    if (!emailSettings || !smtpValid) return;
     setSavingSection("smtp");
     try {
       const next = await updateSmtpSettings({
@@ -994,7 +1159,7 @@ export default function SettingsPage() {
       });
       // connectionTest may be returned alongside the settings
       const connectionTest = (next as any).connectionTest as { ok: boolean; error?: string } | undefined;
-      setEmailSettings(next);
+      applyEmailSave(next, "smtp");
       if (connectionTest?.ok) {
         toast({ title: "SMTP verified ✅", description: "Settings saved and connection test passed. Your mailbox is ready to send." });
       } else if (connectionTest && !connectionTest.ok) {
@@ -1026,7 +1191,7 @@ export default function SettingsPage() {
     setSavingSection(`signature-${kind}`);
     try {
       const next = await uploadEmailSignatureAsset(kind, file);
-      setEmailSettings(next);
+      applyEmailSave(next, "signature");
       toast({
         title: kind === "logo" ? "Signature logo uploaded" : "Signature image uploaded",
         description: "The image will be included in future personal emails.",
@@ -1044,7 +1209,7 @@ export default function SettingsPage() {
     setSavingSection(`signature-${kind}`);
     try {
       const next = await removeEmailSignatureAsset(kind);
-      setEmailSettings(next);
+      applyEmailSave(next, "signature");
       toast({
         title: kind === "logo" ? "Signature logo removed" : "Signature image removed",
         description: "Future personal emails will no longer include this image.",
@@ -1058,7 +1223,7 @@ export default function SettingsPage() {
 
   const handleSaveImap = async () => {
     if (!requireActionPermission(canManageEmailSettings, "update IMAP configuration")) return;
-    if (!emailSettings) return;
+    if (!emailSettings || !imapValid) return;
     setSavingSection("imap");
     try {
       const next = await updateImapSettings({
@@ -1068,7 +1233,7 @@ export default function SettingsPage() {
         password: emailSettings.imap.passwordMasked === "••••••••" ? undefined : emailSettings.imap.passwordMasked,
         encryption: emailSettings.imap.encryption,
       });
-      setEmailSettings(next);
+      applyEmailSave(next, "imap");
       toast({ title: "IMAP settings updated", description: "Your personal incoming mailbox configuration was saved." });
     } catch (error) {
       toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
@@ -1080,10 +1245,14 @@ export default function SettingsPage() {
   const handleSaveTemplate = async () => {
     if (!requireActionPermission(canManageEmailSettings, "update email templates")) return;
     if (!selectedTemplate) return;
+    if (!selectedTemplate.subject.trim()) {
+      toast({ title: "Add a subject", description: "A template needs a subject line.", variant: "destructive" });
+      return;
+    }
     setSavingSection("template");
     try {
       const next = await updateEmailTemplates([selectedTemplate]);
-      setEmailSettings(next);
+      applyEmailSave(next, selectedTemplate.id);
       toast({ title: "Template updated", description: "Email template changes were saved." });
     } catch (error) {
       toast({ title: "Save failed", description: getErrorMessage(error), variant: "destructive" });
@@ -1107,10 +1276,11 @@ export default function SettingsPage() {
 
   const handleInviteUser = async () => {
     if (!requireActionPermission(canInviteUsers, "invite team members and assign roles")) return;
+    if (!inviteEmailOk || !inviteForm.roleId) return;
     setSavingSection("invite");
     try {
       const result = await inviteUser({
-        email: inviteForm.email,
+        email: inviteForm.email.trim(),
         firstName: inviteForm.firstName || undefined,
         lastName: inviteForm.lastName || undefined,
         phone: inviteForm.phone || undefined,
@@ -1138,8 +1308,19 @@ export default function SettingsPage() {
     }
   };
 
-  const handleRoleChange = async (userId: string, roleId: string) => {
+  const handleRoleChange = async (member: UserTeamMember, roleId: string) => {
     if (!requireActionPermission(canChangeUserRoles, "change team member roles")) return;
+    if (isSelf(member)) {
+      toast({ title: "You can't change your own role", description: "Ask another owner or admin to change it.", variant: "destructive" });
+      return;
+    }
+    const userId = member.id;
+    const nextRole = roles.find((role) => role.id === roleId)?.name || "the new role";
+    const ok = await confirmDialog(
+      `Change ${member.fullName || member.email}'s role from ${member.role?.name || "Unassigned"} to ${nextRole}? Their access changes right away.`,
+      { title: "Change role?", confirmLabel: "Change role" },
+    );
+    if (!ok) return;
     try {
       const updated = await updateUserRole(userId, roleId);
       setTeamMembers((current) => current.map((member) => (member.id === userId ? updated : member)));
@@ -1162,6 +1343,8 @@ export default function SettingsPage() {
 
   const handleRevokeSession = async (sessionId: string) => {
     if (!requireActionPermission(canUpdateSettings, "revoke active sessions")) return;
+    const ok = await confirmDialog("Revoke this session? That device is signed out and has to sign in again.", { title: "Revoke session?", confirmLabel: "Revoke session" });
+    if (!ok) return;
     try {
       await revokeSession(sessionId);
       setSessions((current) => current.filter((session) => session.id !== sessionId));
@@ -1186,6 +1369,15 @@ export default function SettingsPage() {
     }
   };
 
+  // Keep the active tab visible in the sideways-scrolling mobile strip.
+  useEffect(() => {
+    const strip = document.querySelector<HTMLElement>(".st-mobile-tabs");
+    const button = strip?.querySelector<HTMLElement>(`[data-key="${activeTab}"]`);
+    if (strip && button && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft = Math.max(0, button.offsetLeft - (strip.clientWidth - button.offsetWidth) / 2);
+    }
+  }, [activeTab]);
+
   // The nav highlight slides to the active tab, written to the DOM like the template.
   const tabList = useRef<HTMLDivElement | null>(null);
   const tabIndicator = useRef<HTMLSpanElement | null>(null);
@@ -1208,6 +1400,64 @@ export default function SettingsPage() {
   const companyDirty = Boolean(
     company && companyBase && JSON.stringify({ ...company, logoUrl: null }) !== JSON.stringify({ ...companyBase, logoUrl: null }),
   );
+  const timezoneOk = Boolean(general && availableTimezones.includes(general.timezone));
+  const companyEmailOk = !company?.email?.trim() || EMAIL_RE.test(company.email.trim());
+  const companyDomainOk = !company?.domain?.trim() || DOMAIN_RE.test(company.domain.trim());
+
+  const securityDirty = Boolean(security && securityBase && JSON.stringify(security) !== JSON.stringify(securityBase));
+  const invalidIps = security ? security.ipWhitelist.filter((entry) => !isValidIpAddress(entry)) : [];
+  const passwordMinOk = Boolean(security && inRange(security.passwordMinLength, PASSWORD_MIN));
+  const sessionTimeoutOk = Boolean(security && inRange(security.sessionTimeoutMinutes, SESSION_TIMEOUT));
+  const securityValid = invalidIps.length === 0 && passwordMinOk && sessionTimeoutOk;
+
+  const notificationsDirty = Boolean(notifications && notificationsBase && JSON.stringify(notifications) !== JSON.stringify(notificationsBase));
+
+  const smtpDirty = Boolean(emailSettings && emailBase && smtpEditable(emailSettings.smtp) !== smtpEditable(emailBase.smtp));
+  const imapDirty = Boolean(emailSettings && emailBase && imapEditable(emailSettings.imap) !== imapEditable(emailBase.imap));
+  const smtpErrors = emailSettings
+    ? {
+        host: !emailSettings.smtp.host.trim(),
+        port: !isValidPort(emailSettings.smtp.port),
+        username: !emailSettings.smtp.username.trim(),
+        senderEmail: Boolean(emailSettings.smtp.senderEmail.trim()) && !EMAIL_RE.test(emailSettings.smtp.senderEmail.trim()),
+      }
+    : { host: false, port: false, username: false, senderEmail: false };
+  const smtpValid = !Object.values(smtpErrors).some(Boolean);
+  const imapErrors = emailSettings
+    ? { host: !emailSettings.imap.host.trim(), port: !isValidPort(emailSettings.imap.port), username: !emailSettings.imap.username.trim() }
+    : { host: false, port: false, username: false };
+  const imapValid = !Object.values(imapErrors).some(Boolean);
+  const dirtyTemplateIds = new Set(
+    (emailSettings?.templates ?? [])
+      .filter((template) => {
+        const saved = emailBase?.templates.find((item) => item.id === template.id);
+        return !saved || JSON.stringify(saved) !== JSON.stringify(template);
+      })
+      .map((template) => template.id),
+  );
+  const selectedTemplateDirty = Boolean(selectedTemplate && dirtyTemplateIds.has(selectedTemplate.id));
+
+  const inviteEmailOk = EMAIL_RE.test(inviteForm.email.trim());
+  const myEmail = (myProfile?.user?.email || "").toLowerCase();
+  const isSelf = (member: UserTeamMember) => Boolean(myEmail) && member.email.toLowerCase() === myEmail;
+  const isOwner = (member: UserTeamMember) => member.role?.name === "Owner";
+
+  // Unsaved edits on any tab: ask before leaving Settings (tab switches inside Settings keep them).
+  const settingsDirty =
+    profileDirty || generalDirty || companyDirty || securityDirty || notificationsDirty || smtpDirty || imapDirty || dirtyTemplateIds.size > 0 || billingIsDirty;
+  const { navigate: guardedNavigate, confirmLeave } = useUnsavedChangesGuard(settingsDirty, {
+    message: "You have unsaved settings changes. Leave Settings and discard them?",
+  });
+  const navigateToTab = (tabId: SettingsTab) => {
+    setActiveTab(tabId);
+    void guardedNavigate(reverseRouteMap[tabId]);
+  };
+  /** Leaves Settings (Integrations, help, employee profile), asking first when there are unsaved edits. */
+  const leaveSettings = async (path: string) => {
+    if (settingsDirty && !(await confirmLeave())) return;
+    void guardedNavigate(path);
+  };
+
   const billingCycleValue: BillingCycle = billingDraft?.billingCycle ?? billing?.billingCycle ?? "MONTHLY";
   const currentPlanOption = billing?.availablePlans.find((plan) => plan.key === billing.key) ?? null;
   const billingActive = billingStatus === "ACTIVE";
@@ -1270,7 +1520,7 @@ export default function SettingsPage() {
             title="Your profile could not be loaded"
             body="Open your employee profile to try again."
             action={
-              <button type="button" className="btn sm accent" onClick={() => navigate("/profile")}>
+              <button type="button" className="btn sm accent" onClick={() => void leaveSettings("/profile")}>
                 Open employee profile
               </button>
             }
@@ -1302,22 +1552,22 @@ export default function SettingsPage() {
               )}
               <span className="st-avatar-label">{myProfile.role?.name || "Team member"}</span>
               {myProfile.employeeNumber ? <small className="st-logo-hint">{myProfile.employeeNumber}</small> : null}
-              <button type="button" className="btn soft sm" onClick={() => navigate("/profile")}>
+              <button type="button" className="btn soft sm" onClick={() => void leaveSettings("/profile")}>
                 <Icon name="arrowUpRight" size={14} /> Full employee profile
               </button>
             </div>
             <div className="form st-fields rv" style={{ "--i": 2 }}>
               <div className="field-row">
-                <Field label="First name">
-                  <input className={cx("input", !profileNameOk && "invalid")} value={profileForm.firstName} onChange={setField("firstName")} />
+                <Field label={<RequiredLabel>First name</RequiredLabel>} hint={!profileNameOk ? "First name is required" : null}>
+                  <input className={cx("input", !profileNameOk && "invalid")} value={profileForm.firstName} onChange={setField("firstName")} required aria-invalid={!profileNameOk} />
                 </Field>
                 <Field label="Last name">
                   <input className="input" value={profileForm.lastName} onChange={setField("lastName")} />
                 </Field>
               </div>
               <div className="field-row">
-                <Field label="Email" hint={!profileEmailOk ? "Enter a valid email address" : null}>
-                  <input className={cx("input", !profileEmailOk && "invalid")} type="email" value={profileForm.email} onChange={setField("email")} />
+                <Field label={<RequiredLabel>Email</RequiredLabel>} hint={!profileEmailOk ? "Enter a valid email address" : null}>
+                  <input className={cx("input", !profileEmailOk && "invalid")} type="email" value={profileForm.email} onChange={setField("email")} required aria-invalid={!profileEmailOk} />
                 </Field>
                 <Field label="Job title">
                   <input className="input" value={profileForm.position} onChange={setField("position")} />
@@ -1325,7 +1575,7 @@ export default function SettingsPage() {
               </div>
               <div className="field-row">
                 <Field label="Phone">
-                  <input className="input" value={profileForm.phone} onChange={setField("phone")} />
+                  <input className="input" type="tel" autoComplete="tel" value={profileForm.phone} onChange={setField("phone")} />
                 </Field>
                 <Field label="Location">
                   <input className="input" value={profileForm.city} onChange={setField("city")} placeholder="City" />
@@ -1454,7 +1704,7 @@ export default function SettingsPage() {
               <strong>Intro animation</strong>
               <small>Watch the dashboard assemble itself again.</small>
             </div>
-            <button type="button" className="btn soft" onClick={() => navigate("/dashboard")}>
+            <button type="button" className="btn soft" onClick={() => void leaveSettings("/dashboard")}>
               <Icon name="play" size={14} /> Replay intro
             </button>
           </div>
@@ -1481,7 +1731,7 @@ export default function SettingsPage() {
               </div>
               <div className="field-row">
                 <Field label="Currency">
-                  <Select block label="Currency" value={general.currency} options={strOptions(currencies)} onChange={(value: string) => setGeneral({ ...general, currency: value })} />
+                  <Select block label="Currency" value={general.currency} options={strOptions(currencies.includes(general.currency) ? currencies : [general.currency, ...currencies])} onChange={(value: string) => setGeneral({ ...general, currency: value })} />
                 </Field>
                 <Field label="Date format">
                   <Select block label="Date format" value={general.dateFormat} options={strOptions(dateFormats)} onChange={(value: DateFormatValue) => setGeneral({ ...general, dateFormat: value })} />
@@ -1489,22 +1739,40 @@ export default function SettingsPage() {
               </div>
               <Field
                 label="Timezone"
-                hint="Shared schedules and automations use this workspace timezone. Each signed-in user now sees app timestamps in their own local timezone automatically."
+                hint={
+                  timezoneOk
+                    ? "Shared schedules and automations use this workspace timezone. Each signed-in user now sees app timestamps in their own local timezone automatically."
+                    : "Pick a timezone from the list, for example Europe/Paris."
+                }
               >
-                <Select block label="Timezone" value={general.timezone} options={strOptions(availableTimezones)} onChange={(value: string) => setGeneral({ ...general, timezone: value })} />
+                <input
+                  className={cx("input", !timezoneOk && "invalid")}
+                  list="st-timezones"
+                  value={general.timezone}
+                  onChange={(event) => setGeneral({ ...general, timezone: event.target.value.trim() })}
+                  placeholder="Start typing a city, e.g. Paris or Sydney"
+                  aria-label="Timezone"
+                  aria-invalid={!timezoneOk}
+                  autoComplete="off"
+                />
+                <datalist id="st-timezones">
+                  {availableTimezones.map((zone) => (
+                    <option key={zone} value={zone} />
+                  ))}
+                </datalist>
               </Field>
               <div className="st-actions">
                 <button type="button" className="btn ghost" disabled={!generalDirty} onClick={() => generalBase && setGeneral(generalBase)}>
                   Reset
                 </button>
-                <SaveButton onClick={handleSaveGeneral} loading={savingSection === "general"} />
+                <SaveButton onClick={handleSaveGeneral} loading={savingSection === "general"} disabled={!timezoneOk} />
               </div>
             </div>
           </fieldset>
         </Card>
       </>
     ) : (
-      <AccessDeniedCard label="general workspace preferences" />
+      unavailableCard(["general"], "general workspace preferences")
     );
 
   /* ---------------- Company ---------------- */
@@ -1544,16 +1812,16 @@ export default function SettingsPage() {
                 <Field label="Company name">
                   <input className="input" value={company.companyName} onChange={(event) => setCompany({ ...company, companyName: event.target.value })} />
                 </Field>
-                <Field label="Primary domain">
-                  <input className="input" value={company.domain} onChange={(event) => setCompany({ ...company, domain: event.target.value })} />
+                <Field label="Primary domain" hint={!companyDomainOk ? "Enter a domain like example.com" : null}>
+                  <input className={cx("input", !companyDomainOk && "invalid")} value={company.domain} onChange={(event) => setCompany({ ...company, domain: event.target.value })} placeholder="example.com" aria-invalid={!companyDomainOk} />
                 </Field>
               </div>
               <div className="field-row">
-                <Field label="Company email">
-                  <input className="input" type="email" value={company.email} onChange={(event) => setCompany({ ...company, email: event.target.value })} />
+                <Field label="Company email" hint={!companyEmailOk ? "Enter a valid email address" : null}>
+                  <input className={cx("input", !companyEmailOk && "invalid")} type="email" value={company.email} onChange={(event) => setCompany({ ...company, email: event.target.value })} aria-invalid={!companyEmailOk} />
                 </Field>
                 <Field label="Phone">
-                  <input className="input" value={company.phone} onChange={(event) => setCompany({ ...company, phone: event.target.value })} />
+                  <input className="input" type="tel" autoComplete="tel" value={company.phone} onChange={(event) => setCompany({ ...company, phone: event.target.value })} />
                 </Field>
               </div>
               <div className="field-row">
@@ -1614,19 +1882,19 @@ export default function SettingsPage() {
                 >
                   Reset
                 </button>
-                <SaveButton onClick={handleSaveCompany} loading={savingSection === "company"} />
+                <SaveButton onClick={handleSaveCompany} loading={savingSection === "company"} disabled={!companyEmailOk || !companyDomainOk} />
               </div>
             </div>
           </div>
         </fieldset>
       </Card>
     ) : (
-      <AccessDeniedCard label="company profile settings" />
+      unavailableCard(["company"], "company profile settings")
     );
 
   /* ---------------- Billing ---------------- */
   const renderBilling = () => {
-    if (!billing) return <AccessDeniedCard label="billing and plan details" />;
+    if (!billing) return unavailableCard(["billing"], "billing and plan details");
     const meters = [
       { label: "Users", icon: "users", used: billing.usage.users.used, max: billing.usage.users.limit, percent: billing.usage.users.percent, format: (value: number) => value.toLocaleString("en-US") },
       { label: "Contacts", icon: "user", used: billing.usage.contacts.used, max: billing.usage.contacts.limit, percent: billing.usage.contacts.percent, format: (value: number) => value.toLocaleString("en-US") },
@@ -1674,9 +1942,19 @@ export default function SettingsPage() {
               <button type="button" className={cx("btn", billingActive ? "on-accent" : "accent")} onClick={() => setPlanModalOpen(true)}>
                 <Icon name={billingActive ? "sliders" : "crown"} size={16} /> Change plan
               </button>
+              {billingIsDirty ? (
+                <>
+                  <button type="button" className={cx("btn sm", billingActive ? "on-accent" : "accent")} onClick={() => billingDraft && setPendingPlan(billingDraft)} disabled={!canManageSubscription || savingSection === "billing"}>
+                    <Icon name="check" size={14} stroke={2.4} /> Apply change
+                  </button>
+                  <button type="button" className="btn ghost sm" onClick={() => setBillingDraft({ planType: billing.key, billingCycle: billing.billingCycle })}>
+                    Undo
+                  </button>
+                </>
+              ) : null}
               <small>
                 {billingIsDirty && selectedBillingPlan
-                  ? `${selectedBillingPlan.name} ${billingCycleValue === "YEARLY" ? "yearly" : "monthly"} selected · ${formatMoney(selectedPrice)}`
+                  ? `Not applied yet: ${selectedBillingPlan.name} ${billingCycleValue === "YEARLY" ? "yearly" : "monthly"} · ${formatMoney(selectedPrice)}`
                   : billingIsCancelled
                     ? "This workspace will not renew until you reactivate it."
                     : billing.nextBillingDate
@@ -1708,9 +1986,6 @@ export default function SettingsPage() {
                   {savingSection === "billing-cancel" ? "Cancelling…" : "Cancel renewal"}
                 </button>
               )}
-              {billingIsDirty ? (
-                <SaveButton onClick={() => void handleSaveBilling()} loading={savingSection === "billing"} label="Save billing" disabled={!canManageSubscription} />
-              ) : null}
             </div>
           </Card>
         </div>
@@ -1746,7 +2021,12 @@ export default function SettingsPage() {
 
         <Card className="st-card" d={360}>
           <CardHead title="Invoices" sub="Recent subscription billing records for this workspace" />
-          {billingInvoices.length ? (
+          {loadFailed.invoices && !billingInvoices.length ? (
+            <p className="muted st-none">
+              Invoices could not be loaded.{" "}
+              <button type="button" className="link-btn" onClick={retryFailedLoads} disabled={retrying}>Try again</button>
+            </p>
+          ) : billingInvoices.length ? (
             <div className="table-wrap">
               <table className="table">
                 <thead>
@@ -1792,7 +2072,7 @@ export default function SettingsPage() {
 
   /* ---------------- Email ---------------- */
   const renderEmail = () => {
-    if (!emailSettings) return <AccessDeniedCard label="email configuration" />;
+    if (!emailSettings) return unavailableCard(["email"], "email configuration");
     const signatureAssets = [
       { kind: "logo" as const, label: "Logo", description: "Brand mark shown above your signature.", url: emailSettings.smtp.signatureLogoUrl, inputRef: signatureLogoInputRef, icon: "image" },
       { kind: "signature" as const, label: "Signature", description: "Uploaded handwritten or designed sign-off.", url: emailSettings.smtp.signatureImageUrl, inputRef: signatureImageInputRef, icon: "pencil" },
@@ -1825,24 +2105,23 @@ export default function SettingsPage() {
           <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
             <div className="form st-fields rv" style={{ "--i": 1 }}>
               <div className="field-row">
-                <Field label="SMTP host">
-                  <input className="input" value={smtp.host} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, host: event.target.value } })} />
+                <Field label={<RequiredLabel>SMTP host</RequiredLabel>} hint={smtpDirty && smtpErrors.host ? "Enter the SMTP server, e.g. smtp.gmail.com" : null}>
+                  <input className={cx("input", smtpDirty && smtpErrors.host && "invalid")} value={smtp.host} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, host: event.target.value } })} />
                 </Field>
-                <Field label="Port">
-                  <input
-                    className="input"
-                    type="number"
+                <Field label={<RequiredLabel>Port</RequiredLabel>} hint={smtpDirty && smtpErrors.port ? "1 to 65535 (usually 465 or 587)" : null}>
+                  <NumberInput
                     value={smtp.port}
-                    onChange={(event) => {
-                      const port = Number(event.target.value || 0);
-                      setEmailSettings({ ...emailSettings, smtp: { ...smtp, port, encryption: normalizeSmtpEncryptionForPort(port, smtp.encryption) } });
-                    }}
+                    min={1}
+                    max={65535}
+                    invalid={smtpDirty && smtpErrors.port}
+                    label="SMTP port"
+                    onChange={(port) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, port, encryption: normalizeSmtpEncryptionForPort(port, smtp.encryption) } })}
                   />
                 </Field>
               </div>
               <div className="field-row">
-                <Field label="Username">
-                  <input className="input" value={smtp.username} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, username: event.target.value } })} />
+                <Field label={<RequiredLabel>Username</RequiredLabel>} hint={smtpDirty && smtpErrors.username ? "Enter the mailbox username" : null}>
+                  <input className={cx("input", smtpDirty && smtpErrors.username && "invalid")} value={smtp.username} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, username: event.target.value } })} />
                 </Field>
                 <Field label="Password">
                   <input className="input" type="password" value={smtp.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, passwordMasked: event.target.value } })} />
@@ -1865,8 +2144,8 @@ export default function SettingsPage() {
                 </Field>
               </div>
               <div className="field-row">
-                <Field label="Sender email">
-                  <input className="input" type="email" value={smtp.senderEmail} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, senderEmail: event.target.value } })} />
+                <Field label="Sender email" hint={smtpErrors.senderEmail ? "Enter a valid email address" : null}>
+                  <input className={cx("input", smtpErrors.senderEmail && "invalid")} type="email" value={smtp.senderEmail} onChange={(event) => setEmailSettings({ ...emailSettings, smtp: { ...smtp, senderEmail: event.target.value } })} />
                 </Field>
                 <span />
               </div>
@@ -1923,7 +2202,8 @@ export default function SettingsPage() {
                 For reliable inbox delivery, the authenticated SMTP username is used as the From address. A different Sender email is used as Reply-To. Configure SPF, DKIM, and DMARC for your sending domain to reduce spam placement.
               </p>
               <div className="st-actions">
-                <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} />
+                {smtpDirty ? <Chip tone="amber" dot className="sm">Unsaved changes</Chip> : null}
+                <SaveButton onClick={handleSaveSmtp} loading={savingSection === "smtp"} disabled={!smtpDirty || !smtpValid} />
               </div>
             </div>
           </fieldset>
@@ -1936,24 +2216,23 @@ export default function SettingsPage() {
           <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
             <div className="form st-fields rv" style={{ "--i": 1 }}>
               <div className="field-row">
-                <Field label="IMAP host">
-                  <input className="input" value={imap.host} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, host: event.target.value } })} />
+                <Field label={<RequiredLabel>IMAP host</RequiredLabel>} hint={imapDirty && imapErrors.host ? "Enter the IMAP server, e.g. imap.gmail.com" : null}>
+                  <input className={cx("input", imapDirty && imapErrors.host && "invalid")} value={imap.host} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, host: event.target.value } })} />
                 </Field>
-                <Field label="Port">
-                  <input
-                    className="input"
-                    type="number"
+                <Field label={<RequiredLabel>Port</RequiredLabel>} hint={imapDirty && imapErrors.port ? "1 to 65535 (usually 993)" : null}>
+                  <NumberInput
                     value={imap.port}
-                    onChange={(event) => {
-                      const port = Number(event.target.value || 0);
-                      setEmailSettings({ ...emailSettings, imap: { ...imap, port, encryption: normalizeImapEncryptionForPort(port, imap.encryption) } });
-                    }}
+                    min={1}
+                    max={65535}
+                    invalid={imapDirty && imapErrors.port}
+                    label="IMAP port"
+                    onChange={(port) => setEmailSettings({ ...emailSettings, imap: { ...imap, port, encryption: normalizeImapEncryptionForPort(port, imap.encryption) } })}
                   />
                 </Field>
               </div>
               <div className="field-row">
-                <Field label="Username">
-                  <input className="input" value={imap.username} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, username: event.target.value } })} />
+                <Field label={<RequiredLabel>Username</RequiredLabel>} hint={imapDirty && imapErrors.username ? "Enter the mailbox username" : null}>
+                  <input className={cx("input", imapDirty && imapErrors.username && "invalid")} value={imap.username} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, username: event.target.value } })} />
                 </Field>
                 <Field label="Password">
                   <input className="input" type="password" value={imap.passwordMasked} onChange={(event) => setEmailSettings({ ...emailSettings, imap: { ...imap, passwordMasked: event.target.value } })} />
@@ -1974,7 +2253,8 @@ export default function SettingsPage() {
                 <span />
               </div>
               <div className="st-actions">
-                <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} />
+                {imapDirty ? <Chip tone="amber" dot className="sm">Unsaved changes</Chip> : null}
+                <SaveButton onClick={handleSaveImap} loading={savingSection === "imap"} disabled={!imapDirty || !imapValid} />
               </div>
             </div>
           </fieldset>
@@ -2004,7 +2284,10 @@ export default function SettingsPage() {
                     className={cx("st-tpl-item", selectedTemplateId === template.id && "on")}
                     onClick={() => setSelectedTemplateId(template.id)}
                   >
-                    <strong>{template.name}</strong>
+                    <strong>
+                      {template.name}
+                      {dirtyTemplateIds.has(template.id) ? <em className="st-you">Unsaved</em> : null}
+                    </strong>
                     <small>{template.subject}</small>
                   </button>
                 ))}
@@ -2013,8 +2296,8 @@ export default function SettingsPage() {
             {selectedTemplate ? (
               <fieldset className="st-fieldset" disabled={!canManageEmailSettings}>
                 <div className="form rv" style={{ "--i": 2 }}>
-                  <Field label="Subject">
-                    <input className="input" value={selectedTemplate.subject} onChange={(event) => updateTemplate({ subject: event.target.value })} />
+                  <Field label={<RequiredLabel>Subject</RequiredLabel>} hint={!selectedTemplate.subject.trim() ? "A subject is required" : null}>
+                    <input className={cx("input", !selectedTemplate.subject.trim() && "invalid")} value={selectedTemplate.subject} onChange={(event) => updateTemplate({ subject: event.target.value })} />
                   </Field>
                   <Field label="HTML body">
                     <textarea className="input st-tall" value={selectedTemplate.bodyHtml} onChange={(event) => updateTemplate({ bodyHtml: event.target.value })} />
@@ -2023,7 +2306,10 @@ export default function SettingsPage() {
                     <textarea className="input st-tall" value={selectedTemplate.bodyText} onChange={(event) => updateTemplate({ bodyText: event.target.value })} />
                   </Field>
                   <div className="st-actions">
-                    <SaveButton onClick={handleSaveTemplate} loading={savingSection === "template"} label="Save template" />
+                    {dirtyTemplateIds.size > 1 ? (
+                      <small className="muted">Other templates also have unsaved edits. Select each one to save it.</small>
+                    ) : null}
+                    <SaveButton onClick={handleSaveTemplate} loading={savingSection === "template"} label="Save template" disabled={!selectedTemplateDirty || !selectedTemplate.subject.trim()} />
                   </div>
                 </div>
               </fieldset>
@@ -2048,21 +2334,44 @@ export default function SettingsPage() {
             </SettingRow>
             <div className="form st-fields rv" style={{ "--i": 2 }}>
               <div className="field-row">
-                <Field label="Password minimum length">
-                  <input className="input" type="number" value={security.passwordMinLength} onChange={(event) => setSecurity({ ...security, passwordMinLength: Number(event.target.value || 8) })} />
+                <Field label="Password minimum length" hint={`${PASSWORD_MIN.min} to ${PASSWORD_MIN.max} characters`}>
+                  <NumberInput
+                    value={security.passwordMinLength}
+                    min={PASSWORD_MIN.min}
+                    max={PASSWORD_MIN.max}
+                    invalid={!passwordMinOk}
+                    label="Password minimum length"
+                    onChange={(passwordMinLength) => setSecurity({ ...security, passwordMinLength })}
+                  />
                 </Field>
-                <Field label="Session timeout (minutes)">
-                  <input className="input" type="number" value={security.sessionTimeoutMinutes} onChange={(event) => setSecurity({ ...security, sessionTimeoutMinutes: Number(event.target.value || 30) })} />
+                <Field label="Session timeout (minutes)" hint={`${SESSION_TIMEOUT.min} to ${SESSION_TIMEOUT.max} minutes`}>
+                  <NumberInput
+                    value={security.sessionTimeoutMinutes}
+                    min={SESSION_TIMEOUT.min}
+                    max={SESSION_TIMEOUT.max}
+                    invalid={!sessionTimeoutOk}
+                    label="Session timeout in minutes"
+                    onChange={(sessionTimeoutMinutes) => setSecurity({ ...security, sessionTimeoutMinutes })}
+                  />
                 </Field>
               </div>
-              <Field label="IP whitelist" hint="One IP address per line. Leave empty to allow all.">
+              <Field
+                label="IP whitelist"
+                hint={
+                  invalidIps.length
+                    ? `Not a valid IP address: ${invalidIps.join(", ")}. Use exact addresses such as 203.0.113.10; ranges are not supported.`
+                    : "One exact IP address per line (IPv4 or IPv6). Leave empty to allow all. Saving a list blocks every other address, including yours."
+                }
+              >
                 <IpWhitelistInput
                   value={security.ipWhitelist}
+                  invalid={invalidIps.length > 0}
                   onChange={(ipWhitelist) => setSecurity({ ...security, ipWhitelist })}
                 />
               </Field>
               <div className="st-actions">
-                <SaveButton onClick={handleSaveSecurity} loading={savingSection === "security"} />
+                {securityDirty ? <Chip tone="amber" dot className="sm">Unsaved changes</Chip> : null}
+                <SaveButton onClick={handleSaveSecurity} loading={savingSection === "security"} disabled={!securityValid} />
               </div>
             </div>
           </fieldset>
@@ -2070,7 +2379,12 @@ export default function SettingsPage() {
 
         <Card className="st-card" d={200}>
           <CardHead title="Active sessions" sub="Current active sessions for your account." />
-          {sessions.length ? (
+          {loadFailed.sessions && !sessions.length ? (
+            <p className="muted st-none">
+              Active sessions could not be loaded.{" "}
+              <button type="button" className="link-btn" onClick={retryFailedLoads} disabled={retrying}>Try again</button>
+            </p>
+          ) : sessions.length ? (
             sessions.map((session, index) => (
               <SettingRow
                 key={session.id}
@@ -2103,7 +2417,12 @@ export default function SettingsPage() {
                 </button>
               ) : null}
             </CardHead>
-            {auditLogs.length ? (
+            {loadFailed.audit && !auditLogs.length ? (
+              <p className="muted st-none">
+                The audit log could not be loaded.{" "}
+                <button type="button" className="link-btn" onClick={retryFailedLoads} disabled={retrying}>Try again</button>
+              </p>
+            ) : auditLogs.length ? (
               <div className="table-wrap">
                 <table className="table st-audit">
                   <thead>
@@ -2142,7 +2461,7 @@ export default function SettingsPage() {
         )}
       </>
     ) : (
-      <AccessDeniedCard label="security settings" />
+      unavailableCard(["security"], "security settings")
     );
 
   /* ---------------- Notifications ---------------- */
@@ -2150,13 +2469,11 @@ export default function SettingsPage() {
     notifications ? (
       <>
       <Card className="st-card" d={120}>
-        <CardHead title="Notifications" sub={`${notificationsOn} of ${notificationItems.length} alerts on`}>
-          {canManageNotifications ? (
-            <button type="button" className="btn outline sm" onClick={handleSaveNotifications} disabled={savingSection === "notifications"}>
-              <Icon name={savingSection === "notifications" ? "refresh" : "check"} size={14} className={savingSection === "notifications" ? "spin" : undefined} />
-              {savingSection === "notifications" ? "Saving…" : "Save"}
-            </button>
-          ) : null}
+        <CardHead
+          title="Notifications"
+          sub={notificationsDirty ? "Toggles change only after you save" : `${notificationsOn} of ${notificationItems.length} alerts on`}
+        >
+          {notificationsDirty ? <Chip tone="amber" dot className="sm">Unsaved changes</Chip> : null}
         </CardHead>
         <fieldset className="st-fieldset" disabled={!canManageNotifications}>
           <div className="st-groups">
@@ -2173,6 +2490,14 @@ export default function SettingsPage() {
               </section>
             ))}
           </div>
+          {canManageNotifications ? (
+            <div className="st-actions">
+              <button type="button" className="btn ghost" disabled={!notificationsDirty} onClick={() => notificationsBase && setNotifications(notificationsBase)}>
+                Reset
+              </button>
+              <SaveButton onClick={() => void handleSaveNotifications()} loading={savingSection === "notifications"} disabled={!notificationsDirty} />
+            </div>
+          ) : null}
         </fieldset>
       </Card>
       <Card className="st-card" d={200}>
@@ -2190,7 +2515,7 @@ export default function SettingsPage() {
       </Card>
       </>
     ) : (
-      <AccessDeniedCard label="notification settings" />
+      unavailableCard(["notifications"], "notification settings")
     );
 
   /* ---------------- Team ---------------- */
@@ -2209,6 +2534,11 @@ export default function SettingsPage() {
           </CardHead>
           {!canViewUsers ? (
             <p className="muted st-none">Your role can invite members but cannot view the team directory.</p>
+          ) : loadFailed.team && teamMembers.length === 0 ? (
+            <p className="muted st-none">
+              The team list could not be loaded.{" "}
+              <button type="button" className="link-btn" onClick={retryFailedLoads} disabled={retrying}>Try again</button>
+            </p>
           ) : teamMembers.length === 0 ? (
             <p className="muted st-none">No workspace members were found.</p>
           ) : (
@@ -2227,6 +2557,8 @@ export default function SettingsPage() {
                   {teamMembers.map((member, index) => {
                     const name = member.fullName || member.email;
                     const status = member.membershipStatus;
+                    const self = isSelf(member);
+                    const owner = isOwner(member);
                     return (
                       <tr key={member.id} style={{ "--i": index }}>
                         <td>
@@ -2235,27 +2567,29 @@ export default function SettingsPage() {
                             <span>
                               <strong>
                                 {name}
-                                {myProfile?.user?.email && member.email.toLowerCase() === myProfile.user.email.toLowerCase() ? <em className="st-you">You</em> : null}
+                                {self ? <em className="st-you">You</em> : null}
                               </strong>
                               <small>{member.email}</small>
                             </span>
                           </span>
                         </td>
                         <td>
-                          {canChangeUserRoles ? (
+                          {canChangeUserRoles && !self ? (
                             <Select
                               className="st-role"
                               label={`Role for ${name}`}
                               value={member.role?.id || ""}
                               options={member.role ? roleOptions : [{ value: "", label: "Unassigned" }, ...roleOptions]}
                               onChange={(roleId: string) => {
-                                if (roleId && roleId !== member.role?.id) void handleRoleChange(member.id, roleId);
+                                if (roleId && roleId !== member.role?.id) void handleRoleChange(member, roleId);
                               }}
                             />
                           ) : (
-                            <Chip tone="accent">
-                              <Icon name="shield" size={12} /> {member.role?.name || "Unassigned"}
-                            </Chip>
+                            <span title={self && canChangeUserRoles ? "You can't change your own role. Ask another owner or admin." : undefined}>
+                              <Chip tone="accent">
+                                <Icon name="shield" size={12} /> {member.role?.name || "Unassigned"}
+                              </Chip>
+                            </span>
                           )}
                         </td>
                         <td>{formatDateTime(member.lastLoginAt)}</td>
@@ -2265,7 +2599,8 @@ export default function SettingsPage() {
                           </Chip>
                         </td>
                         <td className="st-td-act">
-                          {canDeleteUsers ? (
+                          {/* You can't remove yourself or the workspace owner from here. */}
+                          {canDeleteUsers && !self && !owner ? (
                             <button type="button" className="icon-btn sm st-del" onClick={() => setRemoveTarget({ id: member.id, name, invite: false })} aria-label={`Remove ${name}`} data-tip="Remove">
                               <Icon name="trash" size={16} />
                             </button>
@@ -2371,7 +2706,9 @@ export default function SettingsPage() {
             value={activeTab}
             onChange={(id: string) => {
               const item = navItems.find((tab) => tab.id === id);
-              if (item && item.id !== activeTab) navigate(item.path);
+              if (!item || item.id === activeTab) return;
+              if (item.id in reverseRouteMap) navigateToTab(item.id as SettingsTab);
+              else void leaveSettings(item.path);
             }}
           />
         </div>
@@ -2390,8 +2727,9 @@ export default function SettingsPage() {
                     data-tab={tab.id}
                     className={cx("st-tab rv", on && "on")}
                     style={{ "--i": index }}
-                    onClick={() => (internal ? navigateToTab(tab.id as SettingsTab) : navigate(tab.path))}
+                    onClick={() => (internal ? navigateToTab(tab.id as SettingsTab) : void leaveSettings(tab.path))}
                     aria-current={on ? "page" : undefined}
+                    title={`${tab.label}: ${tab.description}`}
                   >
                     <span className="st-tab-ic">
                       <Icon name={tab.icon} size={18} />
@@ -2406,7 +2744,7 @@ export default function SettingsPage() {
                 );
               })}
             </div>
-            <button type="button" className="st-help rv" style={{ "--i": navItems.length }} onClick={() => navigate("/help")}>
+            <button type="button" className="st-help rv" style={{ "--i": navItems.length }} onClick={() => void leaveSettings("/help")}>
               <Icon name="help" size={18} />
               <span>
                 <strong>Need a hand?</strong>
@@ -2563,10 +2901,12 @@ export default function SettingsPage() {
                     type="button"
                     className={cx("btn block", selected ? "accent" : "soft")}
                     disabled={!canManageSubscription || isCurrent || savingSection === "billing"}
-                    onClick={async () => {
+                    onClick={() => {
+                      // Ask first: show the new plan, price and cycle before anything is charged.
                       const draft = { planType: plan.key, billingCycle: billingCycleValue };
                       setBillingDraft(draft);
-                      if (await handleSaveBilling(draft)) setPlanModalOpen(false);
+                      setPlanModalOpen(false);
+                      setPendingPlan(draft);
                     }}
                   >
                     {savingSection === "billing" && selected ? <Icon name="refresh" size={16} className="spin" /> : null}
@@ -2578,6 +2918,51 @@ export default function SettingsPage() {
           </div>
         </Modal>
       ) : null}
+
+      {billing && pendingPlan ? (() => {
+        const plan = billing.availablePlans.find((item) => item.key === pendingPlan.planType);
+        const yearly = pendingPlan.billingCycle === "YEARLY";
+        const price = plan ? (yearly ? plan.yearlyRate : plan.monthlyRate) : null;
+        const close = () => setPendingPlan(null);
+        return (
+          <Modal
+            open
+            onClose={close}
+            title="Change your plan?"
+            sub="Check the new plan and price before you confirm."
+            icon="crown"
+            footer={
+              <>
+                <button type="button" className="btn ghost" onClick={close}>
+                  Keep current plan
+                </button>
+                <button
+                  type="button"
+                  className="btn accent"
+                  disabled={savingSection === "billing"}
+                  onClick={async () => {
+                    if (await handleSaveBilling(pendingPlan)) close();
+                  }}
+                >
+                  <Icon name={savingSection === "billing" ? "refresh" : "check"} size={15} className={savingSection === "billing" ? "spin" : undefined} />
+                  {savingSection === "billing" ? "Saving…" : "Confirm change"}
+                </button>
+              </>
+            }
+          >
+            <div className="form">
+              <SettingRow icon="receipt" slim title={`Now: ${billing.name}, ${billing.billingCycle === "YEARLY" ? "billed yearly" : "billed monthly"}`} body={formatMoney(billing.currentRate)} />
+              <SettingRow
+                icon="crown"
+                slim
+                title={`New: ${plan?.name ?? pendingPlan.planType}, ${yearly ? "billed yearly" : "billed monthly"}`}
+                body={price !== null ? `${formatMoney(price)} ${yearly ? "per year" : "per month"}` : undefined}
+              />
+              <p className="muted">The change applies to this workspace as soon as you confirm. Any credit or extra charge for the current period is worked out by billing.</p>
+            </div>
+          </Modal>
+        );
+      })() : null}
 
       <Modal
         open={cancelConfirmOpen}
@@ -2637,7 +3022,7 @@ export default function SettingsPage() {
             <button type="button" className="btn ghost" onClick={() => setInviteOpen(false)}>
               Cancel
             </button>
-            <button type="button" className="btn accent" onClick={handleInviteUser} disabled={savingSection === "invite" || !inviteForm.email.trim() || !inviteForm.roleId}>
+            <button type="button" className="btn accent" onClick={handleInviteUser} disabled={savingSection === "invite" || !inviteEmailOk || !inviteForm.roleId}>
               <Icon name={savingSection === "invite" ? "refresh" : "userPlus"} size={15} className={savingSection === "invite" ? "spin" : undefined} />
               {savingSection === "invite" ? "Inviting…" : "Invite member"}
             </button>
@@ -2646,10 +3031,17 @@ export default function SettingsPage() {
       >
         <div className="form">
           <div className="field-row">
-            <Field label="Email">
-              <input className="input" type="email" value={inviteForm.email} onChange={(event) => setInviteForm({ ...inviteForm, email: event.target.value })} />
+            <Field label={<RequiredLabel>Email</RequiredLabel>} hint={inviteForm.email.trim() && !inviteEmailOk ? "Enter a valid email address" : null}>
+              <input
+                className={cx("input", inviteForm.email.trim() && !inviteEmailOk && "invalid")}
+                type="email"
+                required
+                value={inviteForm.email}
+                onChange={(event) => setInviteForm({ ...inviteForm, email: event.target.value })}
+                aria-invalid={Boolean(inviteForm.email.trim()) && !inviteEmailOk}
+              />
             </Field>
-            <Field label="Role">
+            <Field label={<RequiredLabel>Role</RequiredLabel>}>
               <Select block label="Role" value={inviteForm.roleId} options={roleOptions.length ? roleOptions : [{ value: "", label: "No roles available" }]} onChange={(roleId: string) => setInviteForm({ ...inviteForm, roleId })} />
             </Field>
           </div>
@@ -2662,7 +3054,7 @@ export default function SettingsPage() {
             </Field>
           </div>
           <Field label="Phone">
-            <input className="input" value={inviteForm.phone} onChange={(event) => setInviteForm({ ...inviteForm, phone: event.target.value })} />
+            <input className="input" type="tel" autoComplete="tel" value={inviteForm.phone} onChange={(event) => setInviteForm({ ...inviteForm, phone: event.target.value })} />
           </Field>
         </div>
       </Modal>
@@ -2676,7 +3068,7 @@ function parseIpWhitelist(text: string): string[] {
   return text.split("\n").map((value) => value.trim()).filter(Boolean);
 }
 
-function IpWhitelistInput({ value, onChange }: { value: string[]; onChange: (next: string[]) => void }) {
+function IpWhitelistInput({ value, onChange, invalid = false }: { value: string[]; onChange: (next: string[]) => void; invalid?: boolean }) {
   const [draft, setDraft] = useState(() => value.join("\n"));
   const joined = value.join("\n");
   useEffect(() => {
@@ -2685,13 +3077,59 @@ function IpWhitelistInput({ value, onChange }: { value: string[]; onChange: (nex
   }, [joined]);
   return (
     <textarea
-      className="input"
+      className={cx("input", invalid && "invalid")}
+      aria-invalid={invalid}
       rows={4}
       value={draft}
       placeholder={"203.0.113.10\n198.51.100.0"}
       onChange={(event) => {
         setDraft(event.target.value);
         onChange(parseIpWhitelist(event.target.value));
+      }}
+    />
+  );
+}
+
+/* A number box that may be empty while the user retypes: it keeps what was typed and only
+   reports whole parsed numbers, so clearing it doesn't snap back to a default or to 0.
+   An empty box goes back to the saved value when it loses focus. */
+function NumberInput({
+  value,
+  onChange,
+  min,
+  max,
+  invalid = false,
+  label,
+}: {
+  value: number;
+  onChange: (next: number) => void;
+  min?: number;
+  max?: number;
+  invalid?: boolean;
+  label?: string;
+}) {
+  const [draft, setDraft] = useState(() => String(value));
+  useEffect(() => {
+    setDraft((current) => (current.trim() !== "" && Number(current) === value ? current : String(value)));
+  }, [value]);
+  return (
+    <input
+      className={cx("input", invalid && "invalid")}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      step={1}
+      value={draft}
+      aria-label={label}
+      aria-invalid={invalid}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft(text);
+        if (text.trim() !== "" && Number.isFinite(Number(text))) onChange(Number(text));
+      }}
+      onBlur={() => {
+        if (draft.trim() === "" || !Number.isFinite(Number(draft))) setDraft(String(value));
       }}
     />
   );

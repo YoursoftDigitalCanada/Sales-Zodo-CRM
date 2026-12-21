@@ -31,6 +31,38 @@
   --brand-cyan: 188 95% 43%;
   --brand-yellow: 44 96% 53%;
   --brand-orange: 24 80% 50%;
+  /* Public pages are light-only: pin the Planora card tokens too, so a dark workspace theme
+     doesn't turn signup/reset cards navy under light text colours. */
+  color-scheme: light;
+  --pl-page: #e7e8f3;
+  --pl-shell: #f7f7fc;
+  --pl-card: #ffffff;
+  --pl-card-2: #fbfbfe;
+  --pl-soft: #f3f3fa;
+  --pl-soft-2: #ebebf6;
+  --pl-soft-3: #dfdfee;
+  --pl-line: #ececf5;
+  --pl-line-2: #e2e2ef;
+  --pl-ink: #17193a;
+  --pl-ink-2: #3a3d5c;
+  --pl-muted: #6e7194;
+  --pl-faint: #c3c4d9;
+  --pl-solid: #141836;
+  --pl-on-solid: #ffffff;
+  --pl-accent-soft: color-mix(in srgb, var(--pl-accent) 11%, var(--pl-card));
+  --pl-green: #45b88f;
+  --pl-green-bg: #e1f4ec;
+  --pl-red: #e8546a;
+  --pl-red-bg: #fde6ea;
+  --pl-amber: #f0a92e;
+  --pl-amber-bg: #fdf1dc;
+  --pl-blue: #4a8af4;
+  --pl-blue-bg: #e5eefe;
+  --pl-pink: #ec6fae;
+  --pl-pink-bg: #fce7f2;
+  --pl-teal: #2fb7bf;
+  --pl-teal-bg: #ddf5f6;
+  --pl-c6: #b8bad6;
   --radius: 0.625rem;
   font-family: "Inter", "Urbanist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }

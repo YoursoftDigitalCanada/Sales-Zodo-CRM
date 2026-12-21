@@ -48,9 +48,15 @@ export function AvailabilityForm({ d = 0 }: { d?: number }) {
   }
 
   const set = <K extends keyof Availability>(key: K, value: Availability[K]) => setDraft({ ...draft, [key]: value });
-  const num = (v: string, fallback: number) => (v === "" || Number.isNaN(Number(v)) ? fallback : Math.trunc(Number(v)));
+  // An emptied field stays empty while the person retypes (NaN fails the range checks, so Save waits).
+  const num = (v: string) => (v === "" || Number.isNaN(Number(v)) ? Number.NaN : Math.trunc(Number(v)));
+  const shown = (n: number) => (Number.isNaN(n) ? "" : n);
   const windowOk = windowValid(draft.startTime, draft.endTime);
-  const lengthOk = draft.meetingMinutes >= 10 && draft.meetingMinutes <= 180;
+  const toMinutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const windowMinutes = windowOk ? toMinutes(draft.endTime) - toMinutes(draft.startTime) : 0;
+  const lengthInRange = draft.meetingMinutes >= 10 && draft.meetingMinutes <= 180;
+  const lengthFits = !windowOk || !lengthInRange || draft.meetingMinutes <= windowMinutes;
+  const lengthOk = lengthInRange && lengthFits;
   const bufferOk = draft.bufferMinutes >= 0 && draft.bufferMinutes <= 120;
   const noticeOk = draft.minNoticeHours >= 0 && draft.minNoticeHours <= 336;
   const aheadOk = draft.maxDaysAhead >= 1 && draft.maxDaysAhead <= 60;
@@ -127,19 +133,19 @@ export function AvailabilityForm({ d = 0 }: { d?: number }) {
             </Field>
           </div>
           <div className="ai-rep-grid">
-            <Field label="Meeting length (minutes)" hint={lengthOk ? minutesLabel(draft.meetingMinutes) : "10 to 180"}>
-              <input type="number" min={10} max={180} step={5} value={draft.meetingMinutes} onChange={(e) => set("meetingMinutes", num(e.target.value, 30))} aria-invalid={!lengthOk} />
+            <Field label="Meeting length (minutes)" hint={lengthOk ? minutesLabel(draft.meetingMinutes) : !lengthInRange ? "10 to 180" : `Longer than your hours (${minutesLabel(windowMinutes)}), so nobody could book`}>
+              <input type="number" min={10} max={180} step={5} value={shown(draft.meetingMinutes)} onChange={(e) => set("meetingMinutes", num(e.target.value))} aria-invalid={!lengthOk} />
             </Field>
             <Field label="Break between meetings (minutes)" hint={bufferOk ? undefined : "0 to 120"}>
-              <input type="number" min={0} max={120} step={5} value={draft.bufferMinutes} onChange={(e) => set("bufferMinutes", num(e.target.value, 0))} aria-invalid={!bufferOk} />
+              <input type="number" min={0} max={120} step={5} value={shown(draft.bufferMinutes)} onChange={(e) => set("bufferMinutes", num(e.target.value))} aria-invalid={!bufferOk} />
             </Field>
           </div>
           <div className="ai-rep-grid">
             <Field label="Notice needed (hours)" hint={noticeOk ? "Nobody can book sooner than this" : "0 to 336"}>
-              <input type="number" min={0} max={336} value={draft.minNoticeHours} onChange={(e) => set("minNoticeHours", num(e.target.value, 0))} aria-invalid={!noticeOk} />
+              <input type="number" min={0} max={336} value={shown(draft.minNoticeHours)} onChange={(e) => set("minNoticeHours", num(e.target.value))} aria-invalid={!noticeOk} />
             </Field>
             <Field label="How far ahead (days)" hint={aheadOk ? undefined : "1 to 60"}>
-              <input type="number" min={1} max={60} value={draft.maxDaysAhead} onChange={(e) => set("maxDaysAhead", num(e.target.value, 14))} aria-invalid={!aheadOk} />
+              <input type="number" min={1} max={60} value={shown(draft.maxDaysAhead)} onChange={(e) => set("maxDaysAhead", num(e.target.value))} aria-invalid={!aheadOk} />
             </Field>
           </div>
           <Field label="Meeting name" hint={titleOk ? "Shown to the visitor, for example Intro call" : "1 to 80 characters"}>

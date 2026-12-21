@@ -10,6 +10,18 @@ import { scoreLead } from "@/features/sales-ai";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { useToast } from "@/components/ui/use-toast";
 
+const TEMPERATURE: Record<string, { label: string; tone: string }> = {
+  HOT: { label: "Hot", tone: "red" },
+  WARM: { label: "Warm", tone: "amber" },
+  COLD: { label: "Cold", tone: "accent" },
+};
+
+/** "HOT" -> Hot in red, "WARM" -> Warm in amber, "COLD" -> Cold; anything else as written. */
+function temperatureChip(value: unknown) {
+  const key = String(value || "").trim().toUpperCase();
+  return TEMPERATURE[key] || { label: key ? key.charAt(0) + key.slice(1).toLowerCase() : "Unknown", tone: "muted" };
+}
+
 function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; available: boolean; onNeedLead: () => void }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -26,7 +38,7 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
   useEffect(() => {
     const onRun = () => {
       if (!canScore) {
-        toast({ title: "Access denied", description: "You do not have permission to use AI lead scoring.", variant: "destructive" });
+        toast({ title: "Access denied", description: "You do not have permission to use lead scoring.", variant: "destructive" });
         return;
       }
       if (mutation.isPending) return;
@@ -46,14 +58,17 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
   }, [available, canScore, leadId, mutation, onNeedLead, toast]);
   const result = mutation.data;
   const max = Number(result?.scoreMax) || 100;
+  const temperature = temperatureChip(result?.temperature);
+  const ruleBased = result ? result.scoringMethod === "rules" || result.aiAvailable === false : true;
+  const applied = mutation.isSuccess && mutation.variables === true;
   const ratio = result ? Math.max(0, Math.min(1, Number(result.score) / max)) : 0;
   return (
     <div className="wtp-stack">
       <div className="wtp-row">
         <button type="button" className="btn accent" onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
-          <Icon name="sparkle" size={17} /> {mutation.isPending ? "Scoring..." : "Re-score Lead"}
+          <Icon name="target" size={17} /> {mutation.isPending && mutation.variables === false ? "Scoring..." : result ? "Re-score Lead" : "Score Lead"}
         </button>
-        {!leadId ? <span className="wtp-muted">Select a lead above to run AI scoring.</span> : null}
+        {!leadId ? <span className="wtp-muted">Select a lead above to score it.</span> : null}
       </div>
       {mutation.isError ? <TplAlert>Unable to score this lead. Please try again.</TplAlert> : null}
       {result ? (
@@ -63,9 +78,9 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
               <b className="ct-ring-val">{formatLeadScore(result.score, result.scoreMax)}</b>
             </Ring>
             <div>
-              <small className="wtp-muted">AI Score</small>
+              <small className="wtp-muted">{ruleBased ? "Lead score (rule-based)" : "AI score"}</small>
               <div className="wtp-row" style={{ marginTop: 6 }}>
-                <Chip tone="accent" dot>{result.temperature}</Chip>
+                <Chip tone={temperature.tone} dot>{temperature.label}</Chip>
               </div>
             </div>
           </div>
@@ -80,8 +95,8 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
           </ul>
           {canUpdate ? (
             <div className="wtp-row">
-              <button type="button" className="btn solid" onClick={() => mutation.mutate(true)} disabled={mutation.isPending || (mutation.isSuccess && mutation.variables === true)}>
-                Apply Score to Lead
+              <button type="button" className="btn solid" onClick={() => mutation.mutate(true)} disabled={mutation.isPending || applied}>
+                {mutation.isPending && mutation.variables === true ? "Applying..." : applied ? "Score applied" : "Apply Score to Lead"}
               </button>
             </div>
           ) : null}
@@ -124,7 +139,7 @@ export default function AILeadScoringPage() {
         </Link>
       </TplHead>
       <Card d={120}>
-        <CardHead title="Score a lead" sub="AI weighs fit, engagement and intent from the lead's CRM history." />
+        <CardHead title="Score a lead" sub="Scores the lead with fixed rules for fit, engagement and intent, using its CRM history." />
         <div ref={pickerRef}>
         <AiRecordPicker label="Lead" value={leadId} options={leadOptions} onChange={(value) => {
           setSearchParams((current) => { const next = new URLSearchParams(current); next.set("leadId", value); return next; }, { replace: true });

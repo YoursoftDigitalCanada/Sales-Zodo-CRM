@@ -3,6 +3,7 @@ import { Avatar as TplAvatar, Card as TplCard, Checkbox as TplCheckbox, Chip, Me
 import { hueFrom } from "@/components/planora/utils";
 import { Icon as TplIcon, TplEmpty, TplHead, TplLoading, TplPage } from "@/pages/workspace-tpl/parts";
 import { formatUserDateTime } from "@/features/users/lib/format-user-date";
+import { splitFullName } from "@/features/users/lib/split-full-name";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Activity,
@@ -10,7 +11,6 @@ import {
   ArrowUpRight,
   Briefcase,
   Building2,
-  Camera,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import { AddDepartmentDialog } from "@/components/employees/AddDepartmentDialog";
+import { formatCurrency } from "@/components/employees/utils";
 import type {
   Department as DepartmentDialogEntity,
   Employee as DepartmentDialogEmployee,
@@ -129,7 +130,7 @@ import {
   deleteUser as deleteUserApi,
   getDepartments,
   getEmployees,
-  getUsers,
+  getAllUsers,
   inviteUser as inviteUserApi,
   updateDepartment as updateDepartmentApi,
   updateUser as updateUserApi,
@@ -375,13 +376,9 @@ function mapUserRecord(user: WorkspaceUserEntity): UserRecord {
   };
 }
 
-function splitFullName(fullName: string): { firstName: string; lastName: string } {
-  const [firstName = "", ...rest] = fullName.trim().split(/\s+/);
-  return {
-    firstName: firstName || "Team",
-    lastName: rest.join(" ").trim() || "Member",
-  };
-}
+// Per-user activity counts come from one page of tenant-wide audit logs, so say so wherever they are shown.
+const AUDIT_SAMPLE_SIZE = 200;
+const AUDIT_SAMPLE_NOTE = `Counted from the ${AUDIT_SAMPLE_SIZE} most recent workspace activity events, not the user's full history.`;
 
 function getApiErrorMessage(error: any, fallback: string): string {
   const responseData = error?.response?.data;
@@ -620,10 +617,10 @@ const UserCard = ({
         <span className="co-tag" style={{ "--hc": roleVisual.color }}><i /> {user.roleName}</span>
         <PresenceBadge user={user} />
       </div>
-      <dl className="co-stats rv wtp-dep-stats" style={{ "--i": 2 }}>
-        <div><dt>Task Logs</dt><dd>{metricsAvailable ? metrics.tasksCompleted : "—"}</dd></div>
-        <div><dt>Deal Logs</dt><dd>{metricsAvailable ? metrics.projectsCount : "—"}</dd></div>
-        <div><dt>Recent Logins</dt><dd>{metricsAvailable ? metrics.loginCount : "—"}</dd></div>
+      <dl className="co-stats rv wtp-dep-stats" style={{ "--i": 2 }} title={AUDIT_SAMPLE_NOTE}>
+        <div><dt>Task events</dt><dd>{metricsAvailable ? metrics.tasksCompleted : "—"}</dd></div>
+        <div><dt>Project events</dt><dd>{metricsAvailable ? metrics.projectsCount : "—"}</dd></div>
+        <div><dt>Logins</dt><dd>{metricsAvailable ? metrics.loginCount : "—"}</dd></div>
       </dl>
       <div className="co-foot rv" style={{ "--i": 3 }}>
         <span className="co-owner wtp-muted wtp-ellipsis">{user.email}</span>
@@ -675,6 +672,7 @@ const UserRow = ({
           <Checkbox
             checked={isSelected}
             onCheckedChange={() => onSelect()}
+            aria-label={`Select ${user.fullName}`}
             className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
           />
         </TableCell>
@@ -733,11 +731,12 @@ const UserRow = ({
         </div>
       </TableCell>
       <TableCell className="text-right">
-        <div className="flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+        {/* Hidden only on hover-capable pointers, and shown again on keyboard focus. */}
+        <div className="flex items-center justify-end gap-1 transition-opacity [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-within:opacity-100">
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onView} aria-label={`View ${user.fullName}`}>
                   <Eye size={16} className="text-muted-foreground" />
                 </Button>
               </TooltipTrigger>
@@ -746,7 +745,7 @@ const UserRow = ({
             {canEdit && (
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit}>
+                  <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" onClick={onEdit} aria-label={`Edit ${user.fullName}`}>
                     <Pencil size={16} className="text-muted-foreground" />
                   </Button>
                 </TooltipTrigger>
@@ -756,7 +755,7 @@ const UserRow = ({
           </TooltipProvider>
           {(canSendEmail || canManageStatus || canDelete) && <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md">
+              <Button variant="ghost" size="icon" className="h-8 w-8 rounded-md" aria-label={`More actions for ${user.fullName}`}>
                 <MoreVertical size={16} className="text-muted-foreground" />
               </Button>
             </DropdownMenuTrigger>
@@ -811,6 +810,7 @@ const UserFormDialog = ({
   departments,
   canAssignRole,
   canManageStatus,
+  rolesLoadFailed = false,
   onSubmit,
 }: {
   isOpen: boolean;
@@ -820,6 +820,7 @@ const UserFormDialog = ({
   departments: DepartmentEntity[];
   canAssignRole: boolean;
   canManageStatus: boolean;
+  rolesLoadFailed?: boolean;
   onSubmit: (values: UserFormValues) => Promise<void>;
 }) => {
   const { isMobile } = useIsMobile();
@@ -864,7 +865,8 @@ const UserFormDialog = ({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!formData.fullName.trim() || !formData.email.trim() || !formData.roleId) {
+    // A role is needed to invite someone; an existing user without a role can still be edited.
+    if (!formData.fullName.trim() || !formData.email.trim() || (!user && !formData.roleId)) {
       return;
     }
 
@@ -895,13 +897,8 @@ const UserFormDialog = ({
 
         <form onSubmit={handleSubmit} className="space-y-6 p-6">
           <div className="flex items-center gap-6">
-            <div className="relative">
-              <div className="flex h-20 w-20 items-center justify-center rounded-md bg-subtle text-xl font-bold text-foreground">
-                {formData.fullName ? getInitials(formData.fullName) : <User size={28} />}
-              </div>
-              <div className="absolute -bottom-2 -right-2 flex h-8 w-8 items-center justify-center rounded-md bg-sunken text-muted-foreground">
-                <Camera size={14} />
-              </div>
+            <div className="flex h-20 w-20 items-center justify-center rounded-md bg-subtle text-xl font-bold text-foreground">
+              {formData.fullName ? getInitials(formData.fullName) : <User size={28} />}
             </div>
             <div>
               <p className="font-medium text-foreground">Profile Avatar</p>
@@ -913,12 +910,13 @@ const UserFormDialog = ({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">
+              <Label htmlFor="user-form-full-name" className="text-sm font-medium text-muted-foreground">
                 Full Name <span className="text-destructive">*</span>
               </Label>
               <div className="relative">
                 <User size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="user-form-full-name"
                   value={formData.fullName}
                   onChange={(event) => setFormData((current) => ({ ...current, fullName: event.target.value }))}
                   placeholder="Avery Thompson"
@@ -929,12 +927,13 @@ const UserFormDialog = ({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">
+              <Label htmlFor="user-form-email" className="text-sm font-medium text-muted-foreground">
                 Email Address <span className="text-destructive">*</span>
               </Label>
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="user-form-email"
                   type="email"
                   value={formData.email}
                   onChange={(event) => setFormData((current) => ({ ...current, email: event.target.value }))}
@@ -950,10 +949,12 @@ const UserFormDialog = ({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Phone Number</Label>
+              <Label htmlFor="user-form-phone" className="text-sm font-medium text-muted-foreground">Phone Number</Label>
               <div className="relative">
                 <Phone size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="user-form-phone"
+                  type="tel"
                   value={formData.phone}
                   onChange={(event) => setFormData((current) => ({ ...current, phone: event.target.value }))}
                   placeholder="+1 (555) 123-4567"
@@ -963,10 +964,11 @@ const UserFormDialog = ({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Position / Title</Label>
+              <Label htmlFor="user-form-position" className="text-sm font-medium text-muted-foreground">Position / Title</Label>
               <div className="relative">
                 <Briefcase size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="user-form-position"
                   value={formData.position}
                   onChange={(event) => setFormData((current) => ({ ...current, position: event.target.value }))}
                   placeholder="Production Manager"
@@ -978,7 +980,9 @@ const UserFormDialog = ({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Role</Label>
+              <Label htmlFor="user-form-role" className="text-sm font-medium text-muted-foreground">
+                Role {!user && <span className="text-destructive">*</span>}
+              </Label>
               <Select
                 value={formData.roleId || SELECT_NONE_VALUE}
                 disabled={!canAssignRole}
@@ -989,7 +993,7 @@ const UserFormDialog = ({
                   }))
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-border">
+                <SelectTrigger id="user-form-role" className="h-11 rounded-md border-border">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1009,10 +1013,17 @@ const UserFormDialog = ({
                   })}
                 </SelectContent>
               </Select>
+              {!user && roles.length === 0 && (
+                <p role="alert" className="text-xs text-destructive">
+                  {rolesLoadFailed
+                    ? "Roles could not be loaded, so a new user can't be created yet. Refresh the page to try again."
+                    : "No roles exist yet. Create a role first, then add the user."}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Department</Label>
+              <Label htmlFor="user-form-department" className="text-sm font-medium text-muted-foreground">Department</Label>
               <Select
                 value={formData.department || SELECT_NONE_VALUE}
                 onValueChange={(value) =>
@@ -1022,7 +1033,7 @@ const UserFormDialog = ({
                   }))
                 }
               >
-                <SelectTrigger className="h-11 rounded-md border-border">
+                <SelectTrigger id="user-form-department" className="h-11 rounded-md border-border">
                   <SelectValue placeholder="Select department" />
                 </SelectTrigger>
                 <SelectContent className="rounded-md">
@@ -1043,13 +1054,13 @@ const UserFormDialog = ({
           </div>
 
           {user && <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Status</Label>
+            <Label htmlFor="user-form-status" className="text-sm font-medium text-muted-foreground">Status</Label>
             <Select
               value={formData.status}
               disabled={!canManageStatus}
               onValueChange={(value) => setFormData((current) => ({ ...current, status: value as UserStatus }))}
             >
-              <SelectTrigger className="h-11 rounded-md border-border">
+              <SelectTrigger id="user-form-status" className="h-11 rounded-md border-border">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="rounded-md">
@@ -1091,7 +1102,7 @@ const UserFormDialog = ({
             </Button>
             <Button
               type="submit"
-              disabled={saving || !formData.fullName || !formData.email || !formData.roleId}
+              disabled={saving || !formData.fullName.trim() || !formData.email.trim() || (!user && !formData.roleId)}
               className="rounded-md bg-primary text-primary-foreground hover:bg-brand-active"
             >
               {saving ? (
@@ -1134,12 +1145,14 @@ const RoleFormDialog = ({
     permissionIds: [],
   });
   const [saving, setSaving] = useState(false);
+  const [permissionSearch, setPermissionSearch] = useState("");
 
   useEffect(() => {
     if (!open) {
       return;
     }
 
+    setPermissionSearch("");
     setFormValues({
       name: role?.name || "",
       description: role?.description || "",
@@ -1156,6 +1169,30 @@ const RoleFormDialog = ({
     });
     return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right));
   }, [permissions]);
+
+  const visiblePermissionGroups = useMemo(() => {
+    const query = permissionSearch.trim().toLowerCase();
+    if (!query) return permissionGroups;
+    return permissionGroups
+      .map(([module, modulePermissions]) => [
+        module,
+        module.toLowerCase().includes(query)
+          ? modulePermissions
+          : modulePermissions.filter((permission) =>
+            permission.name.toLowerCase().includes(query) || permission.code.toLowerCase().includes(query)),
+      ] as [string, ApiPermission[]])
+      .filter(([, modulePermissions]) => modulePermissions.length > 0);
+  }, [permissionGroups, permissionSearch]);
+
+  const setModulePermissions = (modulePermissions: ApiPermission[], checked: boolean) => {
+    const moduleIds = new Set(modulePermissions.map((permission) => permission.id));
+    setFormValues((current) => ({
+      ...current,
+      permissionIds: checked
+        ? [...new Set([...current.permissionIds, ...moduleIds])]
+        : current.permissionIds.filter((id) => !moduleIds.has(id)),
+    }));
+  };
 
   const togglePermission = (permissionId: string, checked: boolean) => {
     setFormValues((current) => ({
@@ -1202,28 +1239,24 @@ const RoleFormDialog = ({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-6 p-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Role Name</Label>
-              <Input
-                value={formValues.name}
-                onChange={(event) => setFormValues((current) => ({ ...current, name: event.target.value }))}
-                placeholder="Production Manager"
-                className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Permission Count</Label>
-              <div className="flex h-11 items-center rounded-md border border-border px-4 text-sm text-muted-foreground">
-                {formValues.permissionIds.length} permissions selected
-              </div>
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="role-form-name" className="text-sm font-medium text-muted-foreground">
+              Role Name <span className="text-destructive">*</span>
+            </Label>
+            <Input
+              id="role-form-name"
+              value={formValues.name}
+              onChange={(event) => setFormValues((current) => ({ ...current, name: event.target.value }))}
+              placeholder="Production Manager"
+              className="h-11 rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
+              required
+            />
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Description</Label>
+            <Label htmlFor="role-form-description" className="text-sm font-medium text-muted-foreground">Description</Label>
             <Textarea
+              id="role-form-description"
               value={formValues.description}
               onChange={(event) => setFormValues((current) => ({ ...current, description: event.target.value }))}
               placeholder="Access level for estimating, production planning, and team coordination."
@@ -1242,15 +1275,48 @@ const RoleFormDialog = ({
                     : "Choose the actions this role can perform."}
                 </p>
               </div>
-              <Badge variant="outline" className="rounded-md">
-                {permissions.length} available
+              <Badge variant="outline" className="rounded-md" aria-live="polite">
+                {formValues.permissionIds.length} of {permissions.length} selected
               </Badge>
             </div>
 
+            {permissions.length > 0 && (
+              <div className="relative">
+                <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  type="search"
+                  value={permissionSearch}
+                  onChange={(event) => setPermissionSearch(event.target.value)}
+                  placeholder="Search permissions..."
+                  aria-label="Search permissions"
+                  className="h-10 rounded-md border-border pl-9"
+                />
+              </div>
+            )}
+
             <div className="space-y-4">
-              {permissionGroups.map(([module, modulePermissions]) => (
+              {permissionSearch.trim() && visiblePermissionGroups.length === 0 && (
+                <p className="text-sm text-muted-foreground">No permissions match "{permissionSearch.trim()}".</p>
+              )}
+              {visiblePermissionGroups.map(([module, modulePermissions]) => {
+                const allSelected = modulePermissions.every((permission) => formValues.permissionIds.includes(permission.id));
+                return (
                 <div key={module} className="rounded-md border border-border p-4">
-                  <h4 className="mb-3 font-medium text-foreground">{module}</h4>
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h4 className="font-medium text-foreground">{module}</h4>
+                    {!permissionsLocked && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 rounded-md text-primary"
+                        onClick={() => setModulePermissions(modulePermissions, !allSelected)}
+                      >
+                        {allSelected ? "Clear all" : "Select all"}
+                        <span className="sr-only"> {module} permissions</span>
+                      </Button>
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {modulePermissions.map((permission) => (
                       <label
@@ -1271,7 +1337,8 @@ const RoleFormDialog = ({
                     ))}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1339,16 +1406,9 @@ const UserProfileDialog = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className={isMobile ? "left-0 top-auto bottom-0 max-h-[92vh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-t-3xl p-0" : "max-h-[90vh] overflow-y-auto rounded-md p-0 sm:max-w-[760px]"}>
+        {/* DialogContent already renders the close button; a second X used to sit on top of it. */}
         <div className="relative h-32 bg-subtle">
           <div className="absolute inset-0 opacity-10" />
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="absolute right-4 top-4 h-8 w-8 rounded-md bg-white/20 text-foreground hover:bg-white/30"
-          >
-            <X size={16} />
-          </Button>
         </div>
 
         <div className="px-6 pb-6">
@@ -1423,21 +1483,22 @@ const UserProfileDialog = ({
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-md bg-background p-4 text-center">
                   <p className="text-2xl font-bold text-foreground">{canViewAudit ? metrics.tasksCompleted : "—"}</p>
-                  <p className="text-sm text-muted-foreground">Task Logs</p>
+                  <p className="text-sm text-muted-foreground">Task events</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
                   <p className="text-2xl font-bold text-primary">{canViewAudit ? metrics.projectsCount : "—"}</p>
-                  <p className="text-sm text-muted-foreground">Deal Logs</p>
+                  <p className="text-sm text-muted-foreground">Project events</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
                   <p className="text-2xl font-bold text-warning">{canViewAudit ? metrics.loginCount : "—"}</p>
-                  <p className="text-sm text-muted-foreground">Recent Login Events</p>
+                  <p className="text-sm text-muted-foreground">Logins</p>
                 </div>
                 <div className="rounded-md bg-background p-4 text-center">
                   <p className="text-2xl font-bold text-primary">{role ? role.permissions.length : "—"}</p>
                   <p className="text-sm text-muted-foreground">Permissions</p>
                 </div>
               </div>
+              {canViewAudit && <p className="text-xs text-muted-foreground">{AUDIT_SAMPLE_NOTE}</p>}
 
               <div className="space-y-4">
                 <h3 className="font-semibold text-foreground">Contact Information</h3>
@@ -1614,22 +1675,26 @@ const InviteUsersDialog = ({
 
         <div className="space-y-5 p-6">
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">
+            <Label htmlFor="invite-users-emails" className="text-sm font-medium text-muted-foreground">
               Email Addresses <span className="text-destructive">*</span>
             </Label>
             <Textarea
+              id="invite-users-emails"
+              aria-describedby="invite-users-emails-hint"
               value={emails}
               onChange={(event) => setEmails(event.target.value)}
               placeholder={"one@company.com\ntwo@company.com"}
               rows={4}
               className="resize-none rounded-md border-border focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
-            <p className="text-xs text-muted-foreground">Separate multiple email addresses with commas or new lines.</p>
+            <p id="invite-users-emails-hint" className="text-xs text-muted-foreground">Separate multiple email addresses with commas or new lines.</p>
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-medium text-muted-foreground">Assign Role</Label>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Label id="invite-users-role-label" className="text-sm font-medium text-muted-foreground">
+              Assign Role <span className="text-destructive">*</span>
+            </Label>
+            <div role="group" aria-labelledby="invite-users-role-label" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {roles.map((role) => {
                 const roleVisual = getRoleVisual(role.name);
                 return (
@@ -1639,6 +1704,7 @@ const InviteUsersDialog = ({
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => setRoleId(role.id)}
+                    aria-pressed={roleId === role.id}
                     className={cn(
                       "flex items-center gap-3 rounded-md border-2 p-4 text-left transition-all",
                       roleId === role.id
@@ -1911,7 +1977,7 @@ const DepartmentsSection = ({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {departments.map((department, index) => (
           <motion.div
             key={department.id}
@@ -1929,16 +1995,17 @@ const DepartmentsSection = ({
               >
                 <Building2 size={24} style={{ color: department.color }} />
               </div>
-              {(canEdit || canDelete) && <DropdownMenu>
+              {/* React events bubble out of the Radix portal, so menu clicks must not reach the card's onClick. */}
+              {(canEdit || canDelete) && <div onClick={(event) => event.stopPropagation()}><DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
                     size="icon"
+                    aria-label={`${department.name} actions`}
                     className={cn(
                       "h-8 w-8 rounded-md transition-opacity",
-                      isMobile ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+                      isMobile ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100",
                     )}
-                    onClick={(event) => event.stopPropagation()}
                   >
                     <MoreVertical size={16} />
                   </Button>
@@ -1980,7 +2047,7 @@ const DepartmentsSection = ({
                     </DropdownMenuItem>
                   )}
                 </DropdownMenuContent>
-              </DropdownMenu>}
+              </DropdownMenu></div>}
             </div>
 
             <h3 className="mb-1 font-semibold text-foreground transition-colors group-hover:text-primary">
@@ -1997,7 +2064,7 @@ const DepartmentsSection = ({
                   <Users size={14} className="text-muted-foreground" />
                   <span className="text-sm text-muted-foreground">{department.employeeCount} members</span>
                 </div>
-                <span className="text-sm text-muted-foreground">${department.budget.toLocaleString()}</span>
+                <span className="text-sm text-muted-foreground">{formatCurrency(department.budget || 0)}</span>
               </div>
             </div>
           </motion.div>
@@ -2229,6 +2296,9 @@ export default function UsersPage() {
   const [activityLogs, setActivityLogs] = useState<AuditLogItem[]>([]);
 
   const [loading, setLoading] = useState(true);
+  const [rolesLoadFailed, setRolesLoadFailed] = useState(false);
+  const [usersLoadFailed, setUsersLoadFailed] = useState(false);
+  const [usersCapped, setUsersCapped] = useState(false);
   const [activeTab, setActiveTab] = useState("users");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [searchTerm, setSearchTerm] = useState("");
@@ -2263,19 +2333,22 @@ export default function UsersPage() {
       employeesResult,
       activityLogsResult,
     ] = await Promise.allSettled([
-      getUsers({ limit: 200, sortBy: "createdAt", sortOrder: "desc" }),
+      getAllUsers({ sortBy: "createdAt", sortOrder: "desc" }),
       canViewRoles || canAssignRolePermissions ? fetchRoles() : Promise.resolve([]),
       canAssignRolePermissions ? fetchAllPermissions() : Promise.resolve([]),
       canViewEmployees ? getDepartments() : Promise.resolve([]),
       canViewEmployees ? fetchEmployees() : Promise.resolve([]),
       canViewAudit
-        ? getAuditLogs({ limit: 200, sortBy: "createdAt", sortOrder: "desc" })
+        ? getAuditLogs({ limit: AUDIT_SAMPLE_SIZE, sortBy: "createdAt", sortOrder: "desc" })
         : Promise.resolve([]),
     ]);
 
     if (usersResult.status === "fulfilled") {
-      setUsers(usersResult.value.map(mapUserRecord));
+      setUsers(usersResult.value.items.map(mapUserRecord));
+      setUsersCapped(usersResult.value.capped);
+      setUsersLoadFailed(false);
     } else {
+      setUsersLoadFailed(true);
       toast({
         title: "Users Unavailable",
         description: "The user list could not be loaded right now.",
@@ -2284,34 +2357,52 @@ export default function UsersPage() {
       setUsers([]);
     }
 
+    // Only the users list used to report a failure; now every section that failed is named once.
+    const failedSections: string[] = [];
+
     if (rolesResult.status === "fulfilled") {
       setRoles(rolesResult.value);
+      setRolesLoadFailed(false);
     } else {
       setRoles([]);
+      setRolesLoadFailed(true);
+      failedSections.push("roles");
     }
 
     if (permissionsResult.status === "fulfilled") {
       setPermissions(permissionsResult.value);
     } else {
       setPermissions([]);
+      failedSections.push("permissions");
     }
 
     if (departmentsResult.status === "fulfilled") {
       setDepartments(departmentsResult.value);
     } else {
       setDepartments([]);
+      failedSections.push("departments");
     }
 
     if (employeesResult.status === "fulfilled") {
       setEmployees(employeesResult.value);
     } else {
       setEmployees([]);
+      failedSections.push("employees");
     }
 
     if (activityLogsResult.status === "fulfilled") {
       setActivityLogs(activityLogsResult.value);
     } else {
       setActivityLogs([]);
+      failedSections.push("activity");
+    }
+
+    if (failedSections.length) {
+      toast({
+        title: "Some data could not be loaded",
+        description: `Could not load ${failedSections.join(", ")}. Refresh the page to try again.`,
+        variant: "destructive",
+      });
     }
 
     setLoading(false);
@@ -2330,8 +2421,9 @@ export default function UsersPage() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
-      void getUsers({ limit: 200, sortBy: "createdAt", sortOrder: "desc" }).then((result) => {
-        const nextUsers = result.map(mapUserRecord);
+      void getAllUsers({ sortBy: "createdAt", sortOrder: "desc" }).then((result) => {
+        const nextUsers = result.items.map(mapUserRecord);
+        setUsersCapped(result.capped);
         setUsers(nextUsers);
         setViewingUser((current) => current ? nextUsers.find((user) => user.id === current.id) || current : null);
       }).catch(() => undefined);
@@ -2925,7 +3017,8 @@ export default function UsersPage() {
         <TplHead page="/users">
           {canInviteUsers && (
             <>
-              <button type="button" className="btn outline hide-sm" onClick={() => setShowInviteDialog(true)}>
+              {/* Invite stays visible on phones: the mobile add button only opens Add User. */}
+              <button type="button" className="btn outline" onClick={() => setShowInviteDialog(true)}>
                 <TplIcon name="mail" size={16} /> Invite Users
               </button>
               <button type="button" className="btn accent hide-sm" onClick={handleCreateUser}>
@@ -2960,6 +3053,7 @@ export default function UsersPage() {
                     <Checkbox
                       checked={allVisibleSelected}
                       onCheckedChange={handleSelectAll}
+                      aria-label="Select all visible users"
                       className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                     />
                   )}
@@ -2970,6 +3064,7 @@ export default function UsersPage() {
                       value={searchTerm}
                       onChange={(event) => setSearchTerm(event.target.value)}
                       placeholder="Search users..."
+                      aria-label="Search users"
                       className="h-10 w-full rounded-md border-border pl-9 focus:border-primary focus:ring-2 focus:ring-primary/20 sm:w-64"
                     />
                   </div>
@@ -3016,7 +3111,7 @@ export default function UsersPage() {
                             )}
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        <button onClick={() => setSelectedUsers([])} className="rounded-md p-1 hover:bg-primary/20">
+                        <button type="button" onClick={() => setSelectedUsers([])} className="rounded-md p-1 hover:bg-primary/20" aria-label="Clear selection" title="Clear selection">
                           <X size={14} className="text-primary" />
                         </button>
                       </motion.div>
@@ -3026,7 +3121,7 @@ export default function UsersPage() {
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Select value={filterRole} onValueChange={setFilterRole}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-36">
+                    <SelectTrigger aria-label="Filter by role" className="h-10 w-full rounded-md border-border sm:w-36">
                       <SelectValue placeholder="Role" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3040,7 +3135,7 @@ export default function UsersPage() {
                   </Select>
 
                   <Select value={filterStatus} onValueChange={setFilterStatus}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-36">
+                    <SelectTrigger aria-label="Filter by status" className="h-10 w-full rounded-md border-border sm:w-36">
                       <SelectValue placeholder="Status" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3054,7 +3149,7 @@ export default function UsersPage() {
                   </Select>
 
                   <Select value={filterDepartment} onValueChange={setFilterDepartment}>
-                    <SelectTrigger className="h-10 w-full rounded-md border-border sm:w-44">
+                    <SelectTrigger aria-label="Filter by department" className="h-10 w-full rounded-md border-border sm:w-44">
                       <SelectValue placeholder="Department" />
                     </SelectTrigger>
                     <SelectContent className="rounded-md">
@@ -3069,7 +3164,11 @@ export default function UsersPage() {
 
                   <div className="hidden items-center rounded-md bg-background p-1 sm:flex">
                     <button
+                      type="button"
                       onClick={() => setViewMode("grid")}
+                      aria-label="Grid view"
+                      aria-pressed={viewMode === "grid"}
+                      title="Grid view"
                       className={cn(
                         "rounded-md p-2 transition-all",
                         viewMode === "grid" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground",
@@ -3078,7 +3177,11 @@ export default function UsersPage() {
                       <LayoutGrid size={18} />
                     </button>
                     <button
+                      type="button"
                       onClick={() => setViewMode("list")}
+                      aria-label="List view"
+                      aria-pressed={viewMode === "list"}
+                      title="List view"
                       className={cn(
                         "rounded-md p-2 transition-all",
                         viewMode === "list" ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-muted-foreground",
@@ -3088,11 +3191,17 @@ export default function UsersPage() {
                     </button>
                   </div>
 
-                  <Button variant="outline" onClick={() => void loadPageData()} className="rounded-md border-border">
+                  <Button variant="outline" onClick={() => void loadPageData()} className="rounded-md border-border" aria-label="Refresh users" title="Refresh users">
                     <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
                   </Button>
                 </div>
               </div>
+
+              {!loading && usersCapped && (
+                <p role="status" className="text-sm text-muted-foreground">
+                  Showing the first {users.length.toLocaleString()} users. Use search or filters to narrow the list.
+                </p>
+              )}
 
               {loading ? (
                 <section className="card wtp-card-sm"><TplLoading label="Loading users…" /></section>
@@ -3133,6 +3242,7 @@ export default function UsersPage() {
                             <Checkbox
                               checked={allVisibleSelected}
                               onCheckedChange={handleSelectAll}
+                              aria-label="Select all visible users"
                               className="border-primary data-[state=checked]:border-primary data-[state=checked]:bg-primary"
                             />
                           </TableHead>
@@ -3172,16 +3282,49 @@ export default function UsersPage() {
 
               {!loading && filteredUsers.length === 0 && (
                 <section className="card wtp-card-sm">
-                  <TplEmpty
-                    icon="users"
-                    title="No users found"
-                    body={searchTerm ? `No users match "${searchTerm}"` : "Add your first user to get started"}
-                    action={canInviteUsers ? (
-                      <button type="button" className="btn accent" onClick={handleCreateUser}>
-                        <TplIcon name="userPlus" size={16} /> Add User
-                      </button>
-                    ) : undefined}
-                  />
+                  {usersLoadFailed ? (
+                    <TplEmpty
+                      icon="users"
+                      title="Users could not be loaded"
+                      body="Check your connection and try again."
+                      action={(
+                        <button type="button" className="btn outline" onClick={() => void loadPageData()}>
+                          <TplIcon name="refresh" size={16} /> Try again
+                        </button>
+                      )}
+                    />
+                  ) : users.length > 0 ? (
+                    <TplEmpty
+                      icon="users"
+                      title="No users match"
+                      body={searchTerm ? `No users match "${searchTerm}" with the current filters.` : "No users match the current filters."}
+                      action={(
+                        <button
+                          type="button"
+                          className="btn outline"
+                          onClick={() => {
+                            setSearchTerm("");
+                            setFilterRole("all");
+                            setFilterStatus("all");
+                            setFilterDepartment("all");
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      )}
+                    />
+                  ) : (
+                    <TplEmpty
+                      icon="users"
+                      title="No users yet"
+                      body="Add your first user to get started"
+                      action={canInviteUsers ? (
+                        <button type="button" className="btn accent" onClick={handleCreateUser}>
+                          <TplIcon name="userPlus" size={16} /> Add User
+                        </button>
+                      ) : undefined}
+                    />
+                  )}
                 </section>
               )}
             </div>
@@ -3281,6 +3424,7 @@ export default function UsersPage() {
         departments={departments}
         canAssignRole={editingUser ? canChangeUserRole : canInviteUsers}
         canManageStatus={canManageUserStatus}
+        rolesLoadFailed={rolesLoadFailed}
         onSubmit={handleSubmitUser}
       />
 

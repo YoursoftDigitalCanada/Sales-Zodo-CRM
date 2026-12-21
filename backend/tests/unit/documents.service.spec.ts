@@ -15,6 +15,7 @@ const mockDb = {
   file: {
     findMany: jest.fn(),
     count: jest.fn(),
+    aggregate: jest.fn(),
     findFirst: jest.fn(),
     update: jest.fn(),
   },
@@ -87,6 +88,33 @@ describe('DocumentsService', () => {
     expect(mockDb.file.count).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ tenantId: 'tenant-a', deletedAt: null }),
     }));
+  });
+
+  it('stats count every matching document in the tenant, not only the first page', async () => {
+    mockDb.file.count
+      .mockResolvedValueOnce(250)
+      .mockResolvedValueOnce(12)
+      .mockResolvedValueOnce(30);
+    mockDb.file.aggregate.mockResolvedValue({ _sum: { size: BigInt(5_000_000) } });
+
+    const stats = await documentsService.stats('tenant-a', { folderId: 'root', search: 'invoice', limit: 100 });
+
+    expect(stats).toEqual({ count: 250, size: 5_000_000, shared: 12, starred: 30 });
+    expect(mockDb.file.aggregate).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ tenantId: 'tenant-a', deletedAt: null, folderId: null }),
+      _sum: { size: true },
+    }));
+    expect(mockDb.file.count).toHaveBeenCalledWith({ where: expect.objectContaining({ tenantId: 'tenant-a', isShared: true }) });
+    expect(mockDb.file.count).toHaveBeenCalledWith({ where: expect.objectContaining({ tenantId: 'tenant-a', isStarred: true }) });
+  });
+
+  it('stats report zero shared when the filter asks for unshared documents', async () => {
+    mockDb.file.count.mockResolvedValue(4);
+    mockDb.file.aggregate.mockResolvedValue({ _sum: { size: null } });
+
+    const stats = await documentsService.stats('tenant-a', { shared: 'false' });
+
+    expect(stats).toEqual({ count: 4, size: 0, shared: 0, starred: 4 });
   });
 
   it('upload creates a file then tenant-scoped document metadata', async () => {

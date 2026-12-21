@@ -15,6 +15,12 @@ export class DocumentsController {
     } catch (error) { next(error); }
   }
 
+  async stats(req: Request, res: Response, next: NextFunction) {
+    try {
+      sendSuccess(res, await documentsService.stats(req.context.tenantId, req.query as Record<string, unknown>));
+    } catch (error) { next(error); }
+  }
+
   async upload(req: Request, res: Response, next: NextFunction) {
     try {
       const file = (req as any).file as Express.Multer.File | undefined;

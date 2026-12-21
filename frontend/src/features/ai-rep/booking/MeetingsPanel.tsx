@@ -84,7 +84,7 @@ export function MeetingsPanel({ scope, title, sub, leadId, onLead, canEdit = tru
             <button type="button" className="btn outline" onClick={() => setCancelling(null)}>Keep it</button>
             <button
               type="button"
-              className="btn accent"
+              className="btn danger"
               disabled={cancel.isPending}
               onClick={() => cancelling && cancel.mutate(cancelling.id, { onSuccess: () => setCancelling(null) })}
             >
@@ -105,7 +105,8 @@ function MoveDialog({ meeting, zone, onClose }: { meeting: Meeting; zone: string
   const [picked, setPicked] = useState<TimeSlot | null>(null);
   const [alternatives, setAlternatives] = useState<TimeSlot[] | null>(null);
   const [error, setError] = useState("");
-  const move = useBookingAction((startsAt: string) => bookingApi.reschedule(meeting.id, startsAt), "Meeting moved");
+  // Errors show inline in this dialog (with alternatives on a clash), so no extra toast.
+  const move = useBookingAction((startsAt: string) => bookingApi.reschedule(meeting.id, startsAt), "Meeting moved", { errorToast: false });
   const list: TimeSlot[] = alternatives ?? slots.data?.slots ?? [];
   const days = groupByDay(list, zone).slice(0, 10);
 

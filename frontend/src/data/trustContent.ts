@@ -148,7 +148,7 @@ export const trustPages: Record<TrustPageSlug, TrustPageContent> = {
     description:
       "The safeguards, operational controls, and product-level protections designed to help keep ZODO secure.",
     summary:
-      "ZODO is built with layered controls for access management, infrastructure protection, monitoring, and operational response so roofing teams can run the platform with greater confidence.",
+      "ZODO is built with layered controls for access management, infrastructure protection, monitoring, and operational response so sales teams can run the platform with greater confidence.",
     icon: ShieldCheck,
     color: "green",
     updatedLabel: "Last updated April 16, 2026",

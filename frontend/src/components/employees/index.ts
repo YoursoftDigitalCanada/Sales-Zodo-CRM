@@ -1,7 +1,7 @@
 // Types
 export * from './types';
 export * from './utils';
-export * from './data';
+// The old mock data module (which generated fake attendance records on import) was unused and has been removed.
 
 // Stats Components
 export { 

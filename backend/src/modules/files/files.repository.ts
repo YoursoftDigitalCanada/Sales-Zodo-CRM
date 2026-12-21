@@ -57,6 +57,7 @@ export class FilesRepository {
             quoteId,
             mimeType,
             tag,
+            shared,
             sortBy = 'createdAt',
             sortOrder = 'desc',
         } = query;
@@ -69,6 +70,7 @@ export class FilesRepository {
             ...(leadId && { leadId }),
             ...(quoteId && { quoteId }),
             ...(mimeType && { mimeType: { contains: mimeType } }),
+            ...(shared !== undefined && { isShared: shared }),
             ...(search && { name: { contains: search, mode: 'insensitive' as const } }),
             ...(tag && { tags: { some: { tag: { name: { equals: tag, mode: 'insensitive' as const } } } } }),
         };

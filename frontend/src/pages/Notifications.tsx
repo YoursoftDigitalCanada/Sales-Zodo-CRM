@@ -1,6 +1,6 @@
 // Ported from the Planora template (pages/Activity.jsx). Keep in step with the
 // template; notifications, counts and actions come from the CRM.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import Icon from "@/components/planora/tpl/Icon";
@@ -10,6 +10,7 @@ import { DAYS_LONG, ago, cx, dateLong, hueOf, sameDay, sum } from "@/components/
 import { useNow } from "@/components/planora/tpl/hooks";
 import { downloadCsv } from "@/components/planora/tpl/files";
 import { useToast } from "@/components/ui/use-toast";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import {
   getNotificationPage,
   getNotificationCounts,
@@ -196,7 +197,12 @@ export default function NotificationsPage() {
     if (!notification.read) await markAsRead(notification.id);
     openTarget(notification.actionUrl);
   }, [markAsRead, openTarget]);
-  const handleDeleteNotification = useCallback(async (id: string) => {
+  const handleDeleteNotification = useCallback(async (id: string, title?: string) => {
+    const ok = await confirmDialog(
+      `${title ? `"${title}"` : "This notification"} will be permanently deleted. This cannot be undone.`,
+      { title: "Delete this notification?", confirmLabel: "Delete" },
+    );
+    if (!ok) return;
     try {
       await deleteNotificationApi(id);
       refreshAfterMutation();
@@ -235,6 +241,12 @@ export default function NotificationsPage() {
   };
   const bulkDelete = async () => {
     const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    const ok = await confirmDialog(
+      `${ids.length} selected notification${ids.length === 1 ? "" : "s"} will be permanently deleted. This cannot be undone.`,
+      { title: `Delete ${ids.length} notification${ids.length === 1 ? "" : "s"}?`, confirmLabel: "Delete" },
+    );
+    if (!ok) return;
     const results = await Promise.allSettled(ids.map((id) => deleteNotificationApi(id)));
     const deletedIds = ids.filter((_, index) => results[index].status === "fulfilled");
     const failedIds = ids.filter((_, index) => results[index].status === "rejected");
@@ -263,6 +275,18 @@ export default function NotificationsPage() {
   const pickType = (value: string) => {
     setSelectedIds(new Set());
     setTypeFilter(value);
+  };
+  const allShownSelected = filtered.length > 0 && filtered.every((n) => selectedIds.has(n.id));
+  const someShownSelected = !allShownSelected && filtered.some((n) => selectedIds.has(n.id));
+  const toggleSelectAll = (on: boolean) => {
+    setSelectedIds(on ? new Set(filtered.map((n) => n.id)) : new Set());
+  };
+  const activateOnKey = (event: KeyboardEvent<HTMLElement>, action: () => void) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      action();
+    }
   };
   const toggleSelected = (id: string, on: boolean) => {
     setSelectedIds((prev) => {
@@ -325,6 +349,18 @@ export default function NotificationsPage() {
               />
             </div>
 
+            {filtered.length > 0 ? (
+              <div className="nt-selectall">
+                <Checkbox
+                  checked={allShownSelected}
+                  mixed={someShownSelected}
+                  onChange={toggleSelectAll}
+                  label={allShownSelected ? "Clear selection" : `Select all ${filtered.length} shown notifications`}
+                />
+                <span>{allShownSelected ? `All ${filtered.length} shown selected` : `Select all ${filtered.length} shown`}</span>
+              </div>
+            ) : null}
+
             {selectedIds.size > 0 ? (
               <div className="bulkbar">
                 <span>{selectedIds.size} selected</span>
@@ -370,6 +406,9 @@ export default function NotificationsPage() {
                             className={cx("tl-item", !n.read && "fresh", clickable && "nt-click", selectedIds.has(n.id) && "nt-sel")}
                             style={{ "--i": i, "--tc": t.color }}
                             onClick={clickable ? () => void handleOpenNotification(n) : undefined}
+                            tabIndex={clickable ? 0 : undefined}
+                            onKeyDown={clickable ? (event) => activateOnKey(event, () => void handleOpenNotification(n)) : undefined}
+                            aria-label={clickable ? `${n.title}${n.read ? "" : " (unread)"}. ${n.actionUrl ? "Press Enter to open" : "Press Enter to mark as read"}` : undefined}
                           >
                             <span className={cx("tl-ic", t.tone)}>
                               <Icon name={t.icon} size={17} />
@@ -413,7 +452,7 @@ export default function NotificationsPage() {
                                       <Icon name="checkCircle" size={15} />
                                     </button>
                                   ) : null}
-                                  <button type="button" className="icon-btn sm nt-del" onClick={() => void handleDeleteNotification(n.id)} aria-label="Delete" data-tip="Delete">
+                                  <button type="button" className="icon-btn sm nt-del" onClick={() => void handleDeleteNotification(n.id, n.title)} aria-label={`Delete ${n.title}`} data-tip="Delete">
                                     <Icon name="trash" size={15} />
                                   </button>
                                 </span>
@@ -498,7 +537,17 @@ export default function NotificationsPage() {
               </CardHead>
               <ol className="tp-list">
                 {inbox.map((row, i) => (
-                  <li key={row.id} style={{ "--i": i }} className={cx("nt-status", statusFilter === row.status && "on")} onClick={() => pickStatus(row.status)} aria-pressed={statusFilter === row.status}>
+                  <li
+                    key={row.id}
+                    style={{ "--i": i }}
+                    className={cx("nt-status", statusFilter === row.status && "on")}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => pickStatus(row.status)}
+                    onKeyDown={(event) => activateOnKey(event, () => pickStatus(row.status))}
+                    aria-pressed={statusFilter === row.status}
+                    aria-label={`Show ${row.label.toLowerCase()}${stats ? ` (${row.value})` : ""}`}
+                  >
                     <span className="tp-rank">
                       <Icon name={row.icon} size={14} />
                     </span>

@@ -63,7 +63,7 @@ export const EmployeeCard: React.FC<EmployeeCardProps> = ({ employee, onView, on
         </div>
         <div>
           <dt>Email</dt>
-          <dd style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{employee.email || '—'}</dd>
+          <dd style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={employee.email || undefined}>{employee.email || '—'}</dd>
         </div>
         <div>
           <dt>Phone</dt>

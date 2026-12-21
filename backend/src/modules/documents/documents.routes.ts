@@ -19,6 +19,7 @@ router.put('/categories/:id', requirePermission(PERMISSIONS.FILES_UPDATE), valid
 router.delete('/categories/:id', requirePermission(PERMISSIONS.FILES_DELETE), validate(idSchema), documentsController.deleteCategory.bind(documentsController));
 
 router.get('/', requirePermission(PERMISSIONS.FILES_VIEW), documentsController.list.bind(documentsController));
+router.get('/stats', requirePermission(PERMISSIONS.FILES_VIEW), documentsController.stats.bind(documentsController));
 router.post('/upload', requirePermission(PERMISSIONS.FILES_CREATE), uploadSingle, documentsController.upload.bind(documentsController));
 router.get('/folders', requirePermission(PERMISSIONS.FILES_VIEW), documentsController.listFolders.bind(documentsController));
 router.post('/folders', requirePermission(PERMISSIONS.FILES_CREATE), documentsController.createFolder.bind(documentsController));

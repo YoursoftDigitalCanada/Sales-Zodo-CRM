@@ -161,10 +161,7 @@ export class DocumentsService {
     return db.documentCategory.findMany({ where: { tenantId }, orderBy: [{ isSystem: 'desc' }, { name: 'asc' }] });
   }
 
-  async list(tenantId: string, query: Record<string, unknown>) {
-    await this.ensureDefaultCategories(tenantId);
-    const page = Math.max(Number(query.page || 1), 1);
-    const limit = Math.min(Math.max(Number(query.limit || 50), 1), 100);
+  private buildListWhere(tenantId: string, query: Record<string, unknown>) {
     const search = cleanString(query.search, 200);
     const categoryId = cleanString(query.categoryId, 80);
     const documentType = cleanString(query.documentType || query.type, 80);
@@ -191,6 +188,14 @@ export class DocumentsService {
         { documentMetadata: { is: { description: { contains: search, mode: 'insensitive' } } } },
       ];
     }
+    return where;
+  }
+
+  async list(tenantId: string, query: Record<string, unknown>) {
+    await this.ensureDefaultCategories(tenantId);
+    const page = Math.max(Number(query.page || 1), 1);
+    const limit = Math.min(Math.max(Number(query.limit || 50), 1), 100);
+    const where = this.buildListWhere(tenantId, query);
 
     const include = {
       folder: { select: { id: true, name: true } },
@@ -211,6 +216,23 @@ export class DocumentsService {
         hasNextPage: page < Math.ceil(total / limit),
         hasPrevPage: page > 1,
       },
+    };
+  }
+
+  /** Totals for every document matching the list filters, not just one page. */
+  async stats(tenantId: string, query: Record<string, unknown>) {
+    const where = this.buildListWhere(tenantId, query);
+    const [count, size, shared, starred] = await Promise.all([
+      db.file.count({ where }),
+      db.file.aggregate({ where, _sum: { size: true } }),
+      db.file.count({ where: { ...where, isShared: true } }),
+      db.file.count({ where: { ...where, isStarred: true } }),
+    ]);
+    return {
+      count,
+      size: Number(size?._sum?.size || 0),
+      shared: where.isShared === false ? 0 : shared,
+      starred: where.isStarred === false ? 0 : starred,
     };
   }
 

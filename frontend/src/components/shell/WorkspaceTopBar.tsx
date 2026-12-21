@@ -7,6 +7,7 @@ import { useTheme } from "next-themes";
 import {
   ChevronDown,
   Download,
+  Ellipsis,
   Mail,
   MessageSquare,
   Moon,
@@ -21,7 +22,18 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { canPerformAction } from "@/lib/access-control";
+import { formatShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { setDeviceFollowsSystemTheme, syncLegacyThemeStorage } from "@/lib/workspace-theme";
 import { routeCopy } from "./route-actions";
@@ -77,11 +89,27 @@ function GroupTabs() {
       }
     };
 
-    place();
-    const observer = new ResizeObserver(place);
+    // Mark which sides have more tabs out of view; CSS fades those edges so a
+    // cut-off strip reads as scrollable instead of ending at "Em…".
+    const markOverflow = () => {
+      const max = tabs.scrollWidth - tabs.clientWidth;
+      tabs.dataset.moreLeft = tabs.scrollLeft > 2 ? "1" : "0";
+      tabs.dataset.moreRight = max - tabs.scrollLeft > 2 ? "1" : "0";
+    };
+    const update = () => {
+      place();
+      markOverflow();
+    };
+
+    update();
+    tabs.addEventListener("scroll", markOverflow, { passive: true });
+    const observer = new ResizeObserver(update);
     observer.observe(tabs);
-    void document.fonts?.ready.then(place);
-    return () => observer.disconnect();
+    void document.fonts?.ready.then(update);
+    return () => {
+      observer.disconnect();
+      tabs.removeEventListener("scroll", markOverflow);
+    };
   }, [activePath, activeGroup]);
 
   if (!activeGroup) return <nav className="pl-tabs" aria-label="Sections" ref={tabsRef}><span className="pl-tabs-ind" ref={indicatorRef} /></nav>;
@@ -177,13 +205,27 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
   const [priority, setPriority] = useState("all");
   // Each page starts unfiltered, so the select must too when the route changes.
   useEffect(() => setPriority("all"), [location.pathname]);
+  // Pages with their own filter controls (e.g. the Calendar Filters popover) report
+  // changes here, so the top-bar select never shows "All" while the list is filtered.
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const value = (event as CustomEvent<string>).detail;
+      setPriority(typeof value === "string" && value ? value : "all");
+    };
+    window.addEventListener("zodo:topbar-priority-sync", sync);
+    return () => window.removeEventListener("zodo:topbar-priority-sync", sync);
+  }, []);
   const isCalendar = /^\/calendar(?:\/|$)/.test(location.pathname);
   const isDashboard = /^\/dashboard?$/.test(location.pathname);
   // Leads use temperature; the task pipeline uses task priorities (urgent…low).
   // Calendar events and meetings only carry high / medium / low.
   const isCalendarPriority = /^\/(?:calendar|meetings)(?:\/|$)/.test(location.pathname);
   const isLeadPriority = /^\/leads(?:\/|$)/.test(location.pathname);
-  const hideAction = "hideAction" in copy && copy.hideAction === true;
+  const actionPermission = "actionPermission" in copy ? copy.actionPermission : undefined;
+  const hideAction =
+    ("hideAction" in copy && copy.hideAction === true) ||
+    Boolean(actionPermission && !canPerformAction(actionPermission.module, actionPermission.action));
+  const hideSearch = "hideSearch" in copy && copy.hideSearch === true;
   // The filter only shows where a page listens for it; elsewhere it would change nothing.
   const showPriority = !("showPriority" in copy && copy.showPriority === false) && "priorityEvent" in copy && Boolean(copy.priorityEvent);
 
@@ -200,6 +242,45 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
       return;
     }
     onCreate();
+  };
+
+  const filter = isDashboard
+    ? {
+        label: "Deal health filter",
+        options: [
+          { value: "all", label: "All health" },
+          { value: "at-risk", label: "At Risk" },
+          { value: "delayed", label: "Delayed" },
+          { value: "on-track", label: "On Track" },
+          { value: "completed", label: "Completed" },
+        ],
+      }
+    : isLeadPriority
+      ? {
+          label: "Temperature filter",
+          options: [
+            { value: "all", label: "All temperatures" },
+            { value: "hot", label: "Hot" },
+            { value: "warm", label: "Warm" },
+            { value: "cold", label: "Cold" },
+          ],
+        }
+      : {
+          label: "Priority filter",
+          options: [
+            { value: "all", label: "All priorities" },
+            ...(isCalendarPriority ? [] : [{ value: "urgent", label: "Urgent" }]),
+            { value: "high", label: "High" },
+            { value: "medium", label: "Medium" },
+            { value: "low", label: "Low" },
+          ],
+        };
+
+  const choosePriority = (value: string) => {
+    setPriority(value);
+    if ("priorityEvent" in copy && copy.priorityEvent) {
+      window.dispatchEvent(new CustomEvent(copy.priorityEvent, { detail: value }));
+    }
   };
 
   const PrimaryIcon: LucideIcon =
@@ -219,17 +300,20 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
     <header className="pl-topbar" data-testid="workspace-command-bar" data-shortcut-ignore="" ref={topbarRef}>
       <GroupTabs />
 
-      <button
-        type="button"
-        className="pl-searchbar"
-        onClick={onOpenSearch}
-        data-guidance="global-search"
-        aria-label={`${copy.placeholder || "Search workspace"} (Ctrl K)`}
-      >
-        <Search size={18} aria-hidden />
-        <span className="pl-searchbar-text">{copy.placeholder || "Search or type a command…"}</span>
-        <span className="pl-kbd">⌘K</span>
-      </button>
+      {hideSearch ? null : (
+        <button
+          type="button"
+          className="pl-searchbar"
+          onClick={onOpenSearch}
+          data-guidance="global-search"
+          aria-label={`${copy.placeholder || "Search workspace"} (${formatShortcut("⌘K")})`}
+          aria-keyshortcuts="Control+K Meta+K"
+        >
+          <Search size={18} aria-hidden />
+          <span className="pl-searchbar-text">{copy.placeholder || "Search or type a command…"}</span>
+          <span className="pl-kbd">{formatShortcut("⌘K")}</span>
+        </button>
+      )}
 
       <div className="pl-top-actions">
         <ThemeSwitch />
@@ -241,48 +325,51 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
         {showPriority ? (
           <label className="pl-select" style={{ "--i": 3 } as React.CSSProperties}>
             <Zap size={15} aria-hidden />
-            <select
-              value={priority}
-              aria-label="Priority filter"
-              onChange={(event) => {
-                setPriority(event.target.value);
-                if ("priorityEvent" in copy && copy.priorityEvent) {
-                  window.dispatchEvent(new CustomEvent(copy.priorityEvent, { detail: event.target.value }));
-                }
-              }}
-            >
-              <option value="all">All priorities</option>
-              {isDashboard ? (
-                <>
-                  <option value="at-risk">At Risk</option>
-                  <option value="delayed">Delayed</option>
-                  <option value="on-track">On Track</option>
-                  <option value="completed">Completed</option>
-                </>
-              ) : isCalendarPriority ? (
-                <>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </>
-              ) : isLeadPriority ? (
-                <>
-                  <option value="hot">Hot</option>
-                  <option value="warm">Warm</option>
-                  <option value="cold">Cold</option>
-                </>
-              ) : (
-                <>
-                  <option value="urgent">Urgent</option>
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </>
-              )}
+            <select value={priority} aria-label={filter.label} onChange={(event) => choosePriority(event.target.value)}>
+              {filter.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
             </select>
             <ChevronDown size={15} aria-hidden />
           </label>
         ) : null}
+
+        {/* Phones hide the gear, the filter and the secondary action to save room; this menu keeps them reachable. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="pl-icon-btn pl-more" aria-label="More actions" data-shortcut-ignore="true">
+              <Ellipsis size={20} aria-hidden />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="pl-menu">
+            {"secondaryAction" in copy ? (
+              <DropdownMenuItem className="pl-menu-item" onClick={() => window.dispatchEvent(new Event(copy.secondaryEvent))}>
+                {SecondaryIcon ? <SecondaryIcon size={16} aria-hidden /> : null}
+                {copy.secondaryAction}
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuItem className="pl-menu-item" asChild>
+              <Link to="/settings">
+                <Settings size={16} aria-hidden /> Settings
+              </Link>
+            </DropdownMenuItem>
+            {showPriority ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>{filter.label}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={priority} onValueChange={choosePriority}>
+                  {filter.options.map((option) => (
+                    <DropdownMenuRadioItem key={option.value} value={option.value} className="pl-menu-item">
+                      {option.label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {"secondaryAction" in copy ? (
           <button

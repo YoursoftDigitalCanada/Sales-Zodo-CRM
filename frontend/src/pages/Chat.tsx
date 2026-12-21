@@ -39,6 +39,7 @@ import Icon from "@/components/planora/tpl/Icon";
 import {
   Avatar,
   Card,
+  Drawer,
   Empty,
   Field,
   Menu,
@@ -53,12 +54,23 @@ import { addDays, ago, ampm, cx, hhmm, hueOf, isoDay, sameDay, weekdayDate } fro
 import { useMedia, useNow } from "@/components/planora/tpl/hooks";
 import { copyText } from "@/components/planora/tpl/files";
 import { onLiveChange } from "@/lib/live-events";
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_MESSAGE_ATTACHMENT_BYTES,
+  buildReplyContent,
+  mergeLatestMessages,
+  parseReplyContent,
+} from "@/features/chat/message-utils";
 import "./Chat.css";
 
 const CONVERSATION_POLL_INTERVAL_MS = 8000;
 const MESSAGE_POLL_INTERVAL_MS = 5000;
+const MESSAGE_PAGE_SIZE = 100;
+const PHOTO_VIDEO_ACCEPT = "image/*,video/*";
+const DOCUMENT_ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.zip";
 const EMOJIS = ["😀", "😂", "😍", "🙌", "👍", "🎉", "🔥", "👀", "🚀", "💯", "🙏", "✅"];
 const REACTS = ["👍", "❤️", "😂", "🎉", "👀"];
+const REACTIONS_SOON = "Reactions are coming soon";
 const GROUP_GAP = 5 * 60000;
 const STARTERS = ["Hey! Got a minute? 👋", "Can you review the proposal?", "Great work today 🙌"];
 
@@ -100,7 +112,7 @@ function toChatUserFromEmployee(employee: any): User {
     id: String(employee.id),
     name: formatEmployeeName(employee?.user?.firstName, employee?.user?.lastName, employee?.user?.email || employee?.email),
     avatar: employee?.user?.avatar || undefined,
-    email: employee?.user?.email || employee?.email || "unknown@zodo.ca",
+    email: employee?.user?.email || employee?.email || "",
     phone: employee?.phone || employee?.user?.phone || undefined,
     company: employee?.department || undefined,
     role: employee?.position || employee?.role?.name || "Employee",
@@ -144,7 +156,8 @@ function toMessage(entity: MessageEntity, isStarred: boolean): Message {
     senderAvatar: entity.senderAvatar || undefined,
     content: entity.content || "",
     timestamp: new Date(entity.createdAt),
-    status: "delivered",
+    // The API only tells us the server stored it; there are no delivery receipts.
+    status: "sent",
     attachments: (entity.attachments || []).map(toAttachment),
     isEdited: entity.isEdited,
     isStarred,
@@ -225,6 +238,8 @@ function readFileAsDataUrl(file: File) {
     reader.readAsDataURL(file);
   });
 }
+
+const formatMb = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
 /* ============================================================
    Template helpers
@@ -412,20 +427,31 @@ export default function ChatPage() {
   selectedConversationIdRef.current = selectedConversationId;
   const [messages, setMessages] = useState<Message[]>([]);
   const [info, setInfo] = useState(true);
+  // Below 1181px there is no room for the side panel, so details open in a drawer.
+  const [infoDrawer, setInfoDrawer] = useState(false);
   const [showNewChatDialog, setShowNewChatDialog] = useState(false);
   const [newChatTab, setNewChatTab] = useState<"direct" | "group">("direct");
   const [showArchived, setShowArchived] = useState(false);
   const [showStarredOnly, setShowStarredOnly] = useState(false);
   const [chatSearchTerm, setChatSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [directoryAttempt, setDirectoryAttempt] = useState(0);
   const [starredMessageIds, setStarredMessageIds] = useState<Record<string, string[]>>({});
   const [q, setQ] = useState("");
   const [listFilter, setListFilter] = useState<ListFilter>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [reactions, setReactions] = useState<Record<string, Record<string, boolean>>>({});
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
-  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; text: string; original: string; quotePrefix: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  const [forwardingToId, setForwardingToId] = useState<string | null>(null);
+  const [confirmDeleteMessage, setConfirmDeleteMessage] = useState<Message | null>(null);
+  const [deletingMessage, setDeletingMessage] = useState(false);
+  // Touch screens have no hover: tapping a bubble shows its action bar.
+  const [activeMessageId, setActiveMessageId] = useState<string | null>(null);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [forwardQ, setForwardQ] = useState("");
   const [insert, setInsert] = useState<{ kind: "location" | "contact"; a: string; b: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Conversation | null>(null);
@@ -435,6 +461,11 @@ export default function ChatPage() {
   const body = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const docInput = useRef<HTMLInputElement>(null);
+  // Which conversation `messages` belongs to, so a poll never mixes two chats.
+  const messagesRoomRef = useRef<string | null>(null);
+  // Set when the next render should scroll to the newest message.
+  const stickToBottomRef = useRef(true);
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
@@ -510,9 +541,17 @@ export default function ChatPage() {
 
   const fetchConversationMessages = useCallback(async (conversationId: string) => {
     if (!canViewChat) return;
-    const data = await getMessages(conversationId, { limit: 200 });
+    const data = await getMessages(conversationId, { limit: MESSAGE_PAGE_SIZE });
+    if (selectedConversationIdRef.current !== conversationId) return;
     const starredIds = new Set(starredMessageIds[conversationId] || []);
-    setMessages(data.map((message) => toMessage(message, starredIds.has(message.id))));
+    const latest = data.map((message) => toMessage(message, starredIds.has(message.id)));
+    const sameRoom = messagesRoomRef.current === conversationId;
+    messagesRoomRef.current = conversationId;
+    if (!sameRoom) {
+      stickToBottomRef.current = true;
+      setHasOlderMessages(latest.length >= MESSAGE_PAGE_SIZE);
+    }
+    setMessages((prev) => (sameRoom ? mergeLatestMessages(prev, latest, MESSAGE_PAGE_SIZE) : latest));
     setConversations((prev) =>
       prev.map((conversation) => (conversation.id === conversationId ? { ...conversation, unreadCount: 0 } : conversation)),
     );
@@ -525,15 +564,20 @@ export default function ChatPage() {
     }
     let mounted = true;
     setLoading(true);
+    setLoadError(null);
     loadDirectory()
-      .catch((error) => toast.error(getApiErrorMessage(error, "Failed to load your employee chat directory.")))
+      .catch((error) => {
+        const message = getApiErrorMessage(error, "Failed to load your employee chat directory.");
+        if (mounted) setLoadError(message);
+        toast.error(message);
+      })
       .finally(() => {
         if (mounted) setLoading(false);
       });
     return () => {
       mounted = false;
     };
-  }, [canViewChat, loadDirectory]);
+  }, [canViewChat, loadDirectory, directoryAttempt]);
 
   /* The top bar's "New Chat" action. */
   useEffect(() => {
@@ -583,14 +627,16 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!canViewChat || !selectedConversationId || !currentUser) {
+      messagesRoomRef.current = null;
       setMessages([]);
+      setHasOlderMessages(false);
       return;
     }
     if (!conversationsRef.current.some((conversation) => conversation.id === selectedConversationId)) {
       ensureConversationLoaded(selectedConversationId).catch(() => undefined);
     }
     fetchConversationMessages(selectedConversationId).catch(() => {
-      setMessages([]);
+      if (messagesRoomRef.current !== selectedConversationId) setMessages([]);
       toast.error("Failed to load messages for this conversation.");
     });
     const interval = window.setInterval(() => {
@@ -604,16 +650,56 @@ export default function ChatPage() {
     persistStarredMessages(currentUser?.id || null, starredMessageIds);
   }, [currentUser?.id, starredMessageIds]);
 
-  /* keep the newest message in view */
-  const msgCount = visibleMessages.length;
+  /* Keep the newest message in view, but only when the user is already at the
+     bottom, just opened the chat or sent something. Someone reading older
+     messages is not pulled down by the 5-second poll. */
+  const newestMessageId = visibleMessages[visibleMessages.length - 1]?.id;
   useEffect(() => {
     const el = body.current;
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: msgCount > 0 ? "smooth" : "auto" });
-  }, [selectedConversationId, msgCount]);
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: newestMessageId ? "smooth" : "auto" });
+  }, [selectedConversationId, newestMessageId]);
+
+  const handleThreadScroll = useCallback(() => {
+    const el = body.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    const conversationId = selectedConversationId;
+    const oldest = messages.find((m) => !m.id.startsWith("temp-"));
+    if (!conversationId || !oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    const el = body.current;
+    const previousHeight = el?.scrollHeight ?? 0;
+    try {
+      const data = await getMessages(conversationId, { limit: MESSAGE_PAGE_SIZE, before: oldest.timestamp.toISOString() });
+      if (selectedConversationIdRef.current !== conversationId) return;
+      const starredIds = new Set(starredMessageIds[conversationId] || []);
+      const older = data.map((message) => toMessage(message, starredIds.has(message.id)));
+      setHasOlderMessages(older.length >= MESSAGE_PAGE_SIZE);
+      setMessages((prev) => {
+        const known = new Set(prev.map((m) => m.id));
+        return [...older.filter((m) => !known.has(m.id)), ...prev];
+      });
+      // Keep the message the user was looking at in the same place.
+      window.requestAnimationFrame(() => {
+        if (el) el.scrollTop += el.scrollHeight - previousHeight;
+      });
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Could not load older messages."));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [loadingOlder, messages, selectedConversationId, starredMessageIds]);
 
   useEffect(() => {
     setReplyingTo(null);
     setShowAllFiles(false);
+    setActiveMessageId(null);
+    setInfoDrawer(false);
+    stickToBottomRef.current = true;
   }, [selectedConversationId]);
 
   useEffect(() => () => recognitionRef.current?.stop?.(), []);
@@ -652,10 +738,10 @@ export default function ChatPage() {
     }
   }, [canCreateChat, conversations, handleSelectConversation, meId, starredMessageIds, upsertConversation]);
 
-  const handleCreateGroupChat = useCallback(async (name: string, users: User[]) => {
+  const handleCreateGroupChat = useCallback(async (name: string, users: User[]): Promise<boolean> => {
     if (!canCreateChat) {
       toast.error("You do not have permission to create group chats.");
-      return;
+      return false;
     }
     try {
       const conversation = await createConversationApi({ name, isGroup: true, participantIds: users.map((user) => user.id) });
@@ -664,18 +750,20 @@ export default function ChatPage() {
       setShowArchived(false);
       handleSelectConversation(normalized);
       setShowNewChatDialog(false);
+      return true;
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to create the group chat."));
+      return false;
     }
   }, [canCreateChat, handleSelectConversation, starredMessageIds, upsertConversation]);
 
   const handleSendMessage = useCallback(async (content: string, attachments?: Attachment[]) => {
     if (!canCreateChat) {
       toast.error("You do not have permission to send chat messages.");
-      return;
+      return false;
     }
-    if (!selectedConversationId || !currentUser) return;
-    if (!content.trim() && !(attachments || []).length) return;
+    if (!selectedConversationId || !currentUser) return false;
+    if (!content.trim() && !(attachments || []).length) return false;
 
     const optimisticMessage: Message = {
       id: `temp-${Date.now()}`,
@@ -688,6 +776,7 @@ export default function ChatPage() {
       attachments,
     };
 
+    stickToBottomRef.current = true;
     setMessages((prev) => [...prev, optimisticMessage]);
     setConversations((prev) =>
       prev.map((conversation) =>
@@ -710,7 +799,12 @@ export default function ChatPage() {
       });
       const isStarred = (starredMessageIds[selectedConversationId] || []).includes(sent.id);
       const savedMessage = toMessage(sent, isStarred);
-      setMessages((prev) => prev.map((message) => (message.id === optimisticMessage.id ? savedMessage : message)));
+      // A poll may already have brought the saved message in; don't show it twice.
+      setMessages((prev) =>
+        prev.some((message) => message.id === savedMessage.id)
+          ? prev.filter((message) => message.id !== optimisticMessage.id)
+          : prev.map((message) => (message.id === optimisticMessage.id ? savedMessage : message)),
+      );
       setConversations((prev) =>
         prev.map((conversation) =>
           conversation.id === selectedConversationId
@@ -719,9 +813,11 @@ export default function ChatPage() {
         ),
       );
       fetchConversationsList().catch(() => undefined);
-    } catch {
+      return true;
+    } catch (error) {
       setMessages((prev) => prev.filter((message) => message.id !== optimisticMessage.id));
-      toast.error("Failed to send your message.");
+      toast.error(getApiErrorMessage(error, "Failed to send your message."));
+      return false;
     }
   }, [canCreateChat, currentUser, fetchConversationsList, selectedConversationId, starredMessageIds]);
 
@@ -731,19 +827,18 @@ export default function ChatPage() {
       return;
     }
     if (!selectedConversationId) return;
-    const existingMessages = messages;
-    setMessages((prev) => prev.filter((message) => message.id !== messageId));
     try {
       await deleteMessageApi(selectedConversationId, messageId);
+      setMessages((prev) => prev.filter((message) => message.id !== messageId));
+      toast.success("Message deleted.");
       fetchConversationsList().catch(() => undefined);
-    } catch {
-      setMessages(existingMessages);
-      toast.error("Failed to delete that message.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to delete that message."));
     }
-  }, [canDeleteChat, fetchConversationsList, messages, selectedConversationId]);
+  }, [canDeleteChat, fetchConversationsList, selectedConversationId]);
 
   const saveEdit = useCallback(async () => {
-    if (!editing || !selectedConversationId) return;
+    if (!editing || !selectedConversationId || savingEdit) return;
     if (!canCreateChat) {
       toast.error("You do not have permission to edit chat messages.");
       return;
@@ -752,17 +847,20 @@ export default function ChatPage() {
       toast.error("Message content cannot be empty.");
       return;
     }
+    setSavingEdit(true);
     try {
-      const updated = await updateMessageApi(selectedConversationId, editing.id, { content: editing.text.trim() });
+      const updated = await updateMessageApi(selectedConversationId, editing.id, { content: `${editing.quotePrefix}${editing.text.trim()}` });
       const isStarred = (starredMessageIds[selectedConversationId] || []).includes(updated.id);
       const normalized = toMessage(updated, isStarred);
       setMessages((prev) => prev.map((message) => (message.id === editing.id ? normalized : message)));
       setEditing(null);
       fetchConversationsList().catch(() => undefined);
-    } catch {
-      toast.error("Failed to update that message.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to update that message."));
+    } finally {
+      setSavingEdit(false);
     }
-  }, [canCreateChat, editing, fetchConversationsList, selectedConversationId, starredMessageIds]);
+  }, [canCreateChat, editing, fetchConversationsList, savingEdit, selectedConversationId, starredMessageIds]);
 
   const handleStarMessage = useCallback((message: Message) => {
     if (!selectedConversationId) return;
@@ -777,26 +875,14 @@ export default function ChatPage() {
     });
   }, [selectedConversationId]);
 
-  const react = useCallback((messageId: string, emoji: string) => {
-    if (!canCreateChat) {
-      toast.error("You do not have permission to react to chat messages.");
-      return;
-    }
-    setReactions((prev) => {
-      const r = { ...(prev[messageId] ?? {}) };
-      if (r[emoji]) delete r[emoji];
-      else r[emoji] = true;
-      return { ...prev, [messageId]: r };
-    });
-  }, [canCreateChat]);
-
   const forwardTo = useCallback(async (user: User) => {
     const message = forwarding;
-    if (!message) return;
+    if (!message || forwardingToId) return;
     if (!canCreateChat) {
       toast.error("You do not have permission to forward chat messages.");
       return;
     }
+    setForwardingToId(user.id);
     try {
       const conversation = await createConversationApi({ participantIds: [user.id], isGroup: false });
       await sendMessageApi(conversation.id, {
@@ -813,10 +899,12 @@ export default function ChatPage() {
       setForwarding(null);
       setForwardQ("");
       fetchConversationsList().catch(() => undefined);
-    } catch {
-      toast.error("Failed to forward that message.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Failed to forward that message."));
+    } finally {
+      setForwardingToId(null);
     }
-  }, [canCreateChat, fetchConversationsList, forwarding]);
+  }, [canCreateChat, fetchConversationsList, forwarding, forwardingToId]);
 
   const handleDownloadAttachment = useCallback((attachmentId: string) => {
     const attachment = messages.flatMap((message) => message.attachments || []).find((entry) => entry.id === attachmentId);
@@ -911,7 +999,10 @@ export default function ChatPage() {
 
   const handleVideoCall = useCallback((user: User | undefined | null) => {
     window.open("https://meet.google.com/new", "_blank", "noopener,noreferrer");
-    if (user?.email) toast.success(`Opened a video call room for ${user.name}. Invite them at ${user.email}.`);
+    // Nothing is sent automatically: the user still has to share the room link.
+    toast.info("Opened a new Google Meet room in another tab.", {
+      description: user?.name ? `Copy the meeting link and send it to ${user.name} in this chat to invite them.` : "Copy the meeting link and send it in this chat to invite people.",
+    });
   }, []);
 
   const handleEmailUser = useCallback((user: User | undefined | null) => {
@@ -932,12 +1023,26 @@ export default function ChatPage() {
   const chat = selectedConversation;
   const draft = (chat && drafts[chat.id]) ?? "";
   const setDraft = (text: string) => chat && setDrafts((d) => ({ ...d, [chat.id]: text }));
-  const send = () => {
+  const send = async () => {
     const text = draft.trim();
     if (!text || !chat) return;
-    setDrafts((d) => ({ ...d, [chat.id]: "" }));
+    const quoted = replyingTo;
+    const roomId = chat.id;
+    const content = quoted
+      ? buildReplyContent(
+          text,
+          quoted.senderId === meId ? currentUser?.name || "You" : quoted.senderName || peopleById.get(quoted.senderId)?.name || "Teammate",
+          parseReplyContent(quoted.content).body || (quoted.attachments || []).map((a) => a.name).join(", "),
+        )
+      : text;
+    setDrafts((d) => ({ ...d, [roomId]: "" }));
     setReplyingTo(null);
-    handleSendMessage(text);
+    const ok = await handleSendMessage(content);
+    if (!ok) {
+      // Give the text (and the reply) back so nothing typed is lost.
+      setDrafts((d) => ({ ...d, [roomId]: d[roomId] ? d[roomId] : text }));
+      if (quoted && selectedConversationIdRef.current === roomId) setReplyingTo(quoted);
+    }
   };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -946,9 +1051,26 @@ export default function ChatPage() {
       event.target.value = "";
       return;
     }
+    const picked = Array.from(files);
+    const tooBig = picked.filter((file) => file.size > MAX_ATTACHMENT_BYTES);
+    if (tooBig.length) {
+      toast.error(
+        tooBig.length === 1 ? `${tooBig[0].name} is too large to send in chat.` : `${tooBig.length} files are too large to send in chat.`,
+        { description: `Each file can be up to ${formatMb(MAX_ATTACHMENT_BYTES)}. Use Files or Documents for bigger files.` },
+      );
+      event.target.value = "";
+      return;
+    }
+    if (picked.reduce((sum, file) => sum + file.size, 0) > MAX_MESSAGE_ATTACHMENT_BYTES) {
+      toast.error("These files are too large to send together.", {
+        description: `One message can carry up to ${formatMb(MAX_MESSAGE_ATTACHMENT_BYTES)}. Send them in smaller groups.`,
+      });
+      event.target.value = "";
+      return;
+    }
     try {
       const attachments: Attachment[] = await Promise.all(
-        Array.from(files).map(async (file, index) => {
+        picked.map(async (file, index) => {
           const isImage = file.type.startsWith("image/");
           const dataUrl = await readFileAsDataUrl(file);
           return {
@@ -1074,7 +1196,7 @@ export default function ChatPage() {
             ]
           : []),
         { label: showStarredOnly ? "Show all messages" : "Starred messages", icon: "star", run: () => setShowStarredOnly((v) => !v) },
-        ...(!isGroup && person ? [{ label: "Email", icon: "mail", run: () => handleEmailUser(person) }] : []),
+        ...(!isGroup && person?.email ? [{ label: "Email", icon: "mail", run: () => handleEmailUser(person) }] : []),
         ...(canCreateChat
           ? [{ label: chat.isArchived ? "Move to inbox" : "Archive chat", icon: "archive", run: () => handleArchiveConversation(chat.id, !chat.isArchived) }]
           : []),
@@ -1094,9 +1216,139 @@ export default function ChatPage() {
           return;
         }
         setInfo(true);
+        if (!wide) setInfoDrawer(true);
       },
     },
   ];
+
+  /* Details panel: a side column when wide, a drawer otherwise. */
+  const infoContent = chat ? (
+              <>
+                <div className="ms-info-top rv" style={{ "--i": 0 }}>
+                  <Avatar name={chatTitle} hue={hueOf(chatTitle)} size={76} online={isGroup ? undefined : person?.status === "online"} />
+                  <strong>{chatTitle}</strong>
+                  <small>{isGroup ? `Group · ${chat.participants.length} members` : person?.role || "Employee"}</small>
+                </div>
+                {!isGroup && person ? (
+                  <div className="ms-info-acts rv" style={{ "--i": 1 }}>
+                    <button
+                      type="button"
+                      className="btn soft sm"
+                      disabled={!person.email}
+                      title={person.email ? undefined : "No email address on file"}
+                      onClick={async () => {
+                        if (!person.email) return;
+                        const ok = await copyText(person.email);
+                        toast[ok ? "success" : "error"](ok ? "Email copied." : "Copy blocked by the browser.", { description: person.email });
+                      }}
+                    >
+                      <Icon name="copy" size={15} /> Email
+                    </button>
+                    <button type="button" className="btn soft sm" onClick={() => handleVoiceCall(person)}>
+                      <Icon name="phone" size={15} /> Call
+                    </button>
+                  </div>
+                ) : null}
+                {isGroup ? (
+                  <ul className="ms-files ch-members rv" style={{ "--i": 2 }}>
+                    {chat.participants.map((p) => (
+                      <li key={p.id}>
+                        <Avatar name={p.name} hue={hueOf(p.name)} size={34} online={p.status === "online"} />
+                        <span>
+                          <strong>{p.id === meId ? `${p.name} (you)` : p.name}</strong>
+                          <small>{p.role || "Employee"}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : person ? (
+                  <dl className="ms-info-list rv" style={{ "--i": 2 }}>
+                    <div>
+                      <dt>Email</dt>
+                      <dd>{person.email || "Not on file"}</dd>
+                    </div>
+                    {person.phone ? (
+                      <div>
+                        <dt>Phone</dt>
+                        <dd>{person.phone}</dd>
+                      </div>
+                    ) : null}
+                    {person.company ? (
+                      <div>
+                        <dt>Department</dt>
+                        <dd>{person.company}</dd>
+                      </div>
+                    ) : null}
+                    {person.location ? (
+                      <div>
+                        <dt>Location</dt>
+                        <dd>{person.location}</dd>
+                      </div>
+                    ) : null}
+                    <div>
+                      <dt>Status</dt>
+                      <dd>{statusLabel(person)}</dd>
+                    </div>
+                  </dl>
+                ) : null}
+                <p className="ms-info-sec rv" style={{ "--i": 3 }}>
+                  Shared files{allAttachments.length ? ` · ${allAttachments.length}` : ""}
+                </p>
+                {allAttachments.length ? (
+                  <ul className="ms-files rv" style={{ "--i": 4 }}>
+                    {shownFiles.map((a) => (
+                      <li key={a.id}>
+                        <span>
+                          <Icon name={a.type === "image" ? "image" : "file"} size={16} />
+                        </span>
+                        <span>
+                          <strong>{a.name}</strong>
+                          <small>{[a.size, ago(a.at.getTime(), now)].filter(Boolean).join(" · ")}</small>
+                        </span>
+                        <button type="button" className="icon-btn sm" onClick={() => handleDownloadAttachment(a.id)} aria-label={`Download ${a.name}`}>
+                          <Icon name="download" size={16} />
+                        </button>
+                      </li>
+                    ))}
+                    {allAttachments.length > 4 ? (
+                      <li className="ch-more">
+                        <button type="button" onClick={() => setShowAllFiles((v) => !v)}>
+                          {showAllFiles ? "Show fewer" : `Show all ${allAttachments.length}`}
+                        </button>
+                      </li>
+                    ) : null}
+                  </ul>
+                ) : (
+                  <p className="ch-none rv" style={{ "--i": 4 }}>Files and photos shared here show up in this list.</p>
+                )}
+                <p className="ms-info-sec rv" style={{ "--i": 5 }}>
+                  Chat settings
+                </p>
+                <div className="ch-settings rv" style={{ "--i": 6 }}>
+                  <MenuItem icon="star" active={showStarredOnly} onClick={() => setShowStarredOnly((v) => !v)}>
+                    Starred messages{starredCount ? ` · ${starredCount}` : ""}
+                  </MenuItem>
+                  {canCreateChat ? (
+                    <>
+                      <MenuItem icon="pin" active={!!chat.isPinned} onClick={() => handlePinConversation(chat.id)}>
+                        Pin chat
+                      </MenuItem>
+                      <MenuItem icon="bell" active={!!chat.isMuted} onClick={() => handleMuteConversation(chat.id)}>
+                        Mute notifications
+                      </MenuItem>
+                      <MenuItem icon="archive" onClick={() => handleArchiveConversation(chat.id, !chat.isArchived)}>
+                        {chat.isArchived ? "Move to inbox" : "Archive chat"}
+                      </MenuItem>
+                    </>
+                  ) : null}
+                  {canDeleteChat ? (
+                    <MenuItem icon="trash" tone="danger" onClick={() => setConfirmDelete(chat)}>
+                      Delete chat
+                    </MenuItem>
+                  ) : null}
+                </div>
+              </>
+  ) : null;
 
   /* ---------- render ---------- */
   if (!canViewChat || loading || !currentUser) {
@@ -1111,7 +1363,16 @@ export default function ChatPage() {
               ) : loading ? (
                 <Empty icon="chat" title="Loading chat…" />
               ) : (
-                <Empty icon="chat" title="Chat is unavailable" body="We couldn't load your employee profile for chat." />
+                <Empty
+                  icon="chat"
+                  title="Chat is unavailable"
+                  body={loadError || "We couldn't load your employee profile for chat."}
+                  action={(
+                    <button type="button" className="btn soft sm" onClick={() => setDirectoryAttempt((n) => n + 1)}>
+                      <Icon name="refresh" size={15} /> Try again
+                    </button>
+                  )}
+                />
               )}
             </Card>
           </div>
@@ -1190,7 +1451,7 @@ export default function ChatPage() {
                     const unread = c.id === selectedConversationId ? 0 : c.unreadCount || 0;
                     const lastText = last
                       ? `${last.senderId === meId ? "You: " : c.type === "group" && last.senderName ? `${firstName(last.senderName)}: ` : ""}${
-                          last.content || ((last.attachments || []).length ? "📎 Attachment" : "")
+                          parseReplyContent(last.content).body || ((last.attachments || []).length ? "📎 Attachment" : "")
                         }`
                       : c.type === "group"
                         ? `${c.participants.length} members`
@@ -1279,23 +1540,28 @@ export default function ChatPage() {
                           </>
                         ) : null}
                         <ChatSearch value={chatSearchTerm} onChange={setChatSearchTerm} />
-                        {wide ? (
-                          <button
-                            type="button"
-                            className={cx("icon-btn sm", info && "on")}
-                            onClick={() => setInfo((v) => !v)}
-                            aria-label="Toggle details"
-                            aria-pressed={info}
-                            data-tip="Details"
-                          >
-                            <Icon name="info" size={18} />
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          className={cx("icon-btn sm", (wide ? info : infoDrawer) && "on")}
+                          onClick={() => (wide ? setInfo((v) => !v) : setInfoDrawer((v) => !v))}
+                          aria-label={wide ? "Toggle details" : "Show chat details"}
+                          aria-pressed={wide ? info : infoDrawer}
+                          data-tip="Details"
+                        >
+                          <Icon name="info" size={18} />
+                        </button>
                         <Menu icon="dotsV" items={headMenu} />
                       </div>
                     </header>
 
-                    <div className="ms-body" ref={body} key={chat.id}>
+                    <div className="ms-body" ref={body} key={chat.id} onScroll={handleThreadScroll}>
+                      {hasOlderMessages && !chatSearchTerm && !showStarredOnly ? (
+                        <div className="ch-older">
+                          <button type="button" className="btn soft sm" onClick={loadOlderMessages} disabled={loadingOlder}>
+                            {loadingOlder ? "Loading older messages…" : "Load older messages"}
+                          </button>
+                        </div>
+                      ) : null}
                       {chatSearchTerm || showStarredOnly ? (
                         <div className="ch-filterbar">
                           <Icon name={chatSearchTerm ? "search" : "star"} size={14} />
@@ -1334,26 +1600,43 @@ export default function ChatPage() {
                               <div className="ms-bubbles">
                                 {isGroup && !mine ? <small className="ch-sender">{senderName}</small> : null}
                                 {b.items.map((m: Message) => {
-                                  const rx = Object.keys(reactions[m.id] ?? {});
                                   const pending = m.id.startsWith("temp-");
+                                  const { quote, body: messageBody } = parseReplyContent(m.content);
                                   const moreItems = [
                                     {
                                       label: "Copy text",
                                       icon: "copy",
                                       run: async () => {
-                                        const ok = await copyText(m.content);
+                                        const ok = await copyText(messageBody);
                                         toast[ok ? "success" : "error"](ok ? "Message copied." : "Copy blocked by the browser.");
                                       },
                                     },
                                     ...(canCreateChat ? [{ label: "Forward", icon: "share", run: () => setForwarding(m) }] : []),
                                     { label: m.isStarred ? "Remove star" : "Star", icon: "star", run: () => handleStarMessage(m) },
-                                    ...(mine && canCreateChat ? [{ label: "Edit", icon: "edit", run: () => setEditing({ id: m.id, text: m.content }) }] : []),
-                                    ...(mine && canDeleteChat ? ["divider", { label: "Delete", icon: "trash", tone: "danger", run: () => handleDeleteMessage(m.id) }] : []),
+                                    ...(mine && canCreateChat ? [{
+                                            label: "Edit",
+                                            icon: "edit",
+                                            // Edit only the text; the quoted reply line is kept as it was.
+                                            run: () => setEditing({ id: m.id, text: messageBody, original: messageBody, quotePrefix: m.content.slice(0, m.content.length - messageBody.length) }),
+                                          }] : []),
+                                    ...(mine && canDeleteChat ? ["divider", { label: "Delete", icon: "trash", tone: "danger", run: () => setConfirmDeleteMessage(m) }] : []),
                                   ];
                                   return (
-                                    <div key={m.id} className="ms-bwrap">
-                                      <div className={cx("ms-b", pending && "ch-pending")}>
-                                        {m.content ? m.content : null}
+                                    <div key={m.id} className={cx("ms-bwrap", activeMessageId === m.id && "ch-active")}>
+                                      <div
+                                        className={cx("ms-b", pending && "ch-pending")}
+                                        onClick={(e) => {
+                                          if (pending || (e.target as HTMLElement).closest("button, a")) return;
+                                          setActiveMessageId((id) => (id === m.id ? null : m.id));
+                                        }}
+                                      >
+                                        {quote ? (
+                                          <span className="ch-quote">
+                                            <strong>{quote.name}</strong>
+                                            <span>{quote.text}</span>
+                                          </span>
+                                        ) : null}
+                                        {messageBody ? messageBody : null}
                                         {(m.attachments || []).length ? (
                                           <span className="ch-atts">
                                             {(m.attachments || []).map((a) =>
@@ -1384,7 +1667,8 @@ export default function ChatPage() {
                                           <span className="ms-rbar" role="group" aria-label="Message actions">
                                             {canCreateChat
                                               ? REACTS.map((e) => (
-                                                  <button key={e} type="button" className={cx(reactions[m.id]?.[e] && "on")} onClick={() => react(m.id, e)} aria-label={`React ${e}`}>
+                                                  // Reactions need somewhere to be saved; until the API has it, say so.
+                                                  <button key={e} type="button" disabled title={REACTIONS_SOON} aria-label={`React ${e} (${REACTIONS_SOON.toLowerCase()})`}>
                                                     {e}
                                                   </button>
                                                 ))
@@ -1398,21 +1682,12 @@ export default function ChatPage() {
                                           </span>
                                         )}
                                       </div>
-                                      {rx.length ? (
-                                        <div className="ms-rx">
-                                          {rx.map((e) => (
-                                            <button key={e} type="button" onClick={() => react(m.id, e)} aria-label={`Remove ${e}`}>
-                                              {e} <b>1</b>
-                                            </button>
-                                          ))}
-                                        </div>
-                                      ) : null}
                                     </div>
                                   );
                                 })}
                                 <time>
                                   {ampm(hhmm(lastItem.timestamp))}
-                                  {mine ? (lastItem.id.startsWith("temp-") ? " · Sending…" : " · Delivered") : ""}
+                                  {mine ? (lastItem.id.startsWith("temp-") ? " · Sending…" : " · Sent") : ""}
                                 </time>
                               </div>
                             </div>
@@ -1443,7 +1718,7 @@ export default function ChatPage() {
                         <Icon name="reply" size={15} />
                         <span>
                           <strong>Replying to {replyingTo.senderId === meId ? "yourself" : replyingTo.senderName || "message"}</strong>
-                          <small>{replyingTo.content || "Attachment"}</small>
+                          <small>{parseReplyContent(replyingTo.content).body || "Attachment"}</small>
                         </span>
                         <button type="button" className="icon-btn sm" onClick={() => setReplyingTo(null)} aria-label="Cancel reply">
                           <Icon name="close" size={15} />
@@ -1467,13 +1742,14 @@ export default function ChatPage() {
                           className="ch-attach"
                           items={[
                             { label: "Photo or video", icon: "image", run: () => fileInput.current?.click() },
-                            { label: "Document", icon: "file", run: () => fileInput.current?.click() },
+                            { label: "Document", icon: "file", run: () => docInput.current?.click() },
                             { label: "Location", icon: "pin", run: () => setInsert({ kind: "location", a: "", b: "" }) },
                             { label: "Contact", icon: "user", run: () => setInsert({ kind: "contact", a: "", b: "" }) },
                           ]}
                         />
                       ) : null}
-                      <input ref={fileInput} type="file" multiple hidden accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.zip" onChange={handleFileUpload} />
+                      <input ref={fileInput} type="file" multiple hidden accept={PHOTO_VIDEO_ACCEPT} onChange={handleFileUpload} aria-label="Attach photos or videos" />
+                      <input ref={docInput} type="file" multiple hidden accept={DOCUMENT_ACCEPT} onChange={handleFileUpload} aria-label="Attach documents" />
                       <textarea
                         ref={input}
                         rows={Math.min(4, Math.max(1, draft.split("\n").length))}
@@ -1513,126 +1789,7 @@ export default function ChatPage() {
 
             {withInfo && chat ? (
               <Card className="ms-info" d={160}>
-                <div className="ms-info-top rv" style={{ "--i": 0 }}>
-                  <Avatar name={chatTitle} hue={hueOf(chatTitle)} size={76} online={isGroup ? undefined : person?.status === "online"} />
-                  <strong>{chatTitle}</strong>
-                  <small>{isGroup ? `Group · ${chat.participants.length} members` : person?.role || "Employee"}</small>
-                </div>
-                {!isGroup && person ? (
-                  <div className="ms-info-acts rv" style={{ "--i": 1 }}>
-                    <button
-                      type="button"
-                      className="btn soft sm"
-                      onClick={async () => {
-                        const ok = await copyText(person.email);
-                        toast[ok ? "success" : "error"](ok ? "Email copied." : "Copy blocked by the browser.", { description: person.email });
-                      }}
-                    >
-                      <Icon name="copy" size={15} /> Email
-                    </button>
-                    <button type="button" className="btn soft sm" onClick={() => handleVoiceCall(person)}>
-                      <Icon name="phone" size={15} /> Call
-                    </button>
-                  </div>
-                ) : null}
-                {isGroup ? (
-                  <ul className="ms-files ch-members rv" style={{ "--i": 2 }}>
-                    {chat.participants.map((p) => (
-                      <li key={p.id}>
-                        <Avatar name={p.name} hue={hueOf(p.name)} size={34} online={p.status === "online"} />
-                        <span>
-                          <strong>{p.id === meId ? `${p.name} (you)` : p.name}</strong>
-                          <small>{p.role || "Employee"}</small>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : person ? (
-                  <dl className="ms-info-list rv" style={{ "--i": 2 }}>
-                    <div>
-                      <dt>Email</dt>
-                      <dd>{person.email}</dd>
-                    </div>
-                    {person.phone ? (
-                      <div>
-                        <dt>Phone</dt>
-                        <dd>{person.phone}</dd>
-                      </div>
-                    ) : null}
-                    {person.company ? (
-                      <div>
-                        <dt>Department</dt>
-                        <dd>{person.company}</dd>
-                      </div>
-                    ) : null}
-                    {person.location ? (
-                      <div>
-                        <dt>Location</dt>
-                        <dd>{person.location}</dd>
-                      </div>
-                    ) : null}
-                    <div>
-                      <dt>Status</dt>
-                      <dd>{statusLabel(person)}</dd>
-                    </div>
-                  </dl>
-                ) : null}
-                <p className="ms-info-sec rv" style={{ "--i": 3 }}>
-                  Shared files{allAttachments.length ? ` · ${allAttachments.length}` : ""}
-                </p>
-                {allAttachments.length ? (
-                  <ul className="ms-files rv" style={{ "--i": 4 }}>
-                    {shownFiles.map((a) => (
-                      <li key={a.id}>
-                        <span>
-                          <Icon name={a.type === "image" ? "image" : "file"} size={16} />
-                        </span>
-                        <span>
-                          <strong>{a.name}</strong>
-                          <small>{[a.size, ago(a.at.getTime(), now)].filter(Boolean).join(" · ")}</small>
-                        </span>
-                        <button type="button" className="icon-btn sm" onClick={() => handleDownloadAttachment(a.id)} aria-label={`Download ${a.name}`}>
-                          <Icon name="download" size={16} />
-                        </button>
-                      </li>
-                    ))}
-                    {allAttachments.length > 4 ? (
-                      <li className="ch-more">
-                        <button type="button" onClick={() => setShowAllFiles((v) => !v)}>
-                          {showAllFiles ? "Show fewer" : `Show all ${allAttachments.length}`}
-                        </button>
-                      </li>
-                    ) : null}
-                  </ul>
-                ) : (
-                  <p className="ch-none rv" style={{ "--i": 4 }}>Files and photos shared here show up in this list.</p>
-                )}
-                <p className="ms-info-sec rv" style={{ "--i": 5 }}>
-                  Chat settings
-                </p>
-                <div className="ch-settings rv" style={{ "--i": 6 }}>
-                  <MenuItem icon="star" active={showStarredOnly} onClick={() => setShowStarredOnly((v) => !v)}>
-                    Starred messages{starredCount ? ` · ${starredCount}` : ""}
-                  </MenuItem>
-                  {canCreateChat ? (
-                    <>
-                      <MenuItem icon="pin" active={!!chat.isPinned} onClick={() => handlePinConversation(chat.id)}>
-                        Pin chat
-                      </MenuItem>
-                      <MenuItem icon="bell" active={!!chat.isMuted} onClick={() => handleMuteConversation(chat.id)}>
-                        Mute notifications
-                      </MenuItem>
-                      <MenuItem icon="archive" onClick={() => handleArchiveConversation(chat.id, !chat.isArchived)}>
-                        {chat.isArchived ? "Move to inbox" : "Archive chat"}
-                      </MenuItem>
-                    </>
-                  ) : null}
-                  {canDeleteChat ? (
-                    <MenuItem icon="trash" tone="danger" onClick={() => setConfirmDelete(chat)}>
-                      Delete chat
-                    </MenuItem>
-                  ) : null}
-                </div>
+                {infoContent}
               </Card>
             ) : null}
           </div>
@@ -1646,6 +1803,7 @@ export default function ChatPage() {
         <Modal
           open
           onClose={() => setEditing(null)}
+          dirty={editing.text !== editing.original}
           icon="edit"
           title="Edit message"
           sub="Everyone in the chat sees it marked as edited."
@@ -1654,8 +1812,8 @@ export default function ChatPage() {
               <button type="button" className="btn ghost" onClick={() => setEditing(null)}>
                 Cancel
               </button>
-              <button type="button" className="btn accent" onClick={saveEdit} disabled={!editing.text.trim()}>
-                Save
+              <button type="button" className="btn accent" onClick={saveEdit} disabled={!editing.text.trim() || savingEdit}>
+                {savingEdit ? "Saving…" : "Save"}
               </button>
             </>
           )}
@@ -1686,11 +1844,11 @@ export default function ChatPage() {
           <SearchInput value={forwardQ} onChange={setForwardQ} placeholder="Search teammates…" autoFocus />
           <div className="ch-forward">
             {forwardList.map((u) => (
-              <button key={u.id} type="button" className="ms-pick" onClick={() => forwardTo(u)}>
+              <button key={u.id} type="button" className="ms-pick" onClick={() => forwardTo(u)} disabled={!!forwardingToId} aria-busy={forwardingToId === u.id}>
                 <Avatar name={u.name} hue={hueOf(u.name)} size={34} online={u.status === "online"} />
                 <span>
                   <strong>{u.name}</strong>
-                  <small>{u.email}</small>
+                  <small>{forwardingToId === u.id ? "Forwarding…" : u.email}</small>
                 </span>
               </button>
             ))}
@@ -1731,6 +1889,45 @@ export default function ChatPage() {
             </Field>
           ) : null}
         </Modal>
+      ) : null}
+
+      {chat && !wide ? (
+        <Drawer open={infoDrawer} onClose={() => setInfoDrawer(false)} title="Chat details" width={360}>
+          <div className="ms-info ch-info-drawer">{infoContent}</div>
+        </Drawer>
+      ) : null}
+
+      {confirmDeleteMessage ? (
+        <Modal
+          open
+          onClose={() => (deletingMessage ? undefined : setConfirmDeleteMessage(null))}
+          icon="trash"
+          title="Delete message"
+          sub="It is removed for everyone in this chat. This can't be undone."
+          footer={(
+            <>
+              <button type="button" className="btn ghost" onClick={() => setConfirmDeleteMessage(null)} disabled={deletingMessage}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={deletingMessage}
+                onClick={async () => {
+                  setDeletingMessage(true);
+                  try {
+                    await handleDeleteMessage(confirmDeleteMessage.id);
+                  } finally {
+                    setDeletingMessage(false);
+                    setConfirmDeleteMessage(null);
+                  }
+                }}
+              >
+                {deletingMessage ? "Deleting…" : "Delete"}
+              </button>
+            </>
+          )}
+        />
       ) : null}
 
       {confirmDelete ? (

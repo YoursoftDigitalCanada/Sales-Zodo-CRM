@@ -12,7 +12,8 @@ import type { PermissionAction } from "@/lib/access-control";
 import { getStoredTenant } from "@/features/auth/lib/auth-storage";
 import { hasTenantModuleAccess } from "@/lib/tenant-module-access";
 import type { PropsWithChildren } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { BlockedRouteRedirect } from "@/components/BlockedRouteRedirect";
 
 export function AccessGuard({
   featureId,
@@ -57,7 +58,7 @@ export function AccessGuard({
 
   if (!hasFeatureAccess || !hasPermissionAccess || !hasTenantAccess) {
     const nextFallback = fallbackTo || getDefaultAuthorizedRoute();
-    return <Navigate to={nextFallback} replace state={{ from: location.pathname }} />;
+    return <BlockedRouteRedirect to={nextFallback} reason={!hasFeatureAccess || !hasTenantAccess ? "feature" : "permission"} />;
   }
 
   return children;

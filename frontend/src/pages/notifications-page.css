@@ -46,3 +46,17 @@
   font-size: 13px;
   font-weight: 600;
 }
+.pl-tpl .activity .tl-item.nt-click:focus-visible,
+.pl-tpl .activity .tp-list li.nt-status:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pl-tpl .activity .nt-selectall {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}

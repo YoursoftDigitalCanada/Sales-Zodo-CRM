@@ -41,33 +41,56 @@ function shakeOnInvalid(event: React.FormEvent<HTMLElement>) {
   window.setTimeout(() => el.classList.remove("pl-shake"), 400);
 }
 
-const DialogContent = React.forwardRef<
-  React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
-  <DialogPortal>
-    <DialogOverlay />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        PL_MODAL_SURFACE,
-        "pl-dialog fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))]",
-        className,
-      )}
-      onInvalidCapture={(event) => {
-        shakeOnInvalid(event);
-        props.onInvalidCapture?.(event);
-      }}
-      {...props}
-    >
-      {children}
-      <DialogPrimitive.Close className={cn(PL_CLOSE_BTN, "pl-dialog-x")}>
-        <X />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
-  </DialogPortal>
-));
+type DialogContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+  /** When true, Escape, an outside click and the X ask before throwing away typed input. */
+  dirty?: boolean;
+  confirmMessage?: string;
+};
+
+const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, DialogContentProps>(
+  ({ className, children, dirty = false, confirmMessage, onEscapeKeyDown, onPointerDownOutside, ...props }, ref) => {
+    // Returns true when closing should go ahead.
+    const allowClose = () =>
+      !dirty || typeof window === "undefined" || window.confirm(confirmMessage || "Discard your unsaved changes?");
+    return (
+      <DialogPortal>
+        <DialogOverlay />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            PL_MODAL_SURFACE,
+            "pl-dialog fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-[calc(18px*var(--pl-z))]",
+            className,
+          )}
+          onInvalidCapture={(event) => {
+            shakeOnInvalid(event);
+            props.onInvalidCapture?.(event);
+          }}
+          onEscapeKeyDown={(event) => {
+            onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented && !allowClose()) event.preventDefault();
+          }}
+          onPointerDownOutside={(event) => {
+            onPointerDownOutside?.(event);
+            if (!event.defaultPrevented && !allowClose()) event.preventDefault();
+          }}
+          {...props}
+        >
+          {children}
+          <DialogPrimitive.Close
+            className={cn(PL_CLOSE_BTN, "pl-dialog-x")}
+            onClick={(event) => {
+              if (!allowClose()) event.preventDefault();
+            }}
+          >
+            <X />
+            <span className="sr-only">Close</span>
+          </DialogPrimitive.Close>
+        </DialogPrimitive.Content>
+      </DialogPortal>
+    );
+  },
+);
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 /** Plain text of a React subtree, used to pick the head icon from the title. */

@@ -69,7 +69,7 @@
   color: var(--accent);
 }
 .pl-tpl .ch-flag.muted {
-  color: var(--faint);
+  color: var(--muted);
 }
 
 /* per-conversation menu, shown on hover in place of the time */
@@ -279,3 +279,70 @@
 
 /* No thread open: centre the empty state in the conversation pane. */
 .pl-tpl .ms-none { flex: 1; display: grid; place-items: center; min-height: 0; }
+
+/* Message actions on touch screens and for keyboard users (the template only
+   reveals the bar on hover): show it while a button inside has focus, or after
+   the bubble is tapped. */
+.pl-tpl .ms-bwrap:focus-within .ms-rbar,
+.pl-tpl .ms-bwrap.ch-active .ms-rbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+.pl-tpl .ms-rbar button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.pl-tpl .ms-rbar button:disabled:hover {
+  transform: none;
+}
+
+/* quoted message at the top of a reply */
+.pl-tpl .ch-quote {
+  display: grid;
+  gap: 1px;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border-left: 3px solid currentColor;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 12px;
+  white-space: normal;
+}
+.pl-tpl .ch-quote strong {
+  font-weight: 650;
+}
+.pl-tpl .ch-quote span {
+  opacity: 0.85;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* "Load older messages" at the top of the thread */
+.pl-tpl .ch-older {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+/* details panel inside the drawer below 1181px */
+.pl-tpl .ms-info.ch-info-drawer {
+  padding: 0;
+  overflow: visible;
+}
+
+/* Touch screens have no hover: keep the conversation menu visible and move
+   the time over so both fit. */
+@media (hover: none) {
+  .pl-tpl .ch-conv-menu {
+    opacity: 1;
+  }
+  .pl-tpl .ch-conv-li .ms-conv-top {
+    padding-right: 30px;
+  }
+  .pl-tpl .ch-conv-li:focus-within .ms-conv-top time {
+    visibility: visible;
+  }
+}

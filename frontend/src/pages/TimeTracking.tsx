@@ -20,7 +20,8 @@ import {
   type ViewMode,
   type WeeklyData,
 } from "@/components/time-tracking";
-import { formatCurrency, formatDuration, formatHoursMinutes, localDateKey } from "@/components/time-tracking/utils";
+import { formatCurrency, formatDuration, formatHoursMinutes, localDateKey, setTimeTrackingCurrency } from "@/components/time-tracking/utils";
+import { getGeneralSettings } from "@/features/settings/services/settings-service";
 import {
   clockIn,
   clockOut,
@@ -187,6 +188,7 @@ export default function TimeTrackingPage() {
   const [isMutating, setIsMutating] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [lookupWarning, setLookupWarning] = useState("");
+  const [, setCurrency] = useState("USD");
   const canCreateEntry = canPerformAction("time-tracking", "create");
   const canUpdateEntry = canPerformAction("time-tracking", "update");
   const canDeleteEntry = canPerformAction("time-tracking", "delete");
@@ -204,7 +206,12 @@ export default function TimeTrackingPage() {
     ]);
 
     try {
-      const entries = await getTimeEntries("month");
+      // "month" starts on the 1st, but the Sunday-based week can begin in the previous month,
+      // so load the week too and merge, or This Week / Billable undercount early in a month.
+      const [monthEntries, weekEntries] = await Promise.all([getTimeEntries("month"), getTimeEntries("week")]);
+      const byId = new Map<string, ApiTimeEntry>();
+      [...monthEntries, ...weekEntries].forEach((entry) => byId.set(entry.id, entry));
+      const entries = [...byId.values()].sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
       setApiEntries(entries);
       const active = entries.find((entry) => entry.status === "CLOCKED_IN");
       const storedPause = active ? readStoredPause(active.id) : null;
@@ -241,6 +248,19 @@ export default function TimeTrackingPage() {
   }, [canViewProjects, canViewTasks]);
 
   useEffect(() => { void loadData(); }, [loadData]);
+
+  /* Money shows in the workspace currency (Settings → General); USD if it cannot be read. */
+  useEffect(() => {
+    let cancelled = false;
+    getGeneralSettings()
+      .then((general) => {
+        if (cancelled) return;
+        setTimeTrackingCurrency(general?.currency);
+        setCurrency(general?.currency || "USD");
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   /* The top bar's "Add Time Entry" action. */
   useEffect(() => {

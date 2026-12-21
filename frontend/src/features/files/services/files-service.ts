@@ -18,6 +18,7 @@ export interface FileResponse {
     shareLink: string | null;
     shareExpiresAt: string | null;
     checksum: string | null;
+    uploadedById?: string | null;
     tags: { id: string; name: string; color: string | null }[];
     createdAt: string;
     updatedAt: string;
@@ -115,6 +116,7 @@ export async function uploadFile(
     file: File,
     opts?: { folderId?: string; projectId?: string; clientId?: string; leadId?: string; quoteId?: string },
     onProgress?: (pct: number) => void,
+    signal?: AbortSignal,
 ): Promise<FileResponse> {
     const formData = new FormData();
     formData.append("file", file);
@@ -126,6 +128,7 @@ export async function uploadFile(
 
     const res = await api.post("/files", formData, {
         headers: { "Content-Type": "multipart/form-data" },
+        signal,
         onUploadProgress: (e) => {
             if (onProgress && e.total) {
                 onProgress(Math.round((e.loaded * 100) / e.total));
@@ -316,6 +319,11 @@ export async function createFolder(name: string, parentId?: string | null): Prom
 
 export async function renameFolder(id: string, name: string): Promise<FolderResponse> {
     const res = await api.put(`/folders/${id}`, { name });
+    return extract<FolderResponse>(res);
+}
+
+export async function moveFolder(id: string, parentId: string | null): Promise<FolderResponse> {
+    const res = await api.put(`/folders/${id}`, { parentId });
     return extract<FolderResponse>(res);
 }
 

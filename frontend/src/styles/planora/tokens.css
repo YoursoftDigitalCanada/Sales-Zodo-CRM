@@ -21,7 +21,8 @@
   /* text */
   --pl-ink: #17193a;
   --pl-ink-2: #3a3d5c;
-  --pl-muted: #9395b3;
+  /* #9395b3 in the template: 2.9:1 on white; this passes WCAG AA (4.7:1) */
+  --pl-muted: #6e7194;
   --pl-faint: #c3c4d9;
 
   /* the dark primary button flips to light in dark mode */
@@ -72,8 +73,9 @@
   --pl-r-sm: 14px;
   --pl-r-xs: 10px;
 
-  /* The template draws its chrome at 0.82 of design size on desktop
-     (0.9 from 1920px). We apply it to the rail and top bar only, so
+  /* The template drew its chrome at 0.82 of design size on desktop, which
+     made body text about 11px and jumped hard at 981px. We use 0.9 (0.95
+     from 1920px): still the template's denser desktop look, readable text. We apply it to the rail and top bar only, so
      page content keeps its own sizing until Phase 2 tunes it. */
   --pl-z: 1;
   /* zoom applied to pages copied from the template (.pl-tpl) */
@@ -127,15 +129,15 @@
 
 @media (min-width: 981px) {
   :root {
-    --pl-z: 0.82;
-    --pl-zoom: 0.82;
+    --pl-z: 0.9;
+    --pl-zoom: 0.9;
   }
 }
 
 @media (min-width: 1920px) {
   :root {
-    --pl-z: 0.9;
-    --pl-zoom: 0.9;
+    --pl-z: 0.95;
+    --pl-zoom: 0.95;
   }
 }
 

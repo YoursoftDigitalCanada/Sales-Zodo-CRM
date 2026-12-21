@@ -6,13 +6,14 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import CallsPage from "./Calls";
 
-const { getCalls, getLeads, getLeadById, getDeals, getAIContacts, toast } = vi.hoisted(() => ({
-  getCalls: vi.fn(), getLeads: vi.fn(), getLeadById: vi.fn(), getDeals: vi.fn(), getAIContacts: vi.fn(), toast: vi.fn(),
+const { getCalls, getLeads, getLeadById, getDeals, getAIContacts, toast, loadAllPages } = vi.hoisted(() => ({
+  getCalls: vi.fn(), getLeads: vi.fn(), getLeadById: vi.fn(), getDeals: vi.fn(), getAIContacts: vi.fn(), toast: vi.fn(), loadAllPages: vi.fn(),
 }));
 vi.mock("@/features/engagement/services/engagement-service", () => ({ getCalls, logCall: vi.fn(), updateCall: vi.fn(), deleteCall: vi.fn() }));
 vi.mock("@/features/leads/services/leads-service", () => ({ getLeads, getLeadById }));
 vi.mock("@/features/projects/services/projects-service", () => ({ getDeals, getDealById: vi.fn() }));
 vi.mock("@/features/sales-ai", () => ({ getAIContacts }));
+vi.mock("@/features/clients/services/clients-service", () => ({ loadAllPages }));
 vi.mock("@/hooks/usePermissionAccess", () => ({ useCanPerformAction: () => true }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast }) }));
 
@@ -25,6 +26,7 @@ describe("call deep links", () => {
     getLeads.mockResolvedValue([]);
     getLeadById.mockResolvedValue({ id: "lead-101", firstName: "Linked", lastName: "Lead" });
     getDeals.mockResolvedValue([]);
+    loadAllPages.mockResolvedValue({ items: [], capped: false });
     getAIContacts.mockResolvedValue([]);
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -47,7 +49,8 @@ describe("call deep links", () => {
 
     await vi.waitFor(() => expect(document.body.textContent).toContain("Record the call outcome"));
     expect(getLeadById).toHaveBeenCalledWith("lead-101");
-    expect(getLeads).toHaveBeenCalledWith({ limit: 100 });
+    // Every lead is loaded (not just the first 100), so a call can link to any of them.
+    expect(loadAllPages).toHaveBeenCalledWith("/leads");
     expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Linked CRM record could not be verified" }));
   });
 });

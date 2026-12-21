@@ -8,14 +8,15 @@ import AutomationPage from "./Automation";
 const service = vi.hoisted(() => ({
   getAutomationRules: vi.fn(), getAutomationRuns: vi.fn(), getAutomationReminders: vi.fn(),
   getAutomationReviewKeys: vi.fn(), getFailedAutomationEvents: vi.fn(),
+  retryAutomationRun: vi.fn(), cancelAutomationReminder: vi.fn(), disableAutomationRule: vi.fn(),
+  enableAutomationRule: vi.fn(), deleteAutomationRule: vi.fn(), updateAutomationRule: vi.fn(),
 }));
 const auth = vi.hoisted(() => ({ isStoredEmployeeAdmin: vi.fn() }));
 
 vi.mock("@/features/automation", () => ({
   ...service,
-  cancelAutomationReminder: vi.fn(), disableAutomationRule: vi.fn(), enableAutomationRule: vi.fn(),
   resolveAutomationReviewKey: vi.fn(), retryFailedAutomationEvent: vi.fn(),
-  retryAutomationRun: vi.fn(), seedAutomationDefaults: vi.fn(),
+  seedAutomationDefaults: vi.fn(),
 }));
 vi.mock("@/features/auth/lib/auth-storage", () => ({
   getStoredEmployee: () => ({ id: "employee-1" }), isStoredEmployeeAdmin: auth.isStoredEmployeeAdmin,
@@ -85,5 +86,76 @@ describe("Automation repair queue", () => {
     await renderPage();
     await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Failed to load automation"));
     expect(container.textContent).not.toContain("No automation rules.");
+  });
+
+  const button = (label: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
+  const openTab = async (label: string) => {
+    const tab = [...container.querySelectorAll('[role="tab"]')].find((t) => t.textContent?.startsWith(label)) as HTMLButtonElement;
+    await act(async () => tab.click());
+  };
+
+  it("asks before retrying a failed run, because it can resend emails", async () => {
+    auth.isStoredEmployeeAdmin.mockReturnValue(false);
+    service.getAutomationRuns.mockResolvedValue([{
+      id: "run-1", status: "FAILED", triggerType: "lead.created", entityType: "lead", entityId: "3f2a1b9c-0000-4000-8000-000000000000",
+      input: { idempotencyKey: "k" }, createdAt: "2026-09-28T10:00:00.000Z",
+    }]);
+    service.retryAutomationRun.mockResolvedValue({});
+    await renderPage();
+    await openTab("Runs");
+    await vi.waitFor(() => expect(button("Retry")).toBeTruthy());
+    expect(container.textContent).toContain("Lead #3f2a1b");
+    await act(async () => button("Retry")!.click());
+    expect(service.retryAutomationRun).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Retry this automation run?");
+    await act(async () => button("Retry run")!.click());
+    expect(service.retryAutomationRun).toHaveBeenCalledWith("run-1");
+  });
+
+  it("asks before cancelling a scheduled reminder", async () => {
+    auth.isStoredEmployeeAdmin.mockReturnValue(false);
+    service.getAutomationReminders.mockResolvedValue([{
+      id: "rem-1", status: "SCHEDULED", reminderType: "proposal_followup", entityType: "proposal", entityId: "p-1", channel: "EMAIL",
+      scheduledFor: "2026-09-30T10:00:00.000Z",
+    }]);
+    service.cancelAutomationReminder.mockResolvedValue({});
+    await renderPage();
+    await openTab("Reminders");
+    await vi.waitFor(() => expect(button("Cancel")).toBeTruthy());
+    await act(async () => button("Cancel")!.click());
+    expect(service.cancelAutomationReminder).not.toHaveBeenCalled();
+    await act(async () => button("Cancel reminder")!.click());
+    expect(service.cancelAutomationReminder).toHaveBeenCalledWith("rem-1");
+  });
+
+  it("disables a rule's toggle while it is switching, so a double click sends one call", async () => {
+    auth.isStoredEmployeeAdmin.mockReturnValue(false);
+    service.getAutomationRules.mockResolvedValue([{ id: "rule-1", name: "Lead follow-up", triggerType: "lead.created", isActive: true, actions: [] }]);
+    let finish: () => void = () => {};
+    service.disableAutomationRule.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    await renderPage();
+    const toggle = await vi.waitFor(() => {
+      const el = container.querySelector('[role="switch"]') as HTMLButtonElement | null;
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    await act(async () => { toggle.click(); });
+    await act(async () => { toggle.click(); });
+    expect(service.disableAutomationRule).toHaveBeenCalledTimes(1);
+    expect(toggle.disabled).toBe(true);
+    await act(async () => finish());
+    expect(service.enableAutomationRule).not.toHaveBeenCalled();
+  });
+
+  it("deletes a rule only after confirming", async () => {
+    auth.isStoredEmployeeAdmin.mockReturnValue(false);
+    service.getAutomationRules.mockResolvedValue([{ id: "rule-1", name: "Lead follow-up", triggerType: "lead.created", isActive: true, actions: [] }]);
+    service.deleteAutomationRule.mockResolvedValue(undefined);
+    await renderPage();
+    await vi.waitFor(() => expect(button("Delete")).toBeTruthy());
+    await act(async () => button("Delete")!.click());
+    expect(service.deleteAutomationRule).not.toHaveBeenCalled();
+    await act(async () => button("Delete rule")!.click());
+    expect(service.deleteAutomationRule).toHaveBeenCalledWith("rule-1");
   });
 });

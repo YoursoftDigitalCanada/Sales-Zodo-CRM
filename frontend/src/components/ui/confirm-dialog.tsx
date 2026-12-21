@@ -46,8 +46,10 @@ function ConfirmHost({
     return () => window.clearTimeout(t);
   }, [open, result, onDone]);
 
+  // The first answer wins: clicking Confirm also makes Radix call onOpenChange(false),
+  // which must not overwrite the true that was just chosen.
   const close = (ok: boolean) => {
-    setResult(ok);
+    setResult((prev) => (prev === null ? ok : prev));
     setOpen(false);
   };
 

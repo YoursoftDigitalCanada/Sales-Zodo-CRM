@@ -27,6 +27,7 @@ import {
   clockOut,
   createTimeEntry,
   deleteTimeEntry,
+  getLoggableProjectIds,
   getTimeEntries,
   updateTimeEntry,
   type ApiTimeEntry,
@@ -179,6 +180,8 @@ export default function TimeTrackingPage() {
   const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
   const [apiEntries, setApiEntries] = useState<ApiTimeEntry[]>([]);
   const [projectRecords, setProjectRecords] = useState<ProjectEntity[]>([]);
+  // Deals the user is a member of; null when unknown (then every deal stays pickable).
+  const [loggableProjectIds, setLoggableProjectIds] = useState<Set<string> | null>(null);
   const [taskRecords, setTaskRecords] = useState<TaskEntity[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
@@ -203,6 +206,7 @@ export default function TimeTrackingPage() {
     const lookupPromise = Promise.allSettled([
       canViewProjects ? getProjects({ limit: 200 }) : Promise.resolve([] as ProjectEntity[]),
       canViewTasks ? getTasks({ limit: 200 }) : Promise.resolve([] as TaskEntity[]),
+      canViewProjects ? getLoggableProjectIds() : Promise.resolve([] as string[]),
     ]);
 
     try {
@@ -234,7 +238,8 @@ export default function TimeTrackingPage() {
       setIsLoading(false);
     }
 
-    const [projectsResult, tasksResult] = await lookupPromise;
+    const [projectsResult, tasksResult, loggableResult] = await lookupPromise;
+    setLoggableProjectIds(loggableResult.status === "fulfilled" ? new Set(loggableResult.value) : null);
     setProjectRecords(projectsResult.status === "fulfilled" ? projectsResult.value : []);
     setTaskRecords(tasksResult.status === "fulfilled" ? tasksResult.value : []);
 
@@ -302,6 +307,17 @@ export default function TimeTrackingPage() {
       tracked: trackedByProject[UNASSIGNED_PROJECT_ID] || 0,
     }];
   }, [completedEntries, projectRecords]);
+
+  /* The timer and Add Entry only offer deals the user can log time to (members only, else the
+     save fails with "Job not found or access denied"), plus General work and the deal an
+     entry or running timer already uses. */
+  const pickableProjects = useMemo<Project[]>(() => {
+    if (!loggableProjectIds) return projects;
+    const keep = new Set<string>([UNASSIGNED_PROJECT_ID, ...loggableProjectIds]);
+    if (timerState.projectId) keep.add(timerState.projectId);
+    if (editingEntry?.projectId) keep.add(editingEntry.projectId);
+    return projects.filter((project) => keep.has(project.id));
+  }, [projects, loggableProjectIds, timerState.projectId, editingEntry?.projectId]);
 
   const tasks = useMemo<Task[]>(() => taskRecords
     .map((task) => ({
@@ -507,13 +523,13 @@ export default function TimeTrackingPage() {
             { id: "earnings", label: "Earnings", value: formatCurrency(earnings), icon: "trend", tone: "var(--amber)", note: "from billable time" },
           ]} />
           <div className="fw-legacy fw-stack">
-            {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <TplCard className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={projects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></TplCard> : <div className="fw-notice blue"><Icon name="lock" size={18} />You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
+            {(timerState.isRunning ? canUpdateEntry : canCreateEntry && canUpdateEntry) ? <TplCard className={isMutating ? "pointer-events-none opacity-70" : ""}><ActiveTimer timerState={timerState} projects={pickableProjects} tasks={tasks} onStart={() => void handleStartTimer()} onPause={handlePauseTimer} onResume={handleResumeTimer} onStop={() => void handleStopTimer()} onUpdateTimer={(updates) => setTimerState((state) => ({ ...state, ...updates }))} /></TplCard> : <div className="fw-notice blue"><Icon name="lock" size={18} />You have view-only access to time tracking. Ask an administrator for create and update access to use the timer.</div>}
             {viewMode === "weekly" ? <div className="fw-split even"><WeeklyOverview data={weeklyData} />{breakdown}</div> : viewMode === "calendar" ? <TimeEntriesCalendar entries={completedEntries} canEdit={canUpdateEntry} onEdit={(entry) => { setEditingEntry(entry); setShowAddDialog(true); }} /> : <div className="fw-split lead"><div className="fw-stack"><WeeklyOverview data={weeklyData} />{breakdown}</div><div className="fw-stack">{filteredProject && <div className="fw-notice blue"><Icon name="filter" size={18} /><span className="grow">Showing time entries for {filteredProject.name}</span><button type="button" className="btn outline sm" onClick={() => setProjectFilter(null)}>Show all</button></div>}{table}</div></div>}
           </div>
         </>}
       </TplPage>
 
-      <AddTimeEntryDialog open={showAddDialog} onOpenChange={handleDialogOpenChange} projects={projects} tasks={tasks} editingEntry={editingEntry} onSave={handleSaveEntry} />
+      <AddTimeEntryDialog open={showAddDialog} onOpenChange={handleDialogOpenChange} projects={pickableProjects} tasks={tasks} editingEntry={editingEntry} onSave={handleSaveEntry} />
     </>
   );
 }

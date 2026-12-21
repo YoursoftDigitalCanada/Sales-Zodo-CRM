@@ -3,6 +3,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { searchRecords, type LinkRecordOption } from "./link-record-options";
 
+const SEARCH_PLACEHOLDERS: Record<string, string> = {
+  Client: "Search accounts by name",
+  Lead: "Search leads by name",
+  Deal: "Search deals by name",
+  Contact: "Search contacts by name or email",
+  Proposal: "Search proposals by number",
+  Quote: "Search quotes by number",
+  Contract: "Search contracts by number or title",
+  Invoice: "Search invoices by number",
+};
+
 /** Name search for the record to link, so users don't have to paste a database ID. */
 export function LinkRecordSearch({ type, selectedId, onSelect }: { type: string; selectedId: string; onSelect: (option: LinkRecordOption) => void }) {
   const [term, setTerm] = useState("");
@@ -32,7 +43,7 @@ export function LinkRecordSearch({ type, selectedId, onSelect }: { type: string;
         id="document-link-search"
         value={term}
         onChange={(event) => setTerm(event.target.value)}
-        placeholder={`Search ${type === "Deal" ? "deals" : type === "Lead" ? "leads" : "accounts"} by name`}
+        placeholder={SEARCH_PLACEHOLDERS[type] || "Search accounts by name"}
         autoComplete="off"
       />
       {enabled ? (

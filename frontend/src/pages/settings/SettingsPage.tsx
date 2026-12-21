@@ -174,6 +174,18 @@ const reverseRouteMap: Record<SettingsTab, string> = {
   channels: "/settings/channels",
 };
 
+/** True when the browser recognises the time zone name (including legacy aliases). */
+function isKnownTimeZone(zone: string | null | undefined): boolean {
+  const name = String(zone || "").trim();
+  if (!name) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Used only when the browser can't list every IANA zone (Intl.supportedValuesOf).
 const FALLBACK_TIMEZONES = [
   "UTC",
@@ -1400,7 +1412,9 @@ export default function SettingsPage() {
   const companyDirty = Boolean(
     company && companyBase && JSON.stringify({ ...company, logoUrl: null }) !== JSON.stringify({ ...companyBase, logoUrl: null }),
   );
-  const timezoneOk = Boolean(general && availableTimezones.includes(general.timezone));
+  // Any zone the browser accepts is fine, so aliases such as Asia/Calcutta (for Asia/Kolkata)
+  // saved earlier don't block saving even though the browser's list only has the new name.
+  const timezoneOk = Boolean(general && (availableTimezones.includes(general.timezone) || isKnownTimeZone(general.timezone)));
   const companyEmailOk = !company?.email?.trim() || EMAIL_RE.test(company.email.trim());
   const companyDomainOk = !company?.domain?.trim() || DOMAIN_RE.test(company.domain.trim());
 

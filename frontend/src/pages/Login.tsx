@@ -24,6 +24,9 @@ export const loginPageCss = `
     /* The sign-in page has its own fixed light palette; keep native controls
        (checkbox, autofill, scrollbars) light too when the app is in dark mode. */
     color-scheme: light;
+    /* The global page-title rule colours every main h1 with --pl-ink, which turns
+       near-white in dark mode; pin it so "Drive More Sales." stays dark on the light hero. */
+    --pl-ink: #0F172A;
     min-height: 100vh;
     width: 100%;
     overflow-x: hidden;

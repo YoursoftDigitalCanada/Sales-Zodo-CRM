@@ -465,9 +465,21 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([typ
 /* Moves focus into the dialog when it opens, keeps Tab inside it while it is
    the top layer, and gives focus back to whatever opened it when it closes. */
 function useFocusTrap(open, boxRef, layerRef) {
+  // Remember the opener in the render that opens the dialog: by the time effects run, an
+  // autoFocus field inside the dialog has already taken focus, and it is gone on close.
+  const [openerAtOpen] = useState(() => (typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null))
+  const openerRef = useRef<HTMLElement | null>(openerAtOpen)
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) openerRef.current = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null
+  }
   useEffect(() => {
     if (!open) return undefined
-    const opener = document.activeElement as HTMLElement | null
+    const box0 = boxRef.current as HTMLElement | null
+    const captured = openerRef.current
+    // Never return focus into the dialog itself (it is about to disappear).
+    const opener = captured && !box0?.contains(captured) && captured !== document.body ? captured : null
     const raf = window.requestAnimationFrame(() => {
       const box = boxRef.current as HTMLElement | null
       if (!box || box.contains(document.activeElement)) return

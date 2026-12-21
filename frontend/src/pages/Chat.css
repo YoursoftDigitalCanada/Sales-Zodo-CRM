@@ -334,13 +334,14 @@
 }
 
 /* Touch screens have no hover: keep the conversation menu visible and move
-   the time over so both fit. */
+   the time over so both fit. On touch the menu button grows to a 44px target
+   8px in from the row edge, so the top line keeps 52px clear (UX-554). */
 @media (hover: none) {
   .pl-tpl .ch-conv-menu {
     opacity: 1;
   }
   .pl-tpl .ch-conv-li .ms-conv-top {
-    padding-right: 30px;
+    padding-right: 52px;
   }
   .pl-tpl .ch-conv-li:focus-within .ms-conv-top time {
     visibility: visible;

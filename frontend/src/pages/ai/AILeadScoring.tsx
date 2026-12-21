@@ -27,12 +27,22 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
   const { toast } = useToast();
   const canUpdate = useCanPerformAction("leads", "update");
   const canScore = useCanPerformAction("lead_scoring", "view");
-  const mutation = useMutation({
-    mutationFn: (confirmUpdate: boolean) => scoreLead({ leadId, confirmUpdate }),
-    onSuccess: (_result, confirmed) => {
-      if (confirmed) void queryClient.invalidateQueries({ queryKey: ["ai-records", "leads"] });
+  /* Scoring and applying are separate requests (UX-611): applying must not clear the result
+     on screen, so the ring, reasons and the "Applying..." button stay while it runs. */
+  const scoring = useMutation({
+    mutationFn: () => scoreLead({ leadId, confirmUpdate: false }),
+  });
+  const applying = useMutation({
+    mutationFn: () => scoreLead({ leadId, confirmUpdate: true }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["ai-records", "leads"] });
     },
   });
+  const busy = scoring.isPending || applying.isPending;
+  const runScoring = useCallback(() => {
+    applying.reset();
+    scoring.mutate();
+  }, [applying, scoring]);
 
   /* The top bar's "Run Scoring" action: same as Re-score Lead, or point at the lead picker. */
   useEffect(() => {
@@ -41,7 +51,7 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
         toast({ title: "Access denied", description: "You do not have permission to use lead scoring.", variant: "destructive" });
         return;
       }
-      if (mutation.isPending) return;
+      if (busy) return;
       if (!leadId) {
         onNeedLead();
         toast({ title: "Choose a lead first", description: "Pick the lead you want scored, then run scoring." });
@@ -51,26 +61,27 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
         toast({ title: "Lead not ready", description: "The selected lead is still loading or unavailable. Try again in a moment." });
         return;
       }
-      mutation.mutate(false);
+      runScoring();
     };
     window.addEventListener("zodo:lead-scoring-run", onRun);
     return () => window.removeEventListener("zodo:lead-scoring-run", onRun);
-  }, [available, canScore, leadId, mutation, onNeedLead, toast]);
-  const result = mutation.data;
+  }, [available, busy, canScore, leadId, onNeedLead, runScoring, toast]);
+  // While applying, keep showing the score that is being applied; afterwards show what the server saved.
+  const result = applying.data ?? scoring.data;
   const max = Number(result?.scoreMax) || 100;
   const temperature = temperatureChip(result?.temperature);
   const ruleBased = result ? result.scoringMethod === "rules" || result.aiAvailable === false : true;
-  const applied = mutation.isSuccess && mutation.variables === true;
+  const applied = applying.isSuccess;
   const ratio = result ? Math.max(0, Math.min(1, Number(result.score) / max)) : 0;
   return (
     <div className="wtp-stack">
       <div className="wtp-row">
-        <button type="button" className="btn accent" onClick={() => mutation.mutate(false)} disabled={!leadId || !available || mutation.isPending}>
-          <Icon name="target" size={17} /> {mutation.isPending && mutation.variables === false ? "Scoring..." : result ? "Re-score Lead" : "Score Lead"}
+        <button type="button" className="btn accent" onClick={runScoring} disabled={!leadId || !available || busy}>
+          <Icon name="target" size={17} /> {scoring.isPending ? "Scoring..." : result ? "Re-score Lead" : "Score Lead"}
         </button>
         {!leadId ? <span className="wtp-muted">Select a lead above to score it.</span> : null}
       </div>
-      {mutation.isError ? <TplAlert>Unable to score this lead. Please try again.</TplAlert> : null}
+      {scoring.isError ? <TplAlert>Unable to score this lead. Please try again.</TplAlert> : null}
       {result ? (
         <section className="wtp-stack">
           <div className="wtp-row" style={{ gap: 18 }}>
@@ -95,12 +106,13 @@ function ScoringResult({ leadId, available, onNeedLead }: { leadId: string; avai
           </ul>
           {canUpdate ? (
             <div className="wtp-row">
-              <button type="button" className="btn solid" onClick={() => mutation.mutate(true)} disabled={mutation.isPending || applied}>
-                {mutation.isPending && mutation.variables === true ? "Applying..." : applied ? "Score applied" : "Apply Score to Lead"}
+              <button type="button" className="btn solid" onClick={() => applying.mutate()} disabled={busy || applied} aria-busy={applying.isPending || undefined}>
+                {applying.isPending ? "Applying..." : applied ? "Score applied" : "Apply Score to Lead"}
               </button>
             </div>
           ) : null}
-          {mutation.isSuccess && mutation.variables === true ? <TplAlert tone="green"><span role="status">Score applied to lead.</span></TplAlert> : null}
+          {applying.isError ? <TplAlert>Could not apply the score to this lead. Please try again.</TplAlert> : null}
+          {applied ? <TplAlert tone="green"><span role="status">Score applied to lead.</span></TplAlert> : null}
         </section>
       ) : null}
     </div>

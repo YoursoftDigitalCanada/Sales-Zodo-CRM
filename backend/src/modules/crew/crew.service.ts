@@ -132,6 +132,15 @@ export const crewService = {
     // ══════════════════════════════════════════════════════════════════
     // MY JOBS
     // ══════════════════════════════════════════════════════════════════
+    /** Ids and names of the projects the employee may log time to (same rule as requireProjectMembership). */
+    async getLoggableProjects(employeeId: string, tenantId: string) {
+        return prisma.project.findMany({
+            where: { tenantId, members: { some: { employeeId } } },
+            select: { id: true, name: true },
+            orderBy: { name: 'asc' },
+        });
+    },
+
     async getMyJobs(employeeId: string, tenantId: string, status?: string) {
         const where: any = { tenantId, members: { some: { employeeId } } };
         if (status) where.status = status;

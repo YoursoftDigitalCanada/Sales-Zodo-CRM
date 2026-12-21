@@ -42,6 +42,7 @@ describe('crew route permissions', () => {
 
   it.each([
     '/time/entries',
+    '/time/projects',
     '/time/clock-in',
     '/leave/requests',
     '/leave/request',

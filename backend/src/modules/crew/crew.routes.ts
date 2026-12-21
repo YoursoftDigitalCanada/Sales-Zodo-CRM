@@ -92,6 +92,12 @@ router.post('/time/clock-out', requirePersonalTimeAccess, async (req: Request, r
     try { ok(res, await crewService.clockOut(empId(req), tid(req), req.body), 'Clocked out'); } catch (e: any) { res.status(400).json({ success: false, message: e.message }); }
 });
 
+// Deals (projects) the employee is a member of: the only ones a time entry can be saved
+// against. Under /time so it needs only the time-tracking module, not the roofing one.
+router.get('/time/projects', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
+    try { const d = await crewService.getLoggableProjects(empId(req), tid(req)); ok(res, d, `${d.length} projects`); } catch (e) { next(e); }
+});
+
 router.get('/time/entries', requirePersonalTimeAccess, async (req: Request, res: Response, next: NextFunction) => {
     try { const d = await crewService.getMyTimeEntries(empId(req), tid(req), (req.query.range as any) || 'week'); ok(res, d, `${d.length} entries`); } catch (e) { next(e); }
 });

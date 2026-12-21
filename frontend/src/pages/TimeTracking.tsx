@@ -180,8 +180,9 @@ export default function TimeTrackingPage() {
   const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
   const [apiEntries, setApiEntries] = useState<ApiTimeEntry[]>([]);
   const [projectRecords, setProjectRecords] = useState<ProjectEntity[]>([]);
-  // Deals the user is a member of; null when unknown (then every deal stays pickable).
-  const [loggableProjectIds, setLoggableProjectIds] = useState<Set<string> | null>(null);
+  // Deals the user is a member of. Empty until loaded, and if the lookup fails, so the pickers
+  // never offer a deal the save would reject; General work and deals already in use stay.
+  const [loggableProjectIds, setLoggableProjectIds] = useState<Set<string>>(new Set());
   const [taskRecords, setTaskRecords] = useState<TaskEntity[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
@@ -239,7 +240,7 @@ export default function TimeTrackingPage() {
     }
 
     const [projectsResult, tasksResult, loggableResult] = await lookupPromise;
-    setLoggableProjectIds(loggableResult.status === "fulfilled" ? new Set(loggableResult.value) : null);
+    setLoggableProjectIds(loggableResult.status === "fulfilled" ? new Set(loggableResult.value) : new Set());
     setProjectRecords(projectsResult.status === "fulfilled" ? projectsResult.value : []);
     setTaskRecords(tasksResult.status === "fulfilled" ? tasksResult.value : []);
 
@@ -247,8 +248,11 @@ export default function TimeTrackingPage() {
       canViewProjects && projectsResult.status === "rejected" ? "deal" : null,
       canViewTasks && tasksResult.status === "rejected" ? "task" : null,
     ].filter(Boolean);
+    const membershipUnknown = canViewProjects && loggableResult.status === "rejected";
     if (unavailableLookups.length) {
       setLookupWarning(`Time entries loaded, but ${unavailableLookups.join(" and ")} names are unavailable with your current access.`);
+    } else if (membershipUnknown) {
+      setLookupWarning("Your deals could not be checked, so only General work can be picked for new time. Reload to try again.");
     }
   }, [canViewProjects, canViewTasks]);
 
@@ -312,7 +316,6 @@ export default function TimeTrackingPage() {
      save fails with "Job not found or access denied"), plus General work and the deal an
      entry or running timer already uses. */
   const pickableProjects = useMemo<Project[]>(() => {
-    if (!loggableProjectIds) return projects;
     const keep = new Set<string>([UNASSIGNED_PROJECT_ID, ...loggableProjectIds]);
     if (timerState.projectId) keep.add(timerState.projectId);
     if (editingEntry?.projectId) keep.add(editingEntry.projectId);

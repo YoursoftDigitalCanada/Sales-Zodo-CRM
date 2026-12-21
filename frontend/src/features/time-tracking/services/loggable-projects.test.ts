@@ -9,6 +9,6 @@ describe("getLoggableProjectIds", () => {
   it("returns the ids of the deals the user is a member of (NEW-019)", async () => {
     get.mockResolvedValue({ data: { success: true, data: [{ id: "deal-1", name: "A" }, { id: "deal-2" }, { name: "no id" }] } });
     await expect(getLoggableProjectIds()).resolves.toEqual(["deal-1", "deal-2"]);
-    expect(get).toHaveBeenCalledWith("/crew/jobs");
+    expect(get).toHaveBeenCalledWith("/crew/time/projects");
   });
 });

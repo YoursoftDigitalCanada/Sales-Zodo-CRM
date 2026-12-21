@@ -176,6 +176,9 @@ describe("contract list actions", () => {
     expect(row("CT-WAIT").textContent).toContain("Awaiting company");
     expect(row("CT-WAIT").textContent).toContain("Customer signed");
     expect(row("CT-SIGNED").textContent).toContain("Fully signed");
+    // UX-472: the template amber chip text is below 4.5:1 in light mode, so the list chip uses deeper text.
+    const waitChip = [...row("CT-WAIT").querySelectorAll(".chip")].find((chip) => chip.textContent?.includes("Awaiting company"));
+    expect(waitChip?.className).toContain("!text-[#7a4a0c]");
     expect(document.body.querySelector('button[aria-label="Send CT-WAIT"]')).toBeNull();
     expect(document.body.querySelector('button[aria-label="Remind company signer for CT-PENDING"]')).toBeNull();
     expect(document.body.querySelector('button[aria-label="Remind company signer for CT-WAIT"]')).not.toBeNull();

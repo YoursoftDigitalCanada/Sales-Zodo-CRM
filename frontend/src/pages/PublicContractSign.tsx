@@ -211,16 +211,16 @@ export default function PublicContractSign() {
             </>}
           <div className="min-w-0 border-l border-border pl-4"><p className="truncate text-sm font-semibold">{view?.company.name || "Contract signing"}</p><p className="text-xs text-muted-foreground">Secure document review</p></div>
         </div>
-        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-success" />Private signing link</div>
+        <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><LockKeyhole className="h-4 w-4 text-[#096748] dark:text-success" />Private signing link</div>
       </div>
     </header>
 
     {loading && <div className="mx-auto flex max-w-5xl items-center gap-2 px-5 py-20 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading contract...</div>}
-    {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-destructive bg-card p-6 text-destructive">{error}</div>}
+    {error && !view && <div role="alert" className="mx-auto mt-8 max-w-2xl border border-destructive bg-card p-6 text-[#af1d35] dark:text-destructive">{error}</div>}
     {view && <div className="mx-auto max-w-[1500px] px-0 pb-12 sm:px-5 sm:pt-5">
       <div className="grid min-h-[calc(100vh-132px)] gap-0 border-y border-border bg-card sm:border xl:grid-cols-[340px_minmax(0,1fr)_340px]">
         <section className="min-w-0 border-b border-border bg-card px-4 py-4 sm:px-6 xl:border-b-0 xl:border-r xl:py-6">
-            <p className="text-xs font-semibold uppercase text-info">{view.contract.contractNumber}</p>
+            <p className="text-xs font-semibold uppercase text-[#1147bb] dark:text-info">{view.contract.contractNumber}</p>
             <h1 className="mt-1 break-words text-xl font-semibold sm:text-2xl">{view.contract.title}</h1>
             <p className="mt-1 text-sm text-muted-foreground">Prepared for {view.contract.clientName}{money ? ` · ${money}` : ""}</p>
         </section>
@@ -231,25 +231,25 @@ export default function PublicContractSign() {
         <aside className="min-w-0 border-t border-border bg-card xl:border-l xl:border-t-0">
           <div className="p-5 sm:p-6 xl:sticky xl:top-0 xl:max-h-screen xl:overflow-y-auto">
             <div aria-label="Signing progress" className="mb-6 grid grid-cols-2 gap-2 border-b border-border pb-5 text-xs font-medium">
-              <div className={view.customerSignedAt ? "text-success" : "text-muted-foreground"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
-              <div className={view.signedAt ? "text-success" : "text-muted-foreground"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
+              <div className={view.customerSignedAt ? "text-[#096748] dark:text-success" : "text-muted-foreground"}>{view.customerSignedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">1</span>}Customer signature</div>
+              <div className={view.signedAt ? "text-[#096748] dark:text-success" : "text-muted-foreground"}>{view.signedAt ? <Check className="mb-1 h-4 w-4" /> : <span className="mb-1 block">2</span>}Company signature</div>
             </div>
             {view.declinedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-destructive/10 text-destructive"><X className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-md bg-destructive/10 text-[#af1d35] dark:text-destructive"><X className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract declined</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">This signing request ended on {new Date(view.declinedAt).toLocaleString("en-CA")}. No more signatures can be added.</p>
               {view.declineReason && <p className="mt-3 break-words text-sm text-muted-foreground">Reason: {view.declineReason}</p>}
             </div> : view.signedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-[#096748] dark:text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">Contract fully signed</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Both parties have signed. Completed on {new Date(view.signedAt).toLocaleString("en-CA")}. The final PDF is ready.</p>
               <Button variant="outline" className="mt-6 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />Download signed PDF</a></Button>
             </div> : view.role === "customer" && view.customerSignedAt ? <div className="py-6 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-success"><CheckCircle2 className="h-7 w-7" /></div>
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-success/10 text-[#096748] dark:text-success"><CheckCircle2 className="h-7 w-7" /></div>
               <h2 className="mt-5 text-xl font-semibold">You have signed</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">Your signature was recorded on {new Date(view.customerSignedAt).toLocaleString("en-CA")}. Waiting for {view.company.name} to sign. The final PDF will be available after both parties sign.</p>
             </div> : view.canSign ? <>
-              <div className="flex items-start gap-3"><FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-info" /><div><h2 className="text-lg font-semibold">{view.role === "owner" ? "Company signature" : "Review and sign"}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{view.role === "owner" ? "The customer has signed. Review their signed PDF, then add your signature." : "Review the PDF, create your signature, then choose where it belongs."}</p></div></div>
+              <div className="flex items-start gap-3"><FileSignature className="mt-0.5 h-5 w-5 shrink-0 text-[#1147bb] dark:text-info" /><div><h2 className="text-lg font-semibold">{view.role === "owner" ? "Company signature" : "Review and sign"}</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">{view.role === "owner" ? "The customer has signed. Review their signed PDF, then add your signature." : "Review the PDF, create your signature, then choose where it belongs."}</p></div></div>
               <p className="mt-3 text-xs text-muted-foreground">This link expires {formatDate(view.expiresAt)}.</p>
               <div className="mt-6 space-y-2"><label htmlFor="signer-name" className="text-sm font-medium">Full legal name</label><Input id="signer-name" autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name as it appears on the agreement" /></div>
               <div className="mt-6 border-t border-border pt-5"><p className="text-sm font-medium">Your signature</p>
@@ -263,7 +263,7 @@ export default function PublicContractSign() {
               <div className="mt-6 border-t border-border pt-5"><p className="text-sm font-medium">Place on document</p>
                 <p className="mt-1 text-sm leading-6 text-muted-foreground">{placement ? `Placed on page ${placement.page}. Drag to move it or use the corner handle to resize it.` : "Click a location on any PDF page to place your signature."}</p>
                 {signaturePreview && <Button type="button" variant="outline" className="mt-3 w-full" onClick={() => { setActiveTool("signature"); document.getElementById("contract-pdf")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Move className="mr-2 h-4 w-4" />{placement ? `Move signature on page ${placement.page}` : "Choose position"}</Button>}
-                {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-success"><Check className="h-4 w-4" />Signature position selected</div>}
+                {placement && <div className="mt-3 flex items-center gap-2 text-sm font-medium text-[#096748] dark:text-success"><Check className="h-4 w-4" />Signature position selected</div>}
                 {placement && <div className="mt-4 space-y-3">
                   <label className="block text-xs font-medium text-muted-foreground" htmlFor="signature-width">Width <span className="float-right tabular-nums">{Math.round(placement.width * 100)}%</span></label>
                   <input id="signature-width" type="range" min="12" max={Math.max(12, Math.floor(Math.min(0.8, 1 - placement.x) * 100))} step="1" value={Math.round(placement.width * 100)}
@@ -288,12 +288,12 @@ export default function PublicContractSign() {
                 </> : <Button type="button" variant="outline" disabled={dateBusy} className="mt-3 w-full" onClick={addCurrentDate}>{dateBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CalendarDays className="mr-2 h-4 w-4" />}Add current date</Button>}
               </div>
               <label className="mt-6 flex items-start gap-3 border-t border-border pt-5 text-sm leading-6"><input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1.5 h-4 w-4 shrink-0 accent-info" />I have reviewed the complete PDF and agree to sign this contract electronically.</label>
-              {error && <p role="alert" className="mt-4 text-sm text-destructive">{error}</p>}
+              {error && <p role="alert" className="mt-4 text-sm text-[#af1d35] dark:text-destructive">{error}</p>}
               <Button type="button" onClick={sign} disabled={!canSubmit} aria-describedby={missingSteps.length ? "sign-missing-steps" : undefined} className="mt-5 h-11 w-full bg-info text-white hover:bg-info">{submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileSignature className="mr-2 h-4 w-4" />}Agree and sign</Button>
               {missingSteps.length > 0 && !submitting && <p id="sign-missing-steps" className="mt-2 text-xs leading-5 text-muted-foreground">To sign, {missingSteps.join(", ")}.</p>}
               <Button variant="ghost" className="mt-2 w-full" asChild><a href={`${baseUrl}/pdf`} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"><Download className="mr-2 h-4 w-4" />{view.role === "owner" ? "Open customer-signed PDF" : "Open original PDF"}</a></Button>
             </> : <div className="py-8 text-sm text-muted-foreground">{closedMessage}</div>}
-            {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-destructive text-destructive hover:bg-destructive hover:text-destructive"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
+            {view.canDecline && !view.declinedAt && !view.signedAt && <Button type="button" variant="outline" disabled={submitting} onClick={() => { setError(""); setDeclineOpen(true); }} className="mt-4 w-full border-destructive text-[#af1d35] dark:text-destructive hover:bg-destructive hover:text-destructive"><X className="mr-2 h-4 w-4" />Decline contract</Button>}
           </div>
         </aside>
       </div>
@@ -302,7 +302,7 @@ export default function PublicContractSign() {
       <DialogContent>
         <DialogHeader><DialogTitle>Stop this signing request?</DialogTitle><DialogDescription>Declining ends this signing request for both parties. Any signature already recorded will stay in the contract history.</DialogDescription></DialogHeader>
         <div className="space-y-2"><label htmlFor="decline-reason" className="text-sm font-medium">Reason (optional)</label><Textarea id="decline-reason" maxLength={1000} value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} placeholder="Tell the other party why you are declining" /></div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-sm text-[#af1d35] dark:text-destructive">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" disabled={submitting} onClick={() => setDeclineOpen(false)}>Keep reviewing</Button><Button type="button" variant="destructive" disabled={submitting} onClick={decline}>{submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirm decline</Button></DialogFooter>
       </DialogContent>
     </Dialog>

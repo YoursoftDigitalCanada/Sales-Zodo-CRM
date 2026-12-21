@@ -131,6 +131,8 @@ interface PublicQuote {
 }
 
 // The pad is a white "paper" surface in every theme, so dark ink always shows and matches the signed PDF.
+// It uses bg-[#FFFFFF] rather than bg-white because the shared dark-mode rule for [class~="bg-white"]
+// repaints bg-white elements with the dark card colour.
 const SIGNATURE_INK = "#0F172A";
 
 const formatCurrency = (value: number, currency = "CAD") =>
@@ -156,24 +158,27 @@ const resolvePublicAssetUrl = (value?: string | null) => {
   return `${API_ORIGIN}${value.startsWith("/") ? value : `/${value}`}`;
 };
 
+// Status text: the success/warning/info/destructive tokens are too light for text on light
+// surfaces (2.0-3.6:1), so light mode uses darker shades of the same hues (all >= 5.6:1 on
+// their 10% tinted boxes) and dark mode keeps the tokens.
 const statusConfig = (status: string) => {
   const normalized = status.toLowerCase();
   if (normalized === "signed") {
-    return { bg: "bg-success/10", text: "text-success", icon: CheckCircle2, label: "Signed" };
+    return { bg: "bg-success/10", text: "text-[#096748] dark:text-success", icon: CheckCircle2, label: "Signed" };
   }
   if (normalized === "accepted") {
-    return { bg: "bg-success/10", text: "text-success", icon: CheckCircle2, label: "Accepted" };
+    return { bg: "bg-success/10", text: "text-[#096748] dark:text-success", icon: CheckCircle2, label: "Accepted" };
   }
   if (normalized === "rejected" || normalized === "declined") {
-    return { bg: "bg-destructive/10", text: "text-destructive", icon: XCircle, label: "Rejected" };
+    return { bg: "bg-destructive/10", text: "text-[#af1d35] dark:text-destructive", icon: XCircle, label: "Rejected" };
   }
   if (normalized === "viewed") {
-    return { bg: "bg-info/10", text: "text-info", icon: Eye, label: "Viewed" };
+    return { bg: "bg-info/10", text: "text-[#1147bb] dark:text-info", icon: Eye, label: "Viewed" };
   }
   if (normalized === "expired") {
-    return { bg: "bg-warning/10", text: "text-warning", icon: AlertTriangle, label: "Expired" };
+    return { bg: "bg-warning/10", text: "text-[#7e4207] dark:text-warning", icon: AlertTriangle, label: "Expired" };
   }
-  return { bg: "bg-info/10", text: "text-info", icon: FileStack, label: "Sent" };
+  return { bg: "bg-info/10", text: "text-[#1147bb] dark:text-info", icon: FileStack, label: "Sent" };
 };
 
 const formatMeasurementSource = (value?: string | null) => {
@@ -504,7 +509,7 @@ export default function PublicQuoteView() {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-6">
         <div className="bg-card rounded-card border border-border p-8 max-w-lg text-center">
-          <div className="w-12 h-12 rounded-md bg-destructive/10 text-destructive flex items-center justify-center mx-auto mb-4">
+          <div className="w-12 h-12 rounded-md bg-destructive/10 text-[#af1d35] dark:text-destructive flex items-center justify-center mx-auto mb-4">
             <AlertTriangle className="h-5 w-5" />
           </div>
           <h1 className="text-xl font-bold text-foreground mb-2">Proposal Unavailable</h1>
@@ -562,7 +567,7 @@ export default function PublicQuoteView() {
                   <p className="text-sm font-semibold text-foreground">{quote.project.jobType || "Professional Service"}</p>
                   {quote.project.address && <p className="text-sm text-muted-foreground">{quote.project.address}</p>}
                   <p className="text-sm text-muted-foreground">Issued {formatDate(quote.issueDate)}</p>
-                  <p className={cn("text-sm", isExpired ? "text-warning font-medium" : "text-muted-foreground")}>Valid until {formatDate(quote.validUntil)}</p>
+                  <p className={cn("text-sm", isExpired ? "text-[#7e4207] dark:text-warning font-medium" : "text-muted-foreground")}>Valid until {formatDate(quote.validUntil)}</p>
                 </div>
               </div>
 
@@ -777,7 +782,7 @@ export default function PublicQuoteView() {
                   {quote.discountAmount > 0 && (
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-muted-foreground">Discount</span>
-                      <span className="font-medium text-success">-{formatCurrency(quote.discountAmount, quote.currency)}</span>
+                      <span className="font-medium text-[#096748] dark:text-success">-{formatCurrency(quote.discountAmount, quote.currency)}</span>
                     </div>
                   )}
                   <div className="flex items-center justify-between text-base font-bold pt-2 border-t border-border">
@@ -802,7 +807,7 @@ export default function PublicQuoteView() {
               <div className="space-y-3">
                 <div className="p-3 bg-background rounded-md">
                   <p className="text-xs text-muted-foreground">Status</p>
-                  <p className={cn("text-sm font-semibold", isExpired ? "text-warning" : badge.text)}>{isExpired && !responseStatus ? "Expired" : badge.label}</p>
+                  <p className={cn("text-sm font-semibold", isExpired ? "text-[#7e4207] dark:text-warning" : badge.text)}>{isExpired && !responseStatus ? "Expired" : badge.label}</p>
                 </div>
                 <div className="p-3 bg-background rounded-md">
                   <p className="text-xs text-muted-foreground">Total</p>
@@ -821,7 +826,7 @@ export default function PublicQuoteView() {
               {quote.requiresDigitalSignature && !isClosed && (
                 <div className="p-4 rounded-md bg-info/10 border border-info/30 mb-4">
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="h-5 w-5 text-info mt-0.5" />
+                    <AlertTriangle className="h-5 w-5 text-[#1147bb] dark:text-info mt-0.5" />
                     <div>
                       <p className="text-sm font-semibold text-foreground">Digital signature required</p>
                       <p className="text-sm text-muted-foreground">Please review the {docLabel.toLowerCase()} details above and complete the signature below to finalize your approval.</p>
@@ -833,12 +838,12 @@ export default function PublicQuoteView() {
               {["signed", "accepted"].includes(normalizedCurrentStatus) && (
                 <div className="p-4 rounded-md bg-success/10 border border-success/30 mb-4">
                   <div className="flex items-start gap-3">
-                    <CheckCircle2 className="h-5 w-5 text-success mt-0.5" />
+                    <CheckCircle2 className="h-5 w-5 text-[#096748] dark:text-success mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-success">
+                      <p className="text-sm font-semibold text-[#096748] dark:text-success">
                         {normalizedCurrentStatus === "signed" ? "Contract Active" : `${docLabel} Accepted`}
                       </p>
-                      <p className="text-sm text-success">Signed by {quote.signedBy || fullName || "Client"} on {formatDate(quote.signedAt || new Date().toISOString())}.</p>
+                      <p className="text-sm text-[#096748] dark:text-success">Signed by {quote.signedBy || fullName || "Client"} on {formatDate(quote.signedAt || new Date().toISOString())}.</p>
                     </div>
                   </div>
                 </div>
@@ -847,10 +852,10 @@ export default function PublicQuoteView() {
               {["rejected", "declined"].includes(normalizedCurrentStatus) && (
                 <div className="p-4 rounded-md bg-destructive/10 border border-destructive/30 mb-4">
                   <div className="flex items-start gap-3">
-                    <XCircle className="h-5 w-5 text-destructive mt-0.5" />
+                    <XCircle className="h-5 w-5 text-[#af1d35] dark:text-destructive mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-destructive">{docLabel} Rejected</p>
-                      <p className="text-sm text-destructive">This {docLabel.toLowerCase()} has been rejected and is now read-only.</p>
+                      <p className="text-sm font-semibold text-[#af1d35] dark:text-destructive">{docLabel} Rejected</p>
+                      <p className="text-sm text-[#af1d35] dark:text-destructive">This {docLabel.toLowerCase()} has been rejected and is now read-only.</p>
                     </div>
                   </div>
                 </div>
@@ -859,10 +864,10 @@ export default function PublicQuoteView() {
               {isExpired && (
                 <div className="p-4 rounded-md bg-warning/10 border border-warning/30 mb-4">
                   <div className="flex items-start gap-3">
-                    <AlertTriangle className="h-5 w-5 text-warning mt-0.5" />
+                    <AlertTriangle className="h-5 w-5 text-[#7e4207] dark:text-warning mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-warning">{docLabel} Expired</p>
-                      <p className="text-sm text-warning">This {docLabel.toLowerCase()} is no longer available for signature.</p>
+                      <p className="text-sm font-semibold text-[#7e4207] dark:text-warning">{docLabel} Expired</p>
+                      <p className="text-sm text-[#7e4207] dark:text-warning">This {docLabel.toLowerCase()} is no longer available for signature.</p>
                     </div>
                   </div>
                 </div>
@@ -891,7 +896,7 @@ export default function PublicQuoteView() {
                           ref={canvasRef}
                           aria-label="Signature drawing area"
                           aria-describedby="quote-signature-hint"
-                          className="w-full h-40 bg-white rounded-card border border-border touch-none"
+                          className="w-full h-40 bg-[#FFFFFF] rounded-card border border-border touch-none"
                           onPointerDown={startDrawing}
                           onPointerMove={drawSignature}
                           onPointerUp={stopDrawing}
@@ -925,7 +930,7 @@ export default function PublicQuoteView() {
                     <span className="text-sm text-muted-foreground">I agree to the {docLabel.toLowerCase()}, scope of work, taxes, and terms shown above.</span>
                   </label>
 
-                  {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                  {error && <p role="alert" className="text-sm text-[#af1d35] dark:text-destructive">{error}</p>}
 
                   <div className="flex flex-col gap-3">
                     <Button
@@ -940,7 +945,7 @@ export default function PublicQuoteView() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="rounded-md text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                      className="rounded-md text-[#af1d35] dark:text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-[#af1d35] dark:hover:text-destructive"
                       disabled={responding || !quote.canReject}
                       onClick={() => setRejectConfirmOpen(true)}
                     >
@@ -974,7 +979,7 @@ export default function PublicQuoteView() {
                 </div>
               )}
 
-              {isClosed && error && <p role="alert" className="mb-4 text-sm text-destructive">{error}</p>}
+              {isClosed && error && <p role="alert" className="mb-4 text-sm text-[#af1d35] dark:text-destructive">{error}</p>}
 
               {isClosed && quote.signedBy && (
                 <div className="p-4 bg-background rounded-md">

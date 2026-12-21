@@ -82,16 +82,22 @@ function canRemindCompanySigner(contract: ContractEntity) {
   return contract.status === "SENT" && Boolean(contract.customerSignedAt && contract.ownerSigningEmailSentAt) && !contract.ownerSignedAt;
 }
 
+// The template's amber and accent chips measure 4.48:1 and 3.91:1 (accent 3.13:1 dark), so the
+// list chips use deeper text in light mode and a lighter accent in dark mode. Green, blue and red
+// already pass (5.0-8.5:1). Important is needed to beat the template's .pl-tpl .chip.<tone> rule.
+const CHIP_AMBER_TEXT = "!text-[#7a4a0c] dark:!text-[#f2d29b]";
+const CHIP_ACCENT_TEXT = "!text-[#4c44c9] dark:!text-[#b8b3ff]";
+
 function statusBadge(contract: ContractEntity) {
   const normalized = contract.status.toUpperCase();
   if (normalized === "ACTIVE" || normalized === "COMPLETED") return <FinChip tone="green">{normalized === "ACTIVE" ? "Fully signed" : "Completed"}</FinChip>;
-  if (normalized === "SENT" && awaitingCompany(contract)) return <FinChip tone="amber">{contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending"}</FinChip>;
+  if (normalized === "SENT" && awaitingCompany(contract)) return <FinChip tone="amber" className={CHIP_AMBER_TEXT}>{contract.ownerSigningEmailSentAt ? "Awaiting company" : "Company invite pending"}</FinChip>;
   if (normalized === "SENT" && (contract.customerViewedAt || contract.signingStatus === "VIEWED")) return <FinChip tone="blue">Viewed</FinChip>;
   if (normalized === "SENT" && (contract.customerOpenedAt || contract.signingStatus === "OPENED")) return <FinChip tone="blue">Opened</FinChip>;
   if (normalized === "SENT") return <FinChip tone="blue">Sent</FinChip>;
   if (normalized === "CANCELLED") return <FinChip tone="red">Declined</FinChip>;
-  if (normalized === "EXPIRED") return <FinChip tone="amber">Expired</FinChip>;
-  return <FinChip tone="accent">Draft</FinChip>;
+  if (normalized === "EXPIRED") return <FinChip tone="amber" className={CHIP_AMBER_TEXT}>Expired</FinChip>;
+  return <FinChip tone="accent" className={CHIP_ACCENT_TEXT}>Draft</FinChip>;
 }
 
 function contactName(contact?: ContractContactEntity | ContractEntity["contact"] | null) {
@@ -526,7 +532,7 @@ function ContractDetailDialog({
                 ["Company viewed PDF", contract.ownerViewedAt, Boolean(contract.ownerViewedAt || contract.signedAt || ["OWNER_VIEWED", "OWNER_PROCESSING"].includes(contract.signingStatus || ""))],
                 ["Company signed", contract.ownerSignedAt || contract.signedAt, Boolean(contract.ownerSignedAt || contract.signedAt)],
               ] as const).map(([label, at, complete], index) => {
-                return <li key={label} className="flex items-start gap-2"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${complete ? "bg-success text-success-foreground" : "border border-border text-muted-foreground"}`}>{complete ? <Check className="h-3 w-3" /> : index + 1}</span><span className={complete ? "font-medium text-foreground" : "text-muted-foreground"}>{label}{at && <span className="block text-xs font-normal text-muted-foreground">{new Date(at).toLocaleString()}</span>}</span></li>;
+                return <li key={label} className="flex items-start gap-2"><span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${complete ? "bg-[#096748] text-white dark:bg-success dark:text-success-foreground" : "border border-border text-muted-foreground"}`}>{complete ? <Check className="h-3 w-3" /> : index + 1}</span><span className={complete ? "font-medium text-foreground" : "text-muted-foreground"}>{label}{at && <span className="block text-xs font-normal text-muted-foreground">{new Date(at).toLocaleString()}</span>}</span></li>;
               })}
             </ol>
           </section>}
@@ -723,8 +729,8 @@ function SendContractDialog({
             <p className="text-xs text-muted-foreground">Last sent {new Date(contract.signingEmailSentAt).toLocaleString()}</p>
           )}
           <div className="flex items-start gap-3 p-3 bg-info/10 rounded-md">
-            <AlertCircle size={18} className="text-info mt-0.5" />
-            <p className="text-xs text-info">
+            <AlertCircle size={18} className="text-[#1147bb] dark:text-info mt-0.5" />
+            <p className="text-xs text-[#1147bb] dark:text-info">
               The {recipientLabel} receives the PDF and a 14-day signing link. The Owner receives a separate link only after the {recipientLabel} signs.
             </p>
           </div>
@@ -1334,10 +1340,10 @@ export default function ContractsPage() {
                               <span className="mx-1 text-muted-foreground">→</span>
                               {formatCalendarDate(contract.endDate)}
                             </div>
-                            {contract.signedAt ? <div className="text-xs text-success mt-0.5 font-medium">Fully signed {new Date(contract.signedAt).toLocaleDateString()}</div> : contract.customerSignedAt ? <>
-                              <div className="mt-0.5 text-xs font-medium text-warning">Customer signed {new Date(contract.customerSignedAt).toLocaleDateString()}</div>
+                            {contract.signedAt ? <div className="text-xs text-[#096748] dark:text-success mt-0.5 font-medium">Fully signed {new Date(contract.signedAt).toLocaleDateString()}</div> : contract.customerSignedAt ? <>
+                              <div className="mt-0.5 text-xs font-medium text-[#7e4207] dark:text-warning">Customer signed {new Date(contract.customerSignedAt).toLocaleDateString()}</div>
                               {contract.ownerViewedAt ? <div className="mt-0.5 text-xs text-muted-foreground">Company viewed PDF {new Date(contract.ownerViewedAt).toLocaleDateString()}</div> : contract.ownerOpenedAt && <div className="mt-0.5 text-xs text-muted-foreground">Company opened {new Date(contract.ownerOpenedAt).toLocaleDateString()}</div>}
-                            </> : contract.customerViewedAt ? <div className="mt-0.5 text-xs font-medium text-info">Viewed PDF {new Date(contract.customerViewedAt).toLocaleDateString()}</div> : contract.customerOpenedAt && <div className="mt-0.5 text-xs font-medium text-info">Opened {new Date(contract.customerOpenedAt).toLocaleDateString()}</div>}
+                            </> : contract.customerViewedAt ? <div className="mt-0.5 text-xs font-medium text-[#1147bb] dark:text-info">Viewed PDF {new Date(contract.customerViewedAt).toLocaleDateString()}</div> : contract.customerOpenedAt && <div className="mt-0.5 text-xs font-medium text-[#1147bb] dark:text-info">Opened {new Date(contract.customerOpenedAt).toLocaleDateString()}</div>}
                           </TableCell>
                           <TableCell>
                             <span className="font-semibold text-foreground">

@@ -129,8 +129,11 @@
 /* ---- layout follows the space it has, not just the window ----
    Breakpoints used the viewport width, so a narrow window with the browser
    zoomed out (or a narrow dialog on a wide screen) kept two-column rows and
-   clipped selects. Dialog bodies, drawer bodies and the page content area are
-   size containers; form rows stack and selects shrink by their own width. */
+   clipped selects. Dialog and drawer bodies are size containers, so their form
+   rows stack and selects shrink by the dialog's own width. The page content area
+   is deliberately NOT a container: container-type makes an element the containing
+   block for position:fixed children, which would pin page FABs to the page
+   instead of the screen. Page layouts keep their viewport breakpoints. */
 .pl-tpl .modal-body,
 .pl-tpl .drawer-body {
   container-type: inline-size;

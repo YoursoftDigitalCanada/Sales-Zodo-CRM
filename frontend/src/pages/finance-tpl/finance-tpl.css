@@ -386,6 +386,10 @@
 }
 
 .pl-tpl .fin-page .ct-kpi .fin-kpi-spark {
+  /* .spark is width:100% in the template; in this flex row that made it as wide as the tile
+     and pushed it past the page edge. Keep it at its drawn size. */
+  width: 84px;
+  flex: 0 0 84px;
   margin-left: auto;
   flex-shrink: 0;
   align-self: flex-end;

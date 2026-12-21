@@ -131,15 +131,48 @@
   color: var(--muted);
 }
 .pl-tpl .dash-status.warn {
-  color: var(--amber);
+  /* bare amber on the page was 1.89:1 in light mode; mixed with ink it passes AA in both themes */
+  color: color-mix(in srgb, var(--amber) 40%, var(--ink));
 }
 .pl-tpl .dash-status .link-btn {
   display: inline;
   font-size: inherit;
+}
+/* the accent link was 4.4:1 on the page; in the warning it takes the warning's colour, underlined */
+.pl-tpl .dash-status.warn .link-btn {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 /* Today tasks: keyboard focus on a task row. */
 .pl-tpl .tk-list .tk[role="button"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Contrast (UX-039/055): trend chips. The bare status colour on its pale fill was
+   2.2:1 (green) and 3.0:1 (red) in light mode; mixing in ink keeps the hue and
+   reaches AA in both themes. */
+.pl-tpl .dash .delta.up {
+  color: color-mix(in srgb, var(--green) 50%, var(--ink));
+}
+.pl-tpl .dash .delta.down {
+  color: color-mix(in srgb, var(--red) 50%, var(--ink));
+}
+
+/* Contrast (UX-039/055): filled due chips on the assignment cards ("Due Tomorrow",
+   "Due today", "Done", overdue). White on the bare status colour was 2.0-3.6:1;
+   a deeper shade of the same colour keeps white text at AA in both themes. */
+.pl-tpl .as-foot .chip.fill.blue {
+  background: color-mix(in srgb, var(--blue) 55%, #000);
+}
+.pl-tpl .as-foot .chip.fill.green {
+  background: color-mix(in srgb, var(--green) 55%, #000);
+}
+.pl-tpl .as-foot .chip.fill.amber {
+  background: color-mix(in srgb, var(--amber) 55%, #000);
+}
+.pl-tpl .as-foot .chip.fill.red {
+  background: color-mix(in srgb, var(--red) 55%, #000);
 }

@@ -75,4 +75,23 @@ describe("dashboard collection revenue", () => {
 
     expect(result.leads).toHaveLength(1);
   });
+  it("names the summary and each fallback list that failed", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    get.mockImplementation((url: string) =>
+      url === "/projects" ? Promise.resolve({ data: { data: [{ id: "deal-1" }] } }) : Promise.reject(new Error("boom")),
+    );
+
+    const result = await fetchDashboardData({});
+
+    expect(result.failedSources).toEqual(expect.arrayContaining(["dashboard summary", "leads", "invoices", "tasks"]));
+    expect(result.failedSources).not.toContain("deals");
+  });
+
+  it("reports no failed sources when the summary loads", async () => {
+    get.mockResolvedValue({ data: { data: { leads: [] } } });
+
+    const result = await fetchDashboardData({});
+
+    expect(result.failedSources).toEqual([]);
+  });
 });

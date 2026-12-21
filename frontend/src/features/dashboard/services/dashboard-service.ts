@@ -136,6 +136,11 @@ export interface DashboardPayload {
   revenueCollected: number;
   revenueCurrentPeriod: number;
   revenuePreviousPeriod: number;
+  /**
+   * Sources that failed to load, in plain words ("dashboard summary", "leads", ...). The page
+   * names them in its notice and shows "—" instead of zeros for figures built from them.
+   */
+  failedSources: string[];
 }
 
 export interface DashboardAccessOptions {
@@ -181,6 +186,7 @@ function emptyDashboardPayload(): DashboardPayload {
     revenueCollected: 0,
     revenueCurrentPeriod: 0,
     revenuePreviousPeriod: 0,
+    failedSources: [],
   };
 }
 
@@ -206,24 +212,29 @@ function normalizeDashboardPayload(payload: unknown): DashboardPayload {
     revenueCollected: toNumberValue(data.revenueCollected),
     revenueCurrentPeriod: toNumberValue(data.revenueCurrentPeriod),
     revenuePreviousPeriod: toNumberValue(data.revenuePreviousPeriod),
+    failedSources: [],
   };
 }
 
 // ── Helper: safe request that returns [] on failure ─────────────────────
 // `tracker` counts requests and failures so the caller can tell "no data" from "API down".
-type RequestTracker = { requested: number; failed: number };
+type RequestTracker = { requested: number; failed: number; failedLabels: string[] };
 
 async function safeGet<T>(
   url: string,
   params?: Record<string, unknown>,
   tracker?: RequestTracker,
+  label: string = url,
 ): Promise<T[]> {
   if (tracker) tracker.requested += 1;
   try {
     const res = await api.get(url, params ? { params } : undefined);
     return extractDashboardArray<T>(res.data);
   } catch (err) {
-    if (tracker) tracker.failed += 1;
+    if (tracker) {
+      tracker.failed += 1;
+      tracker.failedLabels.push(label);
+    }
     console.warn(`Dashboard: failed to fetch ${url}`, err);
     return [];
   }
@@ -232,29 +243,29 @@ async function safeGet<T>(
 async function fetchDashboardDataLegacy(
   access: DashboardAccessOptions = {},
 ): Promise<DashboardPayload> {
-  const tracker: RequestTracker = { requested: 0, failed: 0 };
+  const tracker: RequestTracker = { requested: 0, failed: 0, failedLabels: [] };
   const [leads, invoices, projects, clients, tasks, quotes, inspections] = await Promise.all([
     access.canViewLeads === false
       ? Promise.resolve([])
-      : safeGet<DashboardLead>("/leads", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker),
+      : safeGet<DashboardLead>("/leads", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker, "leads"),
     access.canViewInvoices === false
       ? Promise.resolve([])
-      : safeGet<DashboardInvoice>("/invoices", { limit: 20, sortBy: "issueDate", sortOrder: "desc" }, tracker),
+      : safeGet<DashboardInvoice>("/invoices", { limit: 20, sortBy: "issueDate", sortOrder: "desc" }, tracker, "invoices"),
     access.canViewProjects === false
       ? Promise.resolve([])
-      : safeGet<DashboardProject>("/projects", { limit: 20 }, tracker),
+      : safeGet<DashboardProject>("/projects", { limit: 20 }, tracker, "deals"),
     access.canViewClients === false
       ? Promise.resolve([])
-      : safeGet<unknown>("/clients", undefined, tracker),
+      : safeGet<unknown>("/clients", undefined, tracker, "accounts"),
     access.canViewTasks === false
       ? Promise.resolve([])
-      : safeGet<DashboardTask>("/tasks", undefined, tracker),
+      : safeGet<DashboardTask>("/tasks", undefined, tracker, "tasks"),
     access.canViewQuotes === false
       ? Promise.resolve([])
-      : safeGet<DashboardQuote>("/quotes", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker),
+      : safeGet<DashboardQuote>("/quotes", { limit: 20, sortBy: "createdAt", sortOrder: "desc" }, tracker, "quotes"),
     access.canViewInspections === false
       ? Promise.resolve([])
-      : safeGet<DashboardInspection>("/leads/inspections/all", undefined, tracker),
+      : safeGet<DashboardInspection>("/leads/inspections/all", undefined, tracker, "site visits"),
   ]);
 
   // Every request failed: the API is unreachable, so report an error instead of showing zeros as real.
@@ -286,6 +297,7 @@ async function fetchDashboardDataLegacy(
     revenueCollected: 0,
     revenueCurrentPeriod: 0,
     revenuePreviousPeriod: 0,
+    failedSources: tracker.failedLabels,
   };
 }
 
@@ -328,7 +340,10 @@ export async function fetchDashboardData(
     return await fetchDashboardSummary(access);
   } catch (error) {
     console.warn("Dashboard summary API unavailable, falling back to legacy fetches", error);
-    return fetchDashboardDataLegacy(access);
+    const legacy = await fetchDashboardDataLegacy(access);
+    // The fallback lists are short (latest 20) and carry no collection totals, so the summary
+    // itself counts as a failed source alongside any list that failed.
+    return { ...legacy, failedSources: ["dashboard summary", ...legacy.failedSources] };
   }
 }
 

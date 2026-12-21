@@ -215,4 +215,47 @@ describe("Sales dashboard deal KPIs", () => {
 
     expect(getInvoices).toHaveBeenCalledWith(expect.objectContaining({ limit: 100 }));
   });
+  it("names failed summary sources and shows — instead of zeros for their KPIs", async () => {
+    fetchDashboardData.mockResolvedValue({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: false, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+      failedSources: ["dashboard summary", "leads"],
+    });
+    loadAllDeals.mockResolvedValue(null);
+    getTasks.mockRejectedValue(new Error("500"));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    await act(async () => root.render(<Index />));
+
+    const notice = container.querySelector(".dash-status.warn");
+    expect(notice?.textContent).toContain("dashboard summary");
+    expect(notice?.textContent).toContain("leads");
+    expect(notice?.textContent).toContain("deals");
+    expect(notice?.textContent).toContain("tasks");
+    const kpiSection = container.querySelector('section[aria-label="Key metrics"]');
+    const kpi = (label: string) => [...kpiSection!.querySelectorAll("button")].find((button) => button.textContent?.includes(label));
+    expect(kpi("New leads")?.querySelector(".kpi-val")?.textContent).toBe("—");
+    expect(kpi("Deals won")?.querySelector(".kpi-val")?.textContent).toBe("—");
+    expect(kpi("Win rate")?.querySelector(".kpi-val")?.textContent).toBe("—");
+    expect(container.querySelector(".hero-live")?.textContent).toContain("—");
+    expect(container.querySelector(".hero-live")?.textContent).not.toContain("0 new leads");
+  });
+
+  it("pages through every task and invoice instead of stopping at the first page", async () => {
+    fetchDashboardData.mockResolvedValue({
+      leads: [], projects: [], invoices: [], quotes: [], inspections: [], clients: [],
+      pendingTasks: 0, revenueAvailable: true, revenueCollected: 0,
+      revenueCurrentPeriod: 0, revenuePreviousPeriod: 0,
+    });
+    loadAllDeals.mockResolvedValue([]);
+    const rows = (page: number, size: number) => Array.from({ length: size }, (_, i) => ({ id: `t-${page}-${i}`, title: "Task", status: "TODO" }));
+    getTasks.mockImplementation(({ page }: { page: number }) => Promise.resolve(rows(page, page < 6 ? 100 : 83)));
+
+    await act(async () => root.render(<Index />));
+
+    expect(getTasks).toHaveBeenCalledTimes(6);
+    expect(getTasks).toHaveBeenLastCalledWith({ page: 6, limit: 100 });
+    expect(container.textContent).not.toContain("Based on the latest");
+  });
 });

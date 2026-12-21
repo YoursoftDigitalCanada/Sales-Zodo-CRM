@@ -50,7 +50,7 @@ export function Hero({ firstName, companyName, teamCount, live, syncLabel }: any
         <div className="hero-live rv" style={{ "--i": 7 }}>
           <span className="live-dot" />
           <span>
-            <CountUp value={live.count} duration={600} /> {live.label}
+            {live.count == null ? "—" : <CountUp value={live.count} duration={600} />} {live.label}
           </span>
           <span className="hero-trail">
             <Sparkline values={live.trail} height={26} width={90} fill={false} />

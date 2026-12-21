@@ -1054,6 +1054,7 @@ export const LeadFormDialog = ({
     qualificationCallNotes: "",
   });
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [leadScoreEdited, setLeadScoreEdited] = useState(false);
   const [activeTab, setActiveTab] = useState("basic");
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -1412,9 +1413,9 @@ export const LeadFormDialog = ({
     // clear (and flash errors) during the closing animation.
     if (!isOpen) return;
     setLeadScoreEdited(false);
-    initialFormSnapshotRef.current = null;
+    let next: typeof formData;
     if (lead) {
-      setFormData({
+      next = {
         salutation: lead.salutation || "",
         firstName: lead.firstName,
         middleName: lead.middleName || "",
@@ -1507,9 +1508,9 @@ export const LeadFormDialog = ({
         followUpDateTime: lead.followUpDateTime || "",
         inspectionAppointmentDate: "",
         qualificationCallNotes: lead.qualificationCallNotes || "",
-      });
+      };
     } else {
-      setFormData({
+      next = {
         salutation: "", firstName: "", middleName: "", lastName: "", gender: "", email: "", phone: "", mobileNo: "",
         organization: "", companyName: "", jobTitle: "", website: "", territory: "", industry: "", companySize: "", annualRevenue: "", useCase: "", leadType: "", buyingIntent: "", purchaseTimeline: "", productInterest: "", numberOfUsers: "", currentSolution: "", teamRegion: "", country: "", location: "",
         source: "website", leadSourceId: "", status: LeadStatus.NEW, temperature: LeadTemperature.WARM,
@@ -1531,15 +1532,14 @@ export const LeadFormDialog = ({
         isHOA: "", hoaRestrictions: "",
         leadScore: "", disqualifiedReason: "", nextStep: "",
         followUpDateTime: "", inspectionAppointmentDate: "", qualificationCallNotes: "",
-      });
+      };
     }
+    setFormData(next);
+    // Baseline is the filled-in form, so closing an untouched dialog needs no prompt (UX-037).
+    initialFormSnapshotRef.current = JSON.stringify(next);
     setActiveTab("basic");
     setErrors({});
   }, [lead, isOpen]);
-
-  useEffect(() => {
-    if (isOpen && initialFormSnapshotRef.current === null) initialFormSnapshotRef.current = JSON.stringify(formData);
-  }, [formData, isOpen]);
 
   const requestClose = useCallback(async () => {
     if (saving) return;
@@ -1555,6 +1555,8 @@ export const LeadFormDialog = ({
   }, [formData, lead, onClose, saving]);
 
   const submitLeadForm = useCallback(async () => {
+    // Guard against a double submit (Enter pressed twice, or Enter plus a click).
+    if (savingRef.current) return;
     const combinedErrors: Record<string, string> = {};
     let firstInvalidTab: LeadFormTab | null = null;
 
@@ -1573,6 +1575,7 @@ export const LeadFormDialog = ({
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const submissionData: Partial<Lead> = {
@@ -1608,12 +1611,14 @@ export const LeadFormDialog = ({
         onClose();
       }
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }, [canAssignLeads, formData, lead, leadScoreEdited, onClose, onSubmit, tabOrder, validateTab]);
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
 
     // Enter on an earlier tab moves to the next tab (after validating it), like "Continue".
     if (!isLastTab) {
@@ -2811,9 +2816,10 @@ export const LeadFormDialog = ({
                 {lead ? "Save now" : "Save lead now"}
               </Button>
             )}
+            {/* The only submit button: Enter in a field submits the form (UX-150), which
+                continues to the next tab or saves on the last one via handleSubmit. */}
             <Button
-              type="button"
-              onClick={isLastTab ? () => void submitLeadForm() : handleNext}
+              type="submit"
               disabled={saving}
               className="bg-primary hover:bg-brand-active text-primary-foreground rounded-md"
             >

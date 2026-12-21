@@ -42,6 +42,8 @@
 }
 .pl-tpl .wtp-stack {
   display: grid;
+  /* one column that may shrink: without it the track grows to the widest nowrap child (tab strip) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-content: start;
   min-width: 0;

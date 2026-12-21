@@ -37,7 +37,7 @@ function NavLinkItem({
   onNavigate?: () => void;
 }) {
   const className =
-    "flex items-center gap-1 rounded-md px-3 py-2 text-sm text-foreground/80 transition-colors hover:text-foreground";
+    "flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-2 text-sm xl:px-3 text-foreground/80 transition-colors hover:text-foreground";
 
   if ("to" in item) {
     return (
@@ -75,11 +75,11 @@ export function MarketingNavbar() {
           ))}
         </div>
 
-        <div className="hidden items-center gap-3 lg:flex">
-          <Link className="text-sm text-foreground/70 transition-colors hover:text-foreground" to="/signin">
+        <div className="hidden shrink-0 items-center gap-3 lg:flex">
+          <Link className="whitespace-nowrap text-sm text-foreground/70 transition-colors hover:text-foreground" to="/signin">
             Sign in
           </Link>
-          <Button asChild size="default" variant="heroOutline">
+          <Button asChild size="default" variant="heroOutline" className="hidden xl:inline-flex">
             <Link to="/contact">Book a demo</Link>
           </Button>
           <Button asChild size="default" variant="accent">

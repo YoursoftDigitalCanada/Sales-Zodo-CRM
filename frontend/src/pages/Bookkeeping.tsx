@@ -956,6 +956,13 @@ export default function BookkeepingPage() {
             {canCreate && <TransactionDialog accounts={accounts} categories={categories} vendors={vendors} onSaved={reload} allowReceiptUpload={canUseReceiptFiles} open={headerTransactionOpen} onOpenChange={setHeaderTransactionOpen} />}
         </FinHead>
 
+        {requestedTabValue === "reports" && !canViewReports && (
+          <div role="status" className="fin-alert warn">
+            <Icon name="info" size={18} />
+            <span>You can view bookkeeping but not its financial reports (profit and loss, cash flow, tax, balance sheet). Ask an admin for the Bookkeeping reports permission. Showing the overview instead.</span>
+          </div>
+        )}
+
         {loadErrors.length > 0 && (
           <div role="alert" className="fin-alert warn">
             <Icon name="info" size={18} />

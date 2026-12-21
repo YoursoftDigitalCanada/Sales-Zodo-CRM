@@ -581,7 +581,14 @@ const AddClientPage = () => {
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
   ) => {
     const { id, value } = e.target;
-    setFormData((prev) => ({ ...prev, [id]: value }));
+    setFormData((prev) => {
+      const next = { ...prev, [id]: value };
+      // A Canadian province doesn't carry over to another country (and vice versa).
+      if (id === "country" && isCanadaCountry(prev.country) !== isCanadaCountry(value)) {
+        if (!isCanadaCountry(value) || !provincesOfCanada.includes(prev.state)) next.state = "";
+      }
+      return next;
+    });
     setFormErrors((prev) => {
       if (!prev[id as keyof FormData]) {
         return prev;
@@ -790,7 +797,7 @@ const AddClientPage = () => {
                   </label>
                   <div>
                     <strong>Account Logo / Photo</strong>
-                    <small>Supports JPG, PNG (Max 10KB)</small>
+                    <small>PNG, JPG or WEBP, up to 2 MB</small>
                   </div>
                   {previewImage ? (
                     <button type="button" className="btn ghost sm" style={{ color: "var(--red)" }} onClick={handleRemoveImage}>

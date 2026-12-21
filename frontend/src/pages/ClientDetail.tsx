@@ -595,7 +595,7 @@ const ClientDetailPage = () => {
                 {client.doNotContact ? <Chip tone="red">DNC</Chip> : null}
               </div>
             </div>
-            <CardHeader title="Contact Information" actionLabel="Edit" action={() => navigate(`/client-list/${id}/edit`)} />
+            <CardHeader title="Contact Information" actionLabel={canUpdateClient ? "Edit" : undefined} action={canUpdateClient ? () => navigate(`/client-list/${id}/edit`) : undefined} />
             <dl className="lp-kv">
               <InfoField label="Primary Email" value={client.primaryEmail} onClick={() => setShowComposeEmail(true)} />
               <InfoField label="Contact Person" value={client.contactName} />
@@ -618,7 +618,7 @@ const ClientDetailPage = () => {
 
           {/* Lead & Source Tracking */}
           <DashCard delay={220}>
-            <CardHeader title="Lead & Source" actionLabel="Edit" action={() => navigate(`/client-list/${id}/edit`)} />
+            <CardHeader title="Lead & Source" actionLabel={canUpdateClient ? "Edit" : undefined} action={canUpdateClient ? () => navigate(`/client-list/${id}/edit`) : undefined} />
             <KvRows
               rows={[
                 { label: "Lead Source", value: client.leadSource || "—" },
@@ -680,7 +680,7 @@ const ClientDetailPage = () => {
             {loadingTasks ? (
               <TplLoading rows={3} />
             ) : tasks.length === 0 ? (
-              <EmptyState icon="check" title="No tasks yet" subtitle="Create a task to keep track of to-dos" cta="Add New Task" onCta={() => setIsTaskModalOpen(true)} />
+              <EmptyState icon="check" title="No tasks yet" subtitle="Create a task to keep track of to-dos" cta={canCreateTasks ? "Add New Task" : undefined} onCta={canCreateTasks ? () => setIsTaskModalOpen(true) : undefined} />
             ) : (
               <>
                 <ul className="lp-rows">
@@ -695,9 +695,11 @@ const ClientDetailPage = () => {
                     </li>
                   ))}
                 </ul>
-                <button type="button" className="lane-add" style={{ width: "100%", marginTop: 8 }} onClick={() => setIsTaskModalOpen(true)}>
-                  <TplIcon name="plus" size={15} stroke={2.4} /> Add New Task
-                </button>
+                {canCreateTasks && (
+                  <button type="button" className="lane-add" style={{ width: "100%", marginTop: 8 }} onClick={() => setIsTaskModalOpen(true)}>
+                    <TplIcon name="plus" size={15} stroke={2.4} /> Add New Task
+                  </button>
+                )}
               </>
             )}
           </DashCard>
@@ -725,7 +727,7 @@ const ClientDetailPage = () => {
 
           {/* Company Profile */}
           <DashCard delay={460}>
-            <CardHeader title="Company Profile" actionLabel="Edit" action={() => navigate(`/client-list/${id}/edit`)} />
+            <CardHeader title="Company Profile" actionLabel={canUpdateClient ? "Edit" : undefined} action={canUpdateClient ? () => navigate(`/client-list/${id}/edit`) : undefined} />
             {!client.industry && !client.website && !client.noOfEmployees && !client.lifecycleStage ? (
               <EmptyState icon="building" title="No company profile" subtitle="Add industry, website, lifecycle, and account ownership details" cta="Add Company Profile" onCta={() => navigate(`/client-list/${id}/edit`)} />
             ) : (
@@ -918,9 +920,11 @@ const ClientDetailPage = () => {
           <button type="button" className="btn outline" style={{ flex: 1 }} onClick={() => setShowComposeEmail(true)}>
             <TplIcon name="mail" size={15} /> Email
           </button>
-          <button type="button" className="btn accent" style={{ flex: 1 }} onClick={() => navigate(`/client-list/${id}/edit`)}>
-            <TplIcon name="edit" size={15} /> Edit
-          </button>
+          {canUpdateClient && (
+            <button type="button" className="btn accent" style={{ flex: 1 }} onClick={() => navigate(`/client-list/${id}/edit`)}>
+              <TplIcon name="edit" size={15} /> Edit
+            </button>
+          )}
         </div>
       )}
       <ComposeEmailSheet

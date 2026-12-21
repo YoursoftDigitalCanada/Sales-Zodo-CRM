@@ -31,7 +31,7 @@
   letter-spacing: -0.5px;
 }
 .pl-tpl .tsum-main .eyebrow {
-  color: var(--green);
+  color: var(--pl-green-ink);
 }
 .pl-tpl .tsum-main h3 {
   margin: 4px 0 4px;

@@ -44,7 +44,7 @@
 }
 .pl-tpl .live-pill.on {
   background: var(--green-bg);
-  color: var(--green);
+  color: var(--pl-green-ink);
 }
 .pl-tpl .live-pill.on i {
   background: var(--green);

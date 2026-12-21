@@ -38,8 +38,8 @@
     --secondary-foreground: 237 43% 16%;
 
     --muted: 240 41% 97%;
-    --muted-foreground: 236 17% 64%;
-    /* #9395B3 */
+    --muted-foreground: 236 17% 45%;
+    /* #5F6287: the template's #9395B3 was 2.9:1 on white; this is 5.9:1 on white, 5:1 on tinted boxes */
 
     --brand: 244 82% 66%;
     --brand-active: 244 70% 59%;
@@ -52,7 +52,7 @@
     /* #FBFBFE  card-2 */
     --surface-sunken: 240 41% 97%;
     /* #F3F3FA  soft */
-    --table-head: 236 17% 64%;
+    --table-head: 236 17% 45%;
     /* #9395B3  muted — template table heads are quiet */
 
     /* === Status === */

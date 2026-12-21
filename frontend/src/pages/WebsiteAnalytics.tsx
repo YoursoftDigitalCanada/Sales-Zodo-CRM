@@ -1481,7 +1481,7 @@ export default function WebsiteAnalyticsPage() {
                   <Button variant="outline" className="rounded-xl border-border h-10 px-4" disabled={!activeSiteId || snippetMutation.isPending} onClick={() => activeSiteId && snippetMutation.mutate(activeSiteId)}>Generate Script</Button>
                   <Button variant="outline" className="gap-2 rounded-xl border-border h-10 px-4 bg-background" disabled={!snippet} onClick={() => void copySnippet()}><Copy size={16} />Copy to clipboard</Button>
                 </div>
-                <Textarea readOnly value={snippet || "Tracking snippet will appear here."} className="mt-5 flex-1 min-h-[160px] rounded-xl border-border bg-[#0F172A] p-4 font-mono text-xs text-[#E2E8F0] shadow-inner focus-visible:ring-0" />
+                <Textarea readOnly aria-label="Tracking snippet" value={snippet || "Tracking snippet will appear here."} className="mt-5 flex-1 min-h-[160px] rounded-xl border-border bg-[#0F172A] p-4 font-mono text-xs text-[#E2E8F0] shadow-inner focus-visible:ring-0" />
               </div>
 
               <div className="card">
@@ -1981,9 +1981,9 @@ export default function WebsiteAnalyticsPage() {
                           <Button size="sm" variant="ghost" aria-label={`Remove step ${index + 1}`} title={funnelForm.steps.length <= 1 ? "A funnel needs at least one step" : `Remove step ${index + 1}`} disabled={funnelForm.steps.length <= 1} className="h-6 w-6 p-0 text-muted-foreground hover:text-red-500 rounded-full" onClick={() => setFunnelForm((current) => ({ ...current, steps: current.steps.filter((_, stepIndex) => stepIndex !== index) }))}><X size={14}/></Button>
                         </div>
                         <div className="grid gap-3">
-                          <Input className="h-9 rounded-lg border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={step.name} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, name: event.target.value } : item) }))} placeholder="Step name" />
+                          <Input className="h-9 rounded-lg border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" aria-label={`Step ${index + 1} name`} value={step.name} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, name: event.target.value } : item) }))} placeholder="Step name" />
                           <div className="grid grid-cols-2 gap-2">
-                            <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={step.type} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, type: event.target.value } : item) }))}>
+                            <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" aria-label={`Step ${index + 1} type`} value={step.type} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, type: event.target.value } : item) }))}>
                               <option value="page">Page</option>
                               <option value="custom_event">Custom Event</option>
                               <option value="click">Click Selector</option>
@@ -1991,13 +1991,13 @@ export default function WebsiteAnalyticsPage() {
                               <option value="tag">Session Tag</option>
                               <option value="js_error">JS Error</option>
                             </select>
-                            <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={step.operator} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, operator: event.target.value } : item) }))}>
+                            <select className="h-9 rounded-lg border border-border bg-card px-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" aria-label={`Step ${index + 1} operator`} value={step.operator} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, operator: event.target.value } : item) }))}>
                               <option value="contains">Contains</option>
                               <option value="equals">Equals</option>
                               <option value="selector">Selector</option>
                             </select>
                           </div>
-                          <Input className="h-9 rounded-lg border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" value={step.value || ""} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, value: event.target.value } : item) }))} placeholder="/pricing, lead_created, #signup" />
+                          <Input className="h-9 rounded-lg border-border focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground" aria-label={`Step ${index + 1} value`} value={step.value || ""} onChange={(event) => setFunnelForm((current) => ({ ...current, steps: current.steps.map((item, stepIndex) => stepIndex === index ? { ...item, value: event.target.value } : item) }))} placeholder="/pricing, lead_created, #signup" />
                         </div>
                       </div>
                     ))}
@@ -2219,7 +2219,7 @@ export default function WebsiteAnalyticsPage() {
                   {aiMessages.length === 0 ? <div className="rounded-xl border border-dashed border-border bg-card p-6 text-sm text-muted-foreground text-center">Try: “Why are users dropping off?” or “Which recordings should I watch first?”</div> : null}
                 </div>
                 <div className="mt-5 space-y-3">
-                      <Textarea value={aiPrompt} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setAiPrompt(event.target.value)} placeholder="Ask about drop-offs, rage clicks, recordings, funnels, or pages..." className="min-h-[100px] rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground resize-none" />
+                      <Textarea aria-label="Question for AI insights" value={aiPrompt} disabled={!canUpdateWebsiteAnalytics} onChange={(event) => setAiPrompt(event.target.value)} placeholder="Ask about drop-offs, rage clicks, recordings, funnels, or pages..." className="min-h-[100px] rounded-xl border-border bg-background focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-foreground resize-none" />
                   <Button disabled={!canUpdateWebsiteAnalytics || !activeSiteId || !aiPrompt.trim() || sendAiMessageMutation.isPending} onClick={() => sendAiMessageMutation.mutate()} className="w-full h-10 rounded-xl bg-primary hover:bg-brand-active text-white">Ask AI</Button>
                 </div>
               </aside>

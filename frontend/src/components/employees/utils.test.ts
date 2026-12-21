@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateBusinessDays, formatCurrency, formatCurrencyCompact } from './utils';
+import { calculateBusinessDays, formatCurrency, formatCurrencyCompact, getEmploymentTypeConfig } from './utils';
 import { DEPARTMENT_COLOR_OPTIONS } from './department-colors';
 
 describe('employee money formatting', () => {
@@ -33,5 +33,15 @@ describe('department colours', () => {
     const values = DEPARTMENT_COLOR_OPTIONS.map((option) => option.value);
     expect(new Set(values).size).toBe(values.length);
     values.forEach((value) => expect(value.length).toBeLessThanOrEqual(20));
+  });
+});
+
+describe('employment type badge contrast (UX-650)', () => {
+  it('uses a deeper blue for Full Time text in light mode and keeps text-info in dark', () => {
+    const { color } = getEmploymentTypeConfig('full-time');
+    // #1d4ed8 on a 15% tint of the info blue over white is about 5.7:1 (text-info was 2.9:1).
+    expect(color).toContain('text-[#1d4ed8]');
+    expect(color).toContain('dark:text-info');
+    expect(color).not.toMatch(/(^|\s)text-info(\s|$)/);
   });
 });

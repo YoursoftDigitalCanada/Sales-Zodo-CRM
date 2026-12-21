@@ -30,6 +30,7 @@ import { isValidEmailAddress } from "@contracts/contact";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { FormSection } from "@/components/ui/form-section";
+import { resolveClientLogoUrl } from "@/features/clients/services/clients-service";
 
 type Organization = ClientEntity & {
   id: string;
@@ -471,7 +472,8 @@ export default function OrganizationsPage() {
       status: form.status,
       lifecycleStage: form.lifecycleStage,
       assignedOwner: form.assignedOwner || null,
-      clientLogo: form.clientLogo.trim() || null,
+      // An uploaded logo ("/uploads/…" path) is managed on the organization page; leave it as is.
+      ...(form.clientLogo.trim().startsWith("/uploads/") ? {} : { clientLogo: form.clientLogo.trim() || null }),
       website: form.website.trim() || null,
       noOfEmployees: form.noOfEmployees,
       currency: form.currency.trim().toUpperCase() || "CAD",
@@ -529,7 +531,7 @@ export default function OrganizationsPage() {
   const orgLogo = (org: Organization, size: number) =>
     org.clientLogo ? (
       <span className="avatar" style={{ width: size, height: size, overflow: "hidden", borderRadius: 12 }}>
-        <img src={String(org.clientLogo)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img src={resolveClientLogoUrl(String(org.clientLogo))} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </span>
     ) : (
       <TAvatar name={org.clientName} hue={hueOf(org.clientName)} size={size} />
@@ -934,7 +936,7 @@ export default function OrganizationsPage() {
               <div className="flex items-start justify-between border-b border-border bg-brand-hover p-5">
                 <div className="flex items-center gap-4">
                   <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-md bg-primary/10 font-bold text-primary">
-                    {viewing.clientLogo ? <img src={String(viewing.clientLogo)} alt="" className="h-full w-full object-cover" /> : viewing.clientName.slice(0, 2).toUpperCase()}
+                    {viewing.clientLogo ? <img src={resolveClientLogoUrl(String(viewing.clientLogo))} alt="" className="h-full w-full object-cover" /> : viewing.clientName.slice(0, 2).toUpperCase()}
                   </div>
                   <div>
                     <DialogTitle className="text-xl font-bold text-foreground">{viewing.clientName}</DialogTitle>

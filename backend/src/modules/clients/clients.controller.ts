@@ -7,6 +7,8 @@ import {
 } from '../../common/utils/responseFormatter';
 import { CreateClientDto, UpdateClientDto } from './clients.dto';
 import { sanitizeBody } from '../../common/utils/sanitize-body';
+import { BadRequestError } from '../../common/errors/HttpErrors';
+import { CLIENT_LOGO_FOLDER } from './clients-logo-upload.middleware';
 
 export class ClientsController {
     /**
@@ -73,6 +75,25 @@ export class ClientsController {
             const client = await clientsService.update(id, tenantId, data as UpdateClientDto);
 
             sendSuccess(res, client, 'Organization updated successfully');
+        } catch (error) {
+            next(error);
+        }
+    }
+
+    /**
+     * POST /clients/:id/logo
+     * Store an uploaded logo file and point the organization's clientLogo at it.
+     */
+    async uploadLogo(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const file = (req as Request & { file?: Express.Multer.File }).file;
+            if (!file) {
+                throw new BadRequestError('Logo file is required');
+            }
+            const tenantId = req.context.tenantId;
+            const publicPath = `/uploads/${tenantId}/${CLIENT_LOGO_FOLDER}/${file.filename}`;
+            const client = await clientsService.update(req.params.id, tenantId, { clientLogo: publicPath } as UpdateClientDto);
+            sendSuccess(res, client, 'Logo uploaded');
         } catch (error) {
             next(error);
         }

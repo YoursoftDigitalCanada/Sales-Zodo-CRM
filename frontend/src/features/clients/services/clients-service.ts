@@ -1,4 +1,5 @@
 import api from "@/lib/axios";
+import { API_ORIGIN } from "@/services/api/config";
 import { extractApiArray } from "@/types/api";
 
 export interface ClientEntity {
@@ -136,6 +137,22 @@ export async function createClient(data: Record<string, unknown>): Promise<Clien
 export async function updateClient(id: string | number, data: Record<string, unknown>): Promise<ClientEntity> {
   const response = await api.put(`/clients/${id}`, data);
   return response.data?.data || response.data;
+}
+
+/** Upload an organization logo file (PNG, JPG or WEBP, 2 MB max); the server sets clientLogo. */
+export async function uploadClientLogo(id: string | number, file: File): Promise<ClientEntity> {
+  const formData = new FormData();
+  formData.append("logo", file);
+  const response = await api.post(`/clients/${id}/logo`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data?.data || response.data;
+}
+
+/** Logos uploaded through the API are stored as "/uploads/..." paths served by the API origin. */
+export function resolveClientLogoUrl(value?: string | null): string {
+  if (!value) return "";
+  return value.startsWith("/uploads/") ? `${API_ORIGIN}${value}` : value;
 }
 
 export async function deleteClient(id: string | number): Promise<void> {

@@ -15,6 +15,7 @@ import {
     clientQuerySchema,
     clientIdSchema,
 } from './clients.validators';
+import { uploadClientLogo } from './clients-logo-upload.middleware';
 
 const router = Router();
 
@@ -88,6 +89,17 @@ router.put(
     validate(clientIdSchema),
     validate(updateClientSchema),
     clientsController.update.bind(clientsController)
+);
+
+/**
+ * POST /clients/:id/logo — multipart field "logo" (PNG, JPG or WEBP, 2 MB max).
+ */
+router.post(
+    '/:id/logo',
+    requirePermission(PERMISSIONS.CLIENTS_UPDATE),
+    validate(clientIdSchema),
+    uploadClientLogo,
+    clientsController.uploadLogo.bind(clientsController)
 );
 
 /**

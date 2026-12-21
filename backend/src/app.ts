@@ -78,8 +78,9 @@ export function createApp(): Application {
   // Tenant branding is intentionally public because it is embedded in emails,
   // public documents, and the CRM shell. All other uploaded files are served by
   // authenticated or tokenized file endpoints.
-  app.get('/uploads/:tenantId/settings/:fileName', (req: Request, res: Response) => {
-    const { tenantId, fileName } = req.params;
+  // Organization logos are public for the same reason (shown on documents and lists).
+  app.get('/uploads/:tenantId/:folder(settings|client-logos)/:fileName', (req: Request, res: Response) => {
+    const { tenantId, fileName, folder } = req.params;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId);
     const isSafeFileName = fileName === path.basename(fileName) && /^[a-zA-Z0-9._-]+$/.test(fileName);
 
@@ -89,7 +90,7 @@ export function createApp(): Application {
     }
 
     const uploadRoot = path.resolve(config.upload.uploadPath);
-    const brandingRoot = path.resolve(uploadRoot, tenantId, 'settings');
+    const brandingRoot = path.resolve(uploadRoot, tenantId, folder === 'client-logos' ? 'client-logos' : 'settings');
     const assetPath = path.resolve(brandingRoot, fileName);
     const relativePath = path.relative(brandingRoot, assetPath);
 

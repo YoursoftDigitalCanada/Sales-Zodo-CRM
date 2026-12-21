@@ -109,7 +109,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { deleteClient } from "@/services/clientService";
-import { loadAllClients } from "@/features/clients/services/clients-service";
+import { loadAllClients, resolveClientLogoUrl } from "@/features/clients/services/clients-service";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import {
@@ -310,7 +310,7 @@ const mapClientFromApi = (client: any): Client => ({
   tags: normalizeClientTags(client.tags),
   leadSource: client.leadSource || "",
   clientCategory: client.clientCategory || "",
-  profileImage: client.clientLogo || client.profileImage || "",
+  profileImage: resolveClientLogoUrl(client.clientLogo || client.profileImage),
 });
 
 // ============================================

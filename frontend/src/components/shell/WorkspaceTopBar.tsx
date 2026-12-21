@@ -357,7 +357,7 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
                 <DropdownMenuLabel>{filter.label}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value={priority} onValueChange={choosePriority}>
                   {filter.options.map((option) => (
-                    <DropdownMenuRadioItem key={option.value} value={option.value} className="pl-menu-item !pl-8">
+                    <DropdownMenuRadioItem key={option.value} value={option.value} className="pl-menu-item">
                       {option.label}
                     </DropdownMenuRadioItem>
                   ))}

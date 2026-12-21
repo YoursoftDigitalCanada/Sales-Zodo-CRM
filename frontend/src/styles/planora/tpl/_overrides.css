@@ -144,7 +144,12 @@
 .pl-tpl .field-row > * {
   min-width: 0;
 }
-.pl-tpl .select {
+/* Form-field selects may shrink and ellipsize; toolbar selects keep their natural width
+   so toolbars wrap instead of squeezing a select under its own icons. */
+.pl-tpl .field-row .select,
+.pl-tpl .field .select,
+.pl-tpl .modal-body .select,
+.pl-tpl .drawer-body .select {
   min-width: 0;
   max-width: 100%;
 }

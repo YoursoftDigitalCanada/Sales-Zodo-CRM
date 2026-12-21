@@ -825,6 +825,12 @@
   color: var(--pl-ink-2) !important;
   cursor: pointer;
 }
+/* Radio/checkbox items draw their selected dot in the left gutter; keep room for it
+   (the !important padding above would otherwise put the dot over the label). */
+.pl-menu-item[role="menuitemradio"],
+.pl-menu-item[role="menuitemcheckbox"] {
+  padding-left: 32px !important;
+}
 
 .pl-menu-item svg {
   color: var(--pl-muted);

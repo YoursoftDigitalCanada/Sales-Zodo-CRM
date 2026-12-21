@@ -8,7 +8,7 @@ UX-042,/dashboard,Open notification card makes room for the tray (margin) instea
 UX-100,/dashboard,Summary load failure shows an error card with Retry; KPIs show a dash and 'Couldn't load'; pipeline says unavailable; failed secondary cards are listed with Retry,ff1d3348 396d6c2c,2026-12-21,fixed (test added); reopened by QA: API-down fallback hid the error; now throws when every request fails
 UX-101,/dashboard,Loading status line; KPI tiles show a dash and 'Loading...'; pipeline summary says loading,ff1d3348,2026-12-21,fixed (other cards still render their empty states while loading)
 UX-102,/dashboard,"New leads and Deals won values now count the last 7 days, same as their delta; win rate note says all time",ff1d3348,2026-12-21,fixed (test updated)
-UX-103,/dashboard,,,2026-12-21,needs Dev B: a shared workspace-currency hook/formatter (tenant currency from onboarding settings) to replace $ in formatMoney/usd and planora tpl/format.ts
+UX-103,/dashboard,,,2026-12-21,"needs Dev B: a shared workspace-currency hook/formatter (tenant currency from onboarding settings) to replace $ in formatMoney/usd and planora tpl/format.ts; Dev B fixed the shared part on fix/ui-ux-team-b (81371362), not merged here; after merge, swap page ""$""/CAD hard-codes for lib/workspace-currency.ts"
 UX-104,/dashboard,Board view mini-card opens the task instead of toggling done,ff1d3348,2026-12-21,fixed
 UX-105,/dashboard,"Today-task rows get role=button, tabIndex and Enter/Space handler (outside edit mode) plus a focus ring",ff1d3348,2026-12-21,fixed
 UX-106,/dashboard,Deals highlight now counts open deals at risk or delayed (roofing: open leads with stalled count),ff1d3348,2026-12-21,fixed
@@ -71,7 +71,7 @@ UX-198,/client-list/:id,"Create Deal (projects.create), Add Note and Edit Organi
 UX-199,/client-list/:id,"Add Task disabled until a title is typed, with tooltip; handler toasts if title empty",66d1d300,2026-12-21,fixed
 UX-200,/client-list/:id → /invoice/create,New invoice reads ?clientId and preselects that organization once clients load (create only),46785691,2026-12-21,fixed
 UX-202,/contacts,No change,,2026-12-21,won't fix: Canada-only phone validation is product scope; backend contacts.validators.ts enforces it too
-UX-203,/contacts,"Drawer Meeting link passes contactId, clientId and a title",cfbf1c55,2026-12-21,needs Dev B: Calendar.tsx only reads ?create and ?date; it must read contactId/clientId/title to prefill
+UX-203,/contacts,"Drawer Meeting link passes contactId, clientId and a title",cfbf1c55,2026-12-21,"needs Dev B: Calendar.tsx only reads ?create and ?date; it must read contactId/clientId/title to prefill; Dev B fixed the shared part on fix/ui-ux-team-b (e1cd33e4), not merged here"
 UX-205,/clients/groups,"Form awaits the save, stays open with typed values on failure, Save disabled while saving, shows API error",a61fc8dc,2026-12-21,fixed
 UX-206,/clients/groups,Auto-update toggle disabled with note that rule-based membership is not available yet,a61fc8dc,2026-12-21,"fixed (made honest); needs product decision on a rules engine, backend has autoUpdateEnabled/autoUpdateRules fields but nothing applies them"
 UX-207,/clients/groups,"Details dialog Email Group and Export buttons wired to emailGroup/exportGroupMembers, disabled when no data",a61fc8dc 1702b11b,2026-12-21,fixed; reopened by QA: group API now returns members; page maps clientName/primaryEmail/primaryPhone
@@ -80,7 +80,7 @@ UX-209,/clients/groups,"Import now opens a CSV picker that creates groups from a
 UX-210,/clients/groups,"Teal, Orange and Indigo get distinct colours",a61fc8dc,2026-12-21,fixed; groups saved earlier with the old shared value show as Purple/Yellow
 UX-211,/clients/groups,Colour tints use color-mix() so hsl(var()) and hex colours both work,a61fc8dc,2026-12-21,fixed
 UX-212,/clients/groups,Swatches get aria-label and aria-pressed,a61fc8dc,2026-12-21,fixed
-UX-213,/crm,No change,,2026-12-21,needs Dev B: route decision in App.tsx (redirect /crm to /dashboard or the public landing page); nothing links to /crm. Removing the marketing content is a product call
+UX-213,/crm,No change,,2026-12-21,needs Dev B: route decision in App.tsx (redirect /crm to /dashboard or the public landing page); nothing links to /crm. Removing the marketing content is a product call; Dev B left /crm unchanged (keeping every route is the rule); redirecting it is the user's call
 UX-214,/crm,"Watch Demo scrolls to Features, View All Integrations goes to /integrations, Talk to Sales goes to /contact",fb428264,2026-12-21,fixed; reopened by QA: no code change: /contact is a static corporate-site page built by the frontend predev/prebuild step (corporate-site/public-routes.mjs); it 404s only on a local vite run without that step and works in the built app
 UX-215,/crm,Light-only gray/white classes swapped for foreground/muted/border/background tokens,fb428264,2026-12-21,fixed
 UX-216,/crm,"Mobile menu toggle gets aria-label, aria-expanded and type=button",fb428264,2026-12-21,fixed
@@ -106,7 +106,7 @@ UX-274,/sequences,Step checks split: title message vs delay message; builder sto
 UX-275,/sequences,Delay field can be emptied while typing; empty delay is flagged as invalid,19d5ed15,2026-12-21,fixed
 UX-276,/sequences,"Builder asks before discarding changes on Escape, backdrop or Cancel",19d5ed15,2026-12-21,fixed
 UX-277,/sequences,Enroll record search debounced 300 ms,19d5ed15,2026-12-21,fixed
-UX-278,/sequences,No change,,2026-12-21,needs Dev B: focus trap and focus return belong in shared components/planora/tpl/ui.tsx Modal/Drawer
+UX-278,/sequences,No change,,2026-12-21,"needs Dev B: focus trap and focus return belong in shared components/planora/tpl/ui.tsx Modal/Drawer; Dev B fixed the shared part on fix/ui-ux-team-b (60304ca2), not merged here"
 UX-279,/email-templates,Dialog lists the 5 merge fields as click-to-insert buttons,d47c1407,2026-12-21,fixed
 UX-280,/email-templates,"Name, Subject and Body marked required; footer explains what is missing while Save is disabled",d47c1407,2026-12-21,fixed
 UX-281,/email-templates,Unknown category is added to the Select options so it shows,d47c1407,2026-12-21,fixed
@@ -122,7 +122,7 @@ UX-295,/services,Detail status uses the themed FinChip,65c96125,2026-12-21,fixed
 UX-296,/services,"Grid cards and list service names are role=button, focusable, open on Enter/Space",65c96125,2026-12-21,fixed
 UX-297,/services,Form dialog keeps the edited service while closing and only resets on open,65c96125,2026-12-21,fixed
 UX-298,/services,"Price/Duration row is one column on phones, two from sm",65c96125,2026-12-21,fixed
-UX-299,/services,No change,,2026-12-21,"needs Dev B: no tenant currency is exposed to the frontend (no context/hook); needs a shared tenant-currency hook, then formatCurrency and the 'Base Price (CAD)' label can use it"
+UX-299,/services,No change,,2026-12-21,"needs Dev B: no tenant currency is exposed to the frontend (no context/hook); needs a shared tenant-currency hook, then formatCurrency and the 'Base Price (CAD)' label can use it; Dev B fixed the shared part on fix/ui-ux-team-b (81371362), not merged here; after merge, swap page ""$""/CAD hard-codes for lib/workspace-currency.ts"
 UX-301,/subscriptions,money() keeps two decimals and uses the record currency when valid,88689458,2026-12-21,fixed
 UX-302,/subscriptions,Renewal from/to get min/max and an inline error; the query keeps the last valid range,88689458,2026-12-21,fixed
 UX-303,/subscriptions,Edit rejects a renewal date before the start date; date input has min,88689458,2026-12-21,fixed
@@ -223,7 +223,7 @@ UX-398,/invoice/:id,"Related records card always shows, so View Bookkeeping and 
 UX-399,/invoice/:id,Duplicate asks for confirmation explaining a draft copy is saved and opened,435e45d6,2026-12-21,"fixed (confirmation added); the copy is still saved as a draft before the editor opens, as before"
 UX-400,/invoice/:id,Empty line items show a 'No line items' state with an Edit button,435e45d6,2026-12-21,fixed
 UX-401,/invoice/:id,formatCurrency formats missing values as 0 in the invoice currency,435e45d6,2026-12-21,fixed
-UX-402,/invoice/list,,,2026-12-21,"needs Dev B: components/Layout.tsx (used by App.tsx for /invoice/list, /invoice/create and others) adds a nested <main> and an overflow-hidden wrapper; change its <main> to a <div> and drop overflow-hidden"
+UX-402,/invoice/list,,,2026-12-21,"needs Dev B: components/Layout.tsx (used by App.tsx for /invoice/list, /invoice/create and others) adds a nested <main> and an overflow-hidden wrapper; change its <main> to a <div> and drop overflow-hidden; Dev B fixed the shared part on fix/ui-ux-team-b (79fd33c1), not merged here"
 UX-403,/invoice/list,Fetches every page (100 per request) instead of stopping at the first 100,2d4577b2,2026-12-21,fixed
 UX-404,/invoice/list,Delete only shown on drafts never sent/viewed/paid with no payments,2d4577b2,2026-12-21,fixed
 UX-405,/invoice/list,Invoice-number button keeps a focus-visible ring instead of all:unset,2d4577b2,2026-12-21,fixed
@@ -300,20 +300,20 @@ UX-483,/contract/sign,Fallback Zodo logo switches between light and dark variant
 UX-675,/reports/custom,Subtitle no longer promises a builder; describes the real filters,7e90ef73,2026-12-21,"won't fix: a real report builder (columns, saved reports, own export type) is a product decision; copy made honest meanwhile"
 UX-676,/reports,Refresh failure after first load shows a warning note with Retry above the stale figures,7e90ef73,2026-12-21,fixed
 UX-677,/reports,"Custom range inputs get min/max; a reversed range shows an inline error, is not sent, and blocks export",7e90ef73,2026-12-21,fixed
-UX-678,/reports,,,2026-12-21,needs Dev B: route-actions.ts /reports Export CSV should be hidden without reports.export (or set a primaryEvent the page handles)
+UX-678,/reports,,,2026-12-21,"needs Dev B: route-actions.ts /reports Export CSV should be hidden without reports.export (or set a primaryEvent the page handles); Dev B fixed the shared part on fix/ui-ux-team-b (79fd33c1), not merged here"
 UX-679,/reports,Donut centre labelled 'Deals' with note 'Count · $X open pipeline value',7e90ef73,2026-12-21,fixed
 UX-680,/reports,"During a re-fetch the report is dimmed, aria-busy, with an 'Updating report...' note",7e90ef73,2026-12-21,fixed
-UX-681,/reports,Removed a double $ in the k$ formatter (compact already adds $),7e90ef73,2026-12-21,needs Dev B: tenant currency needs the shared workspace-currency formatter (see UX-103); double-$ bug fixed here
-UX-682,/reports/expenses,,,2026-12-21,needs Dev B: App.tsx redirect and Bookkeeping tab guard; users with only reports.view need a message or an accessible target
+UX-681,/reports,Removed a double $ in the k$ formatter (compact already adds $),7e90ef73,2026-12-21,"needs Dev B: tenant currency needs the shared workspace-currency formatter (see UX-103); double-$ bug fixed here; Dev B fixed the shared part on fix/ui-ux-team-b (81371362), not merged here; after merge, swap page ""$""/CAD hard-codes for lib/workspace-currency.ts"
+UX-682,/reports/expenses,,,2026-12-21,"needs Dev B: App.tsx redirect and Bookkeeping tab guard; users with only reports.view need a message or an accessible target; Dev B fixed the shared part on fix/ui-ux-team-b (79fd33c1), not merged here"
 UX-683,/analytics,"Rep and Source options are remembered across loads (merged by id), so picking one no longer shrinks the list",2c5e1d8b,2026-12-21,fixed (backend returns all active reps and all sources when unfiltered; date range does not hide them)
 UX-684,/analytics,Stage list now matches the Deals page (added Demo Completed) and merges stages and plans found in tenant data; account statuses get readable labels,2c5e1d8b,2026-12-21,fixed (deal stages are a fixed list in the Deals page; there is no per-tenant stage API)
 UX-685,/analytics,Query uses keepPreviousData; old figures stay (dimmed) with an 'Updating...' note instead of the full-page loader and re-animation,2c5e1d8b,2026-12-21,fixed
-UX-686,/analytics,,,2026-12-21,needs Dev B: add an /analytics entry to routeCopy in components/shell/route-actions.ts (e.g. Export report) instead of the generic Create
+UX-686,/analytics,,,2026-12-21,"needs Dev B: add an /analytics entry to routeCopy in components/shell/route-actions.ts (e.g. Export report) instead of the generic Create; Dev B fixed the shared part on fix/ui-ux-team-b (79fd33c1), not merged here"
 UX-687,/forecast,Forecast-only page shows a real 'This month' weighted forecast tile instead of a permanent dash,2c5e1d8b,2026-12-21,fixed
 UX-688,/analytics,"Clickable TableCard and Leaderboard rows are focusable and run on Enter/Space, with a focus ring",2c5e1d8b,2026-12-21,fixed
 UX-689,/analytics,Donut legend items respond to focus and tap/click and have an aria-label with value and share; slices past 6 get distinct colours,2c5e1d8b 3db2a6a3,2026-12-21,fixed; reopened by QA: tap selects the legend row instead of toggling it straight back off
 UX-690,/analytics,Export report shows a success toast with row count and file name,2c5e1d8b,2026-12-21,fixed
-UX-691,/analytics,,,2026-12-21,needs Dev B: same shared workspace-currency formatter as UX-103 (usd/compact in planora tpl/format.ts and Leaderboard $)
+UX-691,/analytics,,,2026-12-21,"needs Dev B: same shared workspace-currency formatter as UX-103 (usd/compact in planora tpl/format.ts and Leaderboard $); Dev B fixed the shared part on fix/ui-ux-team-b (81371362), not merged here; after merge, swap page ""$""/CAD hard-codes for lib/workspace-currency.ts"
 UX-720,/data-import,"Lead source/rep lookups show a loading value, and a failure shows an error banner with Retry instead of 0",d304ae7e,2026-12-21,fixed
 UX-721,/data-import,"Same KPI fix as UX-224; step text lists CSV, Excel, JSON and PDF",d304ae7e,2026-12-21,fixed
 UX-722,/data-import,Tags created for an import are deleted again (best effort) if the import request fails,d304ae7e,2026-12-21,fixed; delete needs tags.delete permission so cleanup is best effort

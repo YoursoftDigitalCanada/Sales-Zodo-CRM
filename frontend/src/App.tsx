@@ -103,7 +103,6 @@ const LeadSourceDetail = lazy(() => import("./pages/LeadSources/LeadSourceDetail
 const FormBuilderPage = lazy(() => import("./pages/Forms/FormBuilderPage"));
 const PublicFormPage = lazy(() => import("./pages/Forms/PublicFormPage"));
 const CalendarPage = lazy(() => import("./pages/Calendar"));
-const CRMPage = lazy(() => import("./pages/CRMPage"));
 const ClientDetailPage = lazy(() => import("./pages/ClientDetail"));
 const InvoiceList = lazy(() => import("./components/invoices/InvoiceList"));
 const CreateInvoice = lazy(() => import("./components/invoices/CreateInvoice"));
@@ -946,14 +945,8 @@ const AppRoutes = () => {
             </AccessGuard>
           }
         />
-        <Route
-          path="/crm"
-          element={
-            <AccessGuard featureId={["leads", "clients"]} anyOf={["leads.view", "clients.view"]}>
-              <CRMPage />
-            </AccessGuard>
-          }
-        />
+        {/* /crm was an in-app marketing page that nothing linked to (UX-213); old links land on the dashboard. */}
+        <Route path="/crm" element={<Navigate to="/dashboard" replace />} />
 
         <Route path="/projects" element={<Navigate to="/deals" replace />} />
         <Route path="/projects/add" element={<Navigate to="/deals?create=1" replace />} />

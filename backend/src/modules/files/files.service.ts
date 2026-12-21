@@ -11,8 +11,9 @@ import path from 'path';
 import { resolveTenantUploadPath } from './file-storage-path';
 import { isBlockedUploadType, safeDownloadMime, safePreviewMime } from './file-content-policy';
 
-// Default storage limit: 10GB per tenant
-const DEFAULT_STORAGE_LIMIT = 10 * 1024 * 1024 * 1024;
+// No per-tenant storage quota is configured or enforced yet; 0 tells the app "no limit set"
+// instead of showing usage against an invented 10 GB.
+const NO_STORAGE_LIMIT = 0;
 
 export class FilesService {
     private async ensureNotContractEvidence(tenantId: string, fileIds: string[]) {
@@ -408,7 +409,7 @@ export class FilesService {
         const stats = await filesRepository.getStorageStats(tenantId);
         return {
             totalUsed: stats.totalUsed,
-            totalLimit: DEFAULT_STORAGE_LIMIT,
+            totalLimit: NO_STORAGE_LIMIT,
             fileCount: stats.fileCount,
             breakdown: stats.breakdown as StorageAnalyticsDto['breakdown'],
         };

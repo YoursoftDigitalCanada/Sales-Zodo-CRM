@@ -88,7 +88,7 @@ export interface FileResponseDto {
 
 export interface StorageAnalyticsDto {
     totalUsed: number;       // bytes
-    totalLimit: number;      // bytes (plan-based)
+    totalLimit: number;      // bytes; 0 = no limit set (no quota is enforced yet)
     fileCount: number;
     breakdown: {
         documents: number;

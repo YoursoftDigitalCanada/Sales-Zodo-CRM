@@ -992,11 +992,13 @@ const UploadProgress = ({
   const failedCount = files.filter((f) => f.status === "error").length;
 
   return (
+    // From 640px up the panel sits above the floating assistant button (bottom-right, 24px),
+    // which otherwise covered each row's Cancel X.
     <motion.div
       initial={{ opacity: 0, y: 100 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 100 }}
-      className="fixed inset-x-4 bottom-4 z-[60] mx-auto w-auto max-w-md rounded-card border border-border bg-card shadow-card overflow-hidden sm:inset-x-auto sm:bottom-6 sm:right-6 sm:mx-0 sm:w-96"
+      className="fixed inset-x-4 bottom-4 z-[60] mx-auto w-auto max-w-md rounded-card border border-border bg-card shadow-card overflow-hidden sm:inset-x-auto sm:bottom-24 sm:right-6 sm:mx-0 sm:w-96"
     >
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b border-border bg-success/10">

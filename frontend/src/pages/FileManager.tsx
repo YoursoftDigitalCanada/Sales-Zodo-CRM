@@ -2516,6 +2516,12 @@ const FileManagerPage = () => {
   };
 
   const handleTabChange = (nextTab: string) => {
+    if (nextTab !== activeTab) {
+      // Don't leave the old tab's rows on screen while the new tab loads.
+      setFiles([]);
+      setFolders([]);
+      setLoading(true);
+    }
     setActiveTab(nextTab);
     setSelectedItems([]);
 

@@ -32,6 +32,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { canPerformAction } from "@/lib/access-control";
 import { formatShortcut } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { setDeviceFollowsSystemTheme, syncLegacyThemeStorage } from "@/lib/workspace-theme";
@@ -220,7 +221,10 @@ export function WorkspaceTopBar({ onOpenSearch, onCreate, onSave, onExport }: Wo
   // Calendar events and meetings only carry high / medium / low.
   const isCalendarPriority = /^\/(?:calendar|meetings)(?:\/|$)/.test(location.pathname);
   const isLeadPriority = /^\/leads(?:\/|$)/.test(location.pathname);
-  const hideAction = "hideAction" in copy && copy.hideAction === true;
+  const actionPermission = "actionPermission" in copy ? copy.actionPermission : undefined;
+  const hideAction =
+    ("hideAction" in copy && copy.hideAction === true) ||
+    Boolean(actionPermission && !canPerformAction(actionPermission.module, actionPermission.action));
   const hideSearch = "hideSearch" in copy && copy.hideSearch === true;
   // The filter only shows where a page listens for it; elsewhere it would change nothing.
   const showPriority = !("showPriority" in copy && copy.showPriority === false) && "priorityEvent" in copy && Boolean(copy.priorityEvent);

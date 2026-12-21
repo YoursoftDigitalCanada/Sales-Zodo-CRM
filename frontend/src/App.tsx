@@ -27,6 +27,7 @@ import { WorkspaceBrandingProvider } from "@/features/settings/context/workspace
 import { getGeneralSettings } from "@/features/settings/services/settings-service";
 import { setWorkspaceCurrency } from "@/lib/workspace-currency";
 import { canOpenRoute, canPerformAction } from "@/lib/access-control";
+import { BlockedRouteRedirect } from "@/components/BlockedRouteRedirect";
 import { isMacPlatform } from "@/lib/shortcuts";
 import { isOnboardingRequired } from "@/lib/enabled-features";
 import {
@@ -236,6 +237,13 @@ const BookingsRedirect = () => {
   if (bookingId) params.set("bookingId", bookingId);
   const query = params.toString();
   return <Navigate to={`/calendar${query ? `?${query}` : ""}`} replace />;
+};
+
+// The expense report lives in Bookkeeping. People who can view reports but not bookkeeping
+// go back to Reports with a short explanation instead of bouncing through a blocked page.
+const ExpensesReportRedirect = () => {
+  if (canOpenRoute("/bookkeeping")) return <Navigate to="/bookkeeping?tab=reports" replace />;
+  return <BlockedRouteRedirect to="/reports" reason="permission" />;
 };
 
 const LegacyProposalRedirect = () => {
@@ -1311,7 +1319,7 @@ const AppRoutes = () => {
         />
         <Route
           path="/reports/expenses"
-          element={<Navigate to="/bookkeeping?tab=reports" replace />}
+          element={<ExpensesReportRedirect />}
         />
         <Route
           path="/reports/custom"

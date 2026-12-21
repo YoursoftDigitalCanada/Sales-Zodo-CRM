@@ -98,10 +98,13 @@ export const routeCopy = (pathname: string) => {
     placeholder: "Search by rep, deal, or company...",
     action: "Export CSV",
     intent: "export" as const,
+    // Hidden for people who can view reports but not export them.
+    actionPermission: { module: "reports", action: "export" },
     secondaryAction: "Refresh",
     secondaryEvent: "zodo:reports-refresh",
     showPriority: false,
   };
+  if (path.startsWith("/analytics")) return { placeholder: "Search reps, deals, sources...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:forecast-export", actionPermission: { module: "analytics", action: "export" }, showPriority: false };
   if (path.startsWith("/forecast")) return { placeholder: "Search forecasts, deals, reps...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:forecast-export", showPriority: false };
   if (path.startsWith("/website-analytics")) return { placeholder: "Search pages, campaigns, sources...", action: "Export Report", intent: "export" as const, primaryEvent: "zodo:website-analytics-export", showPriority: false };
   // "Contact Support" lives in the Help page header; the top bar no longer repeats it.

@@ -30,6 +30,7 @@ import {
   getMyLeaveRequests,
   reviewLeaveRequest,
 } from '@/features/users';
+import { loadFailureMessage } from '@/lib/load-error';
 
 const SUPPORTED_LEAVE_TYPES: LeaveType[] = ['annual', 'sick', 'personal', 'unpaid'];
 
@@ -140,6 +141,8 @@ const LeaveRequestsPage: React.FC = () => {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  // UX-058: say whether the connection or the server failed, not always "check your connection".
+  const [loadErrorText, setLoadErrorText] = useState('');
   const [isActionLoading, setIsActionLoading] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(new Date());
   const [calendarAttendance, setCalendarAttendance] = useState<AttendanceRecord[]>([]);
@@ -157,6 +160,7 @@ const LeaveRequestsPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to load leave requests:', error);
       setLoadFailed(true);
+      setLoadErrorText(loadFailureMessage(error, 'leave requests'));
       if (showErrorToast) {
         toast.error(getErrorMessage(error, 'Failed to load leave requests'));
       }
@@ -480,7 +484,7 @@ const LeaveRequestsPage: React.FC = () => {
               <TplEmpty
                 icon="calendar"
                 title="Leave requests could not be loaded"
-                body="Check your connection and try again."
+                body={loadErrorText || "Please try again."}
                 action={(
                   <button
                     type="button"

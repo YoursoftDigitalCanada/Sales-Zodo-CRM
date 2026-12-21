@@ -36,6 +36,7 @@ import {
   updateDepartment as updateDepartmentRequest,
   deleteDepartment as deleteDepartmentRequest,
 } from '@/features/users';
+import { loadFailureMessage } from '@/lib/load-error';
 
 type ApiDepartment = {
   id: string;
@@ -159,6 +160,8 @@ const DepartmentsPage: React.FC = () => {
   const [departmentToDelete, setDepartmentToDelete] = useState<Department | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  // UX-058: say whether the connection or the server failed, not always "check your connection".
+  const [loadErrorText, setLoadErrorText] = useState('');
   const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
   const refreshData = useCallback(async (showErrorToast = true) => {
@@ -177,6 +180,7 @@ const DepartmentsPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to fetch departments data:', error);
       setLoadFailed(true);
+      setLoadErrorText(loadFailureMessage(error, 'departments'));
       if (showErrorToast) {
         toast.error('Failed to load departments');
       }
@@ -459,7 +463,7 @@ const DepartmentsPage: React.FC = () => {
             <TplEmpty
               icon="building"
               title="Departments could not be loaded"
-              body="Check your connection and try again."
+              body={loadErrorText || "Please try again."}
               action={(
                 <button
                   type="button"

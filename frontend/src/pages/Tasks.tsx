@@ -85,6 +85,7 @@ import { cx, dateShort, duration, hueOf, until } from "@/components/planora/tpl/
 import { useNow } from "@/components/planora/tpl/hooks";
 import "./Tasks.css";
 import { CoachMark } from "@/features/guidance/CoachMark";
+import { loadFailureMessage } from "@/lib/load-error";
 
 // ============================================
 // TYPES
@@ -1930,12 +1931,8 @@ const TasksPage = () => {
       setLoadError(null);
     } catch (error: any) {
       console.error('Failed to fetch tasks:', error);
-      const status = error?.response?.status;
-      const message = status === 401
-        ? 'Your session has ended. Sign in again to see your tasks.'
-        : status === 403
-          ? 'You do not have permission to view tasks.'
-          : 'Tasks could not be loaded. Check your connection and try again.';
+      // UX-058: a server error is not a connection problem; only a request with no response is.
+      const message = loadFailureMessage(error, 'tasks');
       // Keep any tasks already on screen; a failed refresh should not empty the board.
       setLoadError(message);
       toast({ title: 'Could not load tasks', description: message, variant: 'destructive' });

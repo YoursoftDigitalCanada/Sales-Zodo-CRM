@@ -65,6 +65,7 @@ import {
 } from "@/components/planora/tpl/format";
 import { useNow } from "@/components/planora/tpl/hooks";
 import { hueFrom } from "@/components/planora/utils";
+import { loadFailureMessage } from "@/lib/load-error";
 
 // ============================================
 // TYPES
@@ -1163,6 +1164,8 @@ const CalendarPage = () => {
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // UX-058: why the load failed (connection vs server), shown in the alert and the toast.
+  const [loadErrorText, setLoadErrorText] = useState("");
   const [loadCapped, setLoadCapped] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [sel, setSel] = useState(() => initial ?? isoDay(new Date()));
@@ -1325,9 +1328,11 @@ const CalendarPage = () => {
       console.error("Failed to fetch calendar events:", error);
       setEvents([]);
       setLoadError(true);
+      const reason = loadFailureMessage(error, isMeetingsPage ? "meetings" : "events");
+      setLoadErrorText(reason);
       toast({
         title: isMeetingsPage ? "Meetings unavailable" : "Calendar unavailable",
-        description: "Events could not be loaded. Use Refresh to try again.",
+        description: reason,
         variant: "destructive",
       });
     } finally {
@@ -1829,7 +1834,7 @@ const CalendarPage = () => {
 
               {!isLoading && loadError ? (
                 <div role="alert" className="cl-hint" style={{ color: "var(--red, #dc2626)", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", margin: "0 0 12px" }}>
-                  <Icon name="info" size={14} /> {entityLabel}s could not be loaded, so this calendar may look emptier than it is.
+                  <Icon name="info" size={14} /> {loadErrorText || `${entityLabel}s could not be loaded.`} Until then this calendar may look emptier than it is.
                   <button type="button" className="btn outline sm" onClick={() => fetchCalendarEvents()}>
                     <Icon name="refresh" size={15} /> Try again
                   </button>

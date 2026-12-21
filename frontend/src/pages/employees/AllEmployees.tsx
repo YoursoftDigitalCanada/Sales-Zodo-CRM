@@ -42,6 +42,7 @@ import {
   normalizeWhitespace,
 } from '@contracts/contact';
 import { confirmDialog } from "@/components/ui/confirm-dialog";
+import { loadFailureMessage } from '@/lib/load-error';
 
 interface FilterState {
   departments: string[];
@@ -348,6 +349,8 @@ const AllEmployeesPage: React.FC = () => {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  // UX-058: say whether the connection or the server failed, not always "check your connection".
+  const [loadErrorText, setLoadErrorText] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [sortBy, setSortBy] = useState('name-asc');
@@ -388,6 +391,7 @@ const AllEmployeesPage: React.FC = () => {
     } catch (error) {
       console.error('Failed to fetch employees:', error);
       setLoadFailed(true);
+      setLoadErrorText(loadFailureMessage(error, 'employees'));
       if (showErrorToast) {
         toast.error('Failed to load employees');
       }
@@ -1048,7 +1052,7 @@ const AllEmployeesPage: React.FC = () => {
           <TplEmpty
             icon="users"
             title="Employees could not be loaded"
-            body="Check your connection and try again."
+            body={loadErrorText || "Please try again."}
             action={(
               <button
                 type="button"

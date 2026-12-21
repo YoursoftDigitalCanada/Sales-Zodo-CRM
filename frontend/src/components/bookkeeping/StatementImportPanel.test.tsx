@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StatementImportPanel, isStatementMoneyOut, money, statementCsvError } from "./StatementImportPanel";
+import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
 const { getImportSessions, getImportSession, getRawImportTransactions } = vi.hoisted(() => ({
   getImportSessions: vi.fn(),
@@ -69,8 +70,9 @@ describe("statement import workspace", () => {
   });
 
   it("formats rows with blank or non-ISO currencies instead of crashing", () => {
-    expect(money(12, "")).toBe(money(12, "CAD"));
-    expect(money(12, "$")).toBe(money(12, "CAD"));
+    // Blank or non-ISO codes fall back to the workspace currency (Settings > General).
+    expect(money(12, "")).toBe(money(12, getWorkspaceCurrency()));
+    expect(money(12, "$")).toBe(money(12, getWorkspaceCurrency()));
     expect(money(12, "usd")).toContain("12.00");
   });
 

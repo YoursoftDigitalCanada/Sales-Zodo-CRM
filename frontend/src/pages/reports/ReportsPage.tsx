@@ -40,6 +40,7 @@ import {
   uniqueLabels,
 } from "../analytics/parts";
 import "../analytics/analytics-page.css";
+import { formatWorkspaceMoney } from "@/lib/workspace-currency";
 
 type DatePreset = "7d" | "30d" | "90d" | "1y" | "all" | "custom";
 
@@ -77,10 +78,9 @@ function getDateRange(preset: DatePreset): {
   };
 }
 
-// compact() already adds the "$" prefix.
+// compact() already adds the workspace currency symbol.
 const k$ = (v: number) => compact(toNumber(v));
-const usd0 = (v: number) =>
-  `$${Math.round(toNumber(v)).toLocaleString("en-US")}`;
+const usd0 = (v: number) => formatWorkspaceMoney(Math.round(toNumber(v)));
 
 const COLUMNS: Array<{
   key: keyof SalesRepPerformance;

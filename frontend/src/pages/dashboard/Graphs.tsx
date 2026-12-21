@@ -6,6 +6,7 @@ import { Card, CardHead, CountUp, Delta, Menu, Segmented } from "@/components/pl
 import { AreaChart, DivergingBars, Donut, Gauge, MultiRing } from "@/components/planora/tpl/Charts";
 import { compact, cx, num, sum } from "@/components/planora/tpl/format";
 import { downloadCsv } from "@/components/planora/tpl/files";
+import { formatWorkspaceMoney } from "@/lib/workspace-currency";
 
 const RANGES = [
   { value: "week", label: "Week" },
@@ -29,7 +30,7 @@ export function RevenueCard({ d, series: all, deltas }: any) {
       <div className="rev-sum rv" style={{ "--i": 1 }}>
         <div>
           <strong>
-            <CountUp value={total} format={(n: number) => `$${num(Math.round(n))}`} duration={1100} />
+            <CountUp value={total} format={(n: number) => formatWorkspaceMoney(Math.round(n))} duration={1100} />
           </strong>
           <span>
             {deltas[range] != null ? (

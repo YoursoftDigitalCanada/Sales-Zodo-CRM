@@ -57,6 +57,7 @@ import {
 } from "./dashboard/model";
 import "./dashboard/dashboard.css";
 import { loadAllDeals } from "./deal-list";
+import { formatWorkspaceMoney } from "@/lib/workspace-currency";
 
 type RevenuePipelineStage = "lead" | "contacted" | "estimate-sent" | "negotiation" | "won" | "lost";
 
@@ -161,7 +162,7 @@ function buildAddress(parts: Array<unknown>): string {
 }
 
 function formatMoney(amount: number): string {
-  return `$${Math.round(amount || 0).toLocaleString()}`;
+  return formatWorkspaceMoney(Math.round(amount || 0));
 }
 
 function formatDateLabel(value: string | null | undefined): string {

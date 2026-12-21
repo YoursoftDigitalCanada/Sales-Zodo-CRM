@@ -7,6 +7,7 @@ import Icon from "@/components/planora/tpl/Icon";
 import { Donut } from "@/components/planora/tpl/Charts";
 import { Avatar, Card, CardHead, CountUp, Empty, Progress, Ring } from "@/components/planora/tpl/ui";
 import { compact, cx, hueOf } from "@/components/planora/tpl/format";
+import { formatWorkspaceMoney } from "@/lib/workspace-currency";
 
 export const SERIES_COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
 
@@ -238,7 +239,7 @@ export function Leaderboard({
                   </div>
                 </td>
                 <td className="num">
-                  <CountUp value={row.value} format={(n: number) => `$${Math.round(n).toLocaleString("en-US")}`} delay={500 + i * 60} />
+                  <CountUp value={row.value} format={(n: number) => formatWorkspaceMoney(Math.round(n))} delay={500 + i * 60} />
                 </td>
                 <td>
                   <span className="lb-att">

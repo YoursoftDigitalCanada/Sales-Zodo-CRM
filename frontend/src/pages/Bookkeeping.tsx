@@ -66,8 +66,10 @@ import {
 } from "@/features/documents/services/documents-service";
 import { localDateInput, receiptFileError, simpleCreateFormError, type CreateDialogField } from "./bookkeeping-ui";
 import { recurringAssetAccounts, recurringCategories, recurringPostingCurrency } from "./bookkeeping-recurring";
+import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
-const money = (value: unknown, currency = "CAD") =>
+// Amounts without their own currency use the workspace currency (Settings > General).
+const money = (value: unknown, currency: string = getWorkspaceCurrency()) =>
   new Intl.NumberFormat("en-CA", { style: "currency", currency }).format(Number(value || 0));
 
 const today = () => localDateInput(new Date());
@@ -279,7 +281,7 @@ function normalizeVendorPayload(data: BookkeepingRecord) {
   };
 }
 
-const defaultTransactionForm = (): BookkeepingRecord => ({ type: "EXPENSE", description: "", amount: "", currency: "CAD", transactionDate: today(), status: "POSTED" });
+const defaultTransactionForm = (): BookkeepingRecord => ({ type: "EXPENSE", description: "", amount: "", currency: getWorkspaceCurrency(), transactionDate: today(), status: "POSTED" });
 
 function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: controlledOpen, onOpenChange, allowReceiptUpload = false }: { accounts: BookkeepingRecord[]; categories: BookkeepingRecord[]; vendors: BookkeepingRecord[]; onSaved: () => void; tx?: BookkeepingRecord; open?: boolean; onOpenChange?: (open: boolean) => void; allowReceiptUpload?: boolean; }) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
@@ -342,7 +344,7 @@ function TransactionDialog({ accounts, categories, vendors, onSaved, tx, open: c
         accountId: form.accountId || null,
         categoryId: form.categoryId || null,
         vendorId: form.vendorId || null,
-        currency: form.currency || "CAD",
+        currency: form.currency || getWorkspaceCurrency(),
         transactionDate: form.transactionDate || today(),
         // The backend only accepts PENDING/POSTED on create/update; omit any other ledger status.
         status: ["PENDING", "POSTED"].includes(String(form.status || "POSTED").toUpperCase()) ? String(form.status || "POSTED").toUpperCase() : undefined,
@@ -1149,8 +1151,8 @@ export default function BookkeepingPage() {
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-foreground">Chart of Accounts</h2>
                 {canCreate && <SimpleCreateDialog title="Account" trigger={<Button className="rounded-xl bg-primary hover:bg-brand-active text-primary-foreground"><Plus className="mr-2 h-4 w-4" />Account</Button>} fields={[
-                  { key: "name", label: "Name", required: true }, { key: "code", label: "Code" }, { key: "type", label: "Type", options: ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"], required: true }, { key: "subtype", label: "Subtype" }, { key: "currency", label: "Currency", options: ACCOUNT_CURRENCIES, required: true }, { key: "openingBalance", label: "Opening Balance", type: "number" },
-                ]} initialValues={{ currency: "CAD" }} onSubmit={async (data) => { await createAccount({ ...data, currency: data.currency || "CAD" }); reload(); }} />}
+                  { key: "name", label: "Name", required: true }, { key: "code", label: "Code" }, { key: "type", label: "Type", options: ["ASSET", "LIABILITY", "EQUITY", "INCOME", "EXPENSE"], required: true }, { key: "subtype", label: "Subtype" }, { key: "currency", label: "Currency", options: Array.from(new Set([getWorkspaceCurrency(), ...ACCOUNT_CURRENCIES])), required: true }, { key: "openingBalance", label: "Opening Balance", type: "number" },
+                ]} initialValues={{ currency: getWorkspaceCurrency() }} onSubmit={async (data) => { await createAccount({ ...data, currency: data.currency || getWorkspaceCurrency() }); reload(); }} />}
               </div>
               <DataTable columns={["Name", "Code", "Type", "Balance", "Bank", "Status"]} rows={accounts.map((a) => ({ Name: a.name, Code: a.code || "-", Type: a.type, Balance: money(a.currentBalance), Bank: a.isBankAccount ? "Yes" : "No", Status: a.isActive ? "Active" : "Inactive" }))} />
             </Panel>
@@ -1199,7 +1201,7 @@ export default function BookkeepingPage() {
           <AlertDialogHeader>
             <AlertDialogTitle className="text-foreground">Delete Transaction?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Are you sure you want to delete this <strong className="text-foreground">{deleteTarget ? money(deleteTarget.amount, deleteTarget.currency || "CAD") : ""}</strong> transaction?
+              Are you sure you want to delete this <strong className="text-foreground">{deleteTarget ? money(deleteTarget.amount, deleteTarget.currency || getWorkspaceCurrency()) : ""}</strong> transaction?
               It will be permanently removed and balances will be updated.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1228,7 +1230,7 @@ export default function BookkeepingPage() {
           <AlertDialogHeader>
             <AlertDialogTitle className="text-foreground">Void Transaction?</AlertDialogTitle>
             <AlertDialogDescription className="text-muted-foreground">
-              Void this <strong className="text-foreground">{voidTarget?.amount !== undefined ? money(voidTarget.amount, voidTarget.currency || "CAD") : ""}</strong> transaction{voidTarget?.description ? <> ("{voidTarget.description}")</> : null}?
+              Void this <strong className="text-foreground">{voidTarget?.amount !== undefined ? money(voidTarget.amount, voidTarget.currency || getWorkspaceCurrency()) : ""}</strong> transaction{voidTarget?.description ? <> ("{voidTarget.description}")</> : null}?
               Its effect on account balances will be reversed. The entry stays in the ledger marked as void and can't be edited afterwards.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1264,7 +1266,7 @@ function ReadOnlyStatementPanel({ title, rows }: { title: string; rows: Bookkeep
           Date: row.transactionDate ? new Date(row.transactionDate).toLocaleDateString() : "-",
           Description: row.description || "-",
           Type: row.type || "-",
-          Amount: money(row.amount, row.currency || "CAD"),
+          Amount: money(row.amount, row.currency || getWorkspaceCurrency()),
           Status: row.status || "-",
         }))}
       />
@@ -1486,7 +1488,7 @@ function TransactionTable({
                 </label>}
               </div>
             </TableCell>
-            <TableCell className={transactionAmountTone(tx).className}>{transactionAmountTone(tx).prefix}{money(tx.amount, tx.currency || "CAD")}</TableCell>
+            <TableCell className={transactionAmountTone(tx).className}>{transactionAmountTone(tx).prefix}{money(tx.amount, tx.currency || getWorkspaceCurrency())}</TableCell>
             <TableCell>{tx.isReconciled ? <Badge>Reconciled</Badge> : <Badge variant="outline">{tx.status}</Badge>}</TableCell>
             <TableCell>
               <DropdownMenu>
@@ -1606,7 +1608,7 @@ function ReconciliationPanel({ accounts, transactions, reconciliations, onSaved,
               <label key={tx.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm bg-card border border-border shadow-sm hover:border-primary/30 transition-all">
                 <Checkbox checked={selectedIds.includes(tx.id)} onCheckedChange={() => toggleTransaction(tx.id)} className="data-[state=checked]:bg-primary data-[state=checked]:border-primary" />
                 <span className="min-w-0 flex-1 truncate font-medium text-foreground">{tx.description}</span>
-                <span className={`font-semibold ${tx.type === "EXPENSE" ? "text-destructive" : "text-brand-active"}`}>{money(tx.amount, tx.currency || "CAD")}</span>
+                <span className={`font-semibold ${tx.type === "EXPENSE" ? "text-destructive" : "text-brand-active"}`}>{money(tx.amount, tx.currency || getWorkspaceCurrency())}</span>
               </label>
             )) : <p className="py-4 text-center text-sm font-medium text-muted-foreground">Select an account to choose unreconciled transactions.</p>}
           </div>
@@ -1659,7 +1661,7 @@ function RecurringPanel({ accounts, categories, vendors, rules, onSaved, canCrea
           ]} onSubmit={create} />
         </div>}
       </div>
-      <DataTable columns={["Name", "Type", "Amount", "Frequency", "Next Run", "Status", "Actions"]} rows={rules.map((r) => ({ Name: r.name, Type: r.type, Amount: money(r.amount, r.currency || "CAD"), Frequency: r.frequency, "Next Run": r.nextRunAt ? new Date(r.nextRunAt).toLocaleDateString() : "-", Status: r.isActive ? "Active" : "Inactive", Actions: canDelete && r.isActive ? <ConfirmActionButton label="Deactivate" title="Deactivate recurring rule?" description={<>Deactivate <strong className="text-foreground">{r.name}</strong>? It will stop posting new transactions. Entries it already posted stay in the ledger.</>} confirmLabel="Deactivate Rule" onConfirm={async () => { try { await deleteRecurringRule(r.id); toast.success("Recurring rule deactivated"); onSaved(); } catch (error: any) { toast.error(apiErrorMessage(error, "Failed to deactivate recurring rule")); } }} /> : "-" }))} />
+      <DataTable columns={["Name", "Type", "Amount", "Frequency", "Next Run", "Status", "Actions"]} rows={rules.map((r) => ({ Name: r.name, Type: r.type, Amount: money(r.amount, r.currency || getWorkspaceCurrency()), Frequency: r.frequency, "Next Run": r.nextRunAt ? new Date(r.nextRunAt).toLocaleDateString() : "-", Status: r.isActive ? "Active" : "Inactive", Actions: canDelete && r.isActive ? <ConfirmActionButton label="Deactivate" title="Deactivate recurring rule?" description={<>Deactivate <strong className="text-foreground">{r.name}</strong>? It will stop posting new transactions. Entries it already posted stay in the ledger.</>} confirmLabel="Deactivate Rule" onConfirm={async () => { try { await deleteRecurringRule(r.id); toast.success("Recurring rule deactivated"); onSaved(); } catch (error: any) { toast.error(apiErrorMessage(error, "Failed to deactivate recurring rule")); } }} /> : "-" }))} />
     </Panel>
   );
 }

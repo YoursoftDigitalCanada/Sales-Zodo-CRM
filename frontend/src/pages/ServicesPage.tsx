@@ -88,6 +88,7 @@ import {
   Loader2,
   type LucideIcon,
 } from "lucide-react";
+import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
 // ============================================
 // TYPES
@@ -141,7 +142,7 @@ const formatCurrency = (amount?: number): string => {
   if (amount === undefined || amount === null) return "—";
   return new Intl.NumberFormat("en-CA", {
     style: "currency",
-    currency: "CAD",
+    currency: getWorkspaceCurrency(),
   }).format(amount);
 };
 

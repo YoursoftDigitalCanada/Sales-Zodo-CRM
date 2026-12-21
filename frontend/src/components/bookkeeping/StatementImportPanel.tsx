@@ -22,16 +22,17 @@ import {
   updateRawImportTransaction,
   uploadStatementCsv,
 } from "@/features/bookkeeping";
+import { getWorkspaceCurrency } from "@/lib/workspace-currency";
 
 type StatementMode = "BANK" | "CREDIT_CARD";
 
-/** Formats money, falling back to CAD when a statement row carries a blank or non-ISO currency such as "$". */
+/** Formats money, falling back to the workspace currency when a statement row carries a blank or non-ISO currency such as "$". */
 export const money = (value: unknown, currency?: unknown) => {
-  const code = typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency.trim()) ? currency.trim().toUpperCase() : "CAD";
+  const code = typeof currency === "string" && /^[A-Za-z]{3}$/.test(currency.trim()) ? currency.trim().toUpperCase() : getWorkspaceCurrency();
   try {
     return new Intl.NumberFormat("en-CA", { style: "currency", currency: code }).format(Number(value || 0));
   } catch {
-    return new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(Number(value || 0));
+    return new Intl.NumberFormat("en-CA", { style: "currency", currency: getWorkspaceCurrency() }).format(Number(value || 0));
   }
 };
 

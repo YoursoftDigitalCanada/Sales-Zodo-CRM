@@ -352,3 +352,17 @@ QA-P2-dock,375 bottom dock,dock icons share the dock width (32-48px) on phones; 
 NEW-019,/time-tracking,"timer and Add Entry offer only deals the user is a member of (from /crew/jobs), plus General work and any deal already in use",e35b903b,2026-12-22,fixed
 UX-581,/filemanager upload panel,panel sits above the floating assistant button from 640px up,3818a86e,2026-12-22,fixed: Round 7 new finding
 NEW-017,/settings/billing,not changed,,2026-12-22,"won't fix in this UI pass: choosing a billing plan has no payment step, so tying it to module unlocks would let any admin unlock paid modules for free. The billing plans (Starter/Professional/Enterprise) and module plans (basic/standard/premium) need a product decision on how they map"
+QA-P1-employee-sheets,"/employees/all, /employees/departments at 375","shared dialog keyframes use the element's own Tailwind translate (default -50%), so bottom sheets stay on screen; sheets get w-full",3be71986,2026-12-22,"fixed: P1 from QA; also covers Users, Attendance and leave sheets"
+UX-645,/employees form at 375,form (dialog grid item) gets min-w-0 so the tab list scrolls,3be71986,2026-12-22,fixed: Round 7 reopen
+UX-650,/employees badges,"info badges text #1d4ed8 in light (about 5.7:1), dark unchanged",48798f6f,2026-12-22,fixed: Round 7 reopen
+UX-664,/employees/leave-requests,Total Duration label uses ink-2 #3a3d5c in light (about 9.3:1),48798f6f,2026-12-22,fixed: Round 7 reopen
+UX-598,/ai/sales-assistant,Rename/Delete from a row menu return focus to that row's Actions button; after delete focus goes to search,a403253f,2026-12-22,fixed: Round 7 reopen
+UX-600,/ai/sales-assistant,"chat layout fits the visible height on screens up to 860px (min 260px), so only the chat body scrolls",a403253f,2026-12-22,fixed: Round 7 reopen; at 375x600 the 260px minimum may leave a small page scroll
+UX-611,/ai/lead-scoring,"separate score and apply mutations: result stays, Applying... then Score applied, apply errors shown",e0ab6615,2026-12-22,fixed: Round 7 reopen
+UX-531,/mail,"""Name <email>"" parsed to {email, name} for To, Cc, Bcc on send, draft and schedule",e1155711,2026-12-22,fixed: Round 7 reopen; a comma inside a quoted name still splits
+UX-554,/chats at 375,touch rows keep 52px clear for the row menu so the time shows in full,5c27224a,2026-12-22,fixed: Round 7 reopen
+UX-701,/website-analytics,"aria-labels on funnel step name/type/operator/value, AI question and tracking snippet",63da2b19,2026-12-22,fixed: Round 7 reopen
+UX-058,"/calendar, /tasks, /employees (+departments, leave)",load errors say network vs server problem and include a short server message,1da03584,2026-12-22,fixed: Round 7 reopen (Team B part)
+QA-768-kpi,"/reports, /analytics",".analytics, .an-body and stacked rows use minmax(0,1fr) so tracks no longer grow to the widest chart",f3734af2,2026-12-22,fixed: root cause from QA measurements
+UX-489,/settings/team,"invite list uses one minmax(0,1fr) column so the email ellipsises",9f6161f6,2026-12-22,fixed: root cause from QA measurements
+QA-payments-kpi,/payments,sparkline fixed at 84px (template .spark was width:100%),7b3cdf5d,2026-12-22,fixed: root cause from QA measurements

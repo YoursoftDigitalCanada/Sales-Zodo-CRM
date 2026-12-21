@@ -1,4 +1,5 @@
 // src/pages/Leads/Pipeline.tsx
+import { pickTagColor } from "./tag-color";
 
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import React, { useState, useCallback, useEffect, useMemo, useRef } from "react";
@@ -388,12 +389,6 @@ const getRequestedAssigneeId = (
   }
 
   return normalized === "unassigned" ? null : normalized;
-};
-
-const pickTagColor = (tagName: string): string => {
-  const palette = ["hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--warning))", "hsl(var(--destructive))", "hsl(var(--info))", "hsl(var(--primary))"];
-  const hash = [...tagName].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return palette[hash % palette.length];
 };
 
 const parseTagNames = (input: string[] | string | undefined): string[] => {

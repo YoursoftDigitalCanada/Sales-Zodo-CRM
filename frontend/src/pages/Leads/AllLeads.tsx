@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { pickTagColor } from "./tag-color";
 import TplIcon from "@/components/planora/tpl/Icon";
 import {
   Avatar as TAvatar,
@@ -527,12 +528,6 @@ const buildDateTimeIsoValue = (parts: DateTimeFieldParts): string => {
   const next = new Date(`${parts.date}T00:00:00`);
   next.setHours(hour24, normalizedMinute, 0, 0);
   return next.toISOString();
-};
-
-const pickTagColor = (tagName: string): string => {
-  const palette = ["hsl(var(--primary))", "hsl(var(--primary))", "hsl(var(--warning))", "hsl(var(--destructive))", "hsl(var(--info))", "hsl(var(--primary))"];
-  const hash = [...tagName].reduce((total, char) => total + char.charCodeAt(0), 0);
-  return palette[hash % palette.length];
 };
 
 const formatDate = (dateString: string): string => {

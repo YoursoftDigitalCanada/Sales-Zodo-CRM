@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/use-toast";
 import { getEmployees } from "@/features/users";
 import { getLeadSources } from "@/features/leads/services/lead-sources-service";
 import { LeadImportDialog } from "@/pages/Leads/LeadImportDialog";
+import { pickTagColor } from "@/pages/Leads/tag-color";
 import type { ImportOption } from "@/features/leads/lead-import-review";
 
 export default function DataImportPage() {
@@ -18,6 +19,8 @@ export default function DataImportPage() {
   const [employees, setEmployees] = useState<ImportOption[]>([]);
   const [leadSources, setLeadSources] = useState<ImportOption[]>([]);
   const [lookupState, setLookupState] = useState<"loading" | "ready" | "error">("loading");
+  // Which lookup failed, so its KPI tile shows "—" instead of a misleading 0 (UX-720).
+  const [failedLookups, setFailedLookups] = useState<{ sources: boolean; reps: boolean }>({ sources: false, reps: false });
   const [lastImport, setLastImport] = useState<{ imported: number; failed: number; duplicates: number } | null>(null);
 
   /* Lead sources and reps feed the import dialog's pickers. A failure is shown (with a retry)
@@ -39,6 +42,7 @@ export default function DataImportPage() {
       const sourceData = sourceResult.value;
       setLeadSources((Array.isArray(sourceData) ? sourceData : []).map((source: any) => ({ id: String(source.id), name: String(source.name || "") })));
     }
+    setFailedLookups({ sources: sourceResult.status === "rejected", reps: employeeResult.status === "rejected" });
     setLookupState(employeeResult.status === "rejected" || sourceResult.status === "rejected" ? "error" : "ready");
   }, [canAssignLeads]);
 
@@ -66,7 +70,7 @@ export default function DataImportPage() {
     const known = new Set(tags.map((tag) => tag.name.trim().toLowerCase()));
     for (const name of names) {
       if (known.has(name.trim().toLowerCase())) continue;
-      await api.post("/tags", { name, color: "hsl(var(--info))" });
+      await api.post("/tags", { name, color: pickTagColor(name) });
       known.add(name.trim().toLowerCase());
     }
   }, []);
@@ -101,8 +105,8 @@ export default function DataImportPage() {
       <TplKpis
         cols={3}
         tiles={[
-          { id: "sources", label: "Lead sources", value: lookupState === "loading" ? "…" : leadSources.length, icon: "layers", tone: "accent", note: lookupState === "loading" ? "loading…" : "available to map imported leads" },
-          { id: "reps", label: "Assignable reps", value: !canAssignLeads ? "—" : lookupState === "loading" ? "…" : employees.length, icon: "users", tone: "green", note: canAssignLeads ? (lookupState === "loading" ? "loading…" : "can receive imported leads") : "you can't assign leads" },
+          { id: "sources", label: "Lead sources", value: lookupState === "loading" ? "…" : failedLookups.sources ? "—" : leadSources.length, icon: "layers", tone: "accent", note: lookupState === "loading" ? "loading…" : failedLookups.sources ? "couldn't be loaded" : "available to map imported leads" },
+          { id: "reps", label: "Assignable reps", value: !canAssignLeads ? "—" : lookupState === "loading" ? "…" : failedLookups.reps ? "—" : employees.length, icon: "users", tone: "green", note: canAssignLeads ? (lookupState === "loading" ? "loading…" : failedLookups.reps ? "couldn't be loaded" : "can receive imported leads") : "you can't assign leads" },
           { id: "format", label: "Accepted formats", value: "CSV, XLSX", icon: "file", tone: "amber", note: "also JSON and PDF" },
         ]}
       />

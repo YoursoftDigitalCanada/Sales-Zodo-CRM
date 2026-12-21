@@ -191,6 +191,20 @@ export default function NotesPage() {
     }
   };
 
+  /* Escape, an outside click, the X and Cancel all come through here: typed text is never dropped silently (UX-227). */
+  const requestCloseEditor = async () => {
+    if (isSaving) return;
+    const dirty = content !== (editingNote?.content || "") || isPinned !== Boolean(editingNote?.isPinned);
+    if (dirty) {
+      const discard = await confirmDialog(
+        editingNote ? "Close without saving? Your changes to this note will be lost." : "Close without saving? The note you typed will be lost.",
+        { title: "Discard unsaved changes?", confirmLabel: "Discard changes", cancelLabel: "Keep editing" },
+      );
+      if (!discard) return;
+    }
+    setEditorOpen(false);
+  };
+
   const removeNote = async (note: ProjectNoteEntity) => {
     if (!canDeleteNotes) {
       toast({ title: "Permission required", description: "You cannot delete deal notes.", variant: "destructive" });
@@ -263,6 +277,6 @@ export default function NotesPage() {
           ))}</div>}
       </TplCard>
     </TplPage>
-    {canUpdateNotes && <Dialog open={editorOpen} onOpenChange={setEditorOpen}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editingNote ? "Edit note" : "New deal note"}</DialogTitle><DialogDescription>This is an internal CRM note and is not sent to the customer.</DialogDescription></DialogHeader><div className="space-y-4 py-2"><div className="space-y-2"><Label htmlFor="note-content">Note</Label><Textarea id="note-content" rows={7} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Add context, next steps, or a decision..." /></div><div className="flex items-center justify-between rounded-md border border-border p-3"><div><Label htmlFor="pin-note">Pin note</Label><p className="text-xs text-muted-foreground">Keep this note at the top.</p></div><Switch id="pin-note" checked={isPinned} onCheckedChange={setIsPinned} /></div></div><DialogFooter><Button variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button><Button onClick={() => void saveNote()} disabled={!content.trim() || isSaving} className="bg-primary hover:bg-brand-active">{isSaving && <Loader2 className="mr-2 animate-spin" size={16} />}{editingNote ? "Save changes" : "Add note"}</Button></DialogFooter></DialogContent></Dialog>}
+    {canUpdateNotes && <Dialog open={editorOpen} onOpenChange={(open) => { if (open) setEditorOpen(true); else void requestCloseEditor(); }}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>{editingNote ? "Edit note" : "New deal note"}</DialogTitle><DialogDescription>This is an internal CRM note and is not sent to the customer.</DialogDescription></DialogHeader><div className="space-y-4 py-2"><div className="space-y-2"><Label htmlFor="note-content">Note</Label><Textarea id="note-content" rows={7} value={content} onChange={(event) => setContent(event.target.value)} placeholder="Add context, next steps, or a decision..." /></div><div className="flex items-center justify-between rounded-md border border-border p-3"><div><Label htmlFor="pin-note">Pin note</Label><p className="text-xs text-muted-foreground">Keep this note at the top.</p></div><Switch id="pin-note" checked={isPinned} onCheckedChange={setIsPinned} /></div></div><DialogFooter><Button variant="outline" onClick={() => void requestCloseEditor()}>Cancel</Button><Button onClick={() => void saveNote()} disabled={!content.trim() || isSaving} className="bg-primary hover:bg-brand-active">{isSaving && <Loader2 className="mr-2 animate-spin" size={16} />}{editingNote ? "Save changes" : "Add note"}</Button></DialogFooter></DialogContent></Dialog>}
   </>;
 }

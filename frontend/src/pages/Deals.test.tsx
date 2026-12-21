@@ -14,6 +14,8 @@ vi.mock("./deal-meetings", () => ({ getDealMeetings }));
 vi.mock("@/features/quotes/services/quotes-service", () => ({ getQuotes }));
 vi.mock("@/components/ActivityTimeline", () => ({ ActivityTimeline: () => null }));
 vi.mock("@/components/ui/use-toast", () => ({ useToast: () => ({ toast }) }));
+const { confirmDialog } = vi.hoisted(() => ({ confirmDialog: vi.fn() }));
+vi.mock("@/components/ui/confirm-dialog", () => ({ confirmDialog }));
 
 // Drawer sections are template `h4.dr-title` headings (e.g. "Tasks (1)").
 const sectionTitles = () => [...document.body.querySelectorAll("h4.dr-title")].map((title) => title.textContent?.replace(/\s*\(\d+\)$/, ""));
@@ -195,5 +197,49 @@ describe("deal detail states", () => {
       email: "avery@example.com",
     })));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  describe("Create Deal close guard (UX-060)", () => {
+    const renderEmptyModal = async () => {
+      const client = new QueryClient();
+      const onOpenChange = vi.fn();
+      await act(async () => root.render(
+        <QueryClientProvider client={client}>
+          <DealModal open onOpenChange={onOpenChange} initialDeal={null} owners={[]} clients={[]} leads={[]} sources={[]} canCreate canUpdate />
+        </QueryClientProvider>,
+      ));
+      return onOpenChange;
+    };
+    const nameInput = () => document.getElementById("deal-deal-name") as HTMLInputElement;
+    const pressEscape = () => nameInput().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+
+    beforeEach(() => {
+      confirmDialog.mockReset();
+    });
+
+    it("closes an untouched Create Deal form on Escape without asking", async () => {
+      const onOpenChange = await renderEmptyModal();
+      await act(async () => pressEscape());
+      await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+      expect(confirmDialog).not.toHaveBeenCalled();
+    });
+
+    it("asks before Escape discards a typed deal name, and keeps it on Keep editing", async () => {
+      confirmDialog.mockResolvedValue(false);
+      const onOpenChange = await renderEmptyModal();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(nameInput(), "Roof replacement");
+        nameInput().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => pressEscape());
+      await vi.waitFor(() => expect(confirmDialog).toHaveBeenCalledTimes(1));
+      expect(confirmDialog.mock.calls[0][1]).toMatchObject({ title: "Discard unsaved changes?" });
+      expect(onOpenChange).not.toHaveBeenCalledWith(false);
+      expect(nameInput().value).toBe("Roof replacement");
+
+      confirmDialog.mockResolvedValue(true);
+      await act(async () => pressEscape());
+      await vi.waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
   });
 });

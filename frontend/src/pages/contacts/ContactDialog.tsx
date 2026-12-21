@@ -1,11 +1,12 @@
 // Add / edit contact form (CRM form, Planora-styled UI kit). Moved out of ClientContactList.tsx unchanged.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Label } from "@/components/ui/label";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
@@ -75,13 +76,16 @@ const ContactDialog = ({
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [showMoreDetails, setShowMoreDetails] = useState(false);
+  /* The form as filled when the dialog opened; closing with changes asks first (UX-227). */
+  const formBaselineRef = useRef<string | null>(null);
 
   useEffect(() => {
+    let next: typeof formData;
     if (contact) {
       const nameParts = (contact.contactPerson || "").trim().split(/\s+/);
       const firstName = contact.firstName || nameParts[0] || "";
       const lastName = contact.lastName || nameParts.slice(1).join(" ") || "";
-      setFormData({
+      next = {
         contactPerson: contact.contactPerson || "",
         firstName,
         lastName,
@@ -106,9 +110,9 @@ const ContactDialog = ({
         isPrimary: contact.isPrimary || false,
         linkedin: contact.linkedin || "",
         notes: contact.notes || "",
-      });
+      };
     } else {
-      setFormData({
+      next = {
         contactPerson: "",
         firstName: "",
         lastName: "",
@@ -133,11 +137,31 @@ const ContactDialog = ({
         isPrimary: false,
         linkedin: "",
         notes: "",
-      });
+      };
     }
+    setFormData(next);
+    formBaselineRef.current = JSON.stringify(next);
     setErrors({});
     setShowMoreDetails(false);
   }, [contact, isOpen]);
+
+  /* Escape, an outside click, the X and Cancel all come through here. */
+  const requestClose = async () => {
+    if (isLoading) return;
+    const dirty = formBaselineRef.current !== null && formBaselineRef.current !== JSON.stringify(formData);
+    if (dirty) {
+      const discard = await confirmDialog(
+        contact ? "Close without saving? Your changes to this contact will be lost." : "Close without saving? The details you entered for this contact will be lost.",
+        { title: "Discard unsaved changes?", confirmLabel: "Discard changes", cancelLabel: "Keep editing" },
+      );
+      if (!discard) return;
+    }
+    onClose();
+  };
+
+  const handleOpenChange = (open: boolean) => {
+    if (!open) void requestClose();
+  };
 
   const setFieldValue = (field: keyof typeof formData, value: string | boolean) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -657,7 +681,7 @@ const ContactDialog = ({
             <Button
               type="button"
               variant="outline"
-              onClick={onClose}
+              onClick={() => void requestClose()}
             >
               Cancel
             </Button>
@@ -676,7 +700,7 @@ const ContactDialog = ({
 
   if (isMobile) {
     return (
-      <Drawer open={isOpen} onOpenChange={onClose}>
+      <Drawer open={isOpen} onOpenChange={handleOpenChange}>
         <DrawerContent className="max-h-[90vh] rounded-t-[24px] border-none bg-pl-card">
           <DrawerHeader className="border-b border-pl-line px-4 pb-4 text-left">
             <DrawerTitle className="text-[length:var(--pl-fs-title)] font-[750] text-pl-ink">
@@ -693,7 +717,7 @@ const ContactDialog = ({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[560px]">
         <div className="px-[var(--pl-pad-modal)] pt-[var(--pl-pad-modal)]">
           <DialogHeader>

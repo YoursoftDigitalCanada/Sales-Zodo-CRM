@@ -28,6 +28,7 @@ import {
 import { DAY, ago, compact, cx, dateLong, dateShort, hueOf, startOfDay, sum, until } from "@/components/planora/tpl/format";
 import { downloadCsv } from "@/components/planora/tpl/files";
 import { Button } from "@/components/ui/button";
+import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -435,9 +436,13 @@ export function DealModal({
   const [tab, setTab] = useState("organization");
   const [errors, setErrors] = useState<Partial<Record<"clientId" | "email" | "dealValue" | "lostReason", string>>>({});
   const canSave = form.id ? canUpdate : canCreate;
+  /* The form as filled when the dialog opened; closing with changes asks first (UX-060). */
+  const formBaselineRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setForm(initialDeal ? readDealForm(initialDeal) : emptyDealForm);
+    const next = initialDeal ? readDealForm(initialDeal) : emptyDealForm;
+    setForm(next);
+    formBaselineRef.current = JSON.stringify(next);
     setTab("organization");
     setErrors({});
   }, [initialDeal, open]);
@@ -507,8 +512,22 @@ export function DealModal({
     }));
   };
 
+  /* Escape, an outside click, the X and Cancel all come through here. Saving closes directly. */
+  const requestClose = async () => {
+    if (saveMutation.isPending) return;
+    const dirty = formBaselineRef.current !== null && formBaselineRef.current !== JSON.stringify(form);
+    if (dirty) {
+      const discard = await confirmDialog(
+        form.id ? "Close without saving? Your changes to this deal will be lost." : "Close without saving? The details you entered for this deal will be lost.",
+        { title: "Discard unsaved changes?", confirmLabel: "Discard changes", cancelLabel: "Keep editing" },
+      );
+      if (!discard) return;
+    }
+    onOpenChange(false);
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (next) onOpenChange(true); else void requestClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto overflow-x-hidden sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{form.id ? "Edit Deal" : "Create Deal"}</DialogTitle>
@@ -662,7 +681,7 @@ export function DealModal({
         </Tabs>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => void requestClose()}>Cancel</Button>
           {canSave ? (
             <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
               {saveMutation.isPending ? "Saving..." : "Save Deal"}

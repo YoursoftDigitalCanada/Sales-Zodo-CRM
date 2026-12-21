@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { Building2, ExternalLink, Loader2, Mail, Pencil, Phone, Plus, Search, Trash2, Users, X, RefreshCw } from "lucide-react";
@@ -259,6 +259,8 @@ export default function OrganizationsPage() {
   const [linkedErrors, setLinkedErrors] = useState<OrganizationLinkErrors>({});
   const [linkedRefresh, setLinkedRefresh] = useState(0);
   const [form, setForm] = useState<OrgForm>(emptyForm);
+  /* The form as it was when the dialog opened; closing with changes asks first (UX-227). */
+  const formBaselineRef = useRef<string>(JSON.stringify(emptyForm));
   const [orgPage, setOrgPage] = useState(1);
   const [view, setView] = useState<"list" | "grid">("list");
   const linkedCountsReady = !linkedLoading && linkedForId === viewing?.id;
@@ -398,6 +400,7 @@ export default function OrganizationsPage() {
   function openCreate() {
     setEditing(null);
     setForm(emptyForm);
+    formBaselineRef.current = JSON.stringify(emptyForm);
     setFormErrors({});
     setModalOpen(true);
   }
@@ -417,7 +420,7 @@ export default function OrganizationsPage() {
 
   function openEdit(org: Organization) {
     setEditing(org);
-    setForm({
+    const nextForm: OrgForm = {
       clientName: org.clientName || "",
       clientLogo: String(org.clientLogo || ""),
       website: String(org.website || ""),
@@ -443,9 +446,24 @@ export default function OrganizationsPage() {
       tags: Array.isArray((org as any).tags) ? (org as any).tags.join(", ") : String((org as any).tags || ""),
       internalNotes: String((org as any).internalNotes || ""),
       preferredContactMethod: String((org as any).preferredContactMethod || ""),
-    });
+    };
+    setForm(nextForm);
+    formBaselineRef.current = JSON.stringify(nextForm);
     setFormErrors({});
     setModalOpen(true);
+  }
+
+  /* Escape, an outside click, the X and Cancel all come through here. */
+  async function requestCloseModal() {
+    if (saving) return;
+    if (JSON.stringify(form) !== formBaselineRef.current) {
+      const discard = await confirmDialog(
+        editing ? "Close without saving? Your changes to this organization will be lost." : "Close without saving? The details you entered for this organization will be lost.",
+        { title: "Discard unsaved changes?", confirmLabel: "Discard changes", cancelLabel: "Keep editing" },
+      );
+      if (!discard) return;
+    }
+    setModalOpen(false);
   }
 
   async function saveOrganization() {
@@ -788,7 +806,7 @@ export default function OrganizationsPage() {
           ) : null}
         </Card>
 
-      <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={setModalOpen}>
+      <Dialog open={modalOpen && (editing ? canUpdate : canCreate)} onOpenChange={(open) => { if (open) setModalOpen(true); else void requestCloseModal(); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl p-0 sm:max-w-[760px]">
           <DialogHeader className="p-5 pb-0">
             <DialogTitle>{editing ? "Edit Organization" : "New Organization"}</DialogTitle>
@@ -912,7 +930,7 @@ export default function OrganizationsPage() {
             </FormSection>
           </div>
           <div className="pl-modal-foot flex justify-end gap-3 px-5 pb-5 pt-2">
-            <Button variant="outline" onClick={() => setModalOpen(false)} className="rounded-md">Cancel</Button>
+            <Button variant="outline" onClick={() => void requestCloseModal()} className="rounded-md">Cancel</Button>
             <Button onClick={saveOrganization} disabled={saving} className="rounded-xl bg-primary text-primary-foreground hover:bg-brand-active">
               {saving ? <Loader2 size={16} className="mr-2 animate-spin" /> : null}
               {editing ? "Update" : "Create"}

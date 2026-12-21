@@ -74,7 +74,6 @@ import {
   Pencil,
   Trash2,
   Clock,
-  DollarSign,
   TrendingUp,
   RefreshCw,
   Layers,
@@ -88,7 +87,7 @@ import {
   Loader2,
   type LucideIcon,
 } from "lucide-react";
-import { getWorkspaceCurrency } from "@/lib/workspace-currency";
+import { currencySymbol, getWorkspaceCurrency } from "@/lib/workspace-currency";
 
 // ============================================
 // TYPES
@@ -604,9 +603,9 @@ const ServiceFormDialog = ({
           {/* Price & Duration row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-2">
-              <Label className="text-sm font-medium text-muted-foreground">Base Price (CAD)</Label>
+              <Label className="text-sm font-medium text-muted-foreground">Base Price ({getWorkspaceCurrency()})</Label>
               <div className="relative">
-                <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <span aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{currencySymbol()}</span>
                 <Input
                   type="number"
                   step="0.01"

@@ -301,6 +301,32 @@ describe('EngagementService tenant relationship validation', () => {
     });
   });
 
+  it('reports a saved call with a warning when only the follow-up reminder fails', async () => {
+    calendarFindFirst.mockResolvedValue(null);
+    calendarCreate.mockRejectedValueOnce(new Error('calendar down'));
+
+    const result = await engagementService.logCall('tenant-1', {
+      outcome: 'Callback Requested',
+      followUpDate: '2027-01-05T15:00:00.000Z',
+      leadId: 'lead-1',
+    }, 'user-1', 'employee-1');
+
+    expect(callCreate).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({ id: 'call-1', followUpWarning: expect.stringContaining('call was saved') });
+  });
+
+  it('reports no warning when the callback reminder is created', async () => {
+    calendarFindFirst.mockResolvedValue(null);
+
+    const result = await engagementService.logCall('tenant-1', {
+      outcome: 'Callback Requested',
+      followUpDate: '2027-01-05T15:00:00.000Z',
+      leadId: 'lead-1',
+    }, 'user-1', 'employee-1');
+
+    expect(result).toMatchObject({ id: 'call-1', followUpWarning: null });
+  });
+
   it('deletes only a call owned by the current tenant', async () => {
     callFindFirst.mockResolvedValue({
       id: 'call-1',

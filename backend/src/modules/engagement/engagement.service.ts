@@ -3,6 +3,7 @@ import { BadRequestError, NotFoundError } from '../../common/errors/HttpErrors';
 import { ErrorCodes } from '../../common/errors/errorCodes';
 import { activityLogger } from '../../common/services/activity-logger.service';
 import { eventBus } from '../../common/events/event-bus';
+import { logger } from '../../common/utils/logger';
 
 const db = prisma as any;
 
@@ -604,12 +605,25 @@ export class EngagementService {
         followUpDate: data.followUpDate ? new Date(data.followUpDate) : null,
       },
     });
-    await this.logRelatedActivity(tenantId, call, `Call logged: ${call.outcome}`, userId, { callId: call.id });
-    if (call.outcome === 'Callback Requested' && call.followUpDate) {
-      await this.ensureFollowUpTask(tenantId, { leadId: call.leadId, clientId: call.clientId, projectId: call.projectId, ownerId: call.callerId, title: call.nextAction || 'Callback requested', key: `callback:${call.id}`, dueDate: call.followUpDate, priority: 'HIGH' });
-      await this.scheduleReminder(tenantId, call, userId);
+    // The call is saved at this point. Side effects (activity log, follow-up task, calendar
+    // reminder) must not turn a saved call into an error: the user would retry and log the call
+    // twice. Report a failed follow-up as a warning on the saved call instead.
+    let followUpWarning: string | null = null;
+    try {
+      await this.logRelatedActivity(tenantId, call, `Call logged: ${call.outcome}`, userId, { callId: call.id });
+    } catch (error) {
+      logger.error('Call logged, but its activity entry failed', { tenantId, callId: call.id, error });
     }
-    return call;
+    if (call.outcome === 'Callback Requested' && call.followUpDate) {
+      try {
+        await this.ensureFollowUpTask(tenantId, { leadId: call.leadId, clientId: call.clientId, projectId: call.projectId, ownerId: call.callerId, title: call.nextAction || 'Callback requested', key: `callback:${call.id}`, dueDate: call.followUpDate, priority: 'HIGH' });
+        await this.scheduleReminder(tenantId, call, userId);
+      } catch (error) {
+        logger.error('Call logged, but its follow-up task or reminder failed', { tenantId, callId: call.id, error });
+        followUpWarning = 'The call was saved, but its follow-up reminder could not be created. Add the callback to your calendar or tasks yourself.';
+      }
+    }
+    return { ...call, followUpWarning };
   }
 
   async updateCall(id: string, tenantId: string, data: Record<string, any>, userId?: string) {

@@ -199,9 +199,12 @@ export default function CallsPage() {
       const payload = { ...form, duration, followUpDate: form.followUpDate ? new Date(form.followUpDate).toISOString() : null };
       return editingCall ? updateCall(String(editingCall.id), payload) : logCall(payload);
     },
-    onSuccess: () => {
+    onSuccess: (saved: any) => {
       queryClient.invalidateQueries({ queryKey: ["sales-calls"] });
       toast({ title: editingCall ? "Call updated" : "Call logged" });
+      // The call is saved even when its follow-up reminder couldn't be created: warn, don't fail,
+      // so the user doesn't log the same call again.
+      if (saved?.followUpWarning) toast({ title: "Follow-up reminder not created", description: String(saved.followUpWarning), variant: "destructive" });
       closeCallDialog();
     },
     onError: (error: any) => toast({ title: editingCall ? "Call update failed" : "Call log failed", description: error?.response?.data?.message || error?.message, variant: "destructive" }),

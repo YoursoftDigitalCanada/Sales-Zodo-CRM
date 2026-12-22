@@ -881,10 +881,10 @@ export default function PublicQuoteView() {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
-                    <Button type="button" variant={signatureMode === "draw" ? "default" : "outline"} className="rounded-md" onClick={() => setSignatureMode("draw")}>
+                    <Button type="button" variant={signatureMode === "draw" ? "default" : "outline"} className={signatureMode === "draw" ? "rounded-md bg-[#1147bb] text-white hover:bg-[#0e3c9e] dark:bg-info dark:text-info-foreground dark:hover:bg-info" : "rounded-md"} aria-pressed={signatureMode === "draw"} onClick={() => setSignatureMode("draw")}>
                       Draw Signature
                     </Button>
-                    <Button type="button" variant={signatureMode === "type" ? "default" : "outline"} className="rounded-md" onClick={() => setSignatureMode("type")}>
+                    <Button type="button" variant={signatureMode === "type" ? "default" : "outline"} className={signatureMode === "type" ? "rounded-md bg-[#1147bb] text-white hover:bg-[#0e3c9e] dark:bg-info dark:text-info-foreground dark:hover:bg-info" : "rounded-md"} aria-pressed={signatureMode === "type"} onClick={() => setSignatureMode("type")}>
                       Type Signature
                     </Button>
                   </div>
@@ -935,7 +935,8 @@ export default function PublicQuoteView() {
                   <div className="flex flex-col gap-3">
                     <Button
                       type="button"
-                      className="rounded-md bg-primary hover:bg-primary/90 text-white"
+                      // Same deep blue as the contract sign page: white text about 8:1 (NEW-058).
+                      className="rounded-md bg-[#1147bb] text-white hover:bg-[#0e3c9e] dark:bg-info dark:text-info-foreground dark:hover:bg-info"
                       disabled={responding || !quote.canSign}
                       onClick={() => handleRespond("sign")}
                     >

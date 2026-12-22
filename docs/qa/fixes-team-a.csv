@@ -409,3 +409,10 @@ NEW-062,/time-tracking,paused timer shows the frozen elapsed time after reload,2
 NEW-063,/time-tracking,entries row menu button stays visible on touch screens,202fdeba,2026-12-22,fixed: P3/P2 from QA final report
 NEW-064,/website-analytics,"journey sheet line, dot and Converted badge use theme colours",a180143c,2026-12-22,fixed: P3/P2 from QA final report
 NEW-065,/website-analytics,Reactivate button colours work in dark mode,a180143c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-042,/invoice/create,"Invoice Number field shows the server error: red border, aria-invalid, aria-describedby and the message under it; cleared when the number changes",f40cd6fe,2026-12-22,fixed: QA retest on fe6c763c
+QA-R8-employees-labels,/employees,"row menu, swipe action and bulk button say Deactivate (archive icon) to match the confirm",48028bae,2026-12-22,fixed: new P3 from QA retest
+QA-R8-lead-mobile-copy,/leads Add Lead,"Mobile keeps mirroring into Phone while Phone is empty or still a copy, so Phone no longer ends up as ""(""",3bb721a6,2026-12-22,fixed: new P3 from QA retest
+QA-R8-journey-dots,/website-analytics Journey Detail,"timeline dots centred on the line (-21px, as in the session sheet)",3bb721a6,2026-12-22,fixed: new P3 from QA retest
+NEW-040,forms builder,a refused publish shows its full reason in the Publish card; the toast points there,42036730,2026-12-22,follow-up: QA note (toast cut the advice off)
+NEW-039,/filemanager,storage legend is one type per row so names never truncate,a3cf6ffa,2026-12-22,follow-up: QA note
+NEW-054,/onboarding,a saved company country also decides currency and date format,f6a69ac9,2026-12-22,follow-up: QA note

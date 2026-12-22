@@ -89,8 +89,12 @@
   background: var(--soft);
 }
 .pl-tpl .btn.danger {
-  background: var(--red);
+  /* deep red so white text is 6.9:1 in both themes (var(--red) was 3.6:1 light, 2.9:1 dark) */
+  background: #af1d35;
   color: #fff;
+}
+.pl-tpl .btn.danger:hover:not(:disabled) {
+  background: #961a2e;
 }
 .pl-tpl .btn.on-accent {
   background: #fff;

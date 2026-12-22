@@ -204,8 +204,12 @@ function mergeIncomingPayload(plan: PlanKey, incoming?: OnboardingPayload, tenan
     ...defaults,
     ...(incoming || {}),
     modules: incoming?.modules?.length ? incoming.modules : defaults.modules,
-    // Detected locale wins over the generic USD/UTC defaults; saved values win over both.
-    settings: { ...defaults.settings, ...localeDefaults, ...(incoming?.settings || {}) },
+    // Before onboarding is completed the server's settings are only seeded workspace defaults
+    // (CAD, America/Toronto), so the detected locale wins over them and matches the detected
+    // country (NEW-054). After completion the saved values win.
+    settings: tenant?.onboardingCompleted
+      ? { ...defaults.settings, ...localeDefaults, ...(incoming?.settings || {}) }
+      : { ...defaults.settings, ...(incoming?.settings || {}), ...localeDefaults },
     companyProfile: {
       ...defaults.companyProfile,
       workspaceName: tenant?.name || "",

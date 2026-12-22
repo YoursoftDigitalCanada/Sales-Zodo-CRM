@@ -43,4 +43,23 @@ describe("confirmDialog", () => {
       ),
     ).toBe(false);
   });
+
+  it("returns focus to the field that had it when the prompt is cancelled", async () => {
+    const field = document.createElement("input");
+    document.body.appendChild(field);
+    field.focus();
+    expect(await answer(() => button("Cancel")!.click())).toBe(false);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it("falls back to the open dialog when the previous element is gone", async () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const field = document.createElement("input");
+    dialog.appendChild(field);
+    document.body.appendChild(dialog);
+    field.focus();
+    expect(await answer(() => { field.remove(); button("Cancel")!.click(); })).toBe(false);
+    expect(document.activeElement).toBe(dialog);
+  });
 });

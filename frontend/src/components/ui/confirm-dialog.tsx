@@ -74,12 +74,31 @@ function ConfirmHost({
   );
 }
 
+/** Put focus back where it was before the prompt, or on the dialog underneath, unless something already took it. */
+function restoreFocus(previous: HTMLElement | null) {
+  const active = document.activeElement;
+  if (active && active !== document.body) return;
+  if (previous && previous !== document.body && previous.isConnected) {
+    previous.focus({ preventScroll: true });
+    if (document.activeElement === previous) return;
+  }
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]');
+  const underneath = dialogs[dialogs.length - 1];
+  if (underneath) {
+    if (!underneath.hasAttribute("tabindex")) underneath.setAttribute("tabindex", "-1");
+    underneath.focus({ preventScroll: true });
+  }
+}
+
 /**
  * Template-styled replacement for `window.confirm`: resolves true when the
  * user confirms, false on cancel / Escape / clicking outside.
  */
 export function confirmDialog(message: string, options: ConfirmOptions = {}): Promise<boolean> {
   if (typeof document === "undefined") return Promise.resolve(false);
+  // Remember what had focus (e.g. the form field Escape was pressed in) so closing the
+  // prompt does not drop focus on <body> (NEW-032).
+  const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise((resolve) => {
     const host = document.createElement("div");
     document.body.appendChild(host);
@@ -88,6 +107,7 @@ export function confirmDialog(message: string, options: ConfirmOptions = {}): Pr
       resolve(ok);
       root.unmount();
       host.remove();
+      restoreFocus(previous);
     };
     root.render(<ConfirmHost message={message} options={options} onDone={done} />);
   });

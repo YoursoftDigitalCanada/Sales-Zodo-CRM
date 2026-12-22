@@ -5,11 +5,10 @@ import { ago } from "@/components/planora/tpl/format";
 import { TplAlert, TplEmpty, TplLoading } from "@/pages/workspace-tpl/parts";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/use-toast";
-import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { aiRepApi } from "../services/ai-rep-service";
 import { errorText, messageErrorText } from "../ai-rep-format";
 import type { ConversationItem, LeadChannelState, MessagingChannel } from "../types";
-import { aiRepKeys } from "./useAiRep";
+import { aiRepKeys, useAiRepAvailable } from "./useAiRep";
 import "../ai-rep.css";
 
 const LIMIT = { SMS: 300, WHATSAPP: 600 } as const;
@@ -43,7 +42,7 @@ function cannotWrite(channel: MessagingChannel, state: LeadChannelState, hasNumb
 
 /** "WhatsApp and SMS" card on the lead page: consent, per-channel blocks, one conversation, and a person's own reply. */
 export function LeadMessagesCard({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
-  const canView = useCanPerformAction("sales_assistant", "view");
+  const canView = useAiRepAvailable();
   const summary = useQuery({ queryKey: [...aiRepKeys.all, "messaging-summary"], queryFn: () => aiRepApi.messagingSummary(), enabled: canView, retry: false, staleTime: 60_000 });
   const connected = canView && summary.data?.connected === true;
   if (!canView || summary.isLoading) return null;

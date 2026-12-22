@@ -1,9 +1,9 @@
-import { useCanPerformAction } from "@/hooks/usePermissionAccess";
+import { useAiRepAvailable } from "../components/useAiRep";
 import { MeetingsPanel } from "./MeetingsPanel";
 
 /** Meetings booked with one lead (by the AI, the lead's own link, or you). Hidden from people who cannot use the AI Sales Rep. */
 export function LeadMeetingsCard({ leadId, canEdit }: { leadId: string; canEdit: boolean }) {
-  const allowed = useCanPerformAction("sales_assistant", "view");
+  const allowed = useAiRepAvailable();
   if (!allowed) return null;
   return (
     <MeetingsPanel

@@ -617,7 +617,7 @@ const AllEmployeesPage: React.FC = () => {
 
     try {
       await api.delete(`/employees/${employeeToDelete.id}`);
-      toast.success(`${employeeToDelete.firstName} ${employeeToDelete.lastName} has been removed`);
+      toast.success(`${employeeToDelete.firstName} ${employeeToDelete.lastName} has been deactivated`);
       setEmployeeToDelete(null);
       setIsDeleteDialogOpen(false);
       if (selectedEmployee?.id === employeeToDelete.id) {
@@ -626,7 +626,7 @@ const AllEmployeesPage: React.FC = () => {
       }
       await refreshData();
     } catch (error) {
-      toast.error(getErrorMessage(error, 'Failed to delete employee'));
+      toast.error(getErrorMessage(error, 'Failed to deactivate employee'));
     }
   };
 
@@ -652,10 +652,10 @@ const AllEmployeesPage: React.FC = () => {
     const firstFailure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
 
     if (deletedIds.length) {
-      toast.success(`${deletedIds.length} employee${deletedIds.length !== 1 ? 's' : ''} removed`);
+      toast.success(`${deletedIds.length} employee${deletedIds.length !== 1 ? 's' : ''} deactivated`);
     }
     if (failedIds.length) {
-      toast.error(`${failedIds.length} employee${failedIds.length !== 1 ? 's' : ''} could not be deleted: ${getErrorMessage(firstFailure?.reason, 'Failed to delete employees')}`);
+      toast.error(`${failedIds.length} employee${failedIds.length !== 1 ? 's' : ''} could not be deactivated: ${getErrorMessage(firstFailure?.reason, 'Failed to deactivate employees')}`);
     }
 
     // Keep only the failed rows selected so they can be retried.
@@ -1160,13 +1160,13 @@ const AllEmployeesPage: React.FC = () => {
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogTitle>Deactivate this employee?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete{' '}
               <span className="font-semibold text-foreground">
                 {employeeToDelete?.firstName} {employeeToDelete?.lastName}
-              </span>
-              's profile and all associated data. This action cannot be undone.
+              </span>{' '}
+              will be deactivated and marked Inactive. Nothing is deleted: their profile and history stay in
+              the employee list.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1175,7 +1175,7 @@ const AllEmployeesPage: React.FC = () => {
               onClick={confirmDeleteEmployee}
               className="bg-destructive hover:bg-destructive"
             >
-              Delete Employee
+              Deactivate Employee
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -1184,13 +1184,13 @@ const AllEmployeesPage: React.FC = () => {
       <AlertDialog open={isBulkDeleteDialogOpen} onOpenChange={setIsBulkDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {selectedIds.length} employees?</AlertDialogTitle>
+            <AlertDialogTitle>Deactivate {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete{' '}
               <span className="font-semibold text-foreground">
                 {selectedIds.length} employee{selectedIds.length !== 1 ? 's' : ''}
               </span>{' '}
-              and all their associated data. This action cannot be undone.
+              will be deactivated and marked Inactive. Nothing is deleted: their profiles and history stay in
+              the employee list.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1199,7 +1199,7 @@ const AllEmployeesPage: React.FC = () => {
               onClick={confirmBulkDelete}
               className="bg-destructive hover:bg-destructive"
             >
-              Delete {selectedIds.length} Employee{selectedIds.length !== 1 ? 's' : ''}
+              Deactivate {selectedIds.length} Employee{selectedIds.length !== 1 ? 's' : ''}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

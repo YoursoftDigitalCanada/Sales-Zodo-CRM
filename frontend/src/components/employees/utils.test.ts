@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateBusinessDays, formatCurrency, formatCurrencyCompact, getEmploymentTypeConfig } from './utils';
+import { calculateBusinessDays, formatCurrency, formatCurrencyCompact, getEmploymentTypeConfig, toJoinDateInput } from './utils';
 import { DEPARTMENT_COLOR_OPTIONS } from './department-colors';
 
 describe('employee money formatting', () => {
@@ -43,5 +43,18 @@ describe('employment type badge contrast (UX-650)', () => {
     expect(color).toContain('text-[#1d4ed8]');
     expect(color).toContain('dark:text-info');
     expect(color).not.toMatch(/(^|\s)text-info(\s|$)/);
+  });
+});
+
+describe('join date for the edit form (NEW-036)', () => {
+  it('keeps the saved day for date-only (UTC midnight) values', () => {
+    expect(toJoinDateInput('2026-03-01T00:00:00.000Z')).toBe('2026-03-01');
+  });
+
+  it('uses the local calendar day for other timestamps instead of the UTC day', () => {
+    const local = new Date(2026, 2, 1, 0, 30);
+    expect(toJoinDateInput(local)).toBe('2026-03-01');
+    const evening = new Date(2026, 2, 1, 23, 15);
+    expect(toJoinDateInput(evening.toISOString())).toBe('2026-03-01');
   });
 });

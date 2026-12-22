@@ -1,5 +1,6 @@
 import React from 'react';
 import { TplKpis } from '@/pages/workspace-tpl/parts';
+import { formatCurrencyCompact } from './utils';
 
 // KPI strips for the employee pages, drawn with the Planora template's
 // Contacts KPI tiles. Every value is passed in from real data.
@@ -36,7 +37,7 @@ export const DepartmentStats: React.FC<DepartmentStatsProps> = ({ totalDepartmen
     tiles={[
       { id: 'deps', label: 'Total Departments', value: totalDepartments, icon: 'building', tone: 'accent', note: 'in your organization' },
       { id: 'emps', label: 'Total Employees', value: totalEmployees, icon: 'users', tone: 'blue', note: 'assigned to departments' },
-      { id: 'budget', label: 'Total Budget', value: `$${(totalBudget / 1000000).toFixed(1)}M`, icon: 'dollar', tone: 'green', note: 'combined department budgets' },
+      { id: 'budget', label: 'Total Budget', value: formatCurrencyCompact(totalBudget), icon: 'dollar', tone: 'green', note: 'combined department budgets' },
       { id: 'heads', label: 'Department Heads', value: activeManagers, icon: 'crown', tone: 'amber', note: 'departments with a manager' },
     ]}
   />

@@ -49,6 +49,7 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import api from '@/lib/axios';
 import { API_ORIGIN } from '@/services/api/config';
 import { Department, Employee, EmploymentType, EmployeeStatus } from './types';
+import { toJoinDateInput } from './utils';
 import { toast } from 'sonner';
 import { getStoredEmployee, updateStoredAccessContext } from '@/features/auth/lib/auth-storage';
 import {
@@ -166,7 +167,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       employmentType: editingEmployee?.employmentType || 'full-time',
       status: editingEmployee?.status || 'active',
       joinDate: editingEmployee?.joinDate
-        ? new Date(editingEmployee.joinDate).toISOString().split('T')[0]
+        ? toJoinDateInput(editingEmployee.joinDate)
         : toLocalDateInput(new Date()),
       salary: editingEmployee?.salary?.toString() || '',
       street: editingEmployee?.address?.street || '',
@@ -193,7 +194,7 @@ export const AddEmployeeDialog: React.FC<AddEmployeeDialogProps> = ({
       employmentType: editingEmployee?.employmentType || 'full-time',
       status: editingEmployee?.status || 'active',
       joinDate: editingEmployee?.joinDate
-        ? new Date(editingEmployee.joinDate).toISOString().split('T')[0]
+        ? toJoinDateInput(editingEmployee.joinDate)
         : toLocalDateInput(new Date()),
       salary: editingEmployee?.salary?.toString() || '',
       street: editingEmployee?.address?.street || '',

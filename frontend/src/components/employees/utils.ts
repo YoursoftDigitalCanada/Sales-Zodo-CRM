@@ -225,3 +225,20 @@ export const calculateBusinessDays = (startDate: Date, endDate: Date): number =>
   
   return count;
 };
+
+/** Local calendar date (yyyy-MM-dd). */
+const localDateInput = (value: Date) =>
+  `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`;
+
+/**
+ * Join date for the edit form (NEW-036). Dates saved by this form are UTC midnight (a date-only value),
+ * so those keep their UTC day; any other timestamp (older records, createdAt fallback) uses the local
+ * calendar day, as UX-648 does for new employees, instead of toISOString()'s UTC day.
+ */
+export const toJoinDateInput = (value: Date | string) => {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return localDateInput(new Date());
+  const utcMidnight = date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0 && date.getUTCMilliseconds() === 0;
+  if (!utcMidnight) return localDateInput(date);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
+};

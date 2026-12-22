@@ -755,7 +755,7 @@ const GroupFormDialog = ({
 // MANAGE MEMBERS DIALOG
 // ============================================
 
-const ManageMembersDialog = ({
+export const ManageMembersDialog = ({
   isOpen,
   onClose,
   group,
@@ -887,6 +887,10 @@ const ManageMembersDialog = ({
                   <Checkbox
                     checked={isSelected}
                     onCheckedChange={() => toggleMember(client.id)}
+                    // The row also toggles on click; stop the checkbox's click reaching it, or the
+                    // two toggles cancel out and the box never changes (NEW-006).
+                    onClick={(event) => event.stopPropagation()}
+                    aria-label={`Select ${client.name}`}
                     className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
                   />
                   <Avatar className="h-10 w-10">

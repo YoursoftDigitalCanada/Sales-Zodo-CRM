@@ -1687,6 +1687,7 @@ const CreateInvoicePage = () => {
     getValues,
     reset,
     setError,
+    clearErrors,
     formState: { errors, isDirty },
   } = methods;
 
@@ -1721,6 +1722,13 @@ const CreateInvoicePage = () => {
   const hstRate = useWatch({ control, name: "hstRate" });
   const watchedCurrency = useWatch({ control, name: "currency" }) || "CAD";
   const watchedInvoiceNumber = useWatch({ control, name: "invoiceNumber" });
+  // A "number already used" error from the server goes away once the number is changed.
+  const invoiceNumberServerError = errors.invoiceNumber?.type === "server";
+  React.useEffect(() => {
+    if (invoiceNumberServerError) clearErrors("invoiceNumber");
+    // only when the number itself changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedInvoiceNumber]);
 
   // Get tax rates for selected province
   const taxRates = useMemo(() => {
@@ -2818,9 +2826,17 @@ const CreateInvoicePage = () => {
                             id="invoice-number"
                             disabled={isProjectReviewMode}
                             title={watchedInvoiceNumber}
-                            className="h-10 pl-9 rounded-md border-border text-sm font-medium text-ellipsis"
+                            aria-invalid={Boolean(errors.invoiceNumber)}
+                            aria-describedby={errors.invoiceNumber?.message ? "invoice-number-error" : undefined}
+                            className={cn(
+                              "h-10 pl-9 rounded-md border-border text-sm font-medium text-ellipsis",
+                              errors.invoiceNumber && "border border-[#af1d35] ring-1 ring-[#af1d35] dark:border-destructive dark:ring-destructive",
+                            )}
                           />
                         </div>
+                        {errors.invoiceNumber?.message ? (
+                          <p id="invoice-number-error" role="alert" className="text-xs text-[#af1d35] dark:text-destructive">{errors.invoiceNumber.message}</p>
+                        ) : null}
                       </div>
 
                       {/* Invoice Date */}

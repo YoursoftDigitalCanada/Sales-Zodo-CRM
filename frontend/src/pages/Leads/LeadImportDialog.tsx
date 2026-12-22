@@ -204,15 +204,24 @@ export function LeadImportDialog({ open, onOpenChange, employees, leadSources, c
           </div>
           {selectedRow !== null && reviews[selectedRow] && <div ref={editPanelRef} className="border rounded p-4 space-y-3">
             <div className="flex justify-between items-center"><h3 className="font-semibold text-sm">Edit row {selectedRow + 1}</h3><Button size="sm" variant="ghost" onClick={() => setSelectedRow(null)}>Done</Button></div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{LEAD_IMPORT_FIELDS.filter(([field]) => field !== "fullName").map(([field, label]) => <div key={field} className="min-w-0"><Label htmlFor={`import-${selectedRow}-${field}`}>{label}</Label><Input id={`import-${selectedRow}-${field}`} value={reviews[selectedRow].fields[field] || ""} onChange={(event) => setField(selectedRow, field, event.target.value)} /></div>)}</div>
-            {reviews[selectedRow].errors.length > 0 && <div className="text-sm text-destructive space-y-1">{reviews[selectedRow].errors.map((error, index) => <p key={index}>{error}</p>)}</div>}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{LEAD_IMPORT_FIELDS.filter(([field]) => field !== "fullName").map(([field, label]) => {
+              const id = `import-${selectedRow}-${field}`;
+              const issues = reviews[selectedRow].fieldErrors[field] || [];
+              return <div key={field} className="min-w-0"><Label htmlFor={id}>{label}</Label><Input id={id} value={reviews[selectedRow].fields[field] || ""} onChange={(event) => setField(selectedRow, field, event.target.value)} aria-invalid={issues.length > 0 || undefined} aria-describedby={issues.length ? `${id}-issue` : undefined} className={issues.length ? "border-destructive" : undefined} />{issues.length > 0 && <p id={`${id}-issue`} className="mt-1 text-xs text-destructive">{issues.join(" ")}</p>}</div>;
+            })}</div>
+            {(() => {
+              const row = reviews[selectedRow];
+              const shown = new Set(Object.entries(row.fieldErrors).filter(([field]) => field !== "fullName").flatMap(([field, messages]) => (messages || []).flatMap((message) => [message, `${field}: ${message}`])));
+              const other = row.errors.filter((error) => !shown.has(error));
+              return other.length > 0 && <div className="text-sm text-destructive space-y-1">{other.map((error, index) => <p key={index}>{error}</p>)}</div>;
+            })()}
           </div>}
         </>}
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={() => void changeOpen(false)} disabled={Boolean(busy)}>Cancel</Button>
         <Button onClick={() => void save()} disabled={!preview || !reviews.length || invalidCount > 0 || Boolean(busy) || Boolean(importResult)}>
-          {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <FileUp className="h-4 w-4 mr-2" />}Import {reviews.length || ""} leads
+          {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <FileUp className="h-4 w-4 mr-2" />}{reviews.length ? `Import ${reviews.length} ${reviews.length === 1 ? "lead" : "leads"}` : "Import leads"}
         </Button>
       </DialogFooter>
     </DialogContent>

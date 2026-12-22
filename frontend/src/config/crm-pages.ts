@@ -112,7 +112,7 @@ export const CRM_PAGE_META: CrmPageMeta[] = [
   { path: "/settings", section: "Settings", title: "Workspace Settings", accent: "Settings", description: "Manage workspace preferences, billing, email, security, and team operations.", icon: Settings },
   { path: "/integrations", section: "Settings", title: "Workspace Integrations", accent: "Integrations", description: "Connect email, calendar, telephony, payments, and other tools.", icon: Plug },
   { path: "/automation", section: "Settings", title: "Sales Automation", accent: "Automation", description: "Tenant-safe rules, reminder schedules, and automation run logs.", icon: Zap },
-  { path: "/data-import", section: "Settings", title: "Data Import", description: "Bring leads, contacts, and accounts into ZODO from CSV files.", icon: Import },
+  { path: "/data-import", section: "Settings", title: "Data Import", description: "Bring leads, contacts, and accounts into ZODO from CSV, Excel (XLSX), JSON, or PDF files.", icon: Import },
   { path: "/help", section: "Support", title: "Help Center", description: "Guides, answers, and support resources to master ZODO CRM.", icon: HelpCircle },
 ];
 

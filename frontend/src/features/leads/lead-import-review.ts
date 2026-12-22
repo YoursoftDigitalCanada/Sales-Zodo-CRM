@@ -1,9 +1,20 @@
 import { ImportLeadSchema } from "@contracts/lead";
 import { isValidPersonName } from "@contracts/contact";
-import type { LeadImportField } from "@contracts/lead-import";
+import { LEAD_IMPORT_FIELDS, type LeadImportField } from "@contracts/lead-import";
 
 export type ImportOption = { id: string; name: string };
 export type ImportMapping = Record<string, LeadImportField | null>;
+
+/** Problems per import column, so the row editor can show each message next to its field (NEW-034). */
+export type FieldErrors = Partial<Record<LeadImportField, string[]>>;
+
+const IMPORT_FIELD_KEYS = new Set<string>(LEAD_IMPORT_FIELDS.map(([field]) => field));
+const PAYLOAD_TO_FIELD: Record<string, LeadImportField> = {
+  leadSourceId: "leadSource",
+  assignedToId: "assignedTo",
+  leadOwnerEmployeeId: "leadOwnerEmployee",
+  salutation: "fullName",
+};
 
 const key = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -21,8 +32,10 @@ export function buildLeadImportPayload(
   sources: ImportOption[],
   canAssign: boolean,
   defaults: { assignedToId?: string; leadSourceId?: string } = {},
-): { lead?: Record<string, unknown>; errors: string[]; tagNames: string[] } {
+): { lead?: Record<string, unknown>; errors: string[]; fieldErrors: FieldErrors; tagNames: string[] } {
   const errors: string[] = [];
+  const fieldErrors: FieldErrors = {};
+  const flag = (field: LeadImportField, message: string) => { (fieldErrors[field] ||= []).push(message); };
   const [contactName, contactRole] = (fields.fullName || "").split(/,(.+)/, 2);
   const salutation = /^(Mr|Mrs|Ms|Dr)\.\s+/i.exec(contactName)?.[1];
   const normalizedName = contactName.trim()
@@ -40,21 +53,21 @@ export function buildLeadImportPayload(
   const sourceId = source
     ? sources.find((item) => key(item.id) === key(source) || key(item.name) === key(source))?.id
     : defaults.leadSourceId;
-  if (source && !sourceId) errors.push(`Unknown lead source: ${source}`);
+  if (source && !sourceId) { errors.push(`Unknown lead source: ${source}`); flag("leadSource", `Unknown lead source: ${source}`); }
 
   const assignee = fields.assignedTo?.trim();
   const assignedToId = canAssign
     ? (assignee ? employees.find((item) => key(item.id) === key(assignee) || key(item.name) === key(assignee))?.id : defaults.assignedToId)
     : undefined;
-  if (assignee && !canAssign) errors.push("Lead assignment permission is required for this row.");
-  else if (assignee && !assignedToId) errors.push(`Unknown assigned rep: ${assignee}`);
+  if (assignee && !canAssign) { errors.push("Lead assignment permission is required for this row."); flag("assignedTo", "Lead assignment permission is required for this row."); }
+  else if (assignee && !assignedToId) { errors.push(`Unknown assigned rep: ${assignee}`); flag("assignedTo", `Unknown assigned rep: ${assignee}`); }
 
   const owner = fields.leadOwnerEmployee?.trim();
   const leadOwnerEmployeeId = owner
     ? employees.find((item) => key(item.id) === key(owner) || key(item.name) === key(owner))?.id
     : undefined;
-  if (owner && !canAssign) errors.push("Lead assignment permission is required to set an employee owner.");
-  else if (owner && !leadOwnerEmployeeId) errors.push(`Unknown lead owner: ${owner}`);
+  if (owner && !canAssign) { errors.push("Lead assignment permission is required to set an employee owner."); flag("leadOwnerEmployee", "Lead assignment permission is required to set an employee owner."); }
+  else if (owner && !leadOwnerEmployeeId) { errors.push(`Unknown lead owner: ${owner}`); flag("leadOwnerEmployee", `Unknown lead owner: ${owner}`); }
 
   const number = (value?: string): number | undefined => {
     if (!value?.trim()) return undefined;
@@ -87,10 +100,19 @@ export function buildLeadImportPayload(
     if (value !== undefined) lead[field] = value;
   }
   const result = ImportLeadSchema.safeParse(lead);
-  if (!result.success) errors.push(...result.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`));
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      errors.push(`${issue.path.join(".")}: ${issue.message}`);
+      const path = String(issue.path[0] ?? "");
+      // A company-only row takes its first name from the company column.
+      const field = path === "firstName" && companyOnly ? "companyName" : PAYLOAD_TO_FIELD[path] ?? (IMPORT_FIELD_KEYS.has(path) ? path as LeadImportField : undefined);
+      if (field) flag(field, issue.message);
+    }
+  }
   return {
     lead: errors.length ? undefined : result.success ? result.data : undefined,
     errors,
+    fieldErrors,
     tagNames: (fields.tags || "").split(/[,;]+/).map((tag) => tag.trim()).filter(Boolean),
   };
 }

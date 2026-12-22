@@ -22,6 +22,14 @@ describe("lead import review", () => {
     expect(result.errors.join(" ")).toMatch(/companyName|Company name/);
   });
 
+  it("ties each problem to the column it came from so the row editor can show it", () => {
+    const result = buildLeadImportPayload({ firstName: "Sam", email: "bad", phone: "4165551234", companyName: "Sam Roofing", leadSource: "Unknown" }, employees, sources, true);
+    expect(result.fieldErrors.leadSource).toEqual(["Unknown lead source: Unknown"]);
+    expect(result.fieldErrors.email?.length).toBeGreaterThan(0);
+    const lastNameIssue = result.errors.find((error) => error.startsWith("lastName:"));
+    if (lastNameIssue) expect(result.fieldErrors.lastName).toContain(lastNameIssue.replace(/^lastName: /, ""));
+  });
+
   it("blocks assignee values without assignment permission", () => {
     const result = buildLeadImportPayload({ firstName: "Sam", lastName: "Lee", email: "sam@example.com", phone: "4165551234", companyName: "Sam Roofing", assignedTo: "Sales Rep" }, employees, sources, false);
     expect(result.lead).toBeUndefined();

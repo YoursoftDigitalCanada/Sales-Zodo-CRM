@@ -168,6 +168,8 @@ export default function FormBuilderPage() {
   const [choiceDraft, setChoiceDraft] = useState<{ fieldId: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  // The full reason a publish was refused; toasts cut long server messages off (NEW-040).
+  const [publishError, setPublishError] = useState("");
   // Payload as last loaded/saved; the builder is "dirty" when what's on screen differs.
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const canEditForm = isNew ? canCreate : canUpdate;
@@ -370,6 +372,7 @@ export default function FormBuilderPage() {
       }
     }
     setPublishing(true);
+    setPublishError("");
     try {
       // Publish what is on screen: save pending builder edits first, then publish.
       if (canEditForm) await updateForm(form.id, buildPayload(form));
@@ -378,7 +381,9 @@ export default function FormBuilderPage() {
       setSavedSnapshot(JSON.stringify(buildPayload(saved)));
       toast({ title: "Form published", description: "The hosted form and embed codes are active." });
     } catch (error: any) {
-      toast({ title: "Publish failed", description: error?.response?.data?.message || "Could not publish form.", variant: "destructive" });
+      const reason = error?.response?.data?.message || "Could not publish form.";
+      setPublishError(reason);
+      toast({ title: "Publish failed", description: "See the reason in the Publish card.", variant: "destructive" });
     } finally {
       setPublishing(false);
     }
@@ -985,6 +990,11 @@ export default function FormBuilderPage() {
                 <button type="button" className="btn outline" onClick={() => void publish()} disabled={!form.id || form.status === "PUBLISHED" || publishing || saving} aria-busy={publishing || undefined}>
                   <TplIcon name={publishing ? "refresh" : "upload"} size={16} className={publishing ? "spin" : undefined} /> {publishing ? "Publishing…" : "Publish"}
                 </button>
+              ) : null}
+              {publishError ? (
+                <p role="alert" className="text-sm text-[#af1d35] dark:text-destructive" style={{ margin: 0, overflowWrap: "anywhere" }}>
+                  {publishError}
+                </p>
               ) : null}
               {form.publicId ? (
                 <>

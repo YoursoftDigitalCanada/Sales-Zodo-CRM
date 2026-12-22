@@ -64,7 +64,10 @@ export class SessionsService {
         location: 'Unknown',
         lastActive: session.lastSeenAt || session.createdAt,
         createdAt: session.createdAt,
-        current: matchesCurrentSession || (matchesCurrentUserAgent && matchesCurrentIp),
+        // With a session id, only that exact session is current; same browser + IP is only a
+        // fallback for tokens without one. Otherwise an older session on the same device was also
+        // marked Current and could not be revoked (NEW-060).
+        current: context.sessionId ? matchesCurrentSession : matchesCurrentUserAgent && matchesCurrentIp,
         scheduledLogoutAt: session.forceLogoutAt || null,
       };
     });

@@ -371,3 +371,41 @@ UX-591,/filemanager at 768,"side panel shows from 1024px; below that the compact
 UX-445,/bookkeeping ledger,"native mirror scrollbar replaced by a drawn 12px track with a draggable thumb (click, wheel, arrow keys too); works with macOS overlay scrollbars",d4277006,2026-12-22,fixed: Round 7 retest (hand drag)
 NEW-019,/time-tracking,"member deals now come from new GET /crew/time/projects (needs only the time-tracking module; /crew/jobs is roofing-only and returned 403); if the lookup fails only General work and deals already in use are offered, with a warning",07eb56fe,2026-12-22,fixed: QA retest on d0d2ddd1
 NEW-006,/clients/groups Manage Members,"the member checkbox stops its click reaching the row, so one click toggles once; checkbox gets an aria-label",3d66d772,2026-12-22,fixed: P2 from QA final report; test fails without the fix
+NEW-021,dark mode (index.css),"removed the blanket html.dark [class~=bg-white] repaint; the only plain bg-white left is the switch thumb, which should stay white",88f2545e,2026-12-22,fixed: P3/P2 from QA final report
+NEW-022,/ai/sales-assistant at 375,"finder table scrolls inside its own wrapper with readable columns, checkboxes pinned to 16px, action title truncates with a tooltip",8780228a,2026-12-22,fixed: P3/P2 from QA final report
+NEW-023,/booking-pages (template .btn.danger),"danger buttons use #af1d35, white text 6.9:1 in both themes",30e1138a,2026-12-22,fixed: P3/P2 from QA final report
+NEW-024,/bookings/:id -> /calendar,non-UUID ids are treated as not found without a request; 400/404/422 show the plain not-found text,bbc5fc29,2026-12-22,fixed: P3/P2 from QA final report
+NEW-025,/bookkeeping,following the same transaction link again re-runs the page jump and scroll,855f684f,2026-12-22,fixed: P3/P2 from QA final report
+NEW-026,/bookkeeping at 320,From/To date inputs share the row and can shrink,855f684f,2026-12-22,fixed: P3/P2 from QA final report
+NEW-027,/bookkeeping?tab=bank,"statement export revokes the blob URL after 30s, not right after click",855f684f,2026-12-22,fixed: P3/P2 from QA final report
+NEW-030,/calls,direction filter shows All — while calls load or fail,dd2f5022,2026-12-22,fixed: P3/P2 from QA final report
+NEW-032,"/contacts, /deals (shared confirmDialog)","confirmDialog returns focus to the element that had it, or the open dialog",369fcebe,2026-12-22,fixed: P3/P2 from QA final report
+NEW-033,/data-import,"copy names CSV, Excel, JSON and PDF; Import 1 lead / N leads",97703d64,2026-12-22,fixed: P3/P2 from QA final report
+NEW-034,/data-import,each row issue shows under its field in the Edit row form,97703d64,2026-12-22,fixed: P3/P2 from QA final report
+NEW-035,/employees delete,"confirm, button and toast say Deactivate / marked Inactive, not permanently delete",82def66c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-036,/employees edit,"Join Date uses toJoinDateInput (UTC-midnight dates keep their day, others local)",82def66c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-037,/employees/departments,Total Budget KPI uses formatCurrencyCompact like the cards,82def66c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-038,/filemanager,storage breakdown shows each type as a share of used space (API gives bytes),21409f85,2026-12-22,fixed: P3/P2 from QA final report
+NEW-039,/filemanager,"breakdown legend truncates and keeps values short, no overlap",21409f85,2026-12-22,fixed: P3/P2 from QA final report
+NEW-040,lead forms publish,publish (and field saves on a published form) checks each required mapping like submit does and names the unusable field,49c9f57c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-042,/invoice/create,duplicate invoice number shows a plain message and marks the Invoice Number field,710adcb0,2026-12-22,fixed: P3/P2 from QA final report
+NEW-043,/invoice/create,"Net 14 payment terms option, so a 14-day workspace default selects it",710adcb0,2026-12-22,fixed: P3/P2 from QA final report
+NEW-044,/leads,closing the side panel returns focus to the row or card that opened it,810abe80,2026-12-22,fixed: P3/P2 from QA final report
+NEW-046,dialogs (Add Lead),shared dialog X button z-20 so sticky headers no longer cover it,810abe80,2026-12-22,fixed: P3/P2 from QA final report
+NEW-047,/leads add/edit,mobileNo is sent and kept separately from phone; falls back to phone only when cleared,1ebed1b9 + 810abe80,2026-12-22,fixed: P3/P2 from QA final report
+NEW-048,/leads/:id,ai-rep queries only run when the user and workspace have the AI assistant (when the module list is known),6d0934bd,2026-12-22,fixed: P3/P2 from QA final report
+NEW-049,/leads/sources/forms,KPI tiles show — when the list or summary fails,c6f8b1ea,2026-12-22,fixed: P3/P2 from QA final report
+NEW-050,forms builder,Add field menu has max height with scroll,c6f8b1ea,2026-12-22,fixed: P3/P2 from QA final report
+NEW-051,forms builder,"hidden fields hide Placeholder and Required, and switching to hidden clears them",c6f8b1ea,2026-12-22,fixed: P3/P2 from QA final report
+NEW-052,/mail,Refresh reports a failed inbox reload instead of Up to Date,090fab37,2026-12-22,fixed: P3/P2 from QA final report
+NEW-053,/mail,Labels popover says how to add a label when there are none,090fab37,2026-12-22,fixed: P3/P2 from QA final report
+NEW-054,/onboarding,"before setup is finished, currency/timezone/date format follow the detected locale",89dc1eb0,2026-12-22,fixed: P3/P2 from QA final report
+NEW-055,/organizations,Primary Phone format checked in the browser with getPhoneError,00891eb4,2026-12-22,fixed: P3/P2 from QA final report
+NEW-057,/pipeline,"TaskCard uses forwardRef, no ref warning",8947db32,2026-12-22,fixed: P3/P2 from QA final report
+NEW-058,/proposal/sign public quote,selected signature toggle and Sign button use #1147bb (about 8:1),13072ced,2026-12-22,fixed: P3/P2 from QA final report
+NEW-059,/settings/email,card-head status chips wrap under the title,2264328b,2026-12-22,fixed: P3/P2 from QA final report
+NEW-060,/settings/security,only the exact signed-in session is Current; same browser+IP is only a fallback without a session id,3380cc77,2026-12-22,fixed: P3/P2 from QA final report
+NEW-062,/time-tracking,paused timer shows the frozen elapsed time after reload,202fdeba,2026-12-22,fixed: P3/P2 from QA final report
+NEW-063,/time-tracking,entries row menu button stays visible on touch screens,202fdeba,2026-12-22,fixed: P3/P2 from QA final report
+NEW-064,/website-analytics,"journey sheet line, dot and Converted badge use theme colours",a180143c,2026-12-22,fixed: P3/P2 from QA final report
+NEW-065,/website-analytics,Reactivate button colours work in dark mode,a180143c,2026-12-22,fixed: P3/P2 from QA final report

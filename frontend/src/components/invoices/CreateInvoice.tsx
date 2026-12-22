@@ -157,6 +157,7 @@ const canadianProvinces = [
 const paymentTermsOptions = [
   { value: "due_on_receipt", label: "Due on Receipt", days: 0 },
   { value: "net_7", label: "Net 7", days: 7 },
+  { value: "net_14", label: "Net 14", days: 14 },
   { value: "net_15", label: "Net 15", days: 15 },
   { value: "net_30", label: "Net 30", days: 30 },
   { value: "net_45", label: "Net 45", days: 45 },
@@ -1685,6 +1686,7 @@ const CreateInvoicePage = () => {
     setValue,
     getValues,
     reset,
+    setError,
     formState: { errors, isDirty },
   } = methods;
 
@@ -2257,7 +2259,15 @@ const CreateInvoicePage = () => {
   };
 
   const describeSaveError = (error: unknown, fallback: string) => {
-    const apiMessage = (error as { response?: { data?: { message?: unknown } } })?.response?.data?.message;
+    const body = (error as { response?: { data?: { message?: unknown; code?: unknown } } })?.response?.data;
+    // A taken invoice number comes back as the generic Prisma duplicate message; say it in words
+    // and mark the Invoice Number field (NEW-042).
+    if (body?.code === "DUPLICATE_ENTRY" && typeof body.message === "string" && body.message.includes("invoiceNumber")) {
+      const message = `Invoice number ${getValues("invoiceNumber") || ""} is already used. Pick a different number.`.replace("  ", " ");
+      setError("invoiceNumber", { type: "server", message });
+      return message;
+    }
+    const apiMessage = body?.message;
     if (typeof apiMessage === "string" && apiMessage.trim()) return apiMessage;
     if (error instanceof Error && (error.message.includes("permission") || error.message.includes("not available for editing") || error.message.includes("editable draft") || error.message.includes("Organization could not"))) {
       return error.message;

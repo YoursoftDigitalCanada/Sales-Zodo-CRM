@@ -1460,7 +1460,7 @@ export default function WebsiteAnalyticsPage() {
                             if (await confirmDialog(`Stop tracking ${site.domain}? Visits will not be recorded until you reactivate it. Collected data stays.`)) disableSiteMutation.mutate(site.id);
                           }}>Disable</Button>
                         ) : !site.isActive && canUpdateWebsiteAnalytics ? (
-                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-green-600 hover:text-green-700 hover:bg-green-50" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
+                          <Button size="sm" variant="outline" className="rounded-lg border-border bg-card text-[#1d7a58] hover:text-[#16613f] hover:bg-success/10 dark:text-success dark:hover:text-success" disabled={siteStatusMutation.isPending} onClick={() => siteStatusMutation.mutate({ id: site.id, isActive: true })}>Reactivate</Button>
                         ) : null}
                       </div>
                     </div>
@@ -2555,15 +2555,15 @@ export default function WebsiteAnalyticsPage() {
             <div className="space-y-6">
               <div className="card">
                 <div className="flex flex-wrap gap-2">
-                  <Badge variant={selectedJourney.converted ? "default" : "secondary"} className={selectedJourney.converted ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200" : "bg-background border-border"}>{selectedJourney.converted ? "Converted" : "Dropped off"}</Badge>
+                  <Badge variant={selectedJourney.converted ? "default" : "secondary"} className={selectedJourney.converted ? "bg-success/15 text-[#1d7a58] hover:bg-success/20 dark:text-success" : "bg-background border-border"}>{selectedJourney.converted ? "Converted" : "Dropped off"}</Badge>
                   <Badge variant="outline" className="border-border">{selectedJourney.stepCount} steps</Badge>
                   <Badge variant="outline" className="border-border">{formatDuration(selectedJourney.durationMs)}</Badge>
                 </div>
                 <div className="mt-6 space-y-4 relative">
-                  <div className="absolute left-4 top-4 bottom-4 w-px bg-[rgba(15,23,42,0.06)]" />
+                  <div className="absolute left-4 top-4 bottom-4 w-px bg-border" />
                   {(selectedJourney.steps || []).map((step, index) => (
                     <div key={`${step.label}-${index}`} className="relative rounded-xl border border-border bg-background p-4 text-sm ml-8 shadow-sm">
-                      <div className="absolute -left-[37px] top-4 w-2 h-2 rounded-full bg-primary border border-white" />
+                      <div className="absolute -left-[37px] top-4 w-2 h-2 rounded-full bg-primary border border-card" />
                       <p className="font-medium text-foreground">{index + 1}. {step.label}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{step.type} · {formatDate(step.at)}</p>
                     </div>

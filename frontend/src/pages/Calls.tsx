@@ -359,14 +359,14 @@ export default function CallsPage() {
           <div className="toolbar">
             <label className="search-input"><Icon name="search" size={17} /><input value={callQuery} onChange={(event) => setCallQuery(event.target.value)} placeholder="Search calls" aria-label="Search calls" /></label>
             <Segmented
-              items={[{ value: "all", label: "All", count: calls.length }, { value: "Outbound", label: "Outbound" }, { value: "Inbound", label: "Inbound" }]}
+              items={[{ value: "all", label: "All", count: kpi(calls.length) }, { value: "Outbound", label: "Outbound" }, { value: "Inbound", label: "Inbound" }]}
               value={directionFilter}
               onChange={setDirectionFilter}
               size="sm"
               label="Call direction"
             />
             <span className="grow" />
-            <span className="fw-meta">{visibleCalls.length} of {calls.length} calls</span>
+            {callsReady ? <span className="fw-meta">{visibleCalls.length} of {calls.length} calls</span> : null}
           </div>
           {callsQuery.isLoading ? <TplLoading label="Loading calls..." />
             : callsQuery.isError ? <TplError>Calls could not be loaded. Refresh and try again.</TplError>

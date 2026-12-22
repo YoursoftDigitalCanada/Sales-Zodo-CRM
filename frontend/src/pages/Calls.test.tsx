@@ -53,4 +53,19 @@ describe("call deep links", () => {
     expect(loadAllPages).toHaveBeenCalledWith("/leads");
     expect(toast).not.toHaveBeenCalledWith(expect.objectContaining({ title: "Linked CRM record could not be verified" }));
   });
+
+  it("shows a dash in the direction filter while calls are unavailable (NEW-030)", async () => {
+    getCalls.mockRejectedValue(new Error("offline"));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await act(async () => root.render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/calls"]}><CallsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    ));
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain("Calls could not be loaded"));
+    const all = [...container.querySelectorAll("button")].find((button) => button.textContent?.startsWith("All"));
+    expect(all?.textContent).toBe("All—");
+    expect(container.textContent).not.toMatch(/0 of 0 calls/);
+  });
 });

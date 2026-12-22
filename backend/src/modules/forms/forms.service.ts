@@ -24,6 +24,15 @@ const PUBLIC_ORIGIN = process.env.FRONTEND_URL || process.env.APP_URL || 'https:
 const API_ORIGIN = process.env.API_BASE_URL || 'https://salesapi.zodo.ca';
 
 type TrackingInput = Record<string, unknown>;
+type LeadIdentityMapping = 'fullName' | 'firstName' | 'lastName' | 'email' | 'phone' | 'companyName';
+const LEAD_IDENTITY_LABELS: Record<LeadIdentityMapping, string> = {
+  fullName: 'full name',
+  firstName: 'first name',
+  lastName: 'last name',
+  email: 'email',
+  phone: 'phone',
+  companyName: 'company',
+};
 
 export class FormsService {
   async create(tenantId: string, data: CreateFormDto, employeeId?: string) {
@@ -73,6 +82,10 @@ export class FormsService {
       if ((data as any)[key] !== undefined) updateData[key] = (data as any)[key];
     }
     if (data.fields !== undefined) updateData.fields = this.normalizeFields(data.fields);
+    // A live form must stay able to create leads: check its new fields the way publish does.
+    if (existing.status === 'PUBLISHED' && data.fields !== undefined) {
+      this.validatePublishableFields(updateData.fields as FormBuilderFieldDto[]);
+    }
     if (data.name && data.name !== existing.name) updateData.slug = await this.uniqueSlug(tenantId, data.name, id);
 
     const form = await formsRepository.update(id, tenantId, updateData as any);
@@ -480,10 +493,11 @@ export class FormsService {
       );
     }
 
-    const mappedWithValue = (mapping: string) => interactiveFields.some((field) => (
+    const mappedFields = (mapping: string) => interactiveFields.filter((field) => (
       field.crmMapping === mapping
       && (field.required || (field.type === 'hidden' && this.hasValue(field.defaultValue)))
     ));
+    const mappedWithValue = (mapping: string) => mappedFields(mapping).length > 0;
     const hasName = mappedWithValue('fullName')
       || (mappedWithValue('firstName') && mappedWithValue('lastName'));
     const missingMappings = [
@@ -499,6 +513,33 @@ export class FormsService {
       );
     }
 
+    // A mapping can exist and still never build a lead (NEW-040): e.g. Full Name on a dropdown whose
+    // choices are single words, or a multi-select. Check each mapped field the way
+    // createLeadFromSubmission will read it, so the form fails here instead of on every submission.
+    const firstUsable = (mapping: LeadIdentityMapping) => {
+      const candidates = mappedFields(mapping);
+      const problems = candidates.map((field) => this.leadMappingProblem(field, mapping));
+      return { usable: problems.some((problem) => problem === null), problem: problems.find(Boolean) || null };
+    };
+    const fullName = firstUsable('fullName');
+    const firstName = firstUsable('firstName');
+    const lastName = firstUsable('lastName');
+    const unusable: string[] = [];
+    if (!fullName.usable && !(firstName.usable && lastName.usable)) {
+      const nameProblem = fullName.problem || firstName.problem || lastName.problem;
+      if (nameProblem) unusable.push(nameProblem);
+    }
+    for (const mapping of ['email', 'phone', 'companyName'] as const) {
+      const result = firstUsable(mapping);
+      if (!result.usable && result.problem) unusable.push(result.problem);
+    }
+    if (unusable.length) {
+      throw new BadRequestError(
+        `Form mapping can't create a lead: ${unusable.join(' ')} Map a text field (or an email or phone field) instead.`,
+        ErrorCodes.VALIDATION_FAILED
+      );
+    }
+
     for (const field of interactiveFields) {
       if (!['dropdown', 'radio', 'checkbox_group', 'multi_select'].includes(field.type)) continue;
       const values = (field.options || []).map((option) => this.asString(option.value).toLowerCase()).filter(Boolean);
@@ -509,6 +550,49 @@ export class FormsService {
         );
       }
     }
+  }
+
+  /**
+   * Why a field mapped to a lead identity column can't supply it, or null when it can.
+   * Uses the same reading as createLeadFromSubmission (asString + extractNames).
+   */
+  private leadMappingProblem(field: FormBuilderFieldDto, mapping: LeadIdentityMapping): string | null {
+    const label = field.label?.trim() || field.internalName;
+    const what = LEAD_IDENTITY_LABELS[mapping];
+    const valueWorks = (raw: unknown) => {
+      const value = this.asString(raw);
+      if (!value) return false;
+      if (mapping === 'fullName') {
+        const names = this.extractNames({ fullName: value });
+        return Boolean(names.firstName && names.lastName);
+      }
+      if (mapping === 'email') return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      if (mapping === 'phone') {
+        const digits = value.replace(/\D/g, '');
+        return digits.length >= 7 && digits.length <= 15;
+      }
+      return true;
+    };
+
+    if (field.type === 'hidden') {
+      return valueWorks(field.defaultValue)
+        ? null
+        : `"${label}" is mapped to ${what}, but its hidden value can't be used as ${what}.`;
+    }
+    if (['dropdown', 'radio'].includes(field.type)) {
+      const options = field.options || [];
+      return options.length && options.every((option) => valueWorks(option.value))
+        ? null
+        : `"${label}" is mapped to ${what}, but it is a ${field.type} and its choices aren't each a valid ${what}${mapping === 'fullName' ? ' (first and last name)' : ''}.`;
+    }
+    const allowed: readonly string[] = mapping === 'email'
+      ? ['email', 'text']
+      : mapping === 'phone'
+        ? ['phone', 'text']
+        : ['text', 'textarea'];
+    return allowed.includes(field.type)
+      ? null
+      : `"${label}" is mapped to ${what}, but a ${field.type.replace(/_/g, ' ')} field can't provide ${what}.`;
   }
 
   private validateSubmissionFields(fields: FormBuilderFieldDto[], data: Record<string, unknown>) {

@@ -306,4 +306,40 @@ describe('FormsService security helpers', () => {
       { id: 'attachment', type: 'file_upload', label: 'Attachment', internalName: 'attachment' },
     ])).toThrow('secure public file storage');
   });
+
+  it('blocks publishing a mapping that can never build a lead (NEW-040)', () => {
+    const base = [
+      { id: 'email', type: 'email', label: 'Email', internalName: 'email', required: true, crmMapping: 'email' },
+      { id: 'phone', type: 'phone', label: 'Phone', internalName: 'phone', required: true, crmMapping: 'phone' },
+      { id: 'company', type: 'text', label: 'Company', internalName: 'company', required: true, crmMapping: 'companyName' },
+    ];
+    const dropdownName = {
+      id: 'name', type: 'dropdown', label: 'Full Name', internalName: 'name', required: true, crmMapping: 'fullName',
+      options: [{ label: 'Owner', value: 'owner' }, { label: 'Manager', value: 'manager' }],
+    };
+    expect(() => service.validatePublishableFields([dropdownName, ...base]))
+      .toThrow(/"Full Name" is mapped to full name, but it is a dropdown/);
+
+    // Choices that are full names do work, as does a plain text field.
+    expect(() => service.validatePublishableFields([
+      { ...dropdownName, options: [{ label: 'Sam Lee', value: 'Sam Lee' }, { label: 'Ana Ruiz', value: 'Ana Ruiz' }] },
+      ...base,
+    ])).not.toThrow();
+    expect(() => service.validatePublishableFields([
+      { id: 'name', type: 'text', label: 'Full Name', internalName: 'name', required: true, crmMapping: 'fullName' },
+      ...base,
+    ])).not.toThrow();
+
+    expect(() => service.validatePublishableFields([
+      { id: 'name', type: 'text', label: 'Full Name', internalName: 'name', required: true, crmMapping: 'fullName' },
+      base[0],
+      { id: 'phone', type: 'multi_select', label: 'Phone', internalName: 'phone', required: true, crmMapping: 'phone', options: [{ label: 'A', value: 'a' }] },
+      base[2],
+    ])).toThrow(/"Phone" is mapped to phone, but a multi select field can't provide phone/);
+
+    expect(() => service.validatePublishableFields([
+      { id: 'name', type: 'hidden', label: 'Name', internalName: 'name', crmMapping: 'fullName', defaultValue: 'Website' },
+      ...base,
+    ])).toThrow(/hidden value can't be used as full name/);
+  });
 });

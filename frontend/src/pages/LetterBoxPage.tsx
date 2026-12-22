@@ -1304,6 +1304,11 @@ function Reader({
         <Menu items={menu} />
         <TplPopover open={labelsOpen} onClose={closeLabels} anchor={labelsBtn} align="start" width={220}>
           <div className="pop-label">Labels</div>
+          {labels.length === 0 ? (
+            <p className="muted" style={{ fontSize: 12.5, padding: "4px 10px 8px", margin: 0 }}>
+              No labels yet. Create one with the + next to Labels in the mail sidebar.
+            </p>
+          ) : null}
           {labels.map((label) => (
             <MenuItem key={label.id} active={email.labels.includes(label.id)} onClick={() => onToggleLabel(label.id)}>
               <span className="ib-dot" style={{ "--lt": label.color }} /> {label.name}
@@ -2031,11 +2036,12 @@ const LetterBoxPage = () => {
   }, []);
 
   // Fetch emails from API
-  const loadEmails = useCallback(async (silent = false) => {
+  // Resolves false when the list could not be reloaded, so Refresh can say so (NEW-052).
+  const loadEmails = useCallback(async (silent = false): Promise<boolean> => {
     if (!canViewEmails || !selectedMailAccountId) {
       setEmails([]);
       setEmailsLoading(false);
-      return;
+      return true;
     }
 
     const requestId = ++mailLoadRef.current;
@@ -2068,12 +2074,14 @@ const LetterBoxPage = () => {
         if (olderPageRef.current === 1) setHasOlder((folderPage ?? allPage).hasNextPage);
         setLoadError(null);
       }
+      return true;
     } catch (err: any) {
       console.error('Failed to load emails:', err);
       // A background refresh keeps the rows already shown; a full load says what went wrong.
       if (requestId === mailLoadRef.current && !silent) {
         setLoadError(err?.response?.data?.message || err?.message || "The mailbox could not be loaded.");
       }
+      return false;
     } finally {
       if (requestId === mailLoadRef.current) setEmailsLoading(false);
     }
@@ -2905,7 +2913,8 @@ const LetterBoxPage = () => {
     try {
       const result = await fetchEmailsNow(selectedMailAccountId || undefined);
       if (result.error) throw new Error(result.error);
-      await loadEmails(true);
+      const reloaded = await loadEmails(true);
+      if (!reloaded) throw new Error("New mail was checked, but the inbox list could not be reloaded. Try again.");
       if (result.fetched > 0) {
         toast({ title: "New Emails", description: `${result.fetched} new email(s) received.` });
       } else {

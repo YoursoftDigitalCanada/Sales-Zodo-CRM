@@ -77,8 +77,9 @@ const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.C
           {...props}
         >
           {children}
+          {/* z-20: stays above sticky dialog heads (e.g. Add Lead's z-10 header band), which hid it (NEW-046). */}
           <DialogPrimitive.Close
-            className={cn(PL_CLOSE_BTN, "pl-dialog-x")}
+            className={cn(PL_CLOSE_BTN, "pl-dialog-x z-20")}
             onClick={(event) => {
               if (!allowClose()) event.preventDefault();
             }}

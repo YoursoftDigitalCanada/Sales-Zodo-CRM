@@ -114,6 +114,7 @@ import { saveLeadDetailNavigationState } from "@/features/leads/lead-detail-navi
 import AddressAutocompleteInput from "@/components/address/AddressAutocompleteInput";
 import FieldErrorMessage from "@/components/forms/FieldErrorMessage";
 import { ComposeEmailSheet } from "@/features/emails/components/ComposeEmailSheet";
+import { leadPhonePayload } from "@/features/leads/lead-phone-payload";
 import {
   getCanadianPostalCodeError,
   getEmailAddressError,
@@ -651,6 +652,7 @@ const LeadRow = (p: LeadActionProps & { index: number }) => {
       style={{ "--i": p.index } as React.CSSProperties}
       onClick={p.onView}
       tabIndex={0}
+      data-lead-opener={lead.id}
       onKeyDown={(event) => {
         // Only when the row itself has focus, so Enter/Space inside its controls keep working.
         if (event.target !== event.currentTarget) return;
@@ -758,6 +760,7 @@ const LeadCard = (p: LeadActionProps & { index: number }) => {
       style={{ "--i": p.index, "--lc": TONE_COLOR[toneOfStatus(lead.status)] } as React.CSSProperties}
       role="button"
       tabIndex={0}
+      data-lead-opener={lead.id}
       onClick={p.onView}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -3710,6 +3713,7 @@ const AllLeads = () => {
   // Side panel state
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const [sidePanelLead, setSidePanelLead] = useState<Lead | null>(null);
+  const sidePanelOpenerRef = useRef<HTMLElement | null>(null);
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(
@@ -3996,7 +4000,7 @@ const AllLeads = () => {
       ...("salutation" in data ? { salutation: data.salutation?.trim() || null } : {}),
       ...("gender" in data ? { gender: data.gender?.trim() || null } : {}),
       email: data.email ? normalizeEmailAddress(data.email) : undefined,
-      phone: data.phone?.trim() || undefined,
+      ...leadPhonePayload(data),
       // Omitted (not "") when blank, so editing a lead that never had a company still saves.
       companyName: data.companyName?.trim() || undefined,
       jobTitle: data.jobTitle?.trim() || undefined,
@@ -5070,8 +5074,22 @@ const AllLeads = () => {
     setIsFormOpen(true);
   };
   const openLeadPanel = (lead: Lead) => {
+    // Remember the row or card that opened the panel so closing it (Escape, X) returns focus there (NEW-044).
+    const active = document.activeElement;
+    sidePanelOpenerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
     setSidePanelLead(lead);
     setIsSidePanelOpen(true);
+  };
+  const restoreSidePanelFocus = (event: Event) => {
+    event.preventDefault();
+    const active = document.activeElement;
+    // Something else (e.g. the edit dialog opened from the panel) already has focus: leave it.
+    if (active && active !== document.body && !(active as HTMLElement).closest?.(".pl-sheet")) return;
+    const leadId = sidePanelLead?.id;
+    const opener = sidePanelOpenerRef.current?.isConnected
+      ? sidePanelOpenerRef.current
+      : leadId ? document.querySelector<HTMLElement>(`[data-lead-opener="${CSS.escape(leadId)}"]`) : null;
+    opener?.focus({ preventScroll: true });
   };
   const leadActionProps = (lead: Lead) => ({
     lead,
@@ -5960,7 +5978,7 @@ const AllLeads = () => {
 
       {/* Lead Side Panel */}
       <Sheet open={isSidePanelOpen} onOpenChange={setIsSidePanelOpen}>
-        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto" onCloseAutoFocus={restoreSidePanelFocus}>
           {sidePanelLead && (() => {
             const lead = sidePanelLead;
             const statusInfo = getStatusInfo(lead.status);

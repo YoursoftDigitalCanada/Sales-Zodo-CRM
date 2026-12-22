@@ -2771,10 +2771,11 @@ const FileManagerPage = () => {
                   { label: "Videos", value: storage?.breakdown?.videos || 0, color: "#EC4899" },
                   { label: "Other", value: storage?.breakdown?.other || 0, color: "hsl(var(--muted-foreground))" },
                 ].map((item) => (
-                  <div key={item.label} className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
-                    <span>{item.label}</span>
-                    <span className="ml-auto font-medium">{item.value}%</span>
+                  // The API gives bytes per category; show the size, and its share of what is used (NEW-038/039).
+                  <div key={item.label} className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground" title={`${item.label}: ${formatBytes(item.value)}`}>
+                    <span className="w-2 h-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                    <span className="truncate">{item.label}</span>
+                    <span className="ml-auto shrink-0 font-medium">{storageUsed > 0 ? `${Math.round((item.value / storageUsed) * 100)}%` : "0%"}</span>
                   </div>
                 ))}
               </div>

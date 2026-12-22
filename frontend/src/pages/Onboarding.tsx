@@ -199,7 +199,9 @@ function buildSteps(): WizardStep[] {
 
 function mergeIncomingPayload(plan: PlanKey, incoming?: OnboardingPayload, tenant?: TenantAccessPayload): OnboardingPayload {
   const defaults = getDefaultOnboardingPayload(plan);
-  const { country: detectedCountry, ...localeDefaults } = detectLocaleSettings(tenant?.country);
+  // A company country already saved on the unfinished workspace decides the currency and date
+  // format too, so country and money never disagree (NEW-054 follow-up).
+  const { country: detectedCountry, ...localeDefaults } = detectLocaleSettings(incoming?.companyProfile?.country || tenant?.country);
   return {
     ...defaults,
     ...(incoming || {}),

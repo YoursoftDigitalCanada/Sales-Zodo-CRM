@@ -991,7 +991,7 @@ const AllEmployeesPage: React.FC = () => {
           </button>
           {canDeleteEmployees ? (
             <button type="button" className="btn sm danger" onClick={handleBulkDelete}>
-              <Icon name="trash" size={15} /> Delete
+              <Icon name="archive" size={15} /> Deactivate
             </button>
           ) : null}
         </div>
@@ -1011,7 +1011,7 @@ const AllEmployeesPage: React.FC = () => {
                   onLongPress={() => handleSelectOne(employee.id, !selectedIds.includes(employee.id))}
                   className={selectedIds.includes(employee.id) ? 'rounded-2xl ring-2 ring-primary/30' : undefined}
                   primaryLabel="View"
-                  secondaryLabel="Delete"
+                  secondaryLabel="Deactivate"
                 >
                   <EmployeeCard
                     employee={employee}

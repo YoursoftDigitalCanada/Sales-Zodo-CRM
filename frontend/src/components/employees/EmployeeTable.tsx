@@ -77,7 +77,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
               const name = `${employee.firstName} ${employee.lastName}`.trim();
               const items: any[] = [{ label: 'View Profile', icon: 'eye', run: () => onView?.(employee) }];
               if (onEdit) items.push({ label: 'Edit', icon: 'pencil', run: () => onEdit(employee) });
-              if (onDelete) items.push('divider', { label: 'Delete', icon: 'trash', tone: 'danger', run: () => onDelete(employee) });
+              if (onDelete) items.push('divider', { label: 'Deactivate', icon: 'archive', tone: 'danger', run: () => onDelete(employee) });
               return (
                 <tr key={employee.id} className={cx('click', isSelected && 'sel')} style={{ '--i': i } as React.CSSProperties} onClick={() => onView?.(employee)}>
                   <td className="th-check" onClick={(event) => event.stopPropagation()}>

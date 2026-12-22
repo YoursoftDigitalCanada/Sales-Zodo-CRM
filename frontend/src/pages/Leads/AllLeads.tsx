@@ -1782,7 +1782,9 @@ export const LeadFormDialog = ({
                       value={formData.mobileNo}
                       onChange={(e) => {
                         setFieldValue("mobileNo", e.target.value);
-                        if (!formData.phone) setFieldValue("phone", e.target.value);
+                        // Mirror into Phone while Phone is empty or still a copy of Mobile; stop once
+                        // Phone has been typed by hand (it used to stop after the first key, leaving "(").
+                        if (!formData.phone || formData.phone === formData.mobileNo) setFieldValue("phone", e.target.value);
                       }}
                       placeholder={PHONE_PLACEHOLDER}
                       className="h-11 pl-10 rounded-md"

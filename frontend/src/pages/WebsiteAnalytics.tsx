@@ -2563,7 +2563,7 @@ export default function WebsiteAnalyticsPage() {
                   <div className="absolute left-4 top-4 bottom-4 w-px bg-border" />
                   {(selectedJourney.steps || []).map((step, index) => (
                     <div key={`${step.label}-${index}`} className="relative rounded-xl border border-border bg-background p-4 text-sm ml-8 shadow-sm">
-                      <div className="absolute -left-[37px] top-4 w-2 h-2 rounded-full bg-primary border border-card" />
+                      <div className="absolute -left-[21px] top-4 w-2 h-2 rounded-full bg-primary border border-card" />{/* centred on the line: card starts at 33px (ml-8 + border), line at 16px */}
                       <p className="font-medium text-foreground">{index + 1}. {step.label}</p>
                       <p className="mt-1 text-xs text-muted-foreground">{step.type} · {formatDate(step.at)}</p>
                     </div>

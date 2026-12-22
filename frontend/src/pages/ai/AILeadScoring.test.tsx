@@ -26,6 +26,11 @@ const flush = async () => {
   });
 };
 
+// Flush until the check passes, so slower CI machines don't race the async UI.
+async function flushUntil(check: () => boolean, attempts = 100) {
+  for (let i = 0; i < attempts && !check(); i += 1) await flush();
+}
+
 function button(container: HTMLElement, text: RegExp) {
   return Array.from(container.querySelectorAll("button")).find((b) => text.test(b.textContent || "")) as HTMLButtonElement | undefined;
 }
@@ -65,14 +70,14 @@ describe("AI lead scoring: Apply Score to Lead (UX-611)", () => {
         </QueryClientProvider>,
       );
     });
-    await flush();
+    await flushUntil(() => Boolean(button(container, /Score Lead/)) && !button(container, /Score Lead/)!.disabled);
 
     act(() => button(container, /Score Lead/)!.click());
-    await flush();
+    await flushUntil(() => (container.textContent || "").includes("Opened the proposal"));
     expect(container.textContent).toContain("Opened the proposal");
 
     act(() => button(container, /Apply Score to Lead/)!.click());
-    await flush();
+    await flushUntil(() => Boolean(button(container, /Applying\.\.\./)));
     expect(api.scoreLead).toHaveBeenLastCalledWith({ leadId: "lead-1", confirmUpdate: true });
     expect(button(container, /Applying\.\.\./)).toBeTruthy();
     expect(button(container, /Applying\.\.\./)!.disabled).toBe(true);
@@ -82,7 +87,7 @@ describe("AI lead scoring: Apply Score to Lead (UX-611)", () => {
     await act(async () => {
       finishApply(result);
     });
-    await flush();
+    await flushUntil(() => Boolean(button(container, /Score applied/)));
     expect(button(container, /Score applied/)).toBeTruthy();
     expect(container.textContent).toContain("Score applied to lead.");
     expect(container.textContent).toContain("Opened the proposal");

@@ -367,7 +367,8 @@ export function Menu({ items, icon = 'dotsH', label = 'More actions', align = 'e
 }
 
 /** Compact select built on Popover. options: [{ value, label, icon }] */
-export function Select({ value, options, onChange, icon, label, className, align = 'start', block = false }: any) {
+/** menuClassName styles the open list, e.g. a max height for long option lists. */
+export function Select({ value, options, onChange, icon, label, className, menuClassName, align = 'start', block = false }: any) {
   const [open, setOpen] = useState(false)
   const anchor = useRef(null)
   const close = useCallback(() => setOpen(false), [])
@@ -386,7 +387,7 @@ export function Select({ value, options, onChange, icon, label, className, align
         <span>{current?.label}</span>
         <Icon name="chevDown" size={15} stroke={2.2} className="select-chev" />
       </button>
-      <Popover open={open} onClose={close} anchor={anchor} align={align} className="select-pop">
+      <Popover open={open} onClose={close} anchor={anchor} align={align} className={cx('select-pop', menuClassName)}>
         {options.map((o) => (
           <MenuItem
             key={o.value}

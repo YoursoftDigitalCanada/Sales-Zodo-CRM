@@ -162,6 +162,7 @@ export default function FormBuilderPage() {
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [summaryFailed, setSummaryFailed] = useState(false);
   // Raw "Choices" textarea text while typing; options are derived from it, but the
   // text itself keeps blank lines and spaces until the textarea loses focus.
   const [choiceDraft, setChoiceDraft] = useState<{ fieldId: string; text: string } | null>(null);
@@ -231,12 +232,14 @@ export default function FormBuilderPage() {
         const result = await getForms({ limit: 100 });
         setForms(result.data || []);
         setSummary(null);
+        setSummaryFailed(false);
         if (canViewAnalytics) {
           void getFormsSummary()
             .then(setSummary)
             .catch((error) => {
               console.warn("Form analytics summary could not be loaded", error);
               setSummary(null);
+              setSummaryFailed(true);
             });
         }
       }
@@ -295,6 +298,8 @@ export default function FormBuilderPage() {
   function updateFieldType(field: FormBuilderField, type: FormBuilderField["type"]) {
     updateField(field.id, {
       type,
+      // Visitors never see a hidden field, so it can't be required or show a placeholder (NEW-051).
+      ...(type === "hidden" ? { required: false, placeholder: null } : {}),
       options: defaultOptions(type, field.options),
       crmMapping: isChoiceField(type) && field.crmMapping === "potentialValue" ? null : field.crmMapping,
     });
@@ -475,7 +480,9 @@ export default function FormBuilderPage() {
               label: "Forms",
               icon: "file",
               value: summary?.forms || forms.length,
-              note: `${forms.filter((item) => item.status === "PUBLISHED").length} published`,
+              // NEW-049: a failed load is unknown, not zero.
+              ...(loadError ? { display: "—" } : {}),
+              note: loadError ? "couldn't be loaded" : `${forms.filter((item) => item.status === "PUBLISHED").length} published`,
               color: "var(--accent)",
               bars: forms.slice(0, 10).map((item) => Number(item.submissionCount || 0)),
             },
@@ -486,7 +493,8 @@ export default function FormBuilderPage() {
                     label: "Submissions",
                     icon: "send",
                     value: Number(summary?.submissions || 0),
-                    note: "All forms",
+                    ...(loadError || summaryFailed ? { display: "—" } : {}),
+                    note: loadError || summaryFailed ? "couldn't be loaded" : "All forms",
                     color: "var(--blue)",
                     bars: forms.slice(0, 10).map((item) => Number(item.viewCount || 0)),
                   },
@@ -495,8 +503,8 @@ export default function FormBuilderPage() {
                     label: "Top Form",
                     icon: "trophy",
                     value: 0,
-                    display: topForm || "None yet",
-                    note: "Most submissions",
+                    display: loadError || summaryFailed ? "—" : topForm || "None yet",
+                    note: loadError || summaryFailed ? "couldn't be loaded" : "Most submissions",
                     color: "var(--green)",
                   },
                 ]
@@ -813,6 +821,7 @@ export default function FormBuilderPage() {
                   label="Add field"
                   icon="plus"
                   align="right"
+                  menuClassName="max-h-[min(60vh,420px)] overflow-y-auto overscroll-contain"
                   onChange={(value: FormBuilderField["type"]) => value && addField(value)}
                   options={[{ value: "", label: "Add field" }, ...FIELD_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") }))]}
                 />
@@ -877,15 +886,18 @@ export default function FormBuilderPage() {
                     label="Field type"
                     value={selectedField.type}
                     onChange={(value: FormBuilderField["type"]) => updateFieldType(selectedField, value)}
+                    menuClassName="max-h-[min(60vh,420px)] overflow-y-auto overscroll-contain"
                     options={FIELD_TYPES.map((type) => ({ value: type, label: type.replaceAll("_", " ") }))}
                   />
                 </Field>
                 <Field label="Internal name">
                   <input className="input" disabled={!canEditForm} value={selectedField.internalName} onChange={(e) => updateField(selectedField.id, { internalName: e.target.value })} />
                 </Field>
-                <Field label="Placeholder">
-                  <input className="input" disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} />
-                </Field>
+                {selectedField.type !== "hidden" ? (
+                  <Field label="Placeholder">
+                    <input className="input" disabled={!canEditForm} value={selectedField.placeholder || ""} onChange={(e) => updateField(selectedField.id, { placeholder: e.target.value })} />
+                  </Field>
+                ) : null}
                 {!NON_INPUT_FIELD_TYPES.includes(selectedField.type) && selectedField.type !== "hidden" ? (
                   <>
                     <Field label="Width">
@@ -916,15 +928,17 @@ export default function FormBuilderPage() {
                     options={CRM_MAPPINGS.map(([value, label]) => ({ value, label }))}
                   />
                 </Field>
-                <div className="st-row slim">
-                  <div>
-                    <strong>Required</strong>
-                    <small>Visitors must fill this in</small>
+                {selectedField.type !== "hidden" ? (
+                  <div className="st-row slim">
+                    <div>
+                      <strong>Required</strong>
+                      <small>Visitors must fill this in</small>
+                    </div>
+                    <span style={canEditForm ? undefined : { opacity: 0.5, pointerEvents: "none" }}>
+                      <Toggle on={Boolean(selectedField.required)} onChange={(on: boolean) => updateField(selectedField.id, { required: on })} label="Required" />
+                    </span>
                   </div>
-                  <span style={canEditForm ? undefined : { opacity: 0.5, pointerEvents: "none" }}>
-                    <Toggle on={Boolean(selectedField.required)} onChange={(on: boolean) => updateField(selectedField.id, { required: on })} label="Required" />
-                  </span>
-                </div>
+                ) : null}
                 {isChoiceField(selectedField.type) ? (
                   <Field label="Choices" hint="Add one choice per line. Example: Technology, Retail, Healthcare.">
                     <textarea
@@ -1054,11 +1068,11 @@ function SubmissionDetails({ item, fields }: { item: any; fields: FormBuilderFie
 }
 
 /** Template Select, or a read-only input when the user cannot edit. */
-function Pick({ value, options, onChange, label, disabled }: { value: string; options: Array<{ value: string; label: string }>; onChange: (value: any) => void; label: string; disabled?: boolean }) {
+function Pick({ value, options, onChange, label, disabled, menuClassName }: { value: string; options: Array<{ value: string; label: string }>; onChange: (value: any) => void; label: string; disabled?: boolean; menuClassName?: string }) {
   if (disabled) {
     return <input className="input" readOnly disabled value={options.find((option) => option.value === value)?.label ?? value} aria-label={label} />;
   }
-  return <TSelect block value={value} options={options} onChange={onChange} label={label} />;
+  return <TSelect block value={value} options={options} onChange={onChange} label={label} menuClassName={menuClassName} />;
 }
 
 function CodeCopy({ value, onCopy }: { value: string; onCopy: (value: string) => void }) {

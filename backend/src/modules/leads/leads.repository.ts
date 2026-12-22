@@ -248,10 +248,12 @@ export class LeadsRepository {
         organization: data.organization !== undefined || data.companyName !== undefined
           ? data.organization || data.companyName || null
           : undefined,
-        phone: data.phone !== undefined || data.mobileNo !== undefined
+        // Each number changes only when it is sent (NEW-047): a phone edit must not overwrite a
+        // separate mobile number. A cleared value falls back to the other number.
+        phone: data.phone !== undefined
           ? data.phone || data.mobileNo || null
           : undefined,
-        mobileNo: data.mobileNo !== undefined || data.phone !== undefined
+        mobileNo: data.mobileNo !== undefined
           ? data.mobileNo || data.phone || null
           : undefined,
         potentialValue: data.potentialValue !== undefined

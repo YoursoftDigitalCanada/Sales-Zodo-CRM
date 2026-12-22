@@ -786,9 +786,9 @@ html.dark .mobile-navbar {
   backdrop-filter: blur(16px);
 }
 
-html.dark [class~="bg-white"] {
-  background-color: hsl(var(--card)) !important;
-}
+/* NEW-021: no blanket dark repaint of plain bg-white any more. It stopped components that need
+   a real white surface (signature pads, switch thumbs) from getting one. Surfaces that should
+   follow the theme use bg-card; the only plain bg-white left in the app is the switch thumb. */
 
 html.dark [class*="bg-white/80"] {
   background-color: hsl(var(--card) / 0.82) !important;

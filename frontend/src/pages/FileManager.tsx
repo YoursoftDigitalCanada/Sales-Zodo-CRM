@@ -2764,7 +2764,8 @@ const FileManagerPage = () => {
               </div>
 
               {/* Storage Breakdown */}
-              <div className="mt-4 grid grid-cols-2 gap-2">
+              {/* One row per type, so names like "Documents" never truncate in the narrow panel. */}
+              <div className="mt-4 grid grid-cols-1 gap-1.5">
                 {[
                   { label: "Documents", value: storage?.breakdown?.documents || 0, color: "hsl(var(--info))" },
                   { label: "Images", value: storage?.breakdown?.images || 0, color: "hsl(var(--primary))" },

@@ -187,3 +187,17 @@ export const projectDotColor = (color: string | undefined): string => {
   if (color === "gold") return "hsl(var(--warning))";
   return color;
 };
+
+/**
+ * Seconds shown on the running timer. While paused it stays frozen at the moment the pause began, so a
+ * reload during a pause shows the real time instead of 00:00 (NEW-062).
+ */
+export function timerElapsedSeconds(
+  state: { isRunning: boolean; isPaused: boolean; startTime: Date | null; pausedTime: number },
+  pauseStartedAt: number | null | undefined,
+  now: number = Date.now(),
+): number {
+  if (!state.isRunning || !state.startTime) return 0;
+  const end = state.isPaused && pauseStartedAt ? pauseStartedAt : now;
+  return Math.max(0, Math.floor((end - state.startTime.getTime()) / 1000 - state.pausedTime));
+}

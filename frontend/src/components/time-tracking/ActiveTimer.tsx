@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { TimerState, Project, Task } from "./types";
-import { formatDuration, getProjectColor } from "./utils";
+import { formatDuration, getProjectColor, timerElapsedSeconds } from "./utils";
 
 interface ActiveTimerProps {
   timerState: TimerState;
@@ -25,6 +25,8 @@ interface ActiveTimerProps {
   onResume: () => void;
   onStop: () => void;
   onUpdateTimer: (updates: Partial<TimerState>) => void;
+  /** When the current pause began (ms), so a paused timer shows its frozen time after a reload. */
+  pauseStartedAt?: number | null;
 }
 
 export function ActiveTimer({
@@ -36,19 +38,18 @@ export function ActiveTimer({
   onResume,
   onStop,
   onUpdateTimer,
+  pauseStartedAt = null,
 }: ActiveTimerProps) {
   const [elapsedTime, setElapsedTime] = useState(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Calculate elapsed time
   useEffect(() => {
+    // Show the right time straight away (paused or not), then tick while running.
+    if (timerState.isRunning) setElapsedTime(timerElapsedSeconds(timerState, pauseStartedAt));
     if (timerState.isRunning && !timerState.isPaused && timerState.startTime) {
       intervalRef.current = setInterval(() => {
-        const now = new Date();
-        const elapsed = Math.floor(
-          (now.getTime() - timerState.startTime!.getTime()) / 1000 - timerState.pausedTime
-        );
-        setElapsedTime(elapsed);
+        setElapsedTime(timerElapsedSeconds(timerState, pauseStartedAt));
       }, 1000);
     } else {
       if (intervalRef.current) {
@@ -61,7 +62,8 @@ export function ActiveTimer({
         clearInterval(intervalRef.current);
       }
     };
-  }, [timerState.isRunning, timerState.isPaused, timerState.startTime, timerState.pausedTime]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the timing fields matter
+  }, [timerState.isRunning, timerState.isPaused, timerState.startTime, timerState.pausedTime, pauseStartedAt]);
 
   // Reset elapsed time when timer stops
   useEffect(() => {

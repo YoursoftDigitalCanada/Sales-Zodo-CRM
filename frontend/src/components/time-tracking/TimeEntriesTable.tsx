@@ -131,7 +131,7 @@ export function TimeEntriesTable({
                           <TableCell className="text-right"><p className="font-semibold text-foreground">{formatDuration(entry.duration)}</p>{earnings > 0 && <p className="text-xs text-primary">{formatCurrency(earnings)}</p>}</TableCell>
                           {hasRowActions && <TableCell className="w-12">
                             <DropdownMenu>
-                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-sunken sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 sm:data-[state=open]:opacity-100" aria-label={`Actions for ${entry.description || "time entry"}`}><MoreHorizontal size={16} className="text-muted-foreground" /></button></DropdownMenuTrigger>
+                              <DropdownMenuTrigger asChild><button type="button" className="rounded-md p-1.5 opacity-100 transition-all hover:bg-sunken [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100 [@media(hover:hover)]:data-[state=open]:opacity-100" aria-label={`Actions for ${entry.description || "time entry"}`}><MoreHorizontal size={16} className="text-muted-foreground" /></button></DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 {canCreate && canEdit && <DropdownMenuItem onClick={() => onContinue(entry)}><Play size={14} className="mr-2" />Continue</DropdownMenuItem>}
                                 {canEdit && <DropdownMenuItem onClick={() => onEdit(entry)}><Edit3 size={14} className="mr-2" />Edit</DropdownMenuItem>}

@@ -198,17 +198,8 @@ const LANE_COLOR: Record<KanbanColumn["color"], string> = {
 const PRIORITY_TONE: Record<string, string> = { low: "muted", medium: "blue", high: "amber", urgent: "red" };
 const PRIORITY_PROGRESS: Record<string, number> = { low: 25, medium: 50, high: 75, urgent: 100 };
 
-const TaskCard = ({
-  task,
-  index = 0,
-  onEdit,
-  onDelete,
-  onMove,
-  columnColor,
-  canEdit,
-  canDelete,
-  canMove,
-}: {
+// forwardRef: AnimatePresence mode="popLayout" hands each child a ref to measure it on exit (NEW-057).
+const TaskCard = React.forwardRef<HTMLDivElement, {
   task: KanbanTask;
   index?: number;
   onEdit: () => void;
@@ -218,7 +209,17 @@ const TaskCard = ({
   canEdit: boolean;
   canDelete: boolean;
   canMove: boolean;
-}) => {
+}>(function TaskCard({
+  task,
+  index = 0,
+  onEdit,
+  onDelete,
+  onMove,
+  columnColor,
+  canEdit,
+  canDelete,
+  canMove,
+}, ref) {
   const [isDragging, setIsDragging] = useState(false);
 
   const handleDragStart = (e: React.DragEvent) => {
@@ -254,6 +255,7 @@ const TaskCard = ({
 
   return (
     <motion.div
+      ref={ref}
       layout
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
@@ -322,7 +324,7 @@ const TaskCard = ({
       </article>
     </motion.div>
   );
-};
+});
 
 // ============================================
 // KANBAN COLUMN COMPONENT — template `.lane`

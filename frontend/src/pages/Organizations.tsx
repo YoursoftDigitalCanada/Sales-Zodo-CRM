@@ -26,7 +26,7 @@ import {
   type ClientEntity,
 } from "@/features/clients";
 import { getEmployees } from "@/features/users";
-import { isValidEmailAddress, PHONE_PLACEHOLDER } from "@contracts/contact";
+import { getPhoneError, isValidEmailAddress, PHONE_PLACEHOLDER } from "@contracts/contact";
 import { useCanPerformAction } from "@/hooks/usePermissionAccess";
 import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { FormSection } from "@/components/ui/form-section";
@@ -471,7 +471,9 @@ export default function OrganizationsPage() {
     if (!form.clientName.trim()) errors.clientName = "Organization name is required.";
     if (!form.primaryEmail.trim()) errors.primaryEmail = "Primary email is required.";
     else if (!isValidEmailAddress(form.primaryEmail)) errors.primaryEmail = "Enter a valid email address.";
-    if (!form.primaryPhone.trim()) errors.primaryPhone = "Primary phone is required.";
+    // Same browser-side format check as leads and contacts, before the server's 422 (NEW-055).
+    const phoneError = getPhoneError(form.primaryPhone, "Primary phone", { required: true });
+    if (phoneError) errors.primaryPhone = phoneError;
     const currencyCode = form.currency.trim().toUpperCase();
     if (currencyCode && !isValidCurrencyCode(currencyCode)) errors.currency = "Use a 3-letter currency code, e.g. CAD or USD.";
     setFormErrors(errors);

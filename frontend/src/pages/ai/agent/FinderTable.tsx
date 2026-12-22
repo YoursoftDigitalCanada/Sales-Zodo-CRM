@@ -69,7 +69,7 @@ export function FinderTable({ search, onImported, conversationId, imported: impo
                       checked={Boolean(picked[c.id])} onChange={(e) => setPicked((p) => ({ ...p, [c.id]: e.target.checked }))} />
                   </td>
                   <td>
-                    <strong>{c.name}</strong>
+                    <strong title={c.name}>{c.name}</strong>
                     <small className="agx-sub">{[c.category, c.city, c.rating ? `★ ${c.rating} (${c.reviewCount || 0})` : ""].filter(Boolean).join(" · ")}</small>
                     {added ? <Chip tone="green" className="agx-chip">Added</Chip> : dup ? <Chip tone="amber" className="agx-chip">In CRM</Chip> : null}
                     {c.notes.filter((n) => !n.startsWith("Personal")).slice(0, 1).map((n) => <small key={n} className="agx-sub muted">{n}</small>)}

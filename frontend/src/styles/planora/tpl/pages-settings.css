@@ -903,3 +903,17 @@
 .pl-tpl .st-invites li {
   min-width: 0;
 }
+
+/* Card heads with a status chip (Personal SMTP/IMAP): the nowrap chip poked ~10px past the
+   card. Let the head wrap so the chip drops under the title, and let the chip shrink. */
+.pl-tpl .st-card .card-head {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pl-tpl .st-card .card-head > div {
+  min-width: 0;
+}
+.pl-tpl .st-card .card-head > .chip {
+  max-width: 100%;
+  white-space: normal;
+}

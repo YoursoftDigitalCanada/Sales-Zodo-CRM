@@ -172,6 +172,8 @@ const PRIORITIES = [
 ];
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Calendar event ids are UUIDs; the API rejects anything else with 422. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const H0 = 8;
 const H1 = 19;
 const ROW = 52;
@@ -1380,7 +1382,11 @@ const CalendarPage = () => {
     }
 
     let cancelled = false;
-    getCalendarEventById(linkedEventId, apiSurface)
+    // NEW-024: event ids are UUIDs; anything else is a 422 from the API, so treat it as not found up front.
+    const lookup = UUID_PATTERN.test(linkedEventId)
+      ? getCalendarEventById(linkedEventId, apiSurface)
+      : Promise.reject(Object.assign(new Error("Calendar event not found"), { response: { status: 404 } }));
+    lookup
       .then((event) => {
         if (cancelled) return;
         const mapped = mapApiEvent(event);
@@ -1391,9 +1397,11 @@ const CalendarPage = () => {
       })
       .catch((error: any) => {
         if (cancelled) return;
+        const status = error?.response?.status;
+        const notFound = status === 400 || status === 404 || status === 422;
         toast({
           title: "Calendar event not found",
-          description: error?.response?.data?.message || "The linked event is unavailable or you do not have access.",
+          description: (!notFound && error?.response?.data?.message) || "The linked event is unavailable or you do not have access.",
           variant: "destructive",
         });
         const next = new URLSearchParams(searchParams);

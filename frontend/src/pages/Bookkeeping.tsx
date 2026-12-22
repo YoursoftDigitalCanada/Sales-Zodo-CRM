@@ -514,6 +514,8 @@ export default function BookkeepingPage() {
   const [voidTarget, setVoidTarget] = useState<BookkeepingRecord | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [highlightTxId, setHighlightTxId] = useState<string | null>(null);
+  // Bumped on every followed link, so the same row is found again after moving pages (NEW-025).
+  const [highlightRequest, setHighlightRequest] = useState(0);
   const [loadErrors, setLoadErrors] = useState<string[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
   const requestedTabValue = searchParams.get("tab");
@@ -753,6 +755,7 @@ export default function BookkeepingPage() {
       setLedgerSource("ALL");
       positionedHighlight.current = null;
       setHighlightTxId(transaction.id);
+      setHighlightRequest((count) => count + 1);
     } else if (loadErrors.includes("transactions") || loadErrors.includes("bookkeeping")) {
       toast.error("The ledger could not be loaded, so the linked record can't be shown. Refresh and try again.");
     } else {
@@ -768,7 +771,7 @@ export default function BookkeepingPage() {
       positionedHighlight.current = highlightTxId;
       setLedgerPage(Math.floor(index / ledgerPageSize) + 1);
     }
-  }, [highlightTxId, ledgerRows]);
+  }, [highlightTxId, highlightRequest, ledgerRows]);
 
   useEffect(() => {
     if (!highlightTxId || activeTab !== "transactions" || !visibleLedgerRows.some((tx) => tx.id === highlightTxId)) return;
@@ -778,7 +781,7 @@ export default function BookkeepingPage() {
       row?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeTab, highlightTxId, visibleLedgerRows]);
+  }, [activeTab, highlightTxId, highlightRequest, visibleLedgerRows]);
 
   const kpiCards = useMemo(() => {
     const activeTransactions = transactions.filter((tx) => String(tx.status || "").toUpperCase() !== "VOID");

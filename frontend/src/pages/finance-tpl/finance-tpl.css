@@ -372,6 +372,13 @@
 .pl-tpl .fin-dates {
   display: flex;
   gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pl-tpl .fin-dates input {
+  /* two 146px date inputs made the page 336px wide at 320 (NEW-026): let them share the row */
+  flex: 1 1 0;
+  min-width: 0;
 }
 .pl-tpl .fin-dates input {
   height: 42px;

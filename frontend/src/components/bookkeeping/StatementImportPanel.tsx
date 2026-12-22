@@ -345,7 +345,8 @@ export function StatementImportPanel({
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      window.URL.revokeObjectURL(url);
+      // Revoking right after click() can cancel the download in some browsers (NEW-027, as UX-449).
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 30_000);
       toast.success(`${format.toUpperCase()} export downloaded`);
     } catch (error: any) {
       toast.error(errorMessage(error, "Statement export failed."));

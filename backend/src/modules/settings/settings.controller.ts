@@ -111,8 +111,24 @@ export class SettingsController {
   async updateBilling(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const billing = await settingsService.updateBilling(req.context.tenantId, sanitizeBody(req.body));
-      await auditService.logWithContext(req, AuditAction.UPDATE, 'settings', 'Updated workspace billing plan');
-      sendSuccess(res, billing, 'Billing plan updated');
+      const pending = billing.pendingChange;
+      await auditService.logWithContext(
+        req,
+        AuditAction.UPDATE,
+        'settings',
+        pending ? `Requested plan change to ${pending.name} (${pending.billingCycle.toLowerCase()}), waiting for payment` : 'Kept the current billing plan',
+      );
+      sendSuccess(res, billing, pending ? 'Plan change requested. It becomes active after payment.' : 'Billing plan unchanged');
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  async cancelPendingBilling(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const billing = await settingsService.cancelPendingBillingChange(req.context.tenantId);
+      await auditService.logWithContext(req, AuditAction.UPDATE, 'settings', 'Withdrew a plan change that was waiting for payment');
+      sendSuccess(res, billing, 'Plan change request withdrawn');
     } catch (error) {
       next(error);
     }

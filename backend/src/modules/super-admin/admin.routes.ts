@@ -16,6 +16,7 @@ import {
     updateSupportTicketStatusSchema,
 } from '../support-tickets/support-tickets.validators';
 import rateLimit from 'express-rate-limit';
+import { activatePaidPlan } from '../settings/plan-activation';
 
 const router = Router();
 
@@ -263,6 +264,27 @@ router.put('/tenants/:id/upgrade', async (req: Request, res: Response, next: Nex
             req.admin!.adminId
         );
         sendSuccess(res, result, 'Plan upgraded');
+    } catch (error) {
+        next(error);
+    }
+});
+
+// Payment for a workspace's pending plan change was received: activate that plan and
+// unlock its modules (NEW-017). Choosing a plan in the workspace alone never does this.
+router.post('/tenants/:id/confirm-plan-payment', async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const { amount, reference } = req.body ?? {};
+        const result = await activatePaidPlan(req.params.id, {
+            amount: Number(amount),
+            reference: typeof reference === 'string' ? reference : null,
+        });
+        await adminAuthService.logAction(req.admin!.adminId, 'PLAN_PAYMENT_CONFIRMED', 'Tenant', req.params.id, {
+            planType: result.planType,
+            billingCycle: result.billingCycle,
+            amount: result.amount,
+            reference: result.reference,
+        });
+        sendSuccess(res, result, 'Payment confirmed. The plan is now active.');
     } catch (error) {
         next(error);
     }

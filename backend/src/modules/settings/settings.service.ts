@@ -153,52 +153,70 @@ export class SettingsService {
     return invoices;
   }
 
+  /**
+   * Ask for a plan or billing-cycle change. It is recorded as pending and does NOT change the
+   * active plan, limits or modules: those switch only once payment for it is confirmed
+   * (activatePaidPlan in plan-activation.ts). Choosing the plan already active clears any
+   * pending request.
+   */
   async updateBilling(tenantId: string, data: UpdateBillingPlanDto) {
     const planKey = normalizePlanKey(data.planType);
     const billingCycle = normalizeBillingCycle(data.billingCycle);
-    const plan = BILLING_PLANS[planKey];
     const now = new Date();
-    const nextBillingDate = this.buildNextBillingDate(billingCycle, now);
-    const currentSubscription = await prisma.subscription.findUnique({
-      where: { tenantId },
-      select: {
-        id: true,
-        startDate: true,
-        totalPaid: true,
-      },
-    });
-
-    await prisma.$transaction([
-      prisma.subscription.upsert({
+    const [currentSubscription, tenant] = await Promise.all([
+      prisma.subscription.findUnique({
         where: { tenantId },
-        update: {
-          planType: planKey,
-          billingCycle,
-          monthlyRate: plan.monthlyPrice,
-          status: 'ACTIVE',
-          nextBillingDate,
-          cancelledAt: null,
-          startDate: currentSubscription?.startDate || now,
-        },
-        create: {
-          tenantId,
-          planType: planKey,
-          billingCycle,
-          monthlyRate: plan.monthlyPrice,
-          status: 'ACTIVE',
-          totalPaid: currentSubscription?.totalPaid || 0,
-          startDate: now,
-          nextBillingDate,
-        },
+        select: { id: true, planType: true, billingCycle: true, status: true },
       }),
-      prisma.tenant.update({
-        where: { id: tenantId },
-        data: {
-          subscriptionTier: planKey.toLowerCase(),
-        },
-      }),
+      prisma.tenant.findUnique({ where: { id: tenantId }, select: { subscriptionTier: true } }),
     ]);
 
+    const isActivePlan = Boolean(
+      currentSubscription
+      && currentSubscription.status !== 'CANCELLED'
+      && normalizePlanKey(currentSubscription.planType) === planKey
+      && normalizeBillingCycle(currentSubscription.billingCycle) === billingCycle
+      && String(currentSubscription.planType || '').toUpperCase() === planKey,
+    );
+
+    if (isActivePlan) {
+      await prisma.subscription.update({
+        where: { tenantId },
+        data: { pendingPlanType: null, pendingBillingCycle: null, pendingRequestedAt: null },
+      });
+      return this.getBilling(tenantId);
+    }
+
+    const pending = { pendingPlanType: planKey, pendingBillingCycle: billingCycle, pendingRequestedAt: now };
+    if (currentSubscription) {
+      await prisma.subscription.update({ where: { tenantId }, data: pending });
+    } else {
+      // No subscription row yet: create one that mirrors the workspace's current tier, so
+      // creating it changes nothing about what the workspace can use today.
+      await prisma.subscription.create({
+        data: {
+          tenantId,
+          planType: String(tenant?.subscriptionTier || 'TRIAL'),
+          status: 'TRIAL',
+          startDate: now,
+          ...pending,
+        },
+      });
+    }
+
+    return this.getBilling(tenantId);
+  }
+
+  /** Withdraw a plan change that is still waiting for payment. */
+  async cancelPendingBillingChange(tenantId: string) {
+    const existing = await prisma.subscription.findUnique({ where: { tenantId }, select: { pendingPlanType: true } });
+    if (!existing?.pendingPlanType) {
+      throw new BadRequestError('There is no plan change waiting for payment.');
+    }
+    await prisma.subscription.update({
+      where: { tenantId },
+      data: { pendingPlanType: null, pendingBillingCycle: null, pendingRequestedAt: null },
+    });
     return this.getBilling(tenantId);
   }
 

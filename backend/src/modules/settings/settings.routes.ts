@@ -45,6 +45,7 @@ router.post('/company/logo', requirePermission(PERMISSIONS.SETTINGS_UPDATE), upl
 
 router.get('/billing', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.getBilling.bind(settingsController));
 router.put('/billing', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), validate(updateBillingSchema), settingsController.updateBilling.bind(settingsController));
+router.delete('/billing/pending', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), settingsController.cancelPendingBilling.bind(settingsController));
 router.post('/billing/cancel', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), settingsController.cancelBilling.bind(settingsController));
 router.post('/billing/reactivate', requirePermission(PERMISSIONS.TENANTS_MANAGE_SUBSCRIPTION), settingsController.reactivateBilling.bind(settingsController));
 router.get('/invoices', requirePermission(PERMISSIONS.SETTINGS_VIEW), settingsController.getBillingInvoices.bind(settingsController));

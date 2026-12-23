@@ -136,6 +136,14 @@ export interface BillingPlanResponseDto {
   nextBillingDate: Date | null;
   subscribedSince: Date | null;
   cancelledAt: Date | null;
+  /** A plan change waiting for payment; the plan above stays active until it is paid. */
+  pendingChange: {
+    planType: BillingPlanKey;
+    name: string;
+    billingCycle: BillingCycle;
+    rate: number;
+    requestedAt: Date | null;
+  } | null;
   features: string[];
   availablePlans: BillingPlanOptionDto[];
   usage: {
@@ -414,6 +422,19 @@ function toBillingPlanOptionDto(planKey: BillingPlanKey): BillingPlanOptionDto {
   };
 }
 
+function toPendingChange(subscription: Subscription | null): BillingPlanResponseDto['pendingChange'] {
+  if (!subscription?.pendingPlanType) return null;
+  const pendingPlan = BILLING_PLANS[normalizePlanKey(subscription.pendingPlanType)];
+  const pendingCycle = normalizeBillingCycle(subscription.pendingBillingCycle);
+  return {
+    planType: pendingPlan.key,
+    name: pendingPlan.name,
+    billingCycle: pendingCycle,
+    rate: pendingCycle === 'YEARLY' ? pendingPlan.yearlyPrice : pendingPlan.monthlyPrice,
+    requestedAt: subscription.pendingRequestedAt || null,
+  };
+}
+
 export function toBillingResponseDto(args: {
   subscription: Subscription | null;
   usersCount: number;
@@ -439,6 +460,7 @@ export function toBillingResponseDto(args: {
     nextBillingDate: args.subscription?.nextBillingDate || null,
     subscribedSince: args.subscription?.startDate || null,
     cancelledAt: args.subscription?.cancelledAt || null,
+    pendingChange: toPendingChange(args.subscription),
     features: plan.features,
     availablePlans: (Object.keys(BILLING_PLANS) as BillingPlanKey[]).map((entry) => toBillingPlanOptionDto(entry)),
     usage: {

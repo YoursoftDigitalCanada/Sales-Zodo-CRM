@@ -6217,6 +6217,11 @@ model Subscription {
   monthlyRate     Decimal   @default(0) @db.Decimal(10, 2)
   totalPaid       Decimal   @default(0) @db.Decimal(10, 2)
   failedPayments  Int       @default(0)
+  // A plan the workspace asked for that is waiting on payment. It does not change
+  // planType or unlock modules until payment for it is confirmed.
+  pendingPlanType     String?
+  pendingBillingCycle String?
+  pendingRequestedAt  DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

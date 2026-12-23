@@ -1097,6 +1097,29 @@ export class AuthService {
     };
   }
 
+  /**
+   * The workspace's current plan and module access, read fresh from the database. Signed-in
+   * clients refresh their stored tenant from this, so modules unlocked after login (for
+   * example once a plan payment is confirmed, NEW-069) apply without signing in again.
+   */
+  async getTenantAccessPayload(tenantId: string) {
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        logo: true,
+        settings: true,
+        subscriptionTier: true,
+        onboardingCompleted: true,
+        subscription: { select: { planType: true } },
+      },
+    });
+    if (!tenant) return null;
+    return { ...this.buildTenantPayload(tenant), logo: tenant.logo };
+  }
+
   private buildTenantPayload(tenant: {
     id: string;
     name: string;

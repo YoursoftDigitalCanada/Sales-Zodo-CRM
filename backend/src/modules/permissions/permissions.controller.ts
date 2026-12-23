@@ -1,11 +1,25 @@
 import { Request, Response, NextFunction } from 'express';
 import { permissionsService } from './permissions.service';
 import { sendSuccess } from '../../common/utils/responseFormatter';
+import { authService } from '../auth/auth.service';
+import { logger } from '../../common/utils/logger';
 
 export class PermissionsController {
     async getCurrent(req: Request, res: Response, next: NextFunction): Promise<void> {
         try {
+            // The tenant's current plan and modules (NEW-069). Added field: a lookup failure
+            // returns null so the permissions answer itself never breaks.
+            let tenant = null;
+            const tenantId = req.context?.tenantId;
+            if (tenantId) {
+                try {
+                    tenant = await authService.getTenantAccessPayload(tenantId);
+                } catch (error) {
+                    logger.warn('Could not load tenant access for /permissions/current', { tenantId, error });
+                }
+            }
             sendSuccess(res, {
+                tenant,
                 permissions: req.permissions || [],
                 employee: req.employee
                     ? {

@@ -1,5 +1,6 @@
 // src/App.tsx
 
+import { applyFreshTenantAccess } from "@/features/auth/lib/refresh-tenant-access";
 import { lazy, Suspense, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -539,6 +540,8 @@ const AppRoutes = () => {
         employee: currentAccessContext.employee,
         permissions: currentAccessContext.permissions,
       });
+      // Pick up modules the workspace gained or lost since sign-in (NEW-069).
+      applyFreshTenantAccess(currentAccessContext.tenant);
     } catch {
       // Non-blocking: route/API guards still enforce access server-side.
     }

@@ -60,6 +60,15 @@ function getEnabledModules(req: Request): string[] | null {
     return settings.enabledModules as string[];
 }
 
+const OWN_ACCESS_CONTEXT_PATH = /^\/api\/v\d+\/permissions\/current\/?$/;
+
+/** GET /api/v1/permissions/current, ignoring the query string. */
+export function isOwnAccessContextRequest(req: Request): boolean {
+    if (req.method !== 'GET') return false;
+    const path = String(req.originalUrl || '').split('?')[0];
+    return OWN_ACCESS_CONTEXT_PATH.test(path);
+}
+
 function moduleDisabled(message: string): ForbiddenError {
     return new ForbiddenError(message, ErrorCodes.MODULE_DISABLED);
 }
@@ -144,6 +153,13 @@ export function moduleGuard(
                 loadedTenantId: req.tenant?.id,
             });
             throw moduleDisabled('Tenant module context is unavailable.');
+        }
+
+        // The signed-in user's own access context must load on every plan (NEW-069): it is
+        // how a session learns its workspace gained or lost modules. Only this exact GET is
+        // exempt; every other /permissions route stays behind the team module.
+        if (isOwnAccessContextRequest(req)) {
+            return next();
         }
 
         // moduleGuard only runs in the protected tenant router. If a path

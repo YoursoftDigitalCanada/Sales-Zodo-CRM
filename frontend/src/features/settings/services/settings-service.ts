@@ -128,6 +128,14 @@ export interface BillingSettings {
   nextBillingDate: string | null;
   subscribedSince: string | null;
   cancelledAt: string | null;
+  /** A plan change waiting for payment. The plan above stays active until it is paid. */
+  pendingChange?: {
+    planType: BillingPlanKey;
+    name: string;
+    billingCycle: BillingCycle;
+    rate: number;
+    requestedAt: string | null;
+  } | null;
   features: string[];
   availablePlans: BillingPlanOption[];
   usage: {
@@ -320,6 +328,12 @@ export async function updateBillingSettings(payload: {
   billingCycle: BillingCycle;
 }): Promise<BillingSettings> {
   const response = await api.put("/settings/billing", payload);
+  return extractData<BillingSettings>(response.data);
+}
+
+/** Withdraw a plan change that is still waiting for payment. */
+export async function cancelPendingBillingChange(): Promise<BillingSettings> {
+  const response = await api.delete("/settings/billing/pending");
   return extractData<BillingSettings>(response.data);
 }
 

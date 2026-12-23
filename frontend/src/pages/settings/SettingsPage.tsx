@@ -21,6 +21,7 @@ import { confirmDialog } from "@/components/ui/confirm-dialog";
 import { getMyEmployeeProfile, updateMyEmployeeProfile, type EmployeeProfileEntity } from "@/features/users";
 import {
   cancelBillingSubscription,
+  cancelPendingBillingChange,
   exportAuditLogs,
   getAuditLogs,
   getBillingInvoices,
@@ -990,11 +991,33 @@ export default function SettingsPage() {
       const next = await updateBillingSettings(draft);
       setBilling(next);
       await refreshBillingData();
-      toast({ title: "Billing updated", description: "Your workspace plan and billing cycle were saved." });
+      if (next.pendingChange) {
+        toast({
+          title: "Plan change requested",
+          description: `${next.pendingChange.name} becomes active after payment is confirmed. Until then you keep ${next.name} and its modules.`,
+        });
+      } else {
+        toast({ title: "Plan unchanged", description: `You are on ${next.name}. Any pending plan request was withdrawn.` });
+      }
       return true;
     } catch (error) {
       toast({ title: "Billing update failed", description: getErrorMessage(error), variant: "destructive" });
       return false;
+    } finally {
+      setSavingSection(null);
+    }
+  };
+
+  const handleWithdrawPendingPlan = async () => {
+    if (!requireActionPermission(canManageSubscription, "withdraw the plan request")) return;
+    setSavingSection("billing-pending");
+    try {
+      const next = await cancelPendingBillingChange();
+      setBilling(next);
+      await refreshBillingData();
+      toast({ title: "Plan request withdrawn", description: `You stay on ${next.name}.` });
+    } catch (error) {
+      toast({ title: "Could not withdraw the request", description: getErrorMessage(error), variant: "destructive" });
     } finally {
       setSavingSection(null);
     }
@@ -1976,6 +1999,27 @@ export default function SettingsPage() {
                       : "No renewal is scheduled yet."}
               </small>
             </div>
+            {billing.pendingChange ? (
+              <div className="st-plan-pending" role="status" data-testid="billing-pending-change">
+                <Icon name="clock" size={16} />
+                <div>
+                  <strong>
+                    Waiting for payment: {billing.pendingChange.name}, {billing.pendingChange.billingCycle === "YEARLY" ? "billed yearly" : "billed monthly"} · {formatMoney(billing.pendingChange.rate)}
+                  </strong>
+                  <span>
+                    {billing.pendingChange.name} and its modules become active after payment is confirmed. Until then this workspace stays on {billing.name}.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className={cx("btn sm", billingActive ? "on-accent" : "ghost")}
+                  onClick={() => void handleWithdrawPendingPlan()}
+                  disabled={!canManageSubscription || savingSection === "billing-pending"}
+                >
+                  Withdraw request
+                </button>
+              </div>
+            ) : null}
           </Card>
 
           <Card className="st-card" d={200}>
@@ -2877,10 +2921,11 @@ export default function SettingsPage() {
             {billing.availablePlans.map((plan, index) => {
               const price = billingCycleValue === "YEARLY" ? plan.yearlyRate : plan.monthlyRate;
               const isCurrent = billing.key === plan.key && billing.billingCycle === billingCycleValue;
+              const isPending = billing.pendingChange?.planType === plan.key && billing.pendingChange.billingCycle === billingCycleValue;
               const selected = (billingDraft?.planType ?? billing.key) === plan.key;
               return (
                 <article key={plan.key} className={cx("plan", selected && "best")} style={{ "--i": index }}>
-                  {billing.key === plan.key ? <span className="plan-flag">Current</span> : null}
+                  {billing.key === plan.key ? <span className="plan-flag">Current</span> : isPending ? <span className="plan-flag">Awaiting payment</span> : null}
                   <h4>{plan.name}</h4>
                   <p className="plan-blurb">{plan.description}</p>
                   <div className="plan-price">
@@ -2914,7 +2959,7 @@ export default function SettingsPage() {
                   <button
                     type="button"
                     className={cx("btn block", selected ? "accent" : "soft")}
-                    disabled={!canManageSubscription || isCurrent || savingSection === "billing"}
+                    disabled={!canManageSubscription || isCurrent || isPending || savingSection === "billing"}
                     onClick={() => {
                       // Ask first: show the new plan, price and cycle before anything is charged.
                       const draft = { planType: plan.key, billingCycle: billingCycleValue };
@@ -2924,7 +2969,7 @@ export default function SettingsPage() {
                     }}
                   >
                     {savingSection === "billing" && selected ? <Icon name="refresh" size={16} className="spin" /> : null}
-                    {isCurrent ? "Current plan" : `Choose ${plan.name}`}
+                    {isCurrent ? "Current plan" : isPending ? "Awaiting payment" : `Choose ${plan.name}`}
                   </button>
                 </article>
               );
@@ -2942,8 +2987,8 @@ export default function SettingsPage() {
           <Modal
             open
             onClose={close}
-            title="Change your plan?"
-            sub="Check the new plan and price before you confirm."
+            title="Request a plan change?"
+            sub="The new plan becomes active after payment is confirmed."
             icon="crown"
             footer={
               <>
@@ -2959,7 +3004,7 @@ export default function SettingsPage() {
                   }}
                 >
                   <Icon name={savingSection === "billing" ? "refresh" : "check"} size={15} className={savingSection === "billing" ? "spin" : undefined} />
-                  {savingSection === "billing" ? "Saving…" : "Confirm change"}
+                  {savingSection === "billing" ? "Saving…" : "Request change"}
                 </button>
               </>
             }
@@ -2972,7 +3017,9 @@ export default function SettingsPage() {
                 title={`New: ${plan?.name ?? pendingPlan.planType}, ${yearly ? "billed yearly" : "billed monthly"}`}
                 body={price !== null ? `${formatMoney(price)} ${yearly ? "per year" : "per month"}` : undefined}
               />
-              <p className="muted">The change applies to this workspace as soon as you confirm. Any credit or extra charge for the current period is worked out by billing.</p>
+              <p className="muted">
+                Nothing changes yet. {plan?.name ?? "The new plan"} and its modules become active only after payment for it is confirmed. Until then this workspace keeps {billing.name} and the modules it has now.
+              </p>
             </div>
           </Modal>
         );

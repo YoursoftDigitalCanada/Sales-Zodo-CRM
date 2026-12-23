@@ -20,6 +20,8 @@ const { svc, confirmDialog, toast } = vi.hoisted(() => ({
     updateSecuritySettings: vi.fn(),
     updateSmtpSettings: vi.fn(),
     revokeSession: vi.fn(),
+    updateBillingSettings: vi.fn(),
+    cancelPendingBillingChange: vi.fn(),
   },
   confirmDialog: vi.fn(),
   toast: vi.fn(),
@@ -28,7 +30,7 @@ const { svc, confirmDialog, toast } = vi.hoisted(() => ({
 vi.mock("@/features/settings/services/settings-service", () => {
   const others = [
     "cancelBillingSubscription", "exportAuditLogs", "inviteUser", "reactivateBillingSubscription", "removeUser", "sendTestEmail",
-    "updateCompanyProfile", "updateBillingSettings", "updateEmailTemplates", "updateGeneralSettings", "updateImapSettings",
+    "updateCompanyProfile", "updateEmailTemplates", "updateGeneralSettings", "updateImapSettings",
     "updateNotificationSettings", "updateUserRole", "uploadCompanyLogo", "uploadEmailSignatureAsset", "removeEmailSignatureAsset",
   ];
   return { ...Object.fromEntries(others.map((name) => [name, vi.fn().mockResolvedValue(null)])), ...svc };
@@ -139,5 +141,55 @@ describe("security policy (UX-505, UX-506)", () => {
     expect(input.value).toBe("12");
     await setValue(input, "4");
     expect(button("Save changes")!.disabled).toBe(true);
+  });
+});
+
+describe("billing plan waits for payment (NEW-017)", () => {
+  const anyButton = (label: string) =>
+    [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === label) as HTMLButtonElement | undefined;
+  const plans = [
+    { key: "STARTER", name: "Starter", description: "", monthlyRate: 149, yearlyRate: 1609, features: [], limits: { users: 5, contacts: 1000, storageBytes: 1, apiCalls: 1 } },
+    { key: "PROFESSIONAL", name: "Professional", description: "", monthlyRate: 249, yearlyRate: 2689, features: [], limits: { users: 20, contacts: 1000, storageBytes: 1, apiCalls: 1 } },
+    { key: "ENTERPRISE", name: "Enterprise", description: "", monthlyRate: 399, yearlyRate: 4309, features: [], limits: { users: null, contacts: null, storageBytes: null, apiCalls: null } },
+  ];
+  const metric = { used: 1, limit: 10, percentage: 10 };
+  const billing = (pendingChange: unknown = null) => ({
+    key: "PROFESSIONAL", name: "Professional", description: "", billingCycle: "MONTHLY", status: "ACTIVE",
+    monthlyRate: 249, yearlyRate: 2689, currentRate: 249, totalPaid: 249, nextBillingDate: null, subscribedSince: null,
+    cancelledAt: null, pendingChange, features: [], availablePlans: plans,
+    usage: { users: metric, contacts: metric, storage: { ...metric, usedBytes: 1, limitBytes: 10 }, apiCalls: metric },
+  });
+  const pending = { planType: "ENTERPRISE", name: "Enterprise", billingCycle: "MONTHLY", rate: 399, requestedAt: null };
+
+  it("asks before requesting, says the plan activates after payment, and keeps the current plan", async () => {
+    svc.getBillingSettings.mockResolvedValueOnce(billing()).mockResolvedValue(billing(pending));
+    svc.getBillingInvoices.mockResolvedValue([]);
+    svc.updateBillingSettings.mockResolvedValue(billing(pending));
+    await mount("/settings/billing");
+
+    await act(async () => anyButton("Change plan")!.click());
+    await act(async () => anyButton("Choose Enterprise")!.click());
+    expect(document.body.textContent).toContain("becomes active after payment is confirmed");
+    expect(document.body.textContent).toContain("Nothing changes yet");
+    await act(async () => anyButton("Request change")!.click());
+    await flush();
+
+    expect(svc.updateBillingSettings).toHaveBeenCalledWith({ planType: "ENTERPRISE", billingCycle: "MONTHLY" });
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Plan change requested" }));
+    const notice = host.querySelector('[data-testid="billing-pending-change"]');
+    expect(notice?.textContent).toContain("Waiting for payment: Enterprise");
+    expect(notice?.textContent).toContain("stays on Professional");
+  });
+
+  it("lets a pending request be withdrawn", async () => {
+    svc.getBillingSettings.mockResolvedValueOnce(billing(pending)).mockResolvedValue(billing());
+    svc.getBillingInvoices.mockResolvedValue([]);
+    svc.cancelPendingBillingChange.mockResolvedValue(billing());
+    await mount("/settings/billing");
+
+    await act(async () => anyButton("Withdraw request")!.click());
+    await flush();
+    expect(svc.cancelPendingBillingChange).toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="billing-pending-change"]')).toBeNull();
   });
 });

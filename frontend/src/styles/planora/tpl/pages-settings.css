@@ -947,5 +947,11 @@
 }
 .pl-tpl .st-plan-pending span {
   font-size: 12.5px;
-  opacity: 0.85;
+}
+/* NEW-070: on the violet plan card, darken behind the notice instead of lightening it, and
+   keep the text fully opaque white, so the 12.5px line stays above 4.5:1 in both themes. */
+.pl-tpl .st-plan.pro .st-plan-pending {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(17, 8, 52, 0.45); /* white text ≥ 5:1 even on the lightest accent stop of every theme */
 }

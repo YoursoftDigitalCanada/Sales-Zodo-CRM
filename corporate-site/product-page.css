@@ -1,0 +1,396 @@
+/* Product page only. build.mjs links this file on /product, after responsive-overrides.css. */
+
+/* ---------- Section rhythm ---------- */
+@media (max-width: 1599px) {
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq { padding: 88px 24px; }
+}
+
+@media (max-width: 1024px) {
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq { padding: 64px 24px; }
+}
+
+.pp-features-header { margin-bottom: 48px; }
+.pp-integrations-header { margin-bottom: 40px; }
+.pp-features-subtitle,
+.pp-integrations-subtitle { line-height: 1.6; }
+.pp-built-visual { min-width: 0; }
+
+/* One heading scale: matches .pp-features-title in responsive-overrides.css */
+.pp-integrations-title,
+.pp-faq-title {
+  margin-bottom: 16px;
+  color: #111827;
+  font-size: clamp(32px, 3vw, 44px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+@media (max-width: 768px) {
+  .pp-integrations-title,
+  .pp-faq-title { font-size: clamp(28px, 4.5vw, 34px); }
+  .pp-features-header,
+  .pp-integrations-header { margin-bottom: 32px; text-align: left; }
+}
+
+/* ---------- Workflow strip ---------- */
+.pp-trusted-logos { max-width: 1280px; gap: 24px 32px; }
+.pp-logo-item { opacity: 1; }
+.pp-logo-item svg { flex: none; }
+.pp-logo-name,
+.pp-logo-sub { color: #4B5563; }
+
+@media (min-width: 1025px) {
+  .pp-trusted-logos { flex-wrap: nowrap; justify-content: space-between; }
+  .pp-logo-name { font-size: 16px; white-space: nowrap; }
+  .pp-logo-sub { font-size: 12px; white-space: nowrap; }
+}
+
+@media (max-width: 768px) {
+  .pp-trusted-label { max-width: none; margin-left: 0; }
+  .pp-trusted-logos { max-width: 480px; }
+  .pp-logo-item { width: auto; }
+  .pp-logo-item svg { width: 24px; height: 24px; }
+  .pp-logo-sub { font-size: 11px; }
+}
+
+@media (max-width: 480px) {
+  .pp-trusted-logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+}
+
+/* ---------- Links, focus and tap targets ---------- */
+.pp-hero-label { color: #2563EB; }
+.pp-feature-link { min-height: 44px; align-self: flex-start; color: #1D4ED8; opacity: 1; }
+.pp-feature-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.pp-feature-desc { margin-bottom: 12px; }
+.pp-feature-card { padding-bottom: 20px; }
+.pp-cta-desc { color: #fff; }
+
+:is(.pp-btn-primary, .pp-btn-secondary, .pp-feature-link):focus-visible {
+  outline: 3px solid #1D4ED8;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.pp-cta-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.pp-faq-item summary:focus-visible { outline: 3px solid #1D4ED8; outline-offset: -5px; border-radius: 16px; }
+
+/* ---------- AI Sales Rep ---------- */
+.pp-rep .pp-built-inner { align-items: flex-start; }
+.pp-rep-note {
+  margin: 0 0 24px;
+  color: #4B5563;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.pp-check-icon { flex: none; }
+
+.pp-rep-panel {
+  padding: 32px;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .06), 0 6px 12px rgba(0, 0, 0, .04);
+  text-align: left;
+}
+.pp-rep-panel-header { margin-bottom: 8px; }
+.pp-rep-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pp-rep-panel-title {
+  margin: 12px 0 0;
+  color: #111827;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pp-rep-list { margin: 0; padding: 0; list-style: none; }
+.pp-rep-item {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #F3F4F6;
+}
+.pp-rep-tag {
+  grid-row: 1 / span 2;
+  justify-self: start;
+  align-self: start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #F3F4F6;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pp-rep-item--interested .pp-rep-tag { background: #ECFDF5; color: #047857; }
+.pp-rep-item--question .pp-rep-tag { background: #EFF6FF; color: #1D4ED8; }
+.pp-rep-item--wait .pp-rep-tag { background: #FEF3C7; color: #92400E; }
+.pp-rep-item--away .pp-rep-tag { background: #EEF2FF; color: #4338CA; }
+.pp-rep-item--stop .pp-rep-tag { background: #FFE4E6; color: #BE123C; }
+.pp-rep-reply,
+.pp-rep-action { margin: 0; font-size: 15px; line-height: 1.5; }
+.pp-rep-reply { color: #111827; font-weight: 500; }
+.pp-rep-action { color: #4B5563; }
+.pp-rep-action strong { color: #374151; font-weight: 600; }
+.pp-rep-panel-foot { margin: 16px 0 0; color: #4B5563; font-size: 13px; line-height: 1.5; }
+
+/* ---------- Real CRM screens ---------- */
+.pp-screen { margin: 0; }
+.pp-screen img { display: block; width: 100%; height: auto; border: 1px solid #E5E7EB; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .08); }
+.pp-screen-caption,
+.pp-devices-caption { margin-top: 16px; color: #4B5563; font-size: 13px; line-height: 1.5; text-align: left; }
+.pp-devices { width: 100%; margin: 0; }
+.pp-devices-stage { position: relative; padding: 0 0 72px; }
+.pp-device--browser { width: 92%; }
+.pp-device--phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 168px;
+  overflow: hidden;
+  border: 6px solid #111827;
+  border-radius: 28px;
+  background: #111827;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, .16);
+}
+.pp-device--phone img { display: block; width: 100%; height: auto; border-radius: 22px; }
+
+/* ---------- Screen tour ---------- */
+.pp-tour { padding: 88px 24px; background: #fff; }
+.pp-tour-inner { max-width: 1040px; margin: 0 auto; }
+.pp-tour .pp-features-header { margin-bottom: 32px; }
+.pp-tour-tabs { display: flex; justify-content: center; gap: 4px; margin-bottom: 24px; border-bottom: 1px solid #E5E7EB; }
+.pp-tour-tabs[hidden] { display: none; }
+.pp-tour-tabs button {
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: #4B5563;
+  font: 600 16px/1.3 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pp-tour-tabs button:hover { color: #111827; }
+.pp-tour-tabs button[aria-selected="true"] { border-bottom-color: #2563EB; color: #111827; }
+.pp-tour-tabs button:focus-visible { outline: 3px solid #1D4ED8; outline-offset: -3px; }
+.pp-tour-text { max-width: 640px; margin: 0 auto 24px; color: #374151; font-size: 17px; line-height: 1.6; text-align: center; }
+.pp-tour-panel + .pp-tour-panel { margin-top: 40px; }
+.pp-tour--ready .pp-tour-panel + .pp-tour-panel { margin-top: 0; }
+
+@media (min-width: 1025px) {
+  .pp-rep .pp-built-inner { align-items: center; }
+  .pp-rep-panel { max-width: 1200px; margin: 64px auto 0; }
+  .pp-rep-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin-top: 24px; }
+  .pp-rep-item { display: block; padding: 0; border: 0; }
+  .pp-rep-tag { display: inline-block; margin-bottom: 12px; }
+  .pp-rep-reply { margin-bottom: 8px; }
+}
+@media (max-width: 1024px) {
+  .pp-tour { padding: 64px 24px; }
+  .pp-rep-panel { margin-top: 40px; }
+}
+@media (max-width: 600px) {
+  .pp-tour-tabs { justify-content: space-between; gap: 0; }
+  .pp-tour-tabs button { flex: 1 1 auto; padding: 0 6px; font-size: 15px; }
+  .pp-tour-text { font-size: 16px; text-align: left; }
+  .pp-device--phone { width: 116px; border-width: 4px; border-radius: 20px; }
+  .pp-device--phone img { border-radius: 16px; }
+}
+
+/* ---------- Connections: five items ---------- */
+.pp-integrations .pp-integrations-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  max-width: 1280px;
+}
+.pp-integration-name { line-height: 1.35; }
+.pp-integration-desc { color: #4B5563; line-height: 1.5; }
+/* Icons: Phosphor (MIT licence), one weight and one colour. */
+.pp-feature-icon,
+.pp-integration-icon { color: #2563EB; }
+.pp-feature-icon { justify-content: flex-start; width: auto; height: 40px; margin-bottom: 20px; }
+.pp-integration-icon { width: 40px; height: 40px; }
+.pp-logo-item svg { color: #9CA3AF; }
+
+/* ---------- FAQ ---------- */
+.pp-faq { background: #fff; padding-bottom: 48px; }
+.pp-faq-title { margin-bottom: 40px; text-align: center; }
+.pp-faq-list { display: grid; gap: 16px; max-width: 840px; margin: 0 auto; }
+.pp-faq-item { border: 1px solid #E5E7EB; border-radius: 16px; background: #fff; }
+.pp-faq-item:hover,
+.pp-faq-item[open] { border-color: #2563EB; }
+.pp-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 20px 24px;
+  color: #111827;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  list-style: none;
+}
+.pp-faq-item summary::-webkit-details-marker { display: none; }
+.pp-faq-item summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border-right: 2px solid #4B5563;
+  border-bottom: 2px solid #4B5563;
+  transform: rotate(45deg);
+  transition: transform .2s ease;
+}
+.pp-faq-item[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.pp-faq-item p { margin: 0; padding: 0 24px 24px; color: #4B5563; font-size: 15px; line-height: 1.6; }
+
+@media (min-width: 1600px) {
+  .pp-faq { padding-top: 100px; padding-right: 24px; padding-left: 24px; }
+}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 1024px) {
+  .pp-rep .pp-built-inner { align-items: stretch; }
+  .pp-built-inner { gap: 40px; text-align: left; }
+  .pp-hero { padding-right: 24px; padding-left: 24px; }
+  .pp-hero-text { width: 100%; }
+  .pp-hero-desc { margin-left: 0; }
+  .pp-hero-actions { justify-content: flex-start; }
+  .pp-cta { padding: 40px 24px; }
+  /* The dot pattern would sit behind the stacked text */
+  .pp-cta-inner::after { display: none; }
+  .pp-faq-title { text-align: left; }
+  .pp-faq-list { max-width: none; }
+  .pp-built-checklist { align-items: flex-start; }
+  .pp-built-checklist li { justify-content: flex-start; }
+  .pp-built-visual { width: 100%; }
+  .pp-devices { max-width: 640px; margin: 0 auto; }
+
+  /* Three on the first row, two centred below */
+  .pp-integrations .pp-integrations-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  .pp-integrations .pp-integration-item { grid-column: span 2; }
+  .pp-integrations .pp-integration-item:nth-child(4) { grid-column: 2 / span 2; }
+}
+
+@media (max-width: 600px) {
+  .pp-integrations .pp-integrations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .pp-integrations .pp-integration-item,
+  .pp-integrations .pp-integration-item:nth-child(4) { grid-column: auto; }
+  .pp-integrations .pp-integration-item:last-child { grid-column: 1 / -1; }
+
+  .pp-rep-panel { padding: 24px 20px; }
+  .pp-rep-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pp-rep-tag { grid-row: auto; }
+  .pp-faq-item summary { padding: 16px; }
+  .pp-faq-item p { padding: 0 16px 20px; }
+
+}
+
+@media (max-width: 480px) {
+  .pp-trusted,
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq,
+  .pp-tour,
+  .pp-cta { padding: 48px 16px; }
+}
+
+/* ---------- Motion ----------
+   Everything rests visible. product-page.js adds the waiting classes, and only
+   to parts below the first screen. */
+@keyframes ppRise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+@keyframes ppFocus { from { opacity: 0; transform: translateY(24px); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes ppPop { from { opacity: 0; transform: translateY(24px) scale(.95); } to { opacity: 1; transform: none; } }
+@keyframes ppLift { from { opacity: 0; transform: perspective(1400px) translateY(56px) rotateX(14deg); } to { opacity: 1; transform: perspective(1400px); } }
+@keyframes ppSlide { from { opacity: 0; transform: translate(70px, 40px) rotate(7deg); } to { opacity: 1; transform: none; } }
+@keyframes ppSettle { from { transform: scale(1.08); } to { transform: none; } }
+@keyframes ppDot { 0%, 60%, 100% { transform: none; opacity: .35; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes ppPointer {
+  0% { opacity: 0; transform: translate(26cqw, -22cqw); }
+  15% { opacity: 1; }
+  60% { transform: none; }
+  68% { transform: scale(.82); }
+  76%, 90% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: none; }
+}
+@keyframes ppRing { from { opacity: .9; transform: scale(.9); } to { opacity: 0; transform: scale(1.25, 1.9); } }
+
+.pp-approve { position: relative; container-type: inline-size; overflow: hidden; border-radius: 12px; }
+.pp-approve-ring,
+.pp-approve-pointer { position: absolute; opacity: 0; pointer-events: none; }
+.pp-approve-ring { left: 10%; top: 86.6%; width: 10%; height: 6%; border: 2px solid #3d7bf5; border-radius: 8px; }
+.pp-approve-pointer { left: 16%; top: 89%; transform-origin: 0 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .pp-hero-label { animation: ppRise .8s cubic-bezier(.16, 1, .3, 1) both; }
+  .pp-hero-title { animation: ppFocus 1s cubic-bezier(.16, 1, .3, 1) .08s both; }
+  .pp-hero-desc { animation: ppRise .9s cubic-bezier(.16, 1, .3, 1) .24s both; }
+  .pp-hero-actions { animation: ppRise .9s cubic-bezier(.16, 1, .3, 1) .38s both; }
+  .pp-dashboard-img { animation: ppSettle 1.6s cubic-bezier(.16, 1, .3, 1) both; }
+
+  .pp-wait { opacity: 0; }
+  .pp-rise { animation: ppRise .7s cubic-bezier(.22, 1, .36, 1) var(--pp-delay, 0ms) both; }
+  .pp-pop { animation: ppPop .7s cubic-bezier(.22, 1, .36, 1) var(--pp-delay, 0ms) both; }
+  .pp-lift { animation: ppLift 1s cubic-bezier(.16, 1, .3, 1) both; }
+  .pp-tour-in .pp-screen { animation: ppPop .5s cubic-bezier(.22, 1, .36, 1) both; }
+  .pp-slide { animation: ppSlide 1s cubic-bezier(.16, 1, .3, 1) .35s both; }
+
+  .pp-reply-wait > * { opacity: 0; }
+  .pp-reply-typing .pp-rep-tag,
+  .pp-reply-typing .pp-rep-reply,
+  .pp-reply-done .pp-rep-action { animation: ppRise .5s cubic-bezier(.22, 1, .36, 1) both; }
+  .pp-reply-typing .pp-rep-action { visibility: hidden; position: relative; }
+  .pp-reply-typing .pp-rep-action::before,
+  .pp-reply-typing .pp-rep-action::after,
+  .pp-reply-typing .pp-rep-action strong::before {
+    content: "";
+    visibility: visible;
+    position: absolute;
+    left: 0;
+    top: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #1D4ED8;
+    animation: ppDot .9s ease-in-out infinite;
+  }
+  .pp-reply-typing .pp-rep-action::before { left: 12px; animation-delay: .12s; }
+  .pp-reply-typing .pp-rep-action::after { left: 24px; animation-delay: .24s; }
+
+  .pp-approve--play .pp-approve-pointer { animation: ppPointer 2.6s cubic-bezier(.4, 0, .2, 1) .9s both; }
+  .pp-approve--play .pp-approve-ring { animation: ppRing .7s ease-out 2.65s; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 1025px) {
+  .pp-dashboard-wrapper {
+    transform: perspective(1600px) translateY(20px) rotateY(calc(var(--pp-turn, 0) * -11deg)) rotateX(calc(var(--pp-turn, 0) * 3deg));
+    transform-origin: 0 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^="pp-"],
+  [class*=" pp-"],
+  .pp-faq-item summary::after { transition: none !important; animation: none !important; }
+  :is(.pp-btn-primary, .pp-feature-card, .pp-integration-item, .pp-cta-btn):hover { transform: none; }
+}

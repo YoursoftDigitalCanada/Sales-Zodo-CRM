@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { useRef, type ReactNode } from "react";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, CheckCircle2, ChevronRight, Layers3, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { MarketingNavbar } from "@/components/public-v2/MarketingNavbar";
 import { PublicV2Shell } from "@/components/public-v2/PublicV2Shell";
 import { LandingFooter } from "@/components/public-v2/LandingSections";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { cn } from "@/lib/utils";
 import { isRoofingPublicMarketingEnabled } from "@/lib/public-product-config";
 import type { ProductFeatureContent } from "@/data/productFeatureContent";
 import { productFeatureNav } from "@/data/productFeatureContent";
-import type { SalesProductFeatureContent } from "@/data/salesProductFeatureContent";
+import type { SalesProductFeatureContent, SalesProductScreen } from "@/data/salesProductFeatureContent";
 import { salesProductFeatureNav } from "@/data/salesProductFeatureContent";
 
 function SectionShell({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -43,11 +44,83 @@ function toneClasses(color: ProductFeatureContent["color"]) {
   };
 }
 
+const sharedCopy = isRoofingPublicMarketingEnabled
+  ? {
+      howItWorksTitle:
+        "This feature is designed to work as part of the same connected sales operating system.",
+      outcomesTitle:
+        "What teams get when this module lives inside the same stack.",
+      whyTitle:
+        "ZODO is strongest when these features work together, not in isolation.",
+      whyDescription:
+        "The product story is not just about one feature page. It is about keeping sales, operations, communication, documents, and finance inside one connected workspace.",
+    }
+  : {
+      howItWorksTitle:
+        "See how it fits into your sales work.",
+      outcomesTitle:
+        "What you can do with it.",
+      whyTitle:
+        "One record from first lead to final payment.",
+      whyDescription:
+        "Your leads, deals, proposals, contracts and invoices stay linked. Open a customer and see what was said, what was sent and what is still owed.",
+    };
+
+function ProductScreens({ screens, caption }: { screens: SalesProductScreen[]; caption: string }) {
+  const isPhoneSet = screens.length > 1;
+  const isStill = useReducedMotion();
+  // A desktop screen starts tilted back and stands up as it scrolls into view.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: stageRef, offset: ["start end", "start 0.35"] });
+  const rotateX = useTransform(scrollYProgress, [0, 1], [18, 0]);
+  const scale = useTransform(scrollYProgress, [0, 1], [0.94, 1]);
+  return (
+    <section className="bg-background pt-16 md:pt-20">
+      <SectionShell>
+        <figure>
+          <div ref={stageRef} className={isPhoneSet ? "relative mx-auto flex max-w-4xl snap-x gap-5 overflow-x-auto overflow-y-hidden pb-4 sm:justify-center sm:overflow-visible" : "relative [perspective:1400px]"}>
+            {screens.map((screen, index) => (
+              <motion.img
+                key={screen.file}
+                {...(isPhoneSet
+                  ? {
+                      initial: isStill ? false : { opacity: 0, y: 70, rotate: (index - 1) * 6 },
+                      whileInView: { opacity: 1, y: 0, rotate: 0 },
+                      viewport: { once: true, margin: "-60px" },
+                      transition: { duration: 0.9, delay: index * 0.14, ease: [0.16, 1, 0.3, 1] },
+                    }
+                  : { style: isStill ? undefined : { rotateX, scale, transformOrigin: "50% 0%" } })}
+                src={`/product-screens/${screen.file}-${screen.widths[0]}.webp`}
+                srcSet={screen.widths.map((width) => `/product-screens/${screen.file}-${width}.webp ${width}w`).join(", ")}
+                sizes={isPhoneSet ? "270px" : "(max-width: 1280px) 94vw, 1216px"}
+                width={screen.width}
+                height={screen.height}
+                alt={screen.alt}
+                className={cn(
+                  "h-auto border border-border/60",
+                  isPhoneSet ? "w-[240px] flex-shrink-0 snap-center rounded-[1.75rem] sm:w-[30%] sm:max-w-[270px] sm:flex-shrink" : "w-full rounded-2xl shadow-[0_24px_60px_rgba(15,23,42,0.12)]",
+                )}
+              />
+            ))}
+          </div>
+          <figcaption className="mt-4 text-center text-sm leading-7 text-muted-foreground">{caption}</figcaption>
+        </figure>
+      </SectionShell>
+    </section>
+  );
+}
+
 type VisibleProductFeatureContent = ProductFeatureContent | SalesProductFeatureContent;
 
 export function ProductFeatureTemplate({ content }: { content: VisibleProductFeatureContent }) {
   const tone = toneClasses(content.color);
   const Icon = content.icon;
+  // Only the sales pages carry search metadata; the roofing build keeps its own head tags.
+  usePageMeta(
+    "metaTitle" in content
+      ? { title: content.metaTitle, description: content.metaDescription, canonical: `https://sales.zodo.ca/product/${content.slug}` }
+      : null,
+  );
   const visibleFeatureNav = isRoofingPublicMarketingEnabled ? productFeatureNav : salesProductFeatureNav;
 
   return (
@@ -138,12 +211,14 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
         </SectionShell>
       </section>
 
+      {"screens" in content ? <ProductScreens screens={content.screens} caption={content.screenCaption} /> : null}
+
       <section className="bg-background py-20 md:py-24">
         <SectionShell>
           <div className="max-w-3xl">
             <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>How it works inside ZODO</p>
             <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground md:text-5xl">
-              This feature is designed to work as part of the same connected sales operating system.
+              {sharedCopy.howItWorksTitle}
             </h2>
           </div>
 
@@ -189,7 +264,7 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
               Outcomes
             </div>
             <h2 className="mt-5 text-4xl font-bold tracking-tight text-white">
-              What teams get when this module lives inside the same stack.
+              {sharedCopy.outcomesTitle}
             </h2>
             <div className="mt-6 space-y-3">
               {content.outcomes.map((item) => (
@@ -210,10 +285,10 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
           >
             <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>Why it matters</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-              ZODO is strongest when these features work together, not in isolation.
+              {sharedCopy.whyTitle}
             </h2>
             <p className="mt-5 text-base leading-8 text-muted-foreground">
-              The product story is not just about one feature page. It is about keeping sales, operations, communication, documents, and finance inside one connected workspace.
+              {sharedCopy.whyDescription}
             </p>
             <div className="mt-8 flex flex-col gap-4 sm:flex-row">
               <Button asChild size="xl" variant="accent">

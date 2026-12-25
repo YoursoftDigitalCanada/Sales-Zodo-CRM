@@ -11,6 +11,8 @@ const runtimeSource = await readFile(path.join(siteDir, "site-runtime.js"));
 const responsiveSource = await readFile(path.join(siteDir, "responsive-overrides.css"));
 const refinementSource = await readFile(path.join(siteDir, "support-refinements.css"));
 const salesAutomationSource = await readFile(path.join(siteDir, "sales-automation.css"));
+const productPageSource = await readFile(path.join(siteDir, "product-page.css"));
+const productScriptSource = await readFile(path.join(siteDir, "product-page.js"));
 const sharedMobilePath = path.join(siteDir, "support-mobile.css");
 const sharedMobileSource = await readFile(sharedMobilePath);
 const sharedAssetVersion = createHash("sha256")
@@ -19,6 +21,8 @@ const sharedAssetVersion = createHash("sha256")
   .update(sharedMobileSource)
   .update(refinementSource)
   .update(salesAutomationSource)
+  .update(productPageSource)
+  .update(productScriptSource)
   .digest("hex")
   .slice(0, 12);
 const whatsappEnabled = process.env.ZODO_WHATSAPP_ENABLED === "true";
@@ -43,6 +47,15 @@ const sharedCorporateRoutes = new Set([
   "/whats-new", "/about", "/blog", "/privacy-policy", "/terms-of-service",
 ]);
 
+// Rendered by the React app, so they are listed here only for the sitemap.
+// The slugs mirror frontend/src/data/salesProductFeatureContent.ts (checked in test-build.mjs).
+const productFeatureUrls = ["job-management", "customer-crm", "proposals", "invoicing", "mobile-app"]
+  .map((slug) => `https://sales.zodo.ca/product/${slug}`);
+
+const defaultLastmod = "2026-09-13";
+const productLastmod = "2026-12-25";
+const lastmodByRoute = new Map([["/product", productLastmod], ["/pricing", productLastmod]]);
+
 const selfUrlForRoute = (route) => `https://sales.zodo.ca${route === "/" ? "/" : `${route}/`}`;
 const canonicalForRoute = (route) => sharedCorporateRoutes.has(route)
   ? `https://www.zodo.ca${route}/`
@@ -66,7 +79,7 @@ const routeByHtmlName = new Map([
 const pageMeta = new Map([
   ["/solutions", ["Sales CRM Solutions | ZODO Sales", "Connect lead capture, sales assignments, follow-ups, pipelines, proposals and reporting with ZODO Sales CRM."]],
   ["/", ["ZODO - Think, plan, and track all in one place", "ZODO brings leads, deals, proposals, invoices, payments, and automation into one sales operating system."]],
-  ["/product", ["Product - ZODO", "Explore the ZODO sales operating system for leads, deals, proposals, invoicing, automation, and collaboration."]],
+  ["/product", ["Sales CRM with an AI Sales Rep | ZODO Sales", "Sales CRM for Canadian businesses. Manage leads, deals, proposals and invoices. On selected plans, an AI sales rep follows up your leads by email."]],
   ["/whats-new", ["What's New - ZODO", "See the latest ZODO product updates, improvements, and releases."]],
   ["/contact", ["Contact Us - ZODO", "Talk with the ZODO team about your business, support needs, or partnership ideas."]],
   ["/about", ["About Us - ZODO", "Learn about ZODO and the team building practical operating software for growing businesses."]],
@@ -243,6 +256,52 @@ const upsertMeta = (markup, route) => {
   return updated.replace(/<\/head>/i, `  ${meta}\n  <link rel="icon" type="image/png" href="/favicon.png">\n  <link rel="stylesheet" href="/assets/responsive-overrides.css?v=${sharedAssetVersion}">\n</head>`);
 };
 
+const htmlEntities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ldquo: "\u201c", rdquo: "\u201d", lsquo: "\u2018", rsquo: "\u2019" };
+const htmlToText = (html) => html
+  .replace(/<[^>]+>/g, "")
+  .replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (entity, decimal, hex, name) => {
+    if (decimal) return String.fromCodePoint(Number(decimal));
+    if (hex) return String.fromCodePoint(parseInt(hex, 16));
+    if (!(name in htmlEntities)) throw new Error(`Unsupported HTML entity in FAQ: ${entity}`);
+    return htmlEntities[name];
+  })
+  .replace(/\s+/g, " ")
+  .trim();
+
+const productJsonLd = (markup) => {
+  const url = selfUrlForRoute("/product");
+  const items = [...markup.matchAll(/<details\b[^>]*\bpp-faq-item\b[^>]*>([\s\S]*?)<\/details>/gi)].map(([, item]) => {
+    const [, question, answer] = item.match(/<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*)/i) ?? [];
+    if (!question || !answer?.trim()) throw new Error("Product FAQ item is missing a question or answer");
+    return { "@type": "Question", name: htmlToText(question), acceptedAnswer: { "@type": "Answer", text: htmlToText(answer) } };
+  });
+  if (!items.length) throw new Error("Product page has no FAQ items");
+
+  const data = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        name: "ZODO Sales",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url,
+        description: pageMeta.get("/product")[1],
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Home", item: selfUrlForRoute("/") },
+          { "@type": "ListItem", position: 2, name: "Product", item: url },
+        ],
+      },
+      { "@type": "FAQPage", mainEntity: items },
+    ],
+  };
+  // Escaping "<" keeps page copy from ever closing the script tag.
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+};
+
 const transformPage = async ({ source, output, route }) => {
   let markup = await readFile(path.join(referenceDir, source), "utf8");
   if (route === "/solutions") {
@@ -267,6 +326,11 @@ const transformPage = async ({ source, output, route }) => {
   markup = upsertMeta(markup, route);
   if (route === "/") {
     markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/sales-automation.css?v=${sharedAssetVersion}">\n</head>`);
+  }
+  if (route === "/product") {
+    markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/product-page.css?v=${sharedAssetVersion}">\n  <script defer src="/assets/product-page.js?v=${sharedAssetVersion}"></script>\n</head>`);
+    const jsonLd = productJsonLd(markup);
+    markup = markup.replace(/<\/head>/i, () => `  ${jsonLd}\n</head>`);
   }
 
   if (!markup.includes('/assets/js/script.js')) {
@@ -305,6 +369,8 @@ await cp(referenceDir, assetsDir, {
 });
 await cp(path.join(siteDir, "site-runtime.js"), path.join(assetsDir, "site-runtime.js"));
 await writeFile(path.join(assetsDir, "sales-automation.css"), salesAutomationSource);
+await writeFile(path.join(assetsDir, "product-page.css"), productPageSource);
+await writeFile(path.join(assetsDir, "product-page.js"), productScriptSource);
 await writeFile(path.join(assetsDir, "responsive-overrides.css"), Buffer.concat([responsiveSource, Buffer.from("\n"), sharedMobileSource, Buffer.from("\n"), refinementSource]));
 
 const faviconPng = await readFile(path.join(referenceDir, "favicon.png"));
@@ -342,7 +408,9 @@ for (const [output, destination, title] of redirects) await writeRedirect(output
 await writeFile(path.join(outputDir, "robots.txt"), `User-agent: *\nAllow: /\nDisallow: /login\nDisallow: /signin\nDisallow: /signup\nDisallow: /dashboard\nDisallow: /settings\nSitemap: https://sales.zodo.ca/sitemap.xml\n`);
 await writeFile(path.join(outputDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.filter(({ route }) => !sharedCorporateRoutes.has(route)).map(({ route }) => `  <url><loc>${selfUrlForRoute(route)}</loc><lastmod>2026-09-13</lastmod></url>`).join("\n")}
+${pages.filter(({ route }) => !sharedCorporateRoutes.has(route)).map(({ route }) => ({ url: selfUrlForRoute(route), lastmod: lastmodByRoute.get(route) ?? defaultLastmod }))
+    .concat(productFeatureUrls.map((url) => ({ url, lastmod: productLastmod })))
+    .map(({ url, lastmod }) => `  <url><loc>${url}</loc><lastmod>${lastmod}</lastmod></url>`).join("\n")}
 </urlset>\n`);
 await writeFile(path.join(outputDir, "404.html"), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page not found - ZODO</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/zodofavicon512by512gg.svg"><style>body{font-family:Inter,system-ui,sans-serif;background:#f8fafc;color:#111827;display:grid;min-height:100vh;place-items:center;margin:0;text-align:center}.box{max-width:32rem;padding:2rem}img{width:9rem}h1{font-size:2rem}p{color:#64748b;line-height:1.6}a{display:inline-block;margin-top:1rem;padding:.75rem 1.15rem;border-radius:10px;background:#2563eb;color:white;text-decoration:none;font-weight:700}</style></head><body><main class="box"><img src="/assets/zodofavicon512by512.svg" alt="ZODO"><h1>Page not found</h1><p>The page you requested is not available.</p><a href="/">Return home</a></main></body></html>`);
 

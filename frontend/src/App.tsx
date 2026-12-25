@@ -1,7 +1,7 @@
 // src/App.tsx
 
 import { applyFreshTenantAccess } from "@/features/auth/lib/refresh-tenant-access";
-import { lazy, Suspense, type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -435,7 +435,8 @@ const AppRoutes = () => {
 
   // The browser tab always carries the Zodo product brand. A workspace's own
   // name and logo appear inside the app (sidebar, documents), never in the tab.
-  useEffect(() => {
+  // A layout effect, so public pages that set their own title in an effect win.
+  useLayoutEffect(() => {
     if (typeof document === "undefined") {
       return;
     }

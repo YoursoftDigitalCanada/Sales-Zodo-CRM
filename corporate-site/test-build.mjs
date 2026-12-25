@@ -67,7 +67,12 @@ for (const route of ["product", "solutions", "contact", "pricing", "book-demo"])
   assert.match(html, new RegExp(`<link rel="canonical" href="https://sales\\.zodo\\.ca/${route}/">`));
 }
 const sitemap = await readFile(path.join(dist, "sitemap.xml"), "utf8");
-assert.equal((sitemap.match(/<loc>/g) || []).length, 6);
+// 6 static pages plus the 5 React product feature pages.
+assert.equal((sitemap.match(/<loc>/g) || []).length, 11);
+const featureSource = await readFile(path.join(siteDir, "../frontend/src/data/salesProductFeatureContent.ts"), "utf8");
+const featureSlugs = [...featureSource.matchAll(/^    slug: "([^"]+)"/gm)].map((match) => match[1]);
+const sitemapFeatureSlugs = [...sitemap.matchAll(/<loc>https:\/\/sales\.zodo\.ca\/product\/([^<]+)<\/loc>/g)].map((match) => match[1]).filter(Boolean);
+assert.deepEqual(sitemapFeatureSlugs, featureSlugs, "Sitemap product pages must match the React product pages");
 assert.doesNotMatch(sitemap, /sales\.zodo\.ca\/(?:about|blog|whats-new|privacy-policy|terms-of-service)\//);
 
 const favicon = await readFile(path.join(dist, "favicon.ico"));
@@ -202,6 +207,18 @@ assert.match(salesAutomationCss, /overflow-wrap: anywhere/);
 for (const route of primaryPageRoutes.filter((route) => route !== "index.html")) {
   assert.doesNotMatch(await readFile(path.join(dist, route), "utf8"), /sales-automation\.css/, `${route} must not load homepage-only workflow styles`);
 }
+
+const product = await readFile(path.join(dist, "product/index.html"), "utf8");
+const pricing = await readFile(path.join(dist, "pricing/index.html"), "utf8");
+assert.doesNotMatch(product, /quickbooks|\bslack\b|accept payments|\bsso\b|single sign-on/i, "/product claims a feature ZODO does not have");
+assert.doesNotMatch(pricing, /quickbooks|\bsso\b|single sign-on/i, "/pricing claims a feature ZODO does not have");
+assert.equal((product.match(/<h1\b/gi) || []).length, 1);
+const jsonLdBlocks = [...product.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+assert.equal(jsonLdBlocks.length, 1);
+const jsonLd = JSON.parse(jsonLdBlocks[0][1]);
+assert.deepEqual(jsonLd["@graph"].map((node) => node["@type"]), ["SoftwareApplication", "BreadcrumbList", "FAQPage"]);
+assert.equal(jsonLd["@graph"][2].mainEntity.length, (product.match(/<details\b/g) || []).length);
+assert.doesNotMatch(jsonLdBlocks[0][1], /"(?:offers|price|aggregateRating|review)"/);
 
 const contact = await readFile(path.join(dist, "contact/index.html"), "utf8");
 assert.match(contact, /class="cp-form"/);

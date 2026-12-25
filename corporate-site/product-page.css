@@ -1,0 +1,320 @@
+/* Product page only. build.mjs links this file on /product, after responsive-overrides.css. */
+
+/* ---------- Section rhythm ---------- */
+@media (max-width: 1599px) {
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq { padding: 88px 24px; }
+}
+
+@media (max-width: 1024px) {
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq { padding: 64px 24px; }
+}
+
+.pp-features-header { margin-bottom: 48px; }
+.pp-integrations-header { margin-bottom: 40px; }
+.pp-features-subtitle,
+.pp-integrations-subtitle { line-height: 1.6; }
+.pp-built-visual { min-width: 0; }
+
+/* One heading scale: matches .pp-features-title in responsive-overrides.css */
+.pp-integrations-title,
+.pp-faq-title {
+  margin-bottom: 16px;
+  color: #111827;
+  font-size: clamp(32px, 3vw, 44px);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0;
+}
+
+@media (max-width: 768px) {
+  .pp-integrations-title,
+  .pp-faq-title { font-size: clamp(28px, 4.5vw, 34px); }
+  .pp-features-header,
+  .pp-integrations-header { margin-bottom: 32px; text-align: left; }
+}
+
+/* ---------- Workflow strip ---------- */
+.pp-trusted-logos { max-width: 1280px; gap: 24px 32px; }
+.pp-logo-item { opacity: 1; }
+.pp-logo-item svg { flex: none; }
+.pp-logo-name,
+.pp-logo-sub { color: #4B5563; }
+
+@media (min-width: 1025px) {
+  .pp-trusted-logos { flex-wrap: nowrap; justify-content: space-between; }
+  .pp-logo-name { font-size: 16px; white-space: nowrap; }
+  .pp-logo-sub { font-size: 12px; white-space: nowrap; }
+}
+
+@media (max-width: 768px) {
+  .pp-trusted-label { max-width: none; margin-left: 0; }
+  .pp-trusted-logos { max-width: 480px; }
+  .pp-logo-item { width: auto; }
+  .pp-logo-item svg { width: 24px; height: 24px; }
+  .pp-logo-sub { font-size: 11px; }
+}
+
+@media (max-width: 480px) {
+  .pp-trusted-logos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+}
+
+/* ---------- Links, focus and tap targets ---------- */
+.pp-hero-label { color: #2563EB; }
+.pp-feature-link { min-height: 44px; align-self: flex-start; color: #1D4ED8; opacity: 1; }
+.pp-feature-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.pp-feature-desc { margin-bottom: 12px; }
+.pp-feature-card { padding-bottom: 20px; }
+.pp-cta-desc { color: #fff; }
+
+:is(.pp-btn-primary, .pp-btn-secondary, .pp-feature-link):focus-visible {
+  outline: 3px solid #1D4ED8;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+.pp-cta-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.pp-faq-item summary:focus-visible { outline: 3px solid #1D4ED8; outline-offset: -5px; border-radius: 16px; }
+
+/* ---------- AI Sales Rep ---------- */
+.pp-rep .pp-built-inner { align-items: flex-start; }
+.pp-rep-note {
+  margin: 0 0 24px;
+  color: #4B5563;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.pp-check-icon { flex: none; }
+
+.pp-rep-panel {
+  padding: 32px;
+  border: 1px solid #E5E7EB;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .06), 0 6px 12px rgba(0, 0, 0, .04);
+  text-align: left;
+}
+.pp-rep-panel-header { margin-bottom: 8px; }
+.pp-rep-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pp-rep-panel-title {
+  margin: 12px 0 0;
+  color: #111827;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.pp-rep-list { margin: 0; padding: 0; list-style: none; }
+.pp-rep-item {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 4px 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid #F3F4F6;
+}
+.pp-rep-tag {
+  grid-row: 1 / span 2;
+  justify-self: start;
+  align-self: start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #F3F4F6;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pp-rep-item--interested .pp-rep-tag { background: #ECFDF5; color: #047857; }
+.pp-rep-item--question .pp-rep-tag { background: #EFF6FF; color: #1D4ED8; }
+.pp-rep-item--wait .pp-rep-tag { background: #FEF3C7; color: #92400E; }
+.pp-rep-item--away .pp-rep-tag { background: #EEF2FF; color: #4338CA; }
+.pp-rep-item--stop .pp-rep-tag { background: #FFE4E6; color: #BE123C; }
+.pp-rep-reply,
+.pp-rep-action { margin: 0; font-size: 15px; line-height: 1.5; }
+.pp-rep-reply { color: #111827; font-weight: 500; }
+.pp-rep-action { color: #4B5563; }
+.pp-rep-action strong { color: #374151; font-weight: 600; }
+.pp-rep-panel-foot { margin: 16px 0 0; color: #4B5563; font-size: 13px; line-height: 1.5; }
+
+/* ---------- Phone and browser illustration ---------- */
+.pp-devices { width: 100%; margin: 0; }
+.pp-devices-stage { position: relative; padding: 0 0 90px; text-align: left; }
+.pp-device { overflow: hidden; background: #fff; color: #111827; }
+.pp-device--browser {
+  width: 94%;
+  border: 1px solid #E5E7EB;
+  border-radius: 12px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .06), 0 6px 12px rgba(0, 0, 0, .04);
+}
+.pp-device--browser .pp-device-body { min-height: 330px; padding: 20px; }
+.pp-device-bar { display: flex; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #E5E7EB; background: #FAFAFA; }
+.pp-device-bar span { width: 8px; height: 8px; border-radius: 50%; background: #D1D5DB; }
+.pp-device-heading { display: block; margin-bottom: 12px; font-size: 16px; font-weight: 700; }
+.pp-device-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.pp-device-stage {
+  display: block;
+  margin-bottom: 8px;
+  padding-top: 8px;
+  border-top: 3px solid var(--stage);
+  color: #374151;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pp-device-col--new { --stage: #2563EB; }
+.pp-device-col--qualified { --stage: #6366F1; }
+.pp-device-col--proposal { --stage: #F59E0B; }
+.pp-device-col--won { --stage: #10B981; }
+.pp-device-card {
+  display: block;
+  margin-bottom: 8px;
+  padding: 10px 8px;
+  border: 1px solid #E5E7EB;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.pp-device-card b,
+.pp-device-card i { display: block; font-style: normal; }
+.pp-device-card b { font-weight: 600; }
+.pp-device-card i { color: #4B5563; }
+.pp-device--phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 168px;
+  border: 6px solid #111827;
+  border-radius: 28px;
+  box-shadow: 0 16px 32px rgba(0, 0, 0, .16);
+}
+.pp-device--phone .pp-device-body { padding: 8px 12px 12px; }
+.pp-device--phone .pp-device-heading { margin-bottom: 8px; font-size: 14px; }
+.pp-device-speaker { width: 44px; height: 5px; margin: 8px auto 0; border-radius: 999px; background: #D1D5DB; }
+.pp-device-row { display: block; }
+.pp-device-row .pp-device-stage { margin-bottom: 4px; padding-top: 4px; font-size: 11px; }
+.pp-device-row .pp-device-card { display: flex; justify-content: space-between; padding: 6px 0; border: 0; margin-bottom: 4px; font-size: 11px; }
+.pp-devices-caption { margin-top: 16px; color: #4B5563; font-size: 13px; line-height: 1.5; text-align: left; }
+.pp-devices-caption .pp-rep-badge { margin-right: 6px; }
+
+/* ---------- Connections: five items ---------- */
+.pp-integrations .pp-integrations-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  max-width: 1280px;
+}
+.pp-integration-name { line-height: 1.35; }
+.pp-integration-desc { color: #4B5563; line-height: 1.5; }
+.pp-integration-icon:not(.pp-integration-icon--more) img { width: 48px; height: 48px; }
+
+/* ---------- FAQ ---------- */
+.pp-faq { background: #fff; padding-bottom: 48px; }
+.pp-faq-title { margin-bottom: 40px; text-align: center; }
+.pp-faq-list { display: grid; gap: 16px; max-width: 840px; margin: 0 auto; }
+.pp-faq-item { border: 1px solid #E5E7EB; border-radius: 16px; background: #fff; }
+.pp-faq-item:hover,
+.pp-faq-item[open] { border-color: #2563EB; }
+.pp-faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  padding: 20px 24px;
+  color: #111827;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  list-style: none;
+}
+.pp-faq-item summary::-webkit-details-marker { display: none; }
+.pp-faq-item summary::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border-right: 2px solid #4B5563;
+  border-bottom: 2px solid #4B5563;
+  transform: rotate(45deg);
+  transition: transform .2s ease;
+}
+.pp-faq-item[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.pp-faq-item p { margin: 0; padding: 0 24px 24px; color: #4B5563; font-size: 15px; line-height: 1.6; }
+
+@media (min-width: 1600px) {
+  .pp-faq { padding-top: 100px; padding-right: 24px; padding-left: 24px; }
+}
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 1024px) {
+  .pp-rep .pp-built-inner { align-items: stretch; }
+  .pp-built-inner { gap: 40px; text-align: left; }
+  .pp-hero { padding-right: 24px; padding-left: 24px; }
+  .pp-hero-text { width: 100%; }
+  .pp-hero-desc { margin-left: 0; }
+  .pp-hero-actions { justify-content: flex-start; }
+  .pp-cta { padding: 40px 24px; }
+  /* The dot pattern would sit behind the stacked text */
+  .pp-cta-inner::after { display: none; }
+  .pp-faq-title { text-align: left; }
+  .pp-faq-list { max-width: none; }
+  .pp-built-checklist { align-items: flex-start; }
+  .pp-built-checklist li { justify-content: flex-start; }
+  .pp-built-visual { width: 100%; }
+  .pp-devices { max-width: 640px; margin: 0 auto; }
+
+  /* Three on the first row, two centred below */
+  .pp-integrations .pp-integrations-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  .pp-integrations .pp-integration-item { grid-column: span 2; }
+  .pp-integrations .pp-integration-item:nth-child(4) { grid-column: 2 / span 2; }
+}
+
+@media (max-width: 600px) {
+  .pp-integrations .pp-integrations-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .pp-integrations .pp-integration-item,
+  .pp-integrations .pp-integration-item:nth-child(4) { grid-column: auto; }
+  .pp-integrations .pp-integration-item:last-child { grid-column: 1 / -1; }
+
+  .pp-rep-panel { padding: 24px 20px; }
+  .pp-rep-item { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pp-rep-tag { grid-row: auto; }
+  .pp-faq-item summary { padding: 16px; }
+  .pp-faq-item p { padding: 0 16px 20px; }
+
+  /* The phone covers the last two columns, so the browser shows only what stays readable */
+  .pp-device--browser { width: 100%; }
+  .pp-device--browser .pp-device-body { min-height: 300px; padding: 16px; }
+  .pp-device-board { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 52%; }
+  .pp-device--browser :is(.pp-device-col--proposal, .pp-device-col--won) { display: none; }
+  .pp-devices-stage { padding-bottom: 48px; }
+  .pp-device--phone { width: 148px; right: 8px; }
+}
+
+@media (max-width: 480px) {
+  .pp-trusted,
+  .pp-features,
+  .pp-built,
+  .pp-integrations,
+  .pp-faq,
+  .pp-cta { padding: 48px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^="pp-"],
+  [class*=" pp-"],
+  .pp-faq-item summary::after { transition: none !important; animation: none !important; }
+  :is(.pp-btn-primary, .pp-feature-card, .pp-integration-item, .pp-cta-btn):hover { transform: none; }
+}

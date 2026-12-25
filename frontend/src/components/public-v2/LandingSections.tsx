@@ -203,7 +203,7 @@ const salesFooterSections = [
       { label: "Deals", to: "/product/job-management" },
       { label: "Proposals", to: "/product/proposals" },
       { label: "Invoicing", to: "/product/invoicing" },
-      { label: "Mobile App", to: "/product/mobile-app" },
+      { label: "Phone and Tablet", to: "/product/mobile-app" },
     ],
   },
   {

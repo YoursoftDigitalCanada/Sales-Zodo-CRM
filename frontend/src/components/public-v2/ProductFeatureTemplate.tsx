@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MarketingNavbar } from "@/components/public-v2/MarketingNavbar";
 import { PublicV2Shell } from "@/components/public-v2/PublicV2Shell";
 import { LandingFooter } from "@/components/public-v2/LandingSections";
+import { usePageMeta } from "@/hooks/usePageMeta";
 import { cn } from "@/lib/utils";
 import { isRoofingPublicMarketingEnabled } from "@/lib/public-product-config";
 import type { ProductFeatureContent } from "@/data/productFeatureContent";
@@ -43,11 +44,39 @@ function toneClasses(color: ProductFeatureContent["color"]) {
   };
 }
 
+const sharedCopy = isRoofingPublicMarketingEnabled
+  ? {
+      howItWorksTitle:
+        "This feature is designed to work as part of the same connected sales operating system.",
+      outcomesTitle:
+        "What teams get when this module lives inside the same stack.",
+      whyTitle:
+        "ZODO is strongest when these features work together, not in isolation.",
+      whyDescription:
+        "The product story is not just about one feature page. It is about keeping sales, operations, communication, documents, and finance inside one connected workspace.",
+    }
+  : {
+      howItWorksTitle:
+        "See how it fits into your sales work.",
+      outcomesTitle:
+        "What you can do with it.",
+      whyTitle:
+        "One record from first lead to final payment.",
+      whyDescription:
+        "Your leads, deals, proposals, contracts and invoices stay linked. Open a customer and see what was said, what was sent and what is still owed.",
+    };
+
 type VisibleProductFeatureContent = ProductFeatureContent | SalesProductFeatureContent;
 
 export function ProductFeatureTemplate({ content }: { content: VisibleProductFeatureContent }) {
   const tone = toneClasses(content.color);
   const Icon = content.icon;
+  // Only the sales pages carry search metadata; the roofing build keeps its own head tags.
+  usePageMeta(
+    "metaTitle" in content
+      ? { title: content.metaTitle, description: content.metaDescription, canonical: `https://sales.zodo.ca/product/${content.slug}` }
+      : null,
+  );
   const visibleFeatureNav = isRoofingPublicMarketingEnabled ? productFeatureNav : salesProductFeatureNav;
 
   return (
@@ -143,7 +172,7 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
           <div className="max-w-3xl">
             <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>How it works inside ZODO</p>
             <h2 className="mt-4 text-4xl font-bold tracking-tight text-foreground md:text-5xl">
-              This feature is designed to work as part of the same connected sales operating system.
+              {sharedCopy.howItWorksTitle}
             </h2>
           </div>
 
@@ -189,7 +218,7 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
               Outcomes
             </div>
             <h2 className="mt-5 text-4xl font-bold tracking-tight text-white">
-              What teams get when this module lives inside the same stack.
+              {sharedCopy.outcomesTitle}
             </h2>
             <div className="mt-6 space-y-3">
               {content.outcomes.map((item) => (
@@ -210,10 +239,10 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
           >
             <p className={cn("text-xs font-bold uppercase tracking-[0.24em]", tone.accent)}>Why it matters</p>
             <h2 className="mt-4 text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-              ZODO is strongest when these features work together, not in isolation.
+              {sharedCopy.whyTitle}
             </h2>
             <p className="mt-5 text-base leading-8 text-muted-foreground">
-              The product story is not just about one feature page. It is about keeping sales, operations, communication, documents, and finance inside one connected workspace.
+              {sharedCopy.whyDescription}
             </p>
             <div className="mt-8 flex flex-col gap-4 sm:flex-row">
               <Button asChild size="xl" variant="accent">

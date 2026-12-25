@@ -2,6 +2,15 @@ import { BriefcaseBusiness, FileCheck2, ReceiptText, Smartphone, Users2, type Lu
 
 export type SalesProductFeatureSlug = "job-management" | "customer-crm" | "proposals" | "invoicing" | "mobile-app";
 
+/** Real CRM screens, captured with sample data. Files live in frontend/public/product-screens. */
+export interface SalesProductScreen {
+  file: string;
+  widths: number[];
+  width: number;
+  height: number;
+  alt: string;
+}
+
 export interface SalesProductFeatureContent {
   slug: SalesProductFeatureSlug;
   title: string;
@@ -25,6 +34,8 @@ export interface SalesProductFeatureContent {
     points: string[];
   }>;
   outcomes: string[];
+  screens: SalesProductScreen[];
+  screenCaption: string;
 }
 
 export const salesProductFeaturePages: SalesProductFeatureContent[] = [
@@ -60,6 +71,10 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["Sales forecast", "Linked proposals and contracts", "Linked invoices"],
       },
     ],
+    screens: [
+      { file: "deals-blue", widths: [1600, 800], width: 1600, height: 1000, alt: "Deals screen with open deals in stages, their values, next steps and days left" },
+    ],
+    screenCaption: "The deals screen in blue, with sample data. You can change the colour in Settings.",
     outcomes: ["Review your pipeline with the current stage and value of each deal", "See the last activity on each deal", "See who owns the next step", "Check which deals are expected to close and when"],
   },
   {
@@ -94,6 +109,10 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["Contacts and organizations", "Notes and activity timeline", "Linked deals and documents"],
       },
     ],
+    screens: [
+      { file: "leads-teal", widths: [1600, 800], width: 1600, height: 1000, alt: "Leads screen with a list of leads, their status, temperature and value, and quick filters" },
+    ],
+    screenCaption: "The leads screen in teal, with sample data. You can change the colour in Settings.",
     outcomes: ["See which leads are new and who is looking after them", "Check where a lead came from", "Read the history before you call or write", "Step in when a lead tells the AI Sales Rep they are interested"],
   },
   {
@@ -128,6 +147,10 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["Online signing", "PDF copy", "File manager"],
       },
     ],
+    screens: [
+      { file: "proposals-orange", widths: [1600, 800], width: 1600, height: 1000, alt: "Proposals screen with draft, sent, viewed and accepted proposals and their amounts" },
+    ],
+    screenCaption: "The proposals screen in orange, with sample data. You can change the colour in Settings.",
     outcomes: ["Send a proposal without printing anything", "See which proposals are waiting for an answer", "Follow up after a customer has viewed the document", "Find the signed contract from the deal"],
   },
   {
@@ -162,6 +185,10 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["Accounts, income and expenses", "Bank CSV import", "Recorded payments included"],
       },
     ],
+    screens: [
+      { file: "invoices-green", widths: [1600, 800], width: 1600, height: 1000, alt: "Invoices screen with draft, sent, partly paid, paid and overdue invoices" },
+    ],
+    screenCaption: "The invoices screen in green, with sample data. You can change the colour in Settings.",
     outcomes: ["See which invoices are unpaid or overdue", "Record a deposit and see the balance left", "Bill regular work with a recurring invoice", "Look at income and expenses together"],
   },
   {
@@ -196,6 +223,12 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["Shared workspace", "Notifications", "Team chat"],
       },
     ],
+    screens: [
+      { file: "phone-deals-grape", widths: [600], width: 600, height: 1298, alt: "Deals screen on a phone" },
+      { file: "phone-leads-grape", widths: [600], width: 600, height: 1298, alt: "Leads screen on a phone" },
+      { file: "phone-tasks-grape", widths: [600], width: 600, height: 1298, alt: "Tasks screen on a phone" },
+    ],
+    screenCaption: "Deals, leads and tasks in a phone browser, with sample data. You can change the colour in Settings.",
     outcomes: ["Look up a customer before a meeting", "Add notes without waiting to get back to your desk", "Check today's tasks from your phone", "Start on a computer and continue on a tablet"],
   },
 ];

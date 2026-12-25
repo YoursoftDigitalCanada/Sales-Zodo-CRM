@@ -149,65 +149,83 @@
 .pp-rep-action strong { color: #374151; font-weight: 600; }
 .pp-rep-panel-foot { margin: 16px 0 0; color: #4B5563; font-size: 13px; line-height: 1.5; }
 
-/* ---------- Phone and browser illustration ---------- */
+/* ---------- Real CRM screens ---------- */
+.pp-screen { margin: 0; }
+.pp-screen img { display: block; width: 100%; height: auto; border: 1px solid #E5E7EB; border-radius: 12px; box-shadow: 0 12px 30px rgba(0, 0, 0, .08); }
+.pp-screen-caption,
+.pp-devices-caption { margin-top: 16px; color: #4B5563; font-size: 13px; line-height: 1.5; text-align: left; }
 .pp-devices { width: 100%; margin: 0; }
-.pp-devices-stage { position: relative; padding: 0 0 90px; text-align: left; }
-.pp-device { overflow: hidden; background: #fff; color: #111827; }
-.pp-device--browser {
-  width: 94%;
-  border: 1px solid #E5E7EB;
-  border-radius: 12px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .06), 0 6px 12px rgba(0, 0, 0, .04);
-}
-.pp-device--browser .pp-device-body { min-height: 330px; padding: 20px; }
-.pp-device-bar { display: flex; gap: 6px; padding: 12px 16px; border-bottom: 1px solid #E5E7EB; background: #FAFAFA; }
-.pp-device-bar span { width: 8px; height: 8px; border-radius: 50%; background: #D1D5DB; }
-.pp-device-heading { display: block; margin-bottom: 12px; font-size: 16px; font-weight: 700; }
-.pp-device-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.pp-device-stage {
-  display: block;
-  margin-bottom: 8px;
-  padding-top: 8px;
-  border-top: 3px solid var(--stage);
-  color: #374151;
-  font-size: 12px;
-  font-weight: 600;
-}
-.pp-device-col--new { --stage: #2563EB; }
-.pp-device-col--qualified { --stage: #6366F1; }
-.pp-device-col--proposal { --stage: #F59E0B; }
-.pp-device-col--won { --stage: #10B981; }
-.pp-device-card {
-  display: block;
-  margin-bottom: 8px;
-  padding: 10px 8px;
-  border: 1px solid #E5E7EB;
-  border-radius: 8px;
-  background: #fff;
-  font-size: 12px;
-  line-height: 1.4;
-}
-.pp-device-card b,
-.pp-device-card i { display: block; font-style: normal; }
-.pp-device-card b { font-weight: 600; }
-.pp-device-card i { color: #4B5563; }
+.pp-devices-stage { position: relative; padding: 0 0 72px; }
+.pp-device--browser { width: 92%; }
 .pp-device--phone {
   position: absolute;
   right: 0;
   bottom: 0;
   width: 168px;
+  overflow: hidden;
   border: 6px solid #111827;
   border-radius: 28px;
+  background: #111827;
   box-shadow: 0 16px 32px rgba(0, 0, 0, .16);
 }
-.pp-device--phone .pp-device-body { padding: 8px 12px 12px; }
-.pp-device--phone .pp-device-heading { margin-bottom: 8px; font-size: 14px; }
-.pp-device-speaker { width: 44px; height: 5px; margin: 8px auto 0; border-radius: 999px; background: #D1D5DB; }
-.pp-device-row { display: block; }
-.pp-device-row .pp-device-stage { margin-bottom: 4px; padding-top: 4px; font-size: 11px; }
-.pp-device-row .pp-device-card { display: flex; justify-content: space-between; padding: 6px 0; border: 0; margin-bottom: 4px; font-size: 11px; }
-.pp-devices-caption { margin-top: 16px; color: #4B5563; font-size: 13px; line-height: 1.5; text-align: left; }
-.pp-devices-caption .pp-rep-badge { margin-right: 6px; }
+.pp-device--phone img { display: block; width: 100%; height: auto; border-radius: 22px; }
+
+/* ---------- Theme colours ---------- */
+.pp-theme { padding: 88px 24px; background: #fff; }
+.pp-theme-inner { max-width: 1040px; margin: 0 auto; }
+.pp-theme .pp-features-header { margin-bottom: 32px; }
+.pp-theme-controls { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+.pp-theme-controls fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pp-theme-controls legend { padding: 0; margin-bottom: 8px; color: #374151; font-size: 14px; font-weight: 600; }
+.pp-theme-colours { display: flex; flex-wrap: wrap; gap: 4px; }
+.pp-theme-controls input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pp-theme-swatch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 64px;
+  min-height: 64px;
+  padding: 8px 0;
+  border-radius: 12px;
+  color: #374151;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pp-theme-dot { width: 28px; height: 28px; border: 3px solid #fff; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px #D1D5DB; }
+.pp-theme-swatch:hover { background: #F3F4F6; }
+.pp-theme-swatch:has(input:checked) { color: #111827; font-weight: 700; }
+.pp-theme-swatch:has(input:checked) .pp-theme-dot { box-shadow: 0 0 0 3px var(--swatch); }
+.pp-theme-swatch:has(input:focus-visible) { outline: 3px solid #1D4ED8; }
+.pp-theme-modes { display: flex; }
+.pp-theme-modes label { position: relative; cursor: pointer; }
+.pp-theme-modes span { display: flex; align-items: center; min-height: 44px; padding: 0 20px; border: 1px solid #D1D5DB; color: #374151; font-size: 14px; font-weight: 600; }
+.pp-theme-modes label:nth-of-type(1) span { border-radius: 8px 0 0 8px; }
+.pp-theme-modes label:nth-of-type(2) span { margin-left: -1px; border-radius: 0 8px 8px 0; }
+.pp-theme-modes input:checked + span { border-color: #111827; background: #111827; color: #fff; }
+.pp-theme-modes input:focus-visible + span { outline: 3px solid #1D4ED8; outline-offset: 2px; }
+
+@media (min-width: 1025px) {
+  .pp-rep .pp-built-inner { align-items: center; }
+  .pp-rep-panel { max-width: 1200px; margin: 64px auto 0; }
+  .pp-rep-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin-top: 24px; }
+  .pp-rep-item { display: block; padding: 0; border: 0; }
+  .pp-rep-tag { display: inline-block; margin-bottom: 12px; }
+  .pp-rep-reply { margin-bottom: 8px; }
+}
+@media (max-width: 1024px) {
+  .pp-theme { padding: 64px 24px; }
+  .pp-rep-panel { margin-top: 40px; }
+}
+@media (max-width: 600px) {
+  .pp-theme-colours { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; gap: 4px 0; }
+  .pp-theme-colours legend { grid-column: 1 / -1; }
+  .pp-theme-swatch { width: auto; font-size: 11px; }
+  .pp-device--phone { width: 116px; border-width: 4px; border-radius: 20px; }
+  .pp-device--phone img { border-radius: 16px; }
+}
 
 /* ---------- Connections: five items ---------- */
 .pp-integrations .pp-integrations-grid {
@@ -294,13 +312,6 @@
   .pp-faq-item summary { padding: 16px; }
   .pp-faq-item p { padding: 0 16px 20px; }
 
-  /* The phone covers the last two columns, so the browser shows only what stays readable */
-  .pp-device--browser { width: 100%; }
-  .pp-device--browser .pp-device-body { min-height: 300px; padding: 16px; }
-  .pp-device-board { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 52%; }
-  .pp-device--browser :is(.pp-device-col--proposal, .pp-device-col--won) { display: none; }
-  .pp-devices-stage { padding-bottom: 48px; }
-  .pp-device--phone { width: 148px; right: 8px; }
 }
 
 @media (max-width: 480px) {
@@ -309,6 +320,7 @@
   .pp-built,
   .pp-integrations,
   .pp-faq,
+  .pp-theme,
   .pp-cta { padding: 48px 16px; }
 }
 

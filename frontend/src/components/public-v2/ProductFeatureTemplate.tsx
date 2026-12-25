@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { isRoofingPublicMarketingEnabled } from "@/lib/public-product-config";
 import type { ProductFeatureContent } from "@/data/productFeatureContent";
 import { productFeatureNav } from "@/data/productFeatureContent";
-import type { SalesProductFeatureContent } from "@/data/salesProductFeatureContent";
+import type { SalesProductFeatureContent, SalesProductScreen } from "@/data/salesProductFeatureContent";
 import { salesProductFeatureNav } from "@/data/salesProductFeatureContent";
 
 function SectionShell({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -65,6 +65,36 @@ const sharedCopy = isRoofingPublicMarketingEnabled
       whyDescription:
         "Your leads, deals, proposals, contracts and invoices stay linked. Open a customer and see what was said, what was sent and what is still owed.",
     };
+
+function ProductScreens({ screens, caption }: { screens: SalesProductScreen[]; caption: string }) {
+  const isPhoneSet = screens.length > 1;
+  return (
+    <section className="bg-background pt-16 md:pt-20">
+      <SectionShell>
+        <figure>
+          <div className={isPhoneSet ? "mx-auto flex max-w-4xl snap-x gap-5 overflow-x-auto pb-4 sm:justify-center" : ""}>
+            {screens.map((screen) => (
+              <img
+                key={screen.file}
+                src={`/product-screens/${screen.file}-${screen.widths[0]}.webp`}
+                srcSet={screen.widths.map((width) => `/product-screens/${screen.file}-${width}.webp ${width}w`).join(", ")}
+                sizes={isPhoneSet ? "270px" : "(max-width: 1280px) 94vw, 1216px"}
+                width={screen.width}
+                height={screen.height}
+                alt={screen.alt}
+                className={cn(
+                  "h-auto border border-border/60",
+                  isPhoneSet ? "w-[240px] flex-shrink-0 snap-center rounded-[1.75rem] sm:w-[30%] sm:max-w-[270px] sm:flex-shrink" : "w-full rounded-2xl shadow-[0_24px_60px_rgba(15,23,42,0.12)]",
+                )}
+              />
+            ))}
+          </div>
+          <figcaption className="mt-4 text-center text-sm leading-7 text-muted-foreground">{caption}</figcaption>
+        </figure>
+      </SectionShell>
+    </section>
+  );
+}
 
 type VisibleProductFeatureContent = ProductFeatureContent | SalesProductFeatureContent;
 
@@ -166,6 +196,8 @@ export function ProductFeatureTemplate({ content }: { content: VisibleProductFea
           </motion.div>
         </SectionShell>
       </section>
+
+      {"screens" in content ? <ProductScreens screens={content.screens} caption={content.screenCaption} /> : null}
 
       <section className="bg-background py-20 md:py-24">
         <SectionShell>

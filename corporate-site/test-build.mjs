@@ -213,6 +213,19 @@ const pricing = await readFile(path.join(dist, "pricing/index.html"), "utf8");
 assert.doesNotMatch(product, /quickbooks|\bslack\b|accept payments|\bsso\b|single sign-on/i, "/product claims a feature ZODO does not have");
 assert.doesNotMatch(pricing, /quickbooks|\bsso\b|single sign-on/i, "/pricing claims a feature ZODO does not have");
 assert.equal((product.match(/<h1\b/gi) || []).length, 1);
+for (const [, candidates] of product.matchAll(/\bsrcset="([^"]+)"/g)) {
+  for (const candidate of candidates.split(",")) {
+    await access(path.join(dist, candidate.trim().split(" ")[0].replace("/zodo-site/", "")));
+  }
+}
+// The colour picker swaps file names, so every colour it offers needs its screens.
+const themeAccents = [...product.matchAll(/name="pp-theme-accent" value="([a-z]+)"/g)].map((match) => match[1]);
+assert.equal(themeAccents.length, 12);
+for (const accent of themeAccents) {
+  for (const mode of ["light", "dark"]) {
+    for (const width of [1280, 720]) await access(path.join(dist, `assets/product-page-images/screens/theme-${accent}-${mode}-${width}.webp`));
+  }
+}
 const jsonLdBlocks = [...product.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
 assert.equal(jsonLdBlocks.length, 1);
 const jsonLd = JSON.parse(jsonLdBlocks[0][1]);

@@ -1,4 +1,4 @@
-// Colour picker and motion for /product. Without this script, or with reduced
+// Screen tour and motion for /product. Without this script, or with reduced
 // motion switched on, every part of the page is simply visible and still.
 (() => {
   const still = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -17,71 +17,35 @@
   };
   const isBelowFold = (element) => element.getBoundingClientRect().top > window.innerHeight;
 
-  // ---------- Colour picker ----------
-  const form = document.getElementById("pp-theme-controls");
-  const image = document.getElementById("pp-theme-image");
-  const caption = document.getElementById("pp-theme-caption");
-  const name = document.getElementById("pp-theme-name");
-  const swap = (value, accent, mode) => value.replace(/theme-[a-z]+-(?:light|dark)/g, `theme-${accent}-${mode}`);
-
-  const showTheme = () => {
-    const data = new FormData(form);
-    const accent = data.get("pp-theme-accent");
-    const mode = data.get("pp-theme-mode");
-    const stage = image.parentElement;
-    const previous = image.cloneNode();
-    image.srcset = swap(image.srcset, accent, mode);
-    image.src = swap(image.src, accent, mode);
-    image.alt = `ZODO dashboard with sample data, in ${accent} and ${mode} mode`;
-    name.textContent = `${accent}, ${mode} mode`;
-    if (!canAnimate()) return;
-
-    // The new colour opens in a circle from the chosen button, over the old picture.
-    stage.querySelectorAll(".pp-theme-previous").forEach((element) => element.remove());
-    image.getAnimations().forEach((animation) => animation.cancel());
-    previous.removeAttribute("id");
-    previous.alt = "";
-    previous.className = "pp-theme-previous";
-    stage.prepend(previous);
-    const box = stage.getBoundingClientRect();
-    const button = form.querySelector('[name="pp-theme-accent"]:checked').closest("label").getBoundingClientRect();
-    const origin = `${Math.round(button.left + button.width / 2 - box.left)}px 0px`;
-    const src = image.src;
-    image.style.clipPath = `circle(0px at ${origin})`;
-    image.decode().catch(() => {}).then(() => {
-      if (image.src !== src) return;
-      image.style.clipPath = "";
-      image.animate(
-        { clipPath: [`circle(0px at ${origin})`, `circle(${Math.ceil(Math.hypot(box.width, box.height))}px at ${origin})`] },
-        { duration: 800, easing: "cubic-bezier(.4,0,.2,1)" },
-      ).finished.then(() => previous.remove(), () => {});
+  // ---------- Screen tour: tabs, or one long list without this script ----------
+  const tour = document.querySelector(".pp-tour");
+  const tabs = [...tour.querySelectorAll('[role="tab"]')];
+  const select = (tab) => {
+    tabs.forEach((item) => {
+      const active = item === tab;
+      item.setAttribute("aria-selected", String(active));
+      item.tabIndex = active ? 0 : -1;
+      const panel = document.getElementById(item.getAttribute("aria-controls"));
+      panel.hidden = !active;
+      panel.classList.toggle("pp-tour-in", active);
     });
   };
-
-  form.reset();
-  form.addEventListener("submit", (event) => event.preventDefault());
-  form.addEventListener("change", showTheme);
+  tour.classList.add("pp-tour--ready");
+  tour.querySelector(".pp-tour-tabs").hidden = false;
+  select(tabs[0]);
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => select(tab));
+    tab.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const next = tabs[(index + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
 
   if (!canAnimate()) return;
-
-  // A short tour of the colours, once. It ends as soon as the visitor uses the picker.
-  let touring = true;
-  const endTour = () => {
-    touring = false;
-    caption.setAttribute("aria-live", "polite");
-  };
-  ["pointerdown", "focusin", "change"].forEach((type) => form.addEventListener(type, endTour, { once: true }));
-  const tour = async () => {
-    caption.removeAttribute("aria-live");
-    for (const accent of ["orange", "teal", "rose", "violet"]) {
-      await wait(1100);
-      if (!touring) return;
-      form.querySelector(`[value="${accent}"]`).checked = true;
-      showTheme();
-    }
-    endTour();
-  };
-  whenSeen([image], tour, { threshold: 0.5 });
 
   // ---------- Sections arrive as you reach them ----------
   const arrive = (elements, className, step) => {
@@ -98,10 +62,10 @@
   };
   const all = (selector) => document.querySelectorAll(selector);
   arrive(all(".pp-logo-item"), "pp-rise", 90);
-  arrive(all(".pp-built-text, .pp-features-header, .pp-integrations-header, .pp-faq-title, .pp-cta-inner, .pp-theme-controls"), "pp-rise", 0);
+  arrive(all(".pp-built-text, .pp-features-header, .pp-integrations-header, .pp-faq-title, .pp-cta-inner, .pp-tour-tabs"), "pp-rise", 0);
   arrive(all(".pp-feature-card, .pp-integration-item"), "pp-pop", 90);
   arrive(all(".pp-faq-item"), "pp-rise", 60);
-  arrive(all(".pp-rep .pp-screen, .pp-theme .pp-screen, .pp-device--browser"), "pp-lift", 0);
+  arrive(all(".pp-rep .pp-screen, .pp-device--browser"), "pp-lift", 0);
   arrive(all(".pp-device--phone"), "pp-slide", 0);
 
   // ---------- The AI Sales Rep answers each reply in turn ----------

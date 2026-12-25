@@ -220,14 +220,6 @@ for (const [, candidates] of product.matchAll(/\bsrcset="([^"]+)"/g)) {
 }
 assert.match(product, /<script defer src="\/zodo-site\/assets\/product-page\.js\?v=/);
 await access(path.join(dist, "assets/product-page.js"));
-// The colour picker swaps file names, so every colour it offers needs its screens.
-const themeAccents = [...product.matchAll(/name="pp-theme-accent" value="([a-z]+)"/g)].map((match) => match[1]);
-assert.equal(themeAccents.length, 12);
-for (const accent of themeAccents) {
-  for (const mode of ["light", "dark"]) {
-    for (const width of [1280, 720]) await access(path.join(dist, `assets/product-page-images/screens/theme-${accent}-${mode}-${width}.webp`));
-  }
-}
 const jsonLdBlocks = [...product.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
 assert.equal(jsonLdBlocks.length, 1);
 const jsonLd = JSON.parse(jsonLdBlocks[0][1]);

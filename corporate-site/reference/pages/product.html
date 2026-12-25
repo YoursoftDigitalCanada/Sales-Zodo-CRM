@@ -320,39 +320,35 @@
       </div>
     </section>
 
-    <!-- ==================== THEME COLOURS SECTION ==================== -->
-    <section class="pp-theme" id="pp-theme">
-      <div class="pp-theme-inner">
+    <!-- ==================== SCREEN TOUR SECTION ==================== -->
+    <section class="pp-tour" id="pp-tour">
+      <div class="pp-tour-inner">
         <div class="pp-features-header">
-          <h2 class="pp-features-title">Make it your colour</h2>
-          <p class="pp-features-subtitle">Choose from 12 accent colours, in light or dark mode. Each person can pick their own. Try it here.</p>
+          <h2 class="pp-features-title">Follow the sale, screen by screen</h2>
+          <p class="pp-features-subtitle">These are the real ZODO screens, with sample data.</p>
         </div>
-        <form class="pp-theme-controls" id="pp-theme-controls">
-          <fieldset class="pp-theme-colours">
-            <legend>Accent colour</legend>
-            <label class="pp-theme-swatch" style="--swatch: #6c63f0"><input type="radio" name="pp-theme-accent" value="violet" checked /><span class="pp-theme-dot" aria-hidden="true"></span>Violet</label>
-            <label class="pp-theme-swatch" style="--swatch: #4f5bd5"><input type="radio" name="pp-theme-accent" value="indigo" /><span class="pp-theme-dot" aria-hidden="true"></span>Indigo</label>
-            <label class="pp-theme-swatch" style="--swatch: #8b4fd8"><input type="radio" name="pp-theme-accent" value="grape" /><span class="pp-theme-dot" aria-hidden="true"></span>Grape</label>
-            <label class="pp-theme-swatch" style="--swatch: #c447c8"><input type="radio" name="pp-theme-accent" value="magenta" /><span class="pp-theme-dot" aria-hidden="true"></span>Magenta</label>
-            <label class="pp-theme-swatch" style="--swatch: #e5487f"><input type="radio" name="pp-theme-accent" value="rose" /><span class="pp-theme-dot" aria-hidden="true"></span>Rose</label>
-            <label class="pp-theme-swatch" style="--swatch: #e0453a"><input type="radio" name="pp-theme-accent" value="red" /><span class="pp-theme-dot" aria-hidden="true"></span>Red</label>
-            <label class="pp-theme-swatch" style="--swatch: #f0743a"><input type="radio" name="pp-theme-accent" value="orange" /><span class="pp-theme-dot" aria-hidden="true"></span>Orange</label>
-            <label class="pp-theme-swatch" style="--swatch: #c4850b"><input type="radio" name="pp-theme-accent" value="amber" /><span class="pp-theme-dot" aria-hidden="true"></span>Amber</label>
-            <label class="pp-theme-swatch" style="--swatch: #22a05a"><input type="radio" name="pp-theme-accent" value="green" /><span class="pp-theme-dot" aria-hidden="true"></span>Green</label>
-            <label class="pp-theme-swatch" style="--swatch: #12a39b"><input type="radio" name="pp-theme-accent" value="teal" /><span class="pp-theme-dot" aria-hidden="true"></span>Teal</label>
-            <label class="pp-theme-swatch" style="--swatch: #1a9bd8"><input type="radio" name="pp-theme-accent" value="sky" /><span class="pp-theme-dot" aria-hidden="true"></span>Sky</label>
-            <label class="pp-theme-swatch" style="--swatch: #3d7bf5"><input type="radio" name="pp-theme-accent" value="blue" /><span class="pp-theme-dot" aria-hidden="true"></span>Blue</label>
-          </fieldset>
-          <fieldset class="pp-theme-modes">
-            <legend>Mode</legend>
-            <label><input type="radio" name="pp-theme-mode" value="light" checked /><span>Light</span></label>
-            <label><input type="radio" name="pp-theme-mode" value="dark" /><span>Dark</span></label>
-          </fieldset>
-        </form>
-        <figure class="pp-screen">
-          <div class="pp-theme-stage"><img id="pp-theme-image" src="../product-page-images/screens/theme-violet-light-1280.webp" srcset="/assets/product-page-images/screens/theme-violet-light-1280.webp 1280w, /assets/product-page-images/screens/theme-violet-light-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO dashboard with sample data, in violet and light mode" loading="lazy" /></div>
-          <figcaption class="pp-screen-caption" id="pp-theme-caption" aria-live="polite">The ZODO dashboard in <span id="pp-theme-name">violet, light mode</span>, with sample data.</figcaption>
-        </figure>
+        <div class="pp-tour-tabs" role="tablist" aria-label="ZODO screens" hidden>
+          <button type="button" role="tab" id="pp-tour-tab-leads" aria-controls="pp-tour-leads" aria-selected="true">Leads</button>
+          <button type="button" role="tab" id="pp-tour-tab-deals" aria-controls="pp-tour-deals" aria-selected="false" tabindex="-1">Deals</button>
+          <button type="button" role="tab" id="pp-tour-tab-proposals" aria-controls="pp-tour-proposals" aria-selected="false" tabindex="-1">Proposals</button>
+          <button type="button" role="tab" id="pp-tour-tab-invoices" aria-controls="pp-tour-invoices" aria-selected="false" tabindex="-1">Invoices</button>
+        </div>
+        <div class="pp-tour-panel" role="tabpanel" id="pp-tour-leads" aria-labelledby="pp-tour-tab-leads">
+          <p class="pp-tour-text">Every lead in one list, with its owner, status and value. New ones come in from your web forms, webhooks or a CSV file.</p>
+          <div class="pp-screen"><img src="../product-page-images/screens/leads-blue-1280.webp" srcset="/assets/product-page-images/screens/leads-blue-1280.webp 1280w, /assets/product-page-images/screens/leads-blue-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO leads screen with sample data: a list of leads with contact details, status, temperature and value" loading="lazy" /></div>
+        </div>
+        <div class="pp-tour-panel" role="tabpanel" id="pp-tour-deals" aria-labelledby="pp-tour-tab-deals">
+          <p class="pp-tour-text">Each deal shows its value, its next step and the days left. Drag it to the next stage when it moves.</p>
+          <div class="pp-screen"><img src="../product-page-images/screens/deals-blue-1280.webp" srcset="/assets/product-page-images/screens/deals-blue-1280.webp 1280w, /assets/product-page-images/screens/deals-blue-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO deals screen with sample data: open deals in stages, with values, next steps and days left" loading="lazy" /></div>
+        </div>
+        <div class="pp-tour-panel" role="tabpanel" id="pp-tour-proposals" aria-labelledby="pp-tour-tab-proposals">
+          <p class="pp-tour-text">Send a proposal your customer can read and sign online. See when it is viewed, accepted or declined.</p>
+          <div class="pp-screen"><img src="../product-page-images/screens/proposals-blue-1280.webp" srcset="/assets/product-page-images/screens/proposals-blue-1280.webp 1280w, /assets/product-page-images/screens/proposals-blue-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO proposals screen with sample data: draft, sent, viewed and accepted proposals with their amounts" loading="lazy" /></div>
+        </div>
+        <div class="pp-tour-panel" role="tabpanel" id="pp-tour-invoices" aria-labelledby="pp-tour-tab-invoices">
+          <p class="pp-tour-text">See what is paid, part paid and overdue. Record each payment and the balance updates.</p>
+          <div class="pp-screen"><img src="../product-page-images/screens/invoices-blue-1280.webp" srcset="/assets/product-page-images/screens/invoices-blue-1280.webp 1280w, /assets/product-page-images/screens/invoices-blue-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO invoices screen with sample data: draft, sent, partly paid, paid and overdue invoices" loading="lazy" /></div>
+        </div>
       </div>
     </section>
 

@@ -74,7 +74,7 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
     screens: [
       { file: "deals-blue", widths: [1600, 800], width: 1600, height: 1000, alt: "Deals screen with open deals in stages, their values, next steps and days left" },
     ],
-    screenCaption: "The deals screen in blue, with sample data. You can change the colour in Settings.",
+    screenCaption: "The deals screen, with sample data.",
     outcomes: ["Review your pipeline with the current stage and value of each deal", "See the last activity on each deal", "See who owns the next step", "Check which deals are expected to close and when"],
   },
   {
@@ -112,7 +112,7 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
     screens: [
       { file: "leads-teal", widths: [1600, 800], width: 1600, height: 1000, alt: "Leads screen with a list of leads, their status, temperature and value, and quick filters" },
     ],
-    screenCaption: "The leads screen in teal, with sample data. You can change the colour in Settings.",
+    screenCaption: "The leads screen, with sample data.",
     outcomes: ["See which leads are new and who is looking after them", "Check where a lead came from", "Read the history before you call or write", "Step in when a lead tells the AI Sales Rep they are interested"],
   },
   {
@@ -150,7 +150,7 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
     screens: [
       { file: "proposals-orange", widths: [1600, 800], width: 1600, height: 1000, alt: "Proposals screen with draft, sent, viewed and accepted proposals and their amounts" },
     ],
-    screenCaption: "The proposals screen in orange, with sample data. You can change the colour in Settings.",
+    screenCaption: "The proposals screen, with sample data.",
     outcomes: ["Send a proposal without printing anything", "See which proposals are waiting for an answer", "Follow up after a customer has viewed the document", "Find the signed contract from the deal"],
   },
   {
@@ -188,7 +188,7 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
     screens: [
       { file: "invoices-green", widths: [1600, 800], width: 1600, height: 1000, alt: "Invoices screen with draft, sent, partly paid, paid and overdue invoices" },
     ],
-    screenCaption: "The invoices screen in green, with sample data. You can change the colour in Settings.",
+    screenCaption: "The invoices screen, with sample data.",
     outcomes: ["See which invoices are unpaid or overdue", "Record a deposit and see the balance left", "Bill regular work with a recurring invoice", "Look at income and expenses together"],
   },
   {
@@ -228,7 +228,7 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
       { file: "phone-leads-grape", widths: [600], width: 600, height: 1298, alt: "Leads screen on a phone" },
       { file: "phone-tasks-grape", widths: [600], width: 600, height: 1298, alt: "Tasks screen on a phone" },
     ],
-    screenCaption: "Deals, leads and tasks in a phone browser, with sample data. You can change the colour in Settings.",
+    screenCaption: "Deals, leads and tasks in a phone browser, with sample data.",
     outcomes: ["Look up a customer before a meeting", "Add notes without waiting to get back to your desk", "Check today's tasks from your phone", "Start on a computer and continue on a tablet"],
   },
 ];

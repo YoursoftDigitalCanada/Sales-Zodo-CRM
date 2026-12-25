@@ -218,6 +218,8 @@ for (const [, candidates] of product.matchAll(/\bsrcset="([^"]+)"/g)) {
     await access(path.join(dist, candidate.trim().split(" ")[0].replace("/zodo-site/", "")));
   }
 }
+assert.match(product, /<script defer src="\/zodo-site\/assets\/product-page\.js\?v=/);
+await access(path.join(dist, "assets/product-page.js"));
 // The colour picker swaps file names, so every colour it offers needs its screens.
 const themeAccents = [...product.matchAll(/name="pp-theme-accent" value="([a-z]+)"/g)].map((match) => match[1]);
 assert.equal(themeAccents.length, 12);

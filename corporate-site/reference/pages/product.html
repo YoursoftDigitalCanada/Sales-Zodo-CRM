@@ -166,7 +166,11 @@
         </div>
         <div class="pp-built-visual">
           <figure class="pp-screen">
-            <img src="../product-page-images/screens/ai-sales-rep-approvals-1600.webp" srcset="/assets/product-page-images/screens/ai-sales-rep-approvals-1600.webp 1600w, /assets/product-page-images/screens/ai-sales-rep-approvals-800.webp 800w" sizes="(max-width: 1024px) 100vw, 640px" width="1600" height="833" alt="AI Sales Rep approvals screen: a first email to a sample lead, with Approve and send, Stop and Open lead buttons" loading="lazy" />
+            <div class="pp-approve">
+              <img src="../product-page-images/screens/ai-sales-rep-approvals-1600.webp" srcset="/assets/product-page-images/screens/ai-sales-rep-approvals-1600.webp 1600w, /assets/product-page-images/screens/ai-sales-rep-approvals-800.webp 800w" sizes="(max-width: 1024px) 100vw, 640px" width="1600" height="833" alt="AI Sales Rep approvals screen: a first email to a sample lead, with Approve and send, Stop and Open lead buttons" loading="lazy" />
+              <span class="pp-approve-ring" aria-hidden="true"></span>
+              <svg class="pp-approve-pointer" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2.5 19.5 12l-6.6 1.3L9.6 20 5 2.5Z" fill="#111827" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            </div>
             <figcaption class="pp-screen-caption">The Approvals screen in ZODO, with sample data.</figcaption>
           </figure>
         </div>
@@ -346,29 +350,10 @@
           </fieldset>
         </form>
         <figure class="pp-screen">
-          <img id="pp-theme-image" src="../product-page-images/screens/theme-violet-light-1280.webp" srcset="/assets/product-page-images/screens/theme-violet-light-1280.webp 1280w, /assets/product-page-images/screens/theme-violet-light-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO dashboard with sample data, in violet and light mode" loading="lazy" />
-          <figcaption class="pp-screen-caption" aria-live="polite">The ZODO dashboard in <span id="pp-theme-name">violet, light mode</span>, with sample data.</figcaption>
+          <div class="pp-theme-stage"><img id="pp-theme-image" src="../product-page-images/screens/theme-violet-light-1280.webp" srcset="/assets/product-page-images/screens/theme-violet-light-1280.webp 1280w, /assets/product-page-images/screens/theme-violet-light-720.webp 720w" sizes="(max-width: 1100px) 94vw, 1040px" width="1280" height="800" alt="ZODO dashboard with sample data, in violet and light mode" loading="lazy" /></div>
+          <figcaption class="pp-screen-caption" id="pp-theme-caption" aria-live="polite">The ZODO dashboard in <span id="pp-theme-name">violet, light mode</span>, with sample data.</figcaption>
         </figure>
       </div>
-      <script>
-        (() => {
-          const form = document.getElementById("pp-theme-controls");
-          const image = document.getElementById("pp-theme-image");
-          const name = document.getElementById("pp-theme-name");
-          form.reset();
-          form.addEventListener("submit", (event) => event.preventDefault());
-          form.addEventListener("change", () => {
-            const data = new FormData(form);
-            const accent = data.get("pp-theme-accent");
-            const mode = data.get("pp-theme-mode");
-            const swap = (value) => value.replace(/theme-[a-z]+-(?:light|dark)/g, `theme-${accent}-${mode}`);
-            image.srcset = swap(image.srcset);
-            image.src = swap(image.src);
-            image.alt = `ZODO dashboard with sample data, in ${accent} and ${mode} mode`;
-            name.textContent = `${accent}, ${mode} mode`;
-          });
-        })();
-      </script>
     </section>
 
     <!-- ==================== ONE WORKSPACE SECTION ==================== -->

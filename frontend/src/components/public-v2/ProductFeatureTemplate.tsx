@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { motion } from "framer-motion";
+import { useRef, type ReactNode } from "react";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, CheckCircle2, ChevronRight, Layers3, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -68,14 +68,28 @@ const sharedCopy = isRoofingPublicMarketingEnabled
 
 function ProductScreens({ screens, caption }: { screens: SalesProductScreen[]; caption: string }) {
   const isPhoneSet = screens.length > 1;
+  const isStill = useReducedMotion();
+  // A desktop screen starts tilted back and stands up as it scrolls into view.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({ target: stageRef, offset: ["start end", "start 0.35"] });
+  const rotateX = useTransform(scrollYProgress, [0, 1], [18, 0]);
+  const scale = useTransform(scrollYProgress, [0, 1], [0.94, 1]);
   return (
     <section className="bg-background pt-16 md:pt-20">
       <SectionShell>
         <figure>
-          <div className={isPhoneSet ? "mx-auto flex max-w-4xl snap-x gap-5 overflow-x-auto pb-4 sm:justify-center" : ""}>
-            {screens.map((screen) => (
-              <img
+          <div ref={stageRef} className={isPhoneSet ? "relative mx-auto flex max-w-4xl snap-x gap-5 overflow-x-auto overflow-y-hidden pb-4 sm:justify-center sm:overflow-visible" : "relative [perspective:1400px]"}>
+            {screens.map((screen, index) => (
+              <motion.img
                 key={screen.file}
+                {...(isPhoneSet
+                  ? {
+                      initial: isStill ? false : { opacity: 0, y: 70, rotate: (index - 1) * 6 },
+                      whileInView: { opacity: 1, y: 0, rotate: 0 },
+                      viewport: { once: true, margin: "-60px" },
+                      transition: { duration: 0.9, delay: index * 0.14, ease: [0.16, 1, 0.3, 1] },
+                    }
+                  : { style: isStill ? undefined : { rotateX, scale, transformOrigin: "50% 0%" } })}
                 src={`/product-screens/${screen.file}-${screen.widths[0]}.webp`}
                 srcSet={screen.widths.map((width) => `/product-screens/${screen.file}-${width}.webp ${width}w`).join(", ")}
                 sizes={isPhoneSet ? "270px" : "(max-width: 1280px) 94vw, 1216px"}

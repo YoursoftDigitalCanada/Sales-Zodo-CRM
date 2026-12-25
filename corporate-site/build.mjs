@@ -12,6 +12,7 @@ const responsiveSource = await readFile(path.join(siteDir, "responsive-overrides
 const refinementSource = await readFile(path.join(siteDir, "support-refinements.css"));
 const salesAutomationSource = await readFile(path.join(siteDir, "sales-automation.css"));
 const productPageSource = await readFile(path.join(siteDir, "product-page.css"));
+const productScriptSource = await readFile(path.join(siteDir, "product-page.js"));
 const sharedMobilePath = path.join(siteDir, "support-mobile.css");
 const sharedMobileSource = await readFile(sharedMobilePath);
 const sharedAssetVersion = createHash("sha256")
@@ -21,6 +22,7 @@ const sharedAssetVersion = createHash("sha256")
   .update(refinementSource)
   .update(salesAutomationSource)
   .update(productPageSource)
+  .update(productScriptSource)
   .digest("hex")
   .slice(0, 12);
 const whatsappEnabled = process.env.ZODO_WHATSAPP_ENABLED === "true";
@@ -326,7 +328,7 @@ const transformPage = async ({ source, output, route }) => {
     markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/sales-automation.css?v=${sharedAssetVersion}">\n</head>`);
   }
   if (route === "/product") {
-    markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/product-page.css?v=${sharedAssetVersion}">\n</head>`);
+    markup = markup.replace(/<\/head>/i, `  <link rel="stylesheet" href="/assets/product-page.css?v=${sharedAssetVersion}">\n  <script defer src="/assets/product-page.js?v=${sharedAssetVersion}"></script>\n</head>`);
     const jsonLd = productJsonLd(markup);
     markup = markup.replace(/<\/head>/i, () => `  ${jsonLd}\n</head>`);
   }
@@ -368,6 +370,7 @@ await cp(referenceDir, assetsDir, {
 await cp(path.join(siteDir, "site-runtime.js"), path.join(assetsDir, "site-runtime.js"));
 await writeFile(path.join(assetsDir, "sales-automation.css"), salesAutomationSource);
 await writeFile(path.join(assetsDir, "product-page.css"), productPageSource);
+await writeFile(path.join(assetsDir, "product-page.js"), productScriptSource);
 await writeFile(path.join(assetsDir, "responsive-overrides.css"), Buffer.concat([responsiveSource, Buffer.from("\n"), sharedMobileSource, Buffer.from("\n"), refinementSource]));
 
 const faviconPng = await readFile(path.join(referenceDir, "favicon.png"));

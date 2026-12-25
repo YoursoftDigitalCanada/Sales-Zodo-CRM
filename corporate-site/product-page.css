@@ -221,7 +221,12 @@
 }
 .pp-integration-name { line-height: 1.35; }
 .pp-integration-desc { color: #4B5563; line-height: 1.5; }
-.pp-integration-icon:not(.pp-integration-icon--more) img { width: 48px; height: 48px; }
+/* Icons: Phosphor (MIT licence), one weight and one colour. */
+.pp-feature-icon,
+.pp-integration-icon { color: #2563EB; }
+.pp-feature-icon { justify-content: flex-start; width: auto; height: 40px; margin-bottom: 20px; }
+.pp-integration-icon { width: 40px; height: 40px; }
+.pp-logo-item svg { color: #9CA3AF; }
 
 /* ---------- FAQ ---------- */
 .pp-faq { background: #fff; padding-bottom: 48px; }

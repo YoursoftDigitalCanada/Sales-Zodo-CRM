@@ -138,8 +138,8 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
       },
       {
         title: "Know when it is time to follow up",
-        description: "See when your customer has viewed, accepted or declined the document. Use reminders for the ones still waiting.",
-        points: ["Viewed status", "Accepted or declined status", "Reminders"],
+        description: "See when your customer has viewed, accepted or declined the document, so you know who to contact next.",
+        points: ["Viewed status", "Accepted or declined status", "Signed copy saved"],
       },
       {
         title: "Sign online and keep a copy",
@@ -155,19 +155,19 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
   },
   {
     slug: "invoicing",
-    metaTitle: "Invoices, Reminders and Payment Records | ZODO",
-    metaDescription: "Create one-time and recurring invoices, send due and overdue reminders, and record full or partial payments. Keep them linked to your bookkeeping.",
+    metaTitle: "Invoices, Payment Records and Bookkeeping | ZODO",
+    metaDescription: "Create one-time and recurring invoices, send them by email, and record full or partial payments. Recorded payments go into your bookkeeping.",
     title: "Invoices and Payments",
     shortTitle: "Invoices",
     eyebrow: "Invoices and bookkeeping",
-    description: "Send invoices, remind customers when payment is due and record what you have been paid.",
+    description: "Send invoices, see what is still owed and record what you have been paid.",
     heroSummary: "See what is paid, what is due and what is late, next to the customer and the deal.",
     icon: ReceiptText,
     color: "green",
     bestFor: "Owners who want invoices, recorded payments and basic books in the same place as their sales.",
     primaryCta: "Start free trial",
     secondaryCta: "Talk to us about invoicing",
-    featureBullets: ["One-time and recurring invoices", "Due and overdue reminders", "Partial payments and refunds", "Bookkeeping and expenses"],
+    featureBullets: ["One-time and recurring invoices", "Paid, part-paid and unpaid status", "Partial payments and refunds", "Bookkeeping and expenses"],
     sections: [
       {
         title: "Send the invoice",
@@ -175,9 +175,9 @@ export const salesProductFeaturePages: SalesProductFeatureContent[] = [
         points: ["One-time invoices", "Recurring invoices", "Invoice PDFs"],
       },
       {
-        title: "Remind and record",
-        description: "ZODO can send reminders before and after the due date. When you get paid, record the payment. ZODO does not charge cards.",
-        points: ["Due and overdue reminders", "Partial payments", "Refunds"],
+        title: "Record each payment",
+        description: "When you get paid, record the payment in full or in part. ZODO shows what is still owed. It does not charge cards.",
+        points: ["Partial payments", "Balance still owed", "Refunds"],
       },
       {
         title: "Keep your books up to date",
